@@ -65,18 +65,16 @@ async function ringAction(i: number) {
 export let callWin: BaseWindow | null = null;
 export let callPage: Electron.WebContents | null = null;
 export function onCall(on: string) { // either page may report: the main one a call starting, the call window's one its end
-  if (on && !callWin) popOutCall(on);
+  if (on && !callWin) void popOutCall(on).catch(e => log('call:', errorText(e)));
   // looked at again a few seconds on: between the join screen and the call itself neither may be in the page for a moment
   // (a page that does not answer in 5 s counts as ended)
   else if (!on && callWin) setTimeout(() => void Promise.race([callPage?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teams.CALL_UI)})`),
     new Promise(r => setTimeout(() => r(false), 5000))]).then(still => { if (!still) callWin?.close(); }, () => callWin?.close()), 3000);
 }
-function popOutCall(what: string) {
+async function popOutCall(what: string) {
   log(`call: to its own window (${what})`);
   callSince = Date.now();
   const view = teamsView;
-  closeSettings();
-  teamsWin.contentView.removeChildView(view);
   // where the user left it, if that is still on a screen; the first time in the middle, as Teams' own. Never smaller than
   // Teams' join screen needs without scrolling (the camera, the microphone and camera settings, Join): 820 × 560 was not (2026-11-24)
   const was = state.callBounds, wa = was && screen.getDisplayMatching(was).workArea;
@@ -86,17 +84,28 @@ function popOutCall(what: string) {
   const at = seen ? { x: Math.max(area.x, Math.min(was.x, area.x + area.width - width)), y: Math.max(area.y, Math.min(was.y, area.y + area.height - height)) } : {};
   const win = callWin = new BaseWindow({ ...at, width, height, show: false, title: t('call.window'), icon: APP_ICON });
   win.removeMenu();
+  const page = callPage = view.webContents;
+  // the chat the call came over, while this page is still the one the teams module reads (newTeamsPage below): the main
+  // window goes back to it after the call; none from a page parked under "select a chat", read before that cover goes
+  const left = teams.leftOff().catch(() => undefined);
+  // only the call: Teams' left rail and its title bar (search, the Office menu) stay in the chats window. The rail goes with
+  // its whole layout area: hidden alone, it left its grid column as an empty band on the left.
+  // No drag areas either, and gone while the page is still in the main window: in a window with a frame Electron drops the
+  // page's news of them (WebContents::DraggableRegionsChanged, has_frame) yet still keeps the mouse from the page where the
+  // old ones were. The main window's header (Soroka's data-tb-bar, 48 px) went on taking it there: Teams' "Leave" and
+  // "Share" answered only at their bottom edge (2026-11-26). One frame brings the page's news to Electron, a hidden window too.
+  await Promise.all([
+    page.insertCSS('[data-tid="app-layout-area--nav"],[data-tid="title-bar"]{display:none!important}*{app-region:none!important}', { cssOrigin: 'user' }),
+    teams.stopUi(), // still this page's: newTeamsPage attaches the next one
+  ]).catch(() => {});
+  await Promise.race([page.executeJavaScript('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'),
+    new Promise(r => setTimeout(r, 300))]).catch(() => {});
+  closeSettings();
+  teamsWin.contentView.removeChildView(view);
   win.contentView.addChildView(view);
   const fit = () => { const [width, height] = win.getContentSize(); view.setBounds({ x: 0, y: 0, width, height }); };
   fit();
   win.on('resize', fit);
-  const page = callPage = view.webContents;
-  // only the call: Teams' left rail and its title bar (search, the Office menu) stay in the chats window. The rail goes with
-  // its whole layout area: hidden alone, it left its grid column as an empty band on the left
-  void page.insertCSS('[data-tid="app-layout-area--nav"],[data-tid="title-bar"]{display:none!important}', { cssOrigin: 'user' });
-  // the chat the call came over, while this page is still the one the teams module reads (newTeamsPage below): the main
-  // window goes back to it after the call; none from a page parked under "select a chat", read before that cover goes
-  const left = teams.leftOff().catch(() => undefined);
   void page.executeJavaScript(`document.documentElement.removeAttribute('data-soroka-pick')`).catch(() => {}); // the call under "select a chat" (pickHint)
   // leaving: Teams' own hang-up first, so the others see it at once, then the page goes and its memory with it
   win.on('close', () => {
@@ -115,7 +124,6 @@ function popOutCall(what: string) {
   win.on('minimize', showMini);
   win.on('restore', () => miniWin?.close());
   win.show();
-  void teams.stopUi().catch(() => {}); // still this page's: newTeamsPage attaches the next one
   newTeamsPage();
   chatsAway(left);
 }
