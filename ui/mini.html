@@ -74,10 +74,6 @@
   </svg>
   <div id="box">
     <div class="card" id="card">
-      <div class="corner">
-        <button data-act="fold" data-i18n-title="mini.fold" data-i18n-aria="mini.fold"><svg class="i"><use href="#i-fold"/></svg></button>
-        <button data-act="expand" data-i18n-title="mini.expand" data-i18n-aria="mini.expand"><svg class="i"><use href="#i-expand"/></svg></button>
-      </div>
       <div class="head">
         <div class="avatar" id="avatar"></div>
         <div class="lines"><div class="kind" id="kind"></div><div class="name"><span class="dots" id="dots" hidden><i></i><i></i><i></i></span><span id="who"></span></div></div>
@@ -88,6 +84,12 @@
         <button data-act="hand" data-i18n-title="mini.hand" data-i18n-aria="mini.hand"><svg class="i"><use href="#i-hand"/></svg></button>
         <button data-act="roster" data-i18n-title="mini.people" data-i18n-aria="mini.people"><svg class="i"><use href="#i-people"/></svg><span id="count"></span></button>
         <button class="leave" data-act="leave"><svg class="i f"><use href="#i-end"/></svg><span data-i18n="mini.leave"></span></button>
+      </div>
+      <!-- last in the card: the page lists its drag areas in this order, each part of the card a drag area of its own, and a
+           later one covers an earlier no-drag button. First, the head's drag area took these two but for a sliver (2026-11-26) -->
+      <div class="corner">
+        <button data-act="fold" data-i18n-title="mini.fold" data-i18n-aria="mini.fold"><svg class="i"><use href="#i-fold"/></svg></button>
+        <button data-act="expand" data-i18n-title="mini.expand" data-i18n-aria="mini.expand"><svg class="i"><use href="#i-expand"/></svg></button>
       </div>
     </div>
     <div class="bar" id="bar" hidden>
