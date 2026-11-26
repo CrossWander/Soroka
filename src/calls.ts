@@ -94,6 +94,9 @@ function popOutCall(what: string) {
   // only the call: Teams' left rail and its title bar (search, the Office menu) stay in the chats window. The rail goes with
   // its whole layout area: hidden alone, it left its grid column as an empty band on the left
   void page.insertCSS('[data-tid="app-layout-area--nav"],[data-tid="title-bar"]{display:none!important}', { cssOrigin: 'user' });
+  // the chat the call came over, while this page is still the one the teams module reads (newTeamsPage below): the main
+  // window goes back to it after the call; none from a page parked under "select a chat", read before that cover goes
+  const left = teams.leftOff().catch(() => undefined);
   void page.executeJavaScript(`document.documentElement.removeAttribute('data-soroka-pick')`).catch(() => {}); // the call under "select a chat" (pickHint)
   // leaving: Teams' own hang-up first, so the others see it at once, then the page goes and its memory with it
   win.on('close', () => {
@@ -114,7 +117,7 @@ function popOutCall(what: string) {
   win.show();
   void teams.stopUi().catch(() => {}); // still this page's: newTeamsPage attaches the next one
   newTeamsPage();
-  chatsAway();
+  chatsAway(left);
 }
 const CALL_DOT = (() => { // Teams' red (#c4314b) in BGRA, its edge smoothed
   const s = 16, px = Buffer.alloc(s * s * 4);
