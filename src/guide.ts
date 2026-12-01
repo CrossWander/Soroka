@@ -1,6 +1,8 @@
 // The first-run guide (ui/guide.html): what Soroka adds to Teams, with its switches. Shown once after the first sign-in
 // (base.ts firstRun) and from the tray. Its switches save through settings:set, as the settings page does.
 import { handle, log, errorText, serial, settings } from './base';
+import { hhmm } from './filters';
+import { toast } from './toast';
 import { aiInfo, aiReady } from './aiuse';
 import * as teams from './teams';
 import { t } from './i18n';
@@ -21,9 +23,17 @@ const bubbles = (): teams.Bubble[] => {
   const common = { head: t('guide.of', { n: 3, total: 4 }), next: t('guide.next'), close: t('toast.close') };
   return [
     { ...common, anchor: '[data-tb-chips]', title: t('guide.b1.title'), text: t('guide.b1.text') },
-    { ...common, anchor: '[data-tb-group]', title: t('guide.b2.title'), text: t('guide.b2.text') },
+    { ...common, anchor: '[data-tb-group]', title: t('guide.b2.title'), text: t('guide.b2.text'), sample: t('guide.sample.show') },
   ];
 };
+// The example card: a message card as a real one looks, in the corner, in the queue as any card. 'sample' is no draft, and
+// its buttons only explain themselves (ui/toast.html): no AI, nothing sent, no chat opened.
+function showSample() {
+  const text = t('guide.sample.text');
+  toast({ title: t('guide.sample.title'), message: text, hint: t('guide.sample.hint'), sample: true, long: true,
+    reply: { n: 'sample', variants: [], ai: true, quick: [], msgs: [{ text, time: hhmm() }], brief: true, agent: false, marks: [] } });
+}
+handle('guide:sample', () => showSample());
 let at = 0;
 async function point(i: number): Promise<void> {
   at = i;
@@ -37,6 +47,7 @@ async function point(i: number): Promise<void> {
 }
 const onAct = (act: teams.GuideAct) => {
   if (act === 'next') void point(at + 1).catch(e => log('guide:', errorText(e)));
+  if (act === 'sample') showSample();
 };
 // the layer goes, so the window shows; a chat is opened (the self-chat) when none is, for the buttons over its box
 handle('guide:where', () => {

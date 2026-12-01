@@ -528,6 +528,15 @@ const S: Record<string, [string, string, string]> = {
   'guide.b1.text': ['Запропонувати відповідь на останнє повідомлення, покращити ваш текст перед відправкою або підсумувати чат. Нічого не надсилається без вашого кліку.', 'Suggest a reply to the last message, polish your text before sending, or summarize the chat. Nothing is sent without your click.', 'Предложить ответ на последнее сообщение, улучшить ваш текст перед отправкой или сделать выжимку чата. Ничего не отправляется без вашего клика.'],
   'guide.b2.title': ['▤ — відповіді та підсумки', '▤ — replies and summaries', '▤ — ответы и выжимки'],
   'guide.b2.text': ['Тут картки відповідей, що чекають, підсумок чату і «Що я пропустив» — коротко про все непрочитане. ⚙ поруч — налаштування.', 'Here: the reply cards waiting for you, the chat summary and “What did I miss” — everything unread in brief. ⚙ next to it: the settings.', 'Здесь карточки ответов, которые ждут, выжимка чата и «Что я пропустил» — коротко обо всём непрочитанном. ⚙ рядом — настройки.'],
+  'guide.sample.show': ['Показати приклад', 'Show an example', 'Показать пример'],
+  'guide.sample.title': ['Олена Коваль · приклад', 'Olena Koval · example', 'Елена Коваль · пример'],
+  'guide.sample.text': ['Привіт! Глянеш задачу до обіду? Там лише питання по датах.', 'Hi! Could you look at the task before lunch? It’s only a question about the dates.', 'Привет! Глянешь задачу до обеда? Там только вопрос по датам.'],
+  'guide.sample.hint': ['Це приклад: натисніть будь-яку кнопку — картка пояснить, що вона робить. Нічого не надсилається.', 'An example: click any button and the card explains what it does. Nothing is sent.', 'Это пример: нажмите любую кнопку — карточка объяснит, что она делает. Ничего не отправляется.'],
+  'guide.sample.ai': ['✨ — ШІ пише варіант відповіді в поле; ви правите й надсилаєте самі. Ще клік — наступний варіант.', '✨ — the AI writes a reply into the field; you edit it and send it yourself. Click again for the next one.', '✨ — ИИ пишет вариант ответа в поле; вы правите и отправляете сами. Ещё клик — следующий вариант.'],
+  'guide.sample.send': ['➤ — надсилає вашу відповідь у чат, не відкриваючи Teams. Без вашого кліку нічого не йде.', '➤ — sends your reply to the chat without opening Teams. Nothing goes without your click.', '➤ — отправляет ваш ответ в чат, не открывая Teams. Без вашего клика ничего не уходит.'],
+  'guide.sample.react': ['Швидка реакція на останнє повідомлення — така сама, як у Teams.', 'A quick reaction to the last message, the same as in Teams.', 'Быстрая реакция на последнее сообщение — такая же, как в Teams.'],
+  'guide.sample.more': ['⋯ — ще дії: будь-яка реакція Teams, питання ШІ про повідомлення, «Нагадати за годину».', '⋯ — more: any Teams reaction, a question to the AI about the message, “Remind me in an hour”.', '⋯ — ещё: любая реакция Teams, вопрос ИИ о сообщении, «Напомнить через час».'],
+  'guide.sample.other': ['Клік по картці відкриває цей чат у Teams.', 'A click on the card opens the chat in Teams.', 'Клик по карточке открывает этот чат в Teams.'],
 };
 
 let lang: Lang = 'en';

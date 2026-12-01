@@ -9,7 +9,8 @@ import { quitting, refreshTray, showDrafts, APP_ICON, APP_ICON_URL, preload, mar
 // stay: no timeout, the card waits for the user's answer; gone: it closed without one of its actions
 // stack: the mentions of one channel, in one card without a reply (key: 'chan:' + the channel)
 // full: the whole message, lines kept (a text to confirm)
-type Toast = { title: string; message: string; hint?: string; tone?: 'accent' | 'error'; long?: boolean; stay?: boolean; full?: boolean; click?: () => void; gone?: () => void;
+// sample: the guide's example card (src/guide.ts) — its buttons explain themselves instead of acting (ui/toast.html)
+type Toast = { title: string; message: string; hint?: string; tone?: 'accent' | 'error'; long?: boolean; stay?: boolean; full?: boolean; sample?: boolean; click?: () => void; gone?: () => void;
   actions?: { label: string; run: () => void }[]; reply?: { n: string; variants: string[]; ai: boolean; quick: string[]; msgs: Msg[]; brief: boolean; agent: boolean; marks: string[] };
   stack?: { key: string; msgs: Msg[] } };
 // The cards (a message, the sign-in, a call): transparent, the page draws the card with its shadow and asks for its height.

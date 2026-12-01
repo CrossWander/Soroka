@@ -139,7 +139,22 @@
   // A card left with the reply field open: after 2 minutes without a key, what is typed waits in "Replies" and the card goes,
   // so the cards after it come.
   // Not while the user waits on what they asked in the card: it holds the card (request()).
-  const stillHere = () => { clearTimeout(idle); if (replying) idle = setTimeout(() => { if (waiting) return stillHere(); const v = $('field').value.trim(); if (v) bridge.invoke('draft:keep', n, v); leave(); }, 120_000); };
+  const stillHere = () => { clearTimeout(idle); if (replying) idle = setTimeout(() => { if (waiting) return stillHere(); const v = $('field').value.trim(); if (v && !sample) bridge.invoke('draft:keep', n, v); leave(); }, 120_000); };
+  // The guide's example (sample): every button but ✕ says what it does on a real card instead of doing it — no AI, nothing sent,
+  // no chat opened. Capture phase: before the buttons' own handlers and the card's "open the chat".
+  let sample = false;
+  const explain = e => {
+    const b = e.target.closest('button');
+    if (!sample || b?.id === 'close' || e.target.matches('input')) return; // typing in the field is fine: Enter is caught below
+    e.stopPropagation(); e.preventDefault();
+    const what = b?.id || (b?.dataset.react ? 'react' : '');
+    const key = `guide.sample.${what}`;
+    say(t(key) === key ? t('guide.sample.other') : t(key));
+  };
+  card.addEventListener('click', explain, true);
+  card.addEventListener('keydown', e => {
+    if (sample && e.key === 'Enter' && e.target.matches('#field, #ask-field')) { e.stopPropagation(); e.preventDefault(); say(t('guide.sample.send')); }
+  }, true);
   function leave() {
     clearTimeout(timer);
     card.classList.add('leaving'); card.classList.remove('shown');
@@ -300,6 +315,8 @@
     (n ? $('m-actions') : $('actions')).replaceChildren(...buttons);
     if (n) $('actions').replaceChildren();
     life = t.life;
+    sample = !!t.sample;
+    if (sample) { $('open').hidden = true; $('reply').hidden = false; } // the reply field with ✨ in sight, as after "Reply"
     card.classList.remove('shown', 'leaving');
     requestAnimationFrame(async () => {
       await fit(); // + margins left for the shadow; the slide transform doesn't count
