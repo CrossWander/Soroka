@@ -419,7 +419,12 @@ export function newTeamsPage() {
 const watch = () => Promise.all([
   teams.watchChats(() => { log('unread chats changed'); void tick(); }), // the timer still checks if this fails
   teams.watchRings(onRing),
-  teams.watchToasts(x => log(`teams toast: ${x.kind} · ${x.title} · ${x.outline}`)), // what Teams shows in this page, to learn from
+  teams.watchToasts(x => { // what Teams shows in this page, to learn from
+    log(`teams toast: ${x.kind} · ${x.title} · ${x.outline}`);
+    // a mention (of the user, everyone, a group): Teams' toast came 5–10 min before the Activity check found it (log 11-25..12-01),
+    // so it reads Activity now; a few seconds for the feed to have it
+    if (/\b(mention|everyone|channel)-badge-icon/.test(x.outline)) setTimeout(() => { if (status !== 'ready') return; activityAt = 0; void checkActivity().catch(e => log('activity:', errorText(e))); }, 5000);
+  }),
   teams.watchCall(onCall),
   teams.watchSignIn(onSignIn),
   jiraLinks(),
