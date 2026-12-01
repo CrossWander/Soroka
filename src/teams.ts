@@ -28,7 +28,7 @@ const cdp = (method: string, params: object = {}) => within(wc.debugger.sendComm
 
 export function attach(contents: WebContents) {
   wc = contents;
-  wc.debugger.attach('1.3');
+  if (!wc.debugger.isAttached()) wc.debugger.attach('1.3'); // a call window's page coming back to the chats window has it still
 }
 // Call once a page is loaded (hangs before that): the hidden window then takes keyboard input.
 export const emulateFocus = () => cdp('Emulation.setFocusEmulationEnabled', { enabled: true });

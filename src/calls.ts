@@ -4,7 +4,7 @@ import * as teams from './teams';
 import { ui, handle, logged, log, errorText, serial, state, saveState } from './base';
 import { t } from './i18n';
 import { cardWindow, setRingCard } from './toast';
-import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack, APP_ICON, preload, TEAMS_PAGE } from './main';
+import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack, takeBack, APP_ICON, preload, TEAMS_PAGE } from './main';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -69,8 +69,9 @@ export function onCall(on: string) { // either page may report: the main one a c
   // looked at again a few seconds on: between the join screen and the call itself neither may be in the page for a moment
   // (a page that does not answer in 5 s counts as ended)
   else if (!on && callWin) setTimeout(() => void Promise.race([callPage?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teams.CALL_UI)})`),
-    new Promise(r => setTimeout(() => r(false), 5000))]).then(still => { if (!still) callWin?.close(); }, () => callWin?.close()), 3000);
+    new Promise(r => setTimeout(() => r(false), 5000))]).then(still => { if (!still) void endCall(); }, () => void endCall()), 3000);
 }
+let endCall = async () => { callWin?.close(); }; // the call window's own, set by popOutCall
 async function popOutCall(what: string) {
   log(`call: to its own window (${what})`);
   callSince = Date.now();
@@ -94,8 +95,10 @@ async function popOutCall(what: string) {
   // page's news of them (WebContents::DraggableRegionsChanged, has_frame) yet still keeps the mouse from the page where the
   // old ones were. The main window's header (Soroka's data-tb-bar, 48 px) went on taking it there: Teams' "Leave" and
   // "Share" answered only at their bottom edge (2026-11-26). One frame brings the page's news to Electron, a hidden window too.
+  let css = '';
   await Promise.all([
-    page.insertCSS('[data-tid="app-layout-area--nav"],[data-tid="title-bar"]{display:none!important}*{app-region:none!important}', { cssOrigin: 'user' }),
+    page.insertCSS('[data-tid="app-layout-area--nav"],[data-tid="title-bar"]{display:none!important}*{app-region:none!important}', { cssOrigin: 'user' })
+      .then(key => { css = key; }),
     teams.stopUi(), // still this page's: newTeamsPage attaches the next one
   ]).catch(() => {});
   await Promise.race([page.executeJavaScript('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'),
@@ -107,10 +110,27 @@ async function popOutCall(what: string) {
   fit();
   win.on('resize', fit);
   void page.executeJavaScript(`document.documentElement.removeAttribute('data-soroka-pick')`).catch(() => {}); // the call under "select a chat" (pickHint)
+  // The call over and the user at work in a chat here (a click or key in the last 2 minutes, none since in the chats window):
+  // the page goes on in the chats window, with the chat, the text typed, its scroll, instead of closing with this window.
+  // A click in the last 10 s before the end may be the hang-up itself: the one before it counts.
+  // Taken out first, its call-window rules off once there: in the chats window, with no frame, Electron takes its drag areas again.
+  let keyAt = 0, clickAt = 0, clickBefore = 0, kept = false, ended = false;
+  page.on('before-input-event', (_e, i) => { if (i.type === 'keyDown') keyAt = Date.now(); });
+  page.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseDown') { clickBefore = clickAt; clickAt = Date.now(); } });
+  endCall = async () => {
+    if (ended || win.isDestroyed()) return;
+    ended = true;
+    const now = Date.now(), usedAt = Math.max(keyAt, now - clickAt > 10_000 ? clickAt : clickBefore);
+    const chat = now - usedAt < 120_000 && await page.executeJavaScript(`!!document.querySelector('[id^="chat-header-"]')`).catch(() => false);
+    kept = !!chat && takeBack(view, usedAt, () => { win.off('resize', fit); win.contentView.removeChildView(view); });
+    if (kept) await page.removeInsertedCSS(css).catch(() => {});
+    log(`call: ended, ${kept ? 'the page goes on in the chats window' : chat ? 'the chats window was used since: closed' : 'no chat at work there: closed'}`);
+    win.close();
+  };
   // leaving: Teams' own hang-up first, so the others see it at once, then the page goes and its memory with it
   win.on('close', () => {
     state.callBounds = win.getNormalBounds(); saveState();
-    void page.executeJavaScript(`document.querySelector(${JSON.stringify(teams.LEAVE)})?.click()`).catch(() => {}) // "Leave", seen in a live call
+    if (!kept) void page.executeJavaScript(`document.querySelector(${JSON.stringify(teams.LEAVE)})?.click()`).catch(() => {}) // "Leave", seen in a live call
       .finally(() => setTimeout(() => page.close(), 1000));
   });
   win.on('closed', () => {
