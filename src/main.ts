@@ -664,7 +664,8 @@ export async function connect(openForLogin: boolean) {
       if (!own) reloadNow = false; // F5 on a sign-in page: no reload right after the sign-in
       if (status === 'login' || !(/^https:\/\/login\./.test(url) || late)) continue;
       status = 'login'; refreshTray();
-      if (openForLogin && !teamsWin.isVisible()) { opened = true; showTeams(); }
+      // shown already (the first run shows the window at once): the sign-in page is in sight, no "session ended" card over it
+      if (openForLogin) { if (!teamsWin.isVisible()) { opened = true; showTeams(); } }
       else toast({ title: t('toast.teamsLogin'), message: t('toast.teamsLoginText'), hint: t('toast.teamsLoginHint'), tone: 'error', long: true, click: showTeams });
     }
     if (opened) teamsWin.hide();
