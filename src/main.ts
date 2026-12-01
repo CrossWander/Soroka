@@ -23,6 +23,7 @@ import { ring, onRing, callWin, callPage, onCall, pickShare } from './calls';
 import { models, usable, modelFor, aiInfo, aiReady, mode, refreshAi, explainAi, line, when, variantsRequest, handoff, askAi, withContext, variants, checkModels, learnStyle } from './aiuse';
 import { showSummary, summaryRuns, windowSummary, asked, NONE, windowRequest, askFrom, range } from './summary';
 import './update';
+import './guide';
 
 // ---------- settings & state ----------
 const isText = (max: number) => (v: unknown) => typeof v === 'string' && v.length <= max;
@@ -139,6 +140,7 @@ export function refreshTray() {
       ? recent.map(r => ({ label: `${new Date(r.at).toTimeString().slice(0, 5)}  ${r.title}`.slice(0, 80), click: r.click, enabled: !!r.click }))
       : [{ label: t('tray.none'), enabled: false }] },
     { label: t('tray.settings'), click: () => showSettings() },
+    { label: t('tray.guide'), click: () => showSettings('guide') },
     { label: t('tray.reload'), click: () => ACTIONS.refresh() }, // F5 in the window; "Soroka ▾" had it before
     { type: 'separator' },
     { label: t('tray.state', { head, mode: doing }), enabled: false },
@@ -787,11 +789,14 @@ function draftsChanged() {
 // The settings cover the Teams window; the page lays its sections out in as many columns as fit.
 // Its view is transparent: the page fades in over Teams from its first frame and out before it goes (ui/settings.html);
 // Windows' buttons take its colours halfway through.
-export function showSettings(welcome = false) {
+// The first-run guide (ui/guide.html) is the same layer with its own page. at: the guide's step, or the settings' section.
+export let settingsPage: 'settings' | 'guide' = 'settings';
+export function showSettings(page: 'settings' | 'guide' = 'settings', at?: number | string) {
   showTeams(); // closes one open already: it comes back fresh, at the top
+  settingsPage = page;
   const view = settingsView = new WebContentsView({ webPreferences: { preload } });
   view.setBackgroundColor('#00000000');
-  view.webContents.loadFile(ui('settings.html'), { query: welcome ? { welcome: '1' } : {} });
+  view.webContents.loadFile(ui(`${page}.html`), { query: at === undefined ? {} : { at: String(at) } });
   teamsWin.contentView.addChildView(view);
   layout(); // its bounds
   view.webContents.focus();
@@ -801,6 +806,7 @@ export function showSettings(welcome = false) {
 export function closeSettings() {
   const view = settingsView;
   if (!view) return;
+  if (settingsPage === 'guide') saveState(); // the guide closed any way (✕, ⚙, the window hidden): state.json, so firstRun is over
   settingsView = null;
   layout();
   teamsPage.focus();
@@ -1438,7 +1444,7 @@ app.whenReady().then(async () => {
   });
   if (firstRun) showTeams(); // Teams' own loading screen at once, not ~5 s of nothing till Microsoft's sign-in page shows
   await serial(() => connect(true));
-  if (firstRun) showSettings(true); // after the sign-in: over the Teams page they would hide its sign-in form
+  if (firstRun) showSettings('guide'); // after the sign-in: over the Teams page they would hide its sign-in form
   startTimer();
   const count = pending().length;
   if (count) toast({ title: t('toast.waiting', { n: count }), message: t('toast.leftOver'), long: true, click: () => showDrafts(true) });

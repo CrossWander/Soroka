@@ -5,7 +5,7 @@ import * as teams from './teams';
 import { file, log, errorText, handle, settings } from './base';
 import { t } from './i18n';
 import { findMarks } from './handoff';
-import { APP_ICON, status, settingsView, toPanel } from './main';
+import { APP_ICON, status, settingsView, settingsPage, toPanel } from './main';
 
 // Issue keys found in messages open in Jira; nothing else is opened from here.
 // A web page in a window of the app, with Teams' session: Microsoft 365 opens signed in, and so does Jira once signed in there.
@@ -89,7 +89,7 @@ handle('jira:token', () => {
 });
 // Saves a token Jira takes for the address in the settings ('' removes it). Only from the settings page.
 handle('jira:tokenSet', async (e, value: unknown) => {
-  if (e.sender !== settingsView?.webContents) return;
+  if (e.sender !== settingsView?.webContents || settingsPage !== 'settings') return; // the guide shares the layer, not this
   if (value === '') fs.rmSync(JIRA_TOKEN, { force: true });
   else {
     const base = jiraBase(), token = String(value).trim();

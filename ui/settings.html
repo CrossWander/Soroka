@@ -37,7 +37,6 @@
   h2 { font-size: 20px; font-weight: 600; margin: 0; }
   #close { margin-left: auto; border: 0; font-size: 15px; padding: 2px 8px; color: var(--muted); background: transparent; }
   #close:hover { color: var(--fg); background: var(--hover); }
-  .welcome { border-left: 3px solid var(--accent); padding: 2px 10px; color: var(--muted); font-size: 13px; margin-bottom: 12px; }
   .intro { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
   /* a row: the name and one line of explanation on the left, the control on the right */
   .group { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
@@ -100,7 +99,6 @@
     <div class="inner">
       <header><h2 id="secTitle"></h2><button id="close" data-i18n-title="toast.close">✕</button></header>
       <section data-sec="general" data-name="set.sec.general">
-        <div class="welcome" id="welcome" data-i18n="set.welcome" hidden></div>
         <div class="group">
           <div class="row"><span class="text" data-i18n="set.language"></span>
             <span class="ctl"><select name="language"><option value="uk">Українська</option><option value="en">English</option><option value="ru">Русский</option></select></span></div>
@@ -226,7 +224,6 @@
   const $ = id => document.getElementById(id);
   const errorText = e => String(e.message || e);
   const spin = () => Object.assign(document.createElement('span'), { className: 'spin' }); // the AI takes a while: show it is working
-  $('welcome').hidden = !new URLSearchParams(location.search).has('welcome');
   let current = {}, models = {};
   // keep: a field whose value the user is still at (the one being typed in, or one the app turned down: fixed, not wiped)
   const show = (s, keep) => {
@@ -393,7 +390,8 @@
     b.dataset.sec = s.dataset.sec; b.onclick = () => open(s.dataset.sec);
     $('nav').append(b);
   }
-  open('general');
+  const at = new URLSearchParams(location.search).get('at'); // a section asked for (the guide's "how to connect" → ai)
+  open(sections.some(s => s.dataset.sec === at) ? at : 'general');
 </script>
 </body>
 </html>
