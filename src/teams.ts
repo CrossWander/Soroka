@@ -76,14 +76,19 @@ export const selfCheck = (): Promise<Record<string, boolean | null>> => run(() =
 });
 
 // Back to the chat list from Activity or Teams (the user's, or the app's own visit to Activity).
-export async function showChats() {
+export async function showChats(stop?: () => boolean) {
   if (await exists('[role="tree"]', 0)) return;
-  await click(CHAT_APP);
+  await click(CHAT_APP, 0, stop);
   if (!(await exists('[role="tree"]', 10_000))) throw fail(502, 'the chat list did not open');
 }
 
-// Real mouse click in the middle of the index-th match (negative index counts from the end).
-async function click(sel: string, index = 0) {
+// Soroka's own presses on their way: Electron reports each once to the page's 'before-mouse-event' like the user's (its keys it
+// does not), before the command returns (seen 2026-12-01). Counted, not timed: a user's click meanwhile is one press more.
+let ownPresses = 0;
+export const ownPress = () => ownPresses > 0 && (ownPresses--, true);
+// Real mouse click in the middle of the index-th match (negative index counts from the end). stop: the user went on meanwhile,
+// asked right before the press: a page just back from the page file answers in seconds, and the user's own click comes first.
+async function click(sel: string, index = 0, stop?: () => boolean) {
   const at = await run(({ sel, index }) => {
     const e = [...document.querySelectorAll(sel)].at(index);
     if (!e) return null;
@@ -92,8 +97,12 @@ async function click(sel: string, index = 0) {
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   }, { sel, index });
   if (!at) throw fail(404, `not found: ${sel}`);
-  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
-    await cdp('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+    const press = type === 'mousePressed';
+    if (press) { if (stop?.()) throw fail(409, 'the user went on'); ownPresses++; }
+    try { await cdp('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 }); }
+    finally { if (press) ownPresses = 0; } // reported by now; one never reported must not take the user's next click
+  }
 }
 
 const KEYS: Record<string, { key: string; code: string; windowsVirtualKeyCode: number; text?: string }> = {
@@ -786,12 +795,12 @@ const HEADER = `[id^="chat-header-"]${OUT}`;
 export const currentChatId =(): Promise<string | undefined> => run(h => document.querySelector(h)?.id.replace('chat-header-', ''), HEADER);
 const header = ([h, id]: string[]) => [...document.querySelectorAll(h)].some(e => e.id === `chat-header-${id}`);
 const isOpen = (c: ChatRef): Promise<boolean> => run(header, [HEADER, c.id]);
-export async function openChat<T extends ChatRef>(c: T) {
+export async function openChat<T extends ChatRef>(c: T, stop?: () => boolean) {
   if (await isOpen(c)) return c;
-  await showChats();
+  await showChats(stop);
   // right after load the list still shifts and a click can miss, so retry
   for (let attempt = 1; ; attempt++) {
-    await click(`[role="treeitem"][data-fui-tree-item-value$="|${c.id}"]`);
+    await click(`[role="treeitem"][data-fui-tree-item-value$="|${c.id}"]`, 0, stop);
     if (await waitFor(header, [HEADER, c.id], 5000)) break;
     if (attempt === 3) throw fail(502, `chat "${c.title}" did not open`);
   }
@@ -811,17 +820,24 @@ export const leftOff = (): Promise<LeftOff | undefined> => run(h => {
   return { id, spot: m && { mid: m.dataset.mid, at: Math.round(m.getBoundingClientRect().top - top) } };
 }, HEADER);
 // Back there: Teams opens a chat at its newest messages and loads older ones as the view nears the top, so it goes up
-// until the message is there (a few loads), then puts it where it was.
-export async function backTo(c: LeftOff) {
-  await openChat({ id: c.id, title: c.id });
-  for (let i = 0; c.spot && i < 8; i++, await sleep(700)) if (await run(({ mid, at }) => {
-    const v = document.querySelector('[data-tid="message-pane-list-viewport"]');
-    if (!v) return false;
-    const m = v.querySelector(`[data-mid="${CSS.escape(mid)}"]`);
-    if (!m) { v.scrollTop = 0; return false; }
-    v.scrollTop += m.getBoundingClientRect().top - v.getBoundingClientRect().top - at;
-    return true;
-  }, c.spot)) return;
+// until the message is there (a few loads), then puts it where it was. stop: the user went on (a click or key of theirs),
+// then theirs stays and it says false.
+export async function backTo(c: LeftOff, stop: () => boolean): Promise<boolean> {
+  try { await openChat({ id: c.id, title: c.id }, stop); } catch (e) { if (stop()) return false; throw e; }
+  for (let i = 0; c.spot && i < 8; i++, await sleep(700)) {
+    if (stop()) return false;
+    const r = await run(({ mid, at, id, h }) => {
+      if (document.querySelector(h)?.id !== `chat-header-${id}`) return 'away';
+      const v = document.querySelector('[data-tid="message-pane-list-viewport"]');
+      if (!v) return '';
+      const m = v.querySelector(`[data-mid="${CSS.escape(mid)}"]`);
+      if (!m) { v.scrollTop = 0; return ''; }
+      v.scrollTop += m.getBoundingClientRect().top - v.getBoundingClientRect().top - at;
+      return 'there';
+    }, { ...c.spot, id: c.id, h: HEADER });
+    if (r) return r === 'there';
+  }
+  return true;
 }
 // Soroka's own "nothing open" (a picture, a title, a line) over the self-chat a hidden window parks on, as Teams shows on
 // start; the parked chat's mark in the list goes too: its background, its brighter text and its "⋯", in the colour of a chat
