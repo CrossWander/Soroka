@@ -262,7 +262,23 @@ export const UI_CSS = `
   font-size: 10px !important; font-weight: 600 !important; line-height: 14px !important; padding: 0 5px !important; }
 .tb-btn .tb-dot { position: absolute !important; top: 3px !important; right: 3px !important; width: 8px !important; height: 8px !important; border-radius: 50% !important;
   background: var(--colorBrandForeground1, #5b5fc7) !important; }
-.tb-btn .tb-spin { position: absolute !important; top: 2px !important; right: 2px !important; width: 9px !important; height: 9px !important; }`;
+.tb-btn .tb-spin { position: absolute !important; top: 2px !important; right: 2px !important; width: 9px !important; height: 9px !important; }
+[data-tb-bubble] { position: fixed !important; z-index: 2147483647 !important; width: 340px !important; max-width: calc(100vw - 16px) !important; box-sizing: border-box !important;
+  padding: 14px 16px 12px !important; border-radius: 10px !important; border: 1px solid var(--colorNeutralStroke1, #e0e0e0) !important; app-region: no-drag !important;
+  background: var(--colorNeutralBackground1, #fff) !important; color: var(--colorNeutralForeground1, #242424) !important; box-shadow: 0 8px 28px rgba(0,0,0,.18) !important;
+  font: 13px/1.45 "Segoe UI", system-ui, sans-serif !important; display: flex !important; flex-direction: column !important; gap: 6px !important; }
+[data-tb-bubble]::after { content: "" !important; position: absolute !important; left: calc(var(--tb-arrow, 24px) - 7px) !important; width: 12px !important; height: 12px !important;
+  background: inherit !important; border: inherit !important; transform: rotate(45deg) !important; }
+[data-tb-bubble][data-tb-side="up"]::after { bottom: -7px !important; border-top-color: transparent !important; border-left-color: transparent !important; }
+[data-tb-bubble][data-tb-side="down"]::after { top: -7px !important; border-bottom-color: transparent !important; border-right-color: transparent !important; }
+.tb-b-head { font-size: 12px !important; color: var(--colorNeutralForeground3, #616161) !important; }
+.tb-b-title { font-size: 15px !important; font-weight: 600 !important; }
+.tb-b-text { color: var(--colorNeutralForeground2, #424242) !important; }
+.tb-b-row { display: flex !important; align-items: center !important; justify-content: flex-end !important; gap: 8px !important; margin-top: 4px !important; }
+.tb-b-row button { appearance: none !important; margin: 0 !important; font: inherit !important; font-size: 13px !important; border-radius: 6px !important; padding: 6px 14px !important; cursor: pointer !important; }
+.tb-b-plain { border: 0 !important; background: transparent !important; color: var(--colorNeutralForeground3, #616161) !important; margin-right: auto !important; }
+.tb-b-second { border: 1px solid var(--colorNeutralStroke1, #e0e0e0) !important; background: transparent !important; color: var(--colorNeutralForeground1, #242424) !important; }
+.tb-b-main { border: 0 !important; background: var(--colorBrandBackground, #5b5fc7) !important; color: var(--colorNeutralForegroundOnBrand, #fff) !important; font-weight: 600 !important; }`;
 const ACT = 'tbAct', BAR = 'tbBar';
 export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: (bar: Bar | null) => void) {
   await bind(ACT, payload => { if (UI_ACTS.includes(payload)) onAct(payload as UiAct); });
@@ -390,6 +406,58 @@ export const stopUi = (): Promise<void> => run(() => {
   document.querySelectorAll('[data-tb-chips], [data-tb-group], [data-tb-logo]').forEach(e => e.remove());
   document.querySelectorAll('[data-tb-bar]').forEach(e => e.removeAttribute('data-tb-bar'));
 });
+
+// ---------- the first-run guide's pointers (src/guide.ts) ----------
+// One bubble beside the first visible match of anchor — one of Soroka's own elements, never Teams' markup: above it in the
+// page's lower half (the buttons over the compose box), below it in the upper (▤ ⚙ in the header). Only the bubble takes
+// clicks, and it leaves the caret where it is. It follows its anchor as Teams re-renders (by selector: the row is rebuilt for
+// another chat), and goes, reporting close, when the anchor is gone for a second. false: no such element, nothing drawn.
+export type Bubble = { anchor: string; head: string; title: string; text: string; next: string; close: string; sample?: string };
+export type GuideAct = 'next' | 'close' | 'sample';
+const GUIDE = 'tbGuide';
+export const watchGuide = (onAct: (act: GuideAct) => void) =>
+  bind(GUIDE, payload => { if (payload === 'next' || payload === 'close' || payload === 'sample') onAct(payload); });
+export const guideBubble = (b: Bubble | null): Promise<boolean> => run(([b, name]) => {
+  const w = window as any;
+  clearInterval(w.__tbBubble);
+  document.querySelectorAll('[data-tb-bubble]').forEach(e => e.remove());
+  if (!b) return true;
+  const find = () => [...document.querySelectorAll(b.anchor)].find(e => e.getClientRects().length);
+  if (!find()) return false;
+  const el = (tag: string, cls: string, text = '', act = '') => {
+    const e = document.createElement(tag);
+    e.className = cls; e.textContent = text;
+    if (act) { (e as HTMLButtonElement).type = 'button'; e.dataset.tbGuide = act; }
+    return e;
+  };
+  const box = el('div', '');
+  box.setAttribute('data-tb-bubble', ''); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', b.title);
+  const row = el('div', 'tb-b-row');
+  row.append(el('button', 'tb-b-plain', b.close, 'close'), ...(b.sample ? [el('button', 'tb-b-second', b.sample, 'sample')] : []), el('button', 'tb-b-main', b.next, 'next'));
+  box.append(el('div', 'tb-b-head', b.head), el('div', 'tb-b-title', b.title), el('div', 'tb-b-text', b.text), row);
+  const done = (act: string) => { clearInterval(w.__tbBubble); box.remove(); w[name]?.(act); };
+  box.addEventListener('mousedown', e => e.preventDefault()); // the caret stays in the box
+  box.addEventListener('click', e => {
+    const act = ((e.target as Element).closest('button') as HTMLElement | null)?.dataset.tbGuide;
+    if (act === 'sample') w[name]?.(act); else if (act) done(act);
+  });
+  document.body.append(box);
+  let lost = 0;
+  const place = () => {
+    const a = find();
+    if (!a) { if (++lost > 4) done('close'); return; }
+    lost = 0;
+    const r = a.getBoundingClientRect(), bw = box.offsetWidth, bh = box.offsetHeight, up = r.top + r.height / 2 > innerHeight / 2;
+    const left = Math.min(Math.max(8, up ? r.left : r.right - bw), innerWidth - bw - 8);
+    box.style.setProperty('left', `${left}px`, 'important');
+    box.style.setProperty('top', `${up ? r.top - bh - 12 : r.bottom + 12}px`, 'important');
+    box.style.setProperty('--tb-arrow', `${Math.min(Math.max(18, r.left + r.width / 2 - left), bw - 18)}px`);
+    box.dataset.tbSide = up ? 'up' : 'down';
+  };
+  place();
+  w.__tbBubble = setInterval(place, 250);
+  return true;
+}, [b, GUIDE]);
 
 // ---------- calls: an incoming call, or a meeting that started, as Teams shows it in its page ----------
 // Teams' toast for them, at the bottom right, marks its parts with data-testid (its notifications app, read in its bundle):

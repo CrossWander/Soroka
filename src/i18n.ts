@@ -524,6 +524,10 @@ const S: Record<string, [string, string, string]> = {
   'guide.s4.title': ['Готово', 'Done', 'Готово'],
   'guide.s4.text': ['Мова, тема, фільтри, «Не в ШІ» та решта тонких налаштувань — у ⚙. Цей путівник можна відкрити знову з меню значка в треї.', 'Language, theme, filters, “Not to AI” and the other fine settings are in ⚙. You can open this guide again from the tray icon’s menu.', 'Язык, тема, фильтры, «Не в ИИ» и остальные тонкие настройки — в ⚙. Этот путеводитель можно открыть снова из меню значка в трее.'],
   'guide.settings': ['Налаштування', 'Settings', 'Настройки'],
+  'guide.b1.title': ['Кнопки ШІ — тут, над полем вводу', 'The AI buttons are here, above the compose box', 'Кнопки ИИ — здесь, над полем ввода'],
+  'guide.b1.text': ['Запропонувати відповідь на останнє повідомлення, покращити ваш текст перед відправкою або підсумувати чат. Нічого не надсилається без вашого кліку.', 'Suggest a reply to the last message, polish your text before sending, or summarize the chat. Nothing is sent without your click.', 'Предложить ответ на последнее сообщение, улучшить ваш текст перед отправкой или сделать выжимку чата. Ничего не отправляется без вашего клика.'],
+  'guide.b2.title': ['▤ — відповіді та підсумки', '▤ — replies and summaries', '▤ — ответы и выжимки'],
+  'guide.b2.text': ['Тут картки відповідей, що чекають, підсумок чату і «Що я пропустив» — коротко про все непрочитане. ⚙ поруч — налаштування.', 'Here: the reply cards waiting for you, the chat summary and “What did I miss” — everything unread in brief. ⚙ next to it: the settings.', 'Здесь карточки ответов, которые ждут, выжимка чата и «Что я пропустил» — коротко обо всём непрочитанном. ⚙ рядом — настройки.'],
 };
 
 let lang: Lang = 'en';

@@ -1,7 +1,9 @@
 // The first-run guide (ui/guide.html): what Soroka adds to Teams, with its switches. Shown once after the first sign-in
 // (base.ts firstRun) and from the tray. Its switches save through settings:set, as the settings page does.
-import { handle, settings } from './base';
+import { handle, log, errorText, serial, settings } from './base';
 import { aiInfo, aiReady } from './aiuse';
+import * as teams from './teams';
+import { t } from './i18n';
 import { showSettings, closeSettings } from './main';
 
 handle('guide:get', () => ({
@@ -12,4 +14,35 @@ handle('guide:get', () => ({
 // Either way closeSettings remembers the guide was closed (main.ts).
 handle('guide:close', (_e, to?: unknown) => {
   if (to === 'settings' || to === 'ai') showSettings('settings', to === 'ai' ? 'ai' : undefined); else closeSettings();
+});
+
+// Step 3: bubbles on the window itself, one at a time, at Soroka's own buttons; then the guide's last step
+const bubbles = (): teams.Bubble[] => {
+  const common = { head: t('guide.of', { n: 3, total: 4 }), next: t('guide.next'), close: t('toast.close') };
+  return [
+    { ...common, anchor: '[data-tb-chips]', title: t('guide.b1.title'), text: t('guide.b1.text') },
+    { ...common, anchor: '[data-tb-group]', title: t('guide.b2.title'), text: t('guide.b2.text') },
+  ];
+};
+let at = 0;
+async function point(i: number): Promise<void> {
+  at = i;
+  const b = bubbles()[i];
+  if (!b) return showSettings('guide', 4);
+  // the buttons over the box come up a moment after a chat opens: up to 3 s for them; a missing one is skipped
+  for (const end = Date.now() + (i === 0 ? 3000 : 0); ; await new Promise(r => setTimeout(r, 250))) {
+    if (await teams.guideBubble(b).catch(() => false)) return;
+    if (Date.now() >= end) return point(i + 1);
+  }
+}
+const onAct = (act: teams.GuideAct) => {
+  if (act === 'next') void point(at + 1).catch(e => log('guide:', errorText(e)));
+};
+// the layer goes, so the window shows; a chat is opened (the self-chat) when none is, for the buttons over its box
+handle('guide:where', () => {
+  closeSettings();
+  void serial(async () => {
+    await teams.watchGuide(onAct);
+    if (!(await teams.currentChatId())) { await teams.showChats(); await teams.openChat(await teams.selfChat()); }
+  }).then(() => point(0)).catch(e => { log('guide:', errorText(e)); showSettings('guide', 4); });
 });
