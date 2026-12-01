@@ -22,12 +22,14 @@ export function corner(win: BrowserWindow, height: number, above = 0) {
   win.setBounds({ width: CARD, height: h, x: wa.x + wa.width - CARD, y: Math.max(wa.y, wa.y + wa.height - h - above) });
 }
 // The call card (calls.ts) stands in the same corner as the others, above them: the sign-in card at the bottom, the message
-// card over it, the call on top. It moves as they come, change height and go.
+// card over it, the call on top. They move as one comes, changes height or goes: the message card too, or a sign-in card
+// gone from under it left it up there, and the call card came down over it.
 let ringCard: { win: BrowserWindow; height: number } | null = null;
 export function placeRing() {
+  const shown = (w: BrowserWindow | null) => (w && !w.isDestroyed() && w.isVisible() ? w.getBounds().height : 0);
+  if (shown(toastWin)) corner(toastWin!, shown(toastWin), shown(signInCard));
   if (!ringCard || ringCard.win.isDestroyed()) return;
-  const under = [signInCard, toastWin].reduce((h, w) => h + (w && !w.isDestroyed() && w.isVisible() ? w.getBounds().height : 0), 0);
-  corner(ringCard.win, ringCard.height, under);
+  corner(ringCard.win, ringCard.height, shown(signInCard) + shown(toastWin));
 }
 export function setRingCard(win: BrowserWindow | null, height = 0) {
   ringCard = win ? { win, height } : null;
