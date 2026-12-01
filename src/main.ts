@@ -1,7 +1,7 @@
 // Soroka: tray app that keeps Teams web in a hidden window, tells the user about personal messages and @mentions,
 // suggests replies and chat summaries with the AI of the user's own subscription (Claude Code, Codex, Gemini… on this
 // computer), and sends only what the user approves.
-import { app, BrowserWindow, Menu, Tray, WebContentsView, clipboard, dialog, nativeImage, nativeTheme, net, screen, session, shell, systemPreferences } from 'electron';
+import { app, BaseWindow, BrowserWindow, Menu, Tray, WebContentsView, clipboard, dialog, nativeImage, nativeTheme, net, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -280,6 +280,37 @@ function createTeamsWindow() {
     'https://res.cdn.office.net/admincenter/admin-main/floodgate/*', // the surveys
     'https://admin.microsoft.com/api/instrument/*', // the surveys' own reports
   ] }, (_d, done) => done({ cancel: true }));
+  // Downloads: Chromium writes a file in %TEMP% and at the end moves it into place. The user's antivirus (ESET) lets an
+  // unsigned program write into Desktop and Downloads but not move a file there: every download stopped at that move,
+  // interrupted at 0 bytes, nothing saved (2026-11-27; a signed program, Chrome or PowerShell, may). So the file comes
+  // into the app's own folder, where the move is allowed, and is copied to where the user saves it, in the app's own
+  // "Save as" shown meanwhile. A download's address goes to the log by its host only: it may carry a token.
+  const staged = path.join(data, 'downloads');
+  fs.rmSync(staged, { recursive: true, force: true }); // what a quit in the middle of a download left there
+  let lastDir = '';
+  ses.on('will-download', (_e, item, wc) => {
+    const what = `${item.getMimeType() || '?'} from ${URL.parse(item.getURL())?.host || item.getURL().split(':')[0]}, ${wc === teamsPage ? 'the Teams page' : wc ? 'another page' : 'no page'}`;
+    const temp = path.join(staged, crypto.randomUUID(), item.getFilename()); // a folder each: the file keeps its own name
+    fs.mkdirSync(path.dirname(temp), { recursive: true });
+    item.setSavePath(temp);
+    log(`download: started (${what}), ${item.getTotalBytes()} bytes`);
+    let target: string | null | undefined, finished = ''; // target: undefined while the user chooses, null if not saved
+    const drop = () => fs.rm(path.dirname(temp), { recursive: true, force: true }, () => {});
+    const settle = () => {
+      if (target === undefined || !finished) return;
+      if (!target || finished !== 'completed') return drop();
+      fs.copyFile(temp, target, err => { log(`download: ${err ? `not copied to the chosen place: ${errorText(err)}` : 'saved'} (${what})`); drop(); });
+    };
+    const options = { defaultPath: path.join(lastDir || app.getPath('downloads'), item.getFilename()) }, owner = BaseWindow.getFocusedWindow();
+    void (owner ? dialog.showSaveDialog(owner, options) : dialog.showSaveDialog(options)).then(r => {
+      target = r.canceled || !r.filePath ? null : r.filePath;
+      if (target) lastDir = path.dirname(target);
+      else if (!finished) item.cancel();
+      settle();
+    });
+    item.on('updated', (_e, state) => { if (state === 'interrupted') log(`download: interrupted at ${item.getReceivedBytes()} bytes (${what})`); });
+    item.once('done', (_e, state) => { finished = state; log(`download: ${state}, ${item.getReceivedBytes()} of ${item.getTotalBytes()} bytes (${what})`); settle(); });
+  });
   // Microsoft's sign-in keeps the user signed in with session cookies: a browser restores them after a restart, Electron
   // dropped them, and once Teams' day-long token ran out the user signed in again. Kept for 90 days in the session's own
   // encrypted store, as the browser keeps them (renewed on every sign-in); Microsoft's own persistent one lasts as long.
