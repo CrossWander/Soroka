@@ -62,7 +62,9 @@ export type Settings = { wakeMode: string; draftModel: string; summaryModel: str
 export const OPTIONS: Record<string, unknown[]> = { wakeMode: ['notify', 'drafts', 'monitor'], language: i18n.LANGS, remindAfter: ['', '60', '240', '1440'],
   followUpAfter: ['', '60', '240', '1440'], theme: ['', 'light', 'dark'], links: ['', 'browser'],
   webChat: ['', ...Object.keys(ai.WEB)], handoffKeep: ['1', '24', '168'] };
-export const firstRun = !fs.existsSync(file('settings.json'));
+// The first start on this computer: settings.json alone missed a user who never changed a setting (only updateSettings
+// writes it), and they got the first-run welcome on every start.
+export const firstRun = !fs.existsSync(file('settings.json')) && !fs.existsSync(file('state.json'));
 export const settings = readJson<Settings>('settings.json', { wakeMode: 'notify', draftModel: 'claude:claude-haiku-5-5', summaryModel: 'claude:claude-opus-5-5',
   label: true, autostart: false, summaryBackground: true, style: '', language: '', // language '' = the system's, resolved at start
   onlyFrom: '', keywords: '', quietFrom: '', quietTo: '', digestAt: '', jiraUrl: '',

@@ -1436,6 +1436,7 @@ app.whenReady().then(async () => {
       toast({ title: t('toast.expires'), message: t('toast.until', { date: new Date(Date.parse(c.expiresAt!)).toLocaleString(i18n.current().locale) }), long: true,
         actions: [{ label: t('act.renew'), run: () => ai.login('claude') }] });
   });
+  if (firstRun) showTeams(); // Teams' own loading screen at once, not ~5 s of nothing till Microsoft's sign-in page shows
   await serial(() => connect(true));
   if (firstRun) showSettings(true); // after the sign-in: over the Teams page they would hide its sign-in form
   startTimer();
