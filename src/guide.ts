@@ -49,11 +49,15 @@ const onAct = (act: teams.GuideAct) => {
   if (act === 'next') void point(at + 1).catch(e => log('guide:', errorText(e)));
   if (act === 'sample') showSample();
 };
-// the layer goes, so the window shows; a chat is opened (the self-chat) when none is, for the buttons over its box
+// the layer goes, so the window shows; a chat is opened (the self-chat) when none is in sight — none open, or the parked one
+// under Soroka's "on watch" cover (leftOff is empty there), which goes — for the buttons over its box. A chat that would not
+// open only skips the first bubble: ▤ needs none.
 handle('guide:where', () => {
   closeSettings();
   void serial(async () => {
     await teams.watchGuide(onAct);
-    if (!(await teams.currentChatId())) { await teams.showChats(); await teams.openChat(await teams.selfChat()); }
+    try {
+      if (!(await teams.leftOff())) { await teams.showChats(); await teams.openChat(await teams.selfChat()); await teams.pickHint(null); }
+    } catch (e) { log('guide: no chat for the AI buttons:', errorText(e)); }
   }).then(() => point(0)).catch(e => { log('guide:', errorText(e)); showSettings('guide', 4); });
 });
