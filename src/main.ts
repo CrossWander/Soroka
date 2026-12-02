@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import * as teams from './teams';
+import * as store from './store';
 import * as icon from './icon';
 import * as ai from './ai';
 import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, renderChat, writeHandoff, type ChatLine, type Talk } from './handoff';
@@ -610,6 +611,17 @@ export const inChat = async <T>(chatId: string | undefined, fn: (before?: string
     try { return await fn(before); } finally { await restoreChat(before && before !== chatId ? before : undefined); }
   });
 };
+// A chat's history from Teams' local data (store.ts): no chat opened, so none marked read and the user's view stays; Teams
+// gives its pictures only to an open chat, so each says it is there in the text. The screen as before when the store is off.
+// cacheFrom: fewer than asked, and Teams keeps nothing older here. held: the caller holds the page already (inside inChat)
+type HistoryOpts = { since?: number; afterMine?: boolean; veil?: string; signal?: AbortSignal; held?: boolean };
+export async function readHistory(c: Pick<teams.Chat, 'id' | 'title'>, n: number, { veil, signal, held, ...opts }: HistoryOpts = {}): Promise<{ msgs: teams.Message[]; cacheFrom?: number }> {
+  if (!held) await chatsBack(); // a call took the page: it loads again, as for reading on screen
+  const got = await store.history(c, n, opts);
+  if (got) return { ...got, msgs: got.msgs.map(({ images, ...m }) => (images?.length ? { ...m, text: [m.text, ...images.map(() => t('img.marker'))].filter(Boolean).join(' ') } : m)) };
+  const screen = () => teams.history(c, n, { ...opts, veil, signal });
+  return { msgs: await (held ? screen() : inChat(c.id, screen)) };
+}
 // A call takes the Teams page to its own window (calls.ts popOutCall). The main window's new page waits unloaded: a second
 // Teams is ~0.7 GB more for the whole call (2.1 GB with both, seen 2026-11-24). It loads when the window opens, when a card or
 // a Claude session needs the chats, or when the call ends; messages that came meanwhile are still unread there, and come then.
@@ -710,6 +722,7 @@ export async function connect(openForLogin: boolean) {
     log(`back after the load: ${back === true ? 'on the chat left' : back === false ? 'not, the user went on first' : back}`);
   }
   else await restoreChat(); // hidden, Teams opened the chat last in view, whose new messages it would read unseen: park
+  store.reset(); // a new page: its local data is tried afresh
   status = 'ready'; refreshTray();
   loadedAt = Date.now(); loadedMB = 0;
   log('connected');
@@ -1278,16 +1291,16 @@ handle('draft:suggest', async (_e, n: string, hint: unknown) => {
   const d = state.drafts[String(n)];
   return { variants: d?.variants ?? [], error: d?.status === 'pending' ? d.error : t('err.handled') }; // answered meanwhile: say so, not nothing
 });
-// A message Teams' preview cut ends with "…": its whole text is in the chat, read on the user's click (Teams then marks the
-// chat read). Matched by its beginning, among the chat's last 30 messages; one not found stays as it is.
+// A message Teams' preview cut ends with "…": its whole text is in the chat, read on the user's click (read on screen, Teams
+// then marks the chat read). Matched by its beginning, among the chat's last 30 messages; one not found stays as it is.
 // A short one ending with "…" is whole as it is (the preview cuts at ~110 characters, the author's name included).
 const cut = (m: Msg) => m.text.length >= 50 && m.text.endsWith('…');
 async function wholeMsgs(n: string) {
   if (toastDraft === n) keepCard(); // the user waits on its card: it stays, as when typing in it
   const d = state.drafts[n];
   if (!d?.msgs?.some(cut)) return d?.msgs ?? [];
-  const read = await working(t('busy.reading', { title: d.title }), () =>
-    inChat(d.chatId, () => teams.history({ id: d.chatId, title: d.title }, 30, { veil: t('veil.reading', { title: d.title }) })))
+  const { msgs: read } = await working(t('busy.reading', { title: d.title }), () =>
+    readHistory({ id: d.chatId, title: d.title }, 30, { veil: t('veil.reading', { title: d.title }) }))
     .catch(e => { log('whole text:', errorText(e)); throw new Error(t('err.whole')); });
   for (const m of (d.msgs ?? []).filter(cut)) { // the card was closed in "Replies" meanwhile: nothing to fill
     const head = teams.plain(m.text.slice(0, -1));

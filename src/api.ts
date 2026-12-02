@@ -5,7 +5,7 @@ import * as teams from './teams';
 import { TOKEN, log, errorText, serial, settings, state, type Draft } from './base';
 import { aiSkipped, skippedAuthor, authorOf, skipDraft, wanted, notToAi, forAi } from './filters';
 import { t } from './i18n';
-import { status, inChat, withLabel, addDraft, showDrafts, chatsBack } from './main';
+import { status, inChat, readHistory, withLabel, addDraft, showDrafts, chatsBack } from './main';
 import { windowAnswer } from './summary';
 import { toast, confirmSend } from './toast';
 
@@ -74,7 +74,7 @@ export function startApi() {
         const n = Math.min(Number(url.searchParams.get('n') ?? 20), 500);
         const c = await serial(() => teams.findChat(part!));
         notToAi(c.title);
-        return json(res, 200, { chat: c.title, messages: forAi(await inChat(c.id, () => teams.history(c, n))) });
+        return json(res, 200, { chat: c.title, messages: forAi((await readHistory(c, n)).msgs) });
       }
       if (route === 'GET /summary') { // the same summary the app's window shows
         const part = url.searchParams.get('chat');

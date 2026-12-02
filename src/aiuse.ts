@@ -4,10 +4,11 @@ import * as teams from './teams';
 import * as ai from './ai';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { log, errorText, state, saveState, settings, type Draft } from './base';
+import { log, errorText, state, saveState, settings, serial, type Draft } from './base';
 import { aiSkipped, notToAi, forAi } from './filters';
 import { toast } from './toast';
-import { teamsWin, refreshTray, toPanel, showSettings, updateSettings, inChat } from './main';
+import { teamsWin, refreshTray, toPanel, showSettings, updateSettings, inChat, readHistory } from './main';
+import * as store from './store';
 
 // Until "Refresh" asks Claude Code: the models a plan includes as of 2026-11 (Fable 5.1 needs paid usage credits).
 const MODELS = ['claude:claude-opus-5-5', 'claude:claude-sonnet-5-5', 'claude:claude-haiku-5-5'];
@@ -182,7 +183,7 @@ export async function askAi(req: Request, key: 'draftModel' | 'summaryModel', si
 }
 
 // The chat's last messages for the AI, read once per card.
-export const withContext = async (d: Draft) => { if (!d.context?.length) d.context = forAi(await inChat(d.chatId, () => teams.history({ id: d.chatId, title: d.title }, 15))).map(line); };
+export const withContext = async (d: Draft) => { if (!d.context?.length) d.context = forAi((await readHistory({ id: d.chatId, title: d.title }, 15)).msgs).map(line); };
 export async function variants(d: Draft, hint: string, auto: boolean) {
   const req = variantsRequest(d, hint);
   const out = await askAi(req, 'draftModel', undefined, auto);
@@ -209,15 +210,16 @@ export async function checkModels(ids = aiInfo.filter(i => i.ready).map(i => i.i
 }
 
 // "Learn my style": the user's own messages from recent chats that are already read (opening an unread one would mark it read).
+// Read on screen, the page is held for all the chats; from Teams' local data nothing opens.
 export async function learnStyle() {
-  const mine = await inChat(undefined, async () => {
+  const held = store.state() !== 'ok';
+  const load = async () => {
     const texts: string[] = [];
-    for (const c of (await teams.chatList()).filter(c => !c.unread && (c.type === 'direct' || c.type === 'group') && !aiSkipped(c.title)).slice(0, 8)) {
-      await teams.openChat(c);
-      texts.push(...(await teams.lastMessages(60)).filter(m => m.mine && m.text).map(m => m.text));
-    }
+    for (const c of (await (held ? teams.chatList() : serial(teams.chatList))).filter(c => !c.unread && (c.type === 'direct' || c.type === 'group') && !aiSkipped(c.title)).slice(0, 8))
+      texts.push(...(await readHistory(c, 60, { held })).msgs.filter(m => m.mine && m.text).map(m => m.text));
     return texts;
-  });
+  };
+  const mine = held ? await inChat(undefined, load) : await load();
   if (mine.length < 5) throw new Error(t('err.fewMessages'));
   return askAi({ system: 'From the author\'s messages, describe their manner of writing for another model that will write on their behalf: '
       + 'tone, length, formal or informal address, languages, humour, emoji, typical phrases. 4–7 short points, up to 700 characters, '
