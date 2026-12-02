@@ -541,9 +541,12 @@ function comeBack() {
 }
 // A call rings or goes on: reloading the page would drop it.
 const calling = async () => !!ring || teamsPage.isCurrentlyAudible() || await teams.inCall().catch(() => false);
-let loadedAt = 0;
+// loadedMB: the Teams page's size a minute after its load, what a low-memory Soroka measures its growth from
+let loadedAt = 0, loadedMB = 0;
 const openInTeams = (chatId: string) => { opening = () => teams.openChat({ id: chatId, title: chatId }); showTeams(); };
 export const windowInUse = () => teamsWin.isVisible() && !teamsWin.isMinimized();
+// the Teams page's private bytes, MB: what a trim leaves, and what grows over a day
+const pageMB = () => Math.round((app.getAppMetrics().find(m => m.pid === teamsPage.getOSProcessId())?.memory.privateBytes ?? 0) / 1024);
 // What a hidden Soroka does not touch leaves RAM for the page file, as the Teams app does in the background (Windows only):
 // measured 1.6 GB of RAM down to ~150 MB, growing back slowly; the window opens a moment slower after. During a call only
 // the other pages: the chats page is a second Teams, ~800 MB.
@@ -693,7 +696,7 @@ export async function connect(openForLogin: boolean) {
   }
   else await restoreChat(); // hidden, Teams opened the chat last in view, whose new messages it would read unseen: park
   status = 'ready'; refreshTray();
-  loadedAt = Date.now();
+  loadedAt = Date.now(); loadedMB = 0;
   log('connected');
   setTimeout(() => void checkTeams(true), 10_000); // once the chat list has drawn
 }
@@ -1122,7 +1125,15 @@ async function tick() {
   ticking = true;
   try {
     if (!(await teams.ready(10_000)) && !(await calling())) { log('session lost, reconnecting'); await serial(() => connect(false)); return; } // a moment of redrawing is no lost session
-    if (!windowInUse() && Date.now() - loadedAt > 3 * 3600_000 && !(await calling())) { await serial(() => connect(false)); return; } // fresh page every 3 h
+    // low on memory: also when it grew 300 MB past its size after the load (700 → 1100 MB over a day and calls, in the log);
+    // measured from its own size, as that differs by computer and account
+    const mb = lowMemory ? pageMB() : 0;
+    if (lowMemory && !loadedMB && Date.now() - loadedAt > 60_000) loadedMB = mb; // settled after the load
+    const grown = loadedMB > 0 && mb > loadedMB + 300;
+    if (!windowInUse() && (Date.now() - loadedAt > 3 * 3600_000 || grown) && !(await calling())) { // fresh page every 3 h
+      if (grown) log(`reload: Teams page ${mb} MB (${loadedMB} after the load)`);
+      await serial(() => connect(false)); return;
+    }
     setDnd(await teams.myStatus().catch(() => ''));
     remind();
     if (mode() === 'drafts' && teamsWin.isFocused()) return; // drafts mode opens chats: not under the user's hands
