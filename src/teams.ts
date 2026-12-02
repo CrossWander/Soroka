@@ -246,6 +246,10 @@ export const UI_CSS = `
 @keyframes tb-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .tb-spin { animation-duration: 3s !important; } }
 [data-tb-bar], [data-tb-bar] * { app-region: drag !important; }
+/* Teams' loading screen and the title bar it has before it loads mark themselves drag areas, the screen over the whole page
+   (for its desktop app's frame; seen 2026-12-02). The area outlived them: on Microsoft's sign-in page that followed, every
+   click moved the window and none reached the page */
+#loading-screen, #loading-screen *, #pre-core-title-bar, #pre-core-title-bar * { app-region: no-drag !important; }
 [data-tb-bar] :is(button, a, input, textarea, select, [role="button"], [role="search"], [role="combobox"], [role="menuitem"], [role="tab"], [contenteditable="true"]),
 [data-tb-bar] :is(button, a, input, textarea, select, [role="button"], [role="search"], [role="combobox"], [role="menuitem"], [role="tab"], [contenteditable="true"]) * { app-region: no-drag !important; }
 /* clear of Windows' buttons where the page reaches under them: computed from the page's own width (100vw) in the frame it
