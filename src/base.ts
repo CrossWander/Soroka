@@ -2,6 +2,7 @@
 // the cards' state, the local API's token and the queue of the Teams page.
 import { app, ipcMain, nativeTheme } from 'electron';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,10 @@ if (fs.existsSync(path.join(legacy, 'settings.json')) && !fs.existsSync(path.joi
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.disableHardwareAcceleration(); // nothing here needs the GPU process
 app.commandLine.appendSwitch('lang', 'ru-RU'); // the app's own Teams UI language; selectors don't depend on it
+// A computer of 8 GB or less (Windows counts a bit under 8 of 8), where Soroka's ~800 MB are felt: Chromium's settings for
+// weak devices, ~80 MB less (measured); main.ts does more (tick, trimRam). SOROKA_LOW_MEMORY=1 turns it on anywhere.
+export const lowMemory = os.totalmem() <= 8.5 * 2 ** 30 || process.env.SOROKA_LOW_MEMORY === '1';
+if (lowMemory) app.commandLine.appendSwitch('enable-low-end-device-mode');
 
 export const data = app.getPath('userData');
 export const file = (name: string) => path.join(data, name);

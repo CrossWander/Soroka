@@ -3,6 +3,7 @@
 // computer), and sends only what the user approves.
 import { app, BaseWindow, BrowserWindow, Menu, Tray, WebContentsView, clipboard, dialog, nativeImage, nativeTheme, net, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import * as teams from './teams';
@@ -12,7 +13,7 @@ import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, renderCha
 import * as agents from './agents';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { data, file, ui, ownPage, log, writeJson, errorText, handle, logged, OPTIONS, firstRun, state, saveState, waiting, pending, serial, settings, type Settings, type Draft, type Msg } from './base';
+import { data, file, ui, ownPage, log, writeJson, errorText, handle, logged, OPTIONS, firstRun, state, saveState, waiting, pending, serial, settings, lowMemory, type Settings, type Draft, type Msg } from './base';
 import { aiSkipped, skippedAuthor, notToAi, forAi, hhmm, quiet, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft } from './filters';
 import { badge } from './badge';
 import { signInAsked, onSignIn, signIn } from './signin';
@@ -1446,6 +1447,7 @@ app.whenReady().then(async () => {
   app.dock?.hide();
   if (!settings.language) settings.language = i18n.systemLang(app.getSystemLocale()); // saved with the next settings change
   i18n.setLang(settings.language as i18n.Lang);
+  if (lowMemory) log(`low memory mode: RAM ${(os.totalmem() / 2 ** 30).toFixed(1)} GB`);
   tray = new Tray(image(16, { grey: true }));
   tray.on('click', showTeams);
   createTeamsWindow();
