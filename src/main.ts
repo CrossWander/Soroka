@@ -1183,16 +1183,20 @@ async function tick() {
   } catch (e) { log('tick:', errorText(e)); }
   finally { ticking = false; if (again) { again = false; void tick(); } }
 }
-// Mentions in channels come through Teams' Activity feed: read when its button shows a number, or every 10 minutes.
-// Reading switches the Teams page to Activity for a moment, so never under the user's hands, and not in quiet hours
-// (what comes meanwhile is announced after them). The first read only remembers what is there.
+// Mentions in channels come through Teams' Activity feed. From Teams' local data (store.ts) it is read every 2 minutes, the
+// page untouched. Read on screen it switches the page to Activity for a moment: only when its button shows a number or every
+// 10 minutes, never under the user's hands. Not in quiet hours either way (what comes meanwhile is announced after them).
+// The first read only remembers what is there.
 const ANNOUNCED = ['iconsMention', 'everyoneMentionIcon', 'tagIcon']; // @you, @everyone, @a tag of yours
 let activityAt = 0;
 const channelCards = new Map<string, { msgs: Msg[]; id: string }>(); // per channel: the mentions in its last card, the latest's Activity id
+const readActivity = async () => (await store.activity()) ?? serial(async () => { try { return await teams.activity(); } finally { await restoreChat(); } });
 async function checkActivity() {
-  if (!settings.activity || windowInUse() || quiet() || !(await teams.activityBadge() || Date.now() - activityAt > 10 * 60_000)) return;
+  const local = store.state() === 'ok';
+  if (!settings.activity || quiet() || (!local && windowInUse())
+    || !(local ? Date.now() - activityAt > 2 * 60_000 : await teams.activityBadge() || Date.now() - activityAt > 10 * 60_000)) return;
   activityAt = Date.now();
-  const items = await serial(async () => { try { return await teams.activity(); } finally { await restoreChat(); } });
+  const items = await readActivity();
   const first = !state.activitySeen.length;
   for (const a of items.reverse()) { // oldest first
     if (state.activitySeen.includes(a.id)) continue;
