@@ -262,6 +262,11 @@ handle('draft:keep', (_e, n: string, text: unknown) => {
 });
 
 export const TEAMS_PAGE = teams.TEAMS_PAGE;
+// a sign-in page (not Teams' own) in the dark theme: darkened (teams.darkenSignIn)
+const darkSignIn = () => {
+  const url = teamsPage.getURL();
+  void teams.darkenSignIn(nativeTheme.shouldUseDarkColors && /^https:/.test(url) && !TEAMS_PAGE.test(url)).catch(e => log('dark sign-in:', errorText(e)));
+};
 function createTeamsWindow() {
   const ses = session.fromPartition('persist:teams');
   const platform = { win32: 'Windows NT 10.0; Win64; x64', darwin: 'Macintosh; Intel Mac OS X 10_15_7' }[process.platform as string] ?? 'X11; Linux x86_64';
@@ -329,6 +334,7 @@ function createTeamsWindow() {
   teamsWin.removeMenu();
   teamsWin.loadFile(ui('strip.html'), { query: { icon: APP_ICON_URL } });
   nativeTheme.on('updated', caption);
+  nativeTheme.on('updated', darkSignIn); // the theme switched with a sign-in page up
   teamsWin.on('focus', pushStrip);
   teamsWin.on('blur', pushStrip); // the title bar fades
   teamsWin.on('resize', () => { layout(); pushPage(); }); // the header's room for Windows' buttons goes by the window's width
@@ -407,7 +413,7 @@ export function newTeamsPage() {
   page.on('did-finish-load', () => { if (status === 'ready' && main()) void watch(); });
   // a new document (a load, F5, the sign-in page) has no header until its watcher finds one: Soroka's strip meanwhile.
   // On its commit, not its start: a navigation that never commits (a download, a stopped load) leaves the page as it was.
-  page.on('did-navigate', () => { if (main()) onBar(null); });
+  page.on('did-navigate', () => { if (main()) { onBar(null); darkSignIn(); } });
   // Nothing in the Teams page drags the window but the header watchUi found ([data-tb-bar] in teams.UI_CSS: its empty space).
   // No rule for the rest: Teams sets no app-region of its own (none in its style sheets, checked live 2026-11-23), and an
   // explicit no-drag on every box — the rule here before — cut the drag area under the header wherever a box ran under it

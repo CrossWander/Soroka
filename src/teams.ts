@@ -30,6 +30,9 @@ export function attach(contents: WebContents) {
   wc = contents;
   if (!wc.debugger.isAttached()) wc.debugger.attach('1.3'); // a call window's page coming back to the chats window has it still
 }
+// Microsoft's sign-in pages (and a company's own) draw light whatever the scheme: in a dark theme Chromium's own darkening goes
+// on them, and off again for Teams, which has a dark theme of its own. Kept by the page across loads: set on every navigation.
+export const darkenSignIn = (on: boolean) => cdp('Emulation.setAutoDarkModeOverride', on ? { enabled: true } : {});
 // Call once a page is loaded (hangs before that): the hidden window then takes keyboard input.
 export const emulateFocus = () => cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
 
