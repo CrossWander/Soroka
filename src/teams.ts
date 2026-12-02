@@ -287,6 +287,7 @@ export const UI_CSS = `
 .tb-b-row button { appearance: none !important; margin: 0 !important; font: inherit !important; font-size: 13px !important; border-radius: 6px !important; padding: 6px 14px !important; cursor: pointer !important; }
 .tb-b-plain { border: 0 !important; background: transparent !important; color: var(--colorNeutralForeground3, #616161) !important; margin-right: auto !important; }
 .tb-b-second { border: 1px solid var(--colorNeutralStroke1, #e0e0e0) !important; background: transparent !important; color: var(--colorNeutralForeground1, #242424) !important; }
+.tb-b-second:disabled { border-style: dashed !important; color: var(--colorNeutralForeground3, #616161) !important; cursor: default !important; }
 .tb-b-main { border: 0 !important; background: var(--colorBrandBackground, #5b5fc7) !important; color: var(--colorNeutralForegroundOnBrand, #fff) !important; font-weight: 600 !important; }`;
 const ACT = 'tbAct', BAR = 'tbBar';
 export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: (bar: Bar | null) => void) {
@@ -421,7 +422,8 @@ export const stopUi = (): Promise<void> => run(() => {
 // page's lower half (the buttons over the compose box), below it in the upper (▤ ⚙ in the header). Only the bubble takes
 // clicks, and it leaves the caret where it is. It follows its anchor as Teams re-renders (by selector: the row is rebuilt for
 // another chat), and goes, reporting close, when the anchor is gone for a second. false: no such element, nothing drawn.
-export type Bubble = { anchor: string; head: string; title: string; text: string; next: string; close: string; sample?: string };
+// sample: the button that shows the example card; once clicked it turns into the disabled sampleShown note (where the card went)
+export type Bubble = { anchor: string; head: string; title: string; text: string; next: string; close: string; sample?: string; sampleShown?: string };
 export type GuideAct = 'next' | 'close' | 'sample';
 const GUIDE = 'tbGuide';
 export const watchGuide = (onAct: (act: GuideAct) => void) =>
@@ -452,8 +454,8 @@ export const guideBubble = (b: Bubble | null): Promise<boolean> => run(([b, name
   const done = (act: string) => { clearInterval(w.__tbBubble); box.remove(); w[name]?.(act); };
   box.addEventListener('mousedown', e => e.preventDefault()); // the caret stays in the box
   box.addEventListener('click', e => {
-    const act = ((e.target as Element).closest('button') as HTMLElement | null)?.dataset.tbGuide;
-    if (act === 'sample') w[name]?.(act); else if (act) done(act);
+    const btn = (e.target as Element).closest('button') as HTMLButtonElement | null, act = btn?.dataset.tbGuide;
+    if (act === 'sample') { btn!.disabled = true; if (b.sampleShown) btn!.textContent = b.sampleShown; w[name]?.(act); } else if (act) done(act);
   });
   document.body.append(box);
   let lost = 0;

@@ -23,7 +23,7 @@ const bubbles = (): teams.Bubble[] => {
   const common = { head: t('guide.of', { n: 3, total: 4 }), next: t('guide.next'), close: t('toast.close') };
   return [
     { ...common, anchor: '[data-tb-chips]', title: t('guide.b1.title'), text: t('guide.b1.text') },
-    { ...common, anchor: '[data-tb-group]', title: t('guide.b2.title'), text: t('guide.b2.text'), sample: t('guide.sample.show') },
+    { ...common, anchor: '[data-tb-group]', title: t('guide.b2.title'), text: t('guide.b2.text'), sample: t('guide.sample.show'), sampleShown: t('guide.sample.shown') },
   ];
 };
 // The example card: a message card as a real one looks, in the corner, in the queue as any card. 'sample' is no draft, and
