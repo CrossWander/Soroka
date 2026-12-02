@@ -1,0 +1,54 @@
+// Soroka's reads from Teams' own local data (storePage.ts) instead of the screen: no chat opened, no view switched, the
+// user's window left alone. One path per page load: the first call after reset() decides; any failure turns the store off
+// until the next load, and every reader answers null, which means "read the screen as before".
+import * as teams from './teams';
+import { log, errorText } from './base';
+import { toChats, toMessages, toActivity } from './storeMap';
+import type { StoreChat, StoreMessage, StoreActivity } from './storePage';
+
+export type StoreState = 'unknown' | 'ok' | 'off';
+let st: StoreState = 'unknown', why = '';
+let last: { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string> } | null = null;
+
+export const state = () => st;
+export const reason = () => why;
+export function reset() { st = 'unknown'; why = ''; last = null; }
+
+async function call<T>(fn: () => Promise<T>): Promise<T | null> {
+  if (st === 'off') return null;
+  try {
+    const r = await fn();
+    st = 'ok';
+    return r;
+  } catch (e) {
+    st = 'off'; why = errorText(e);
+    log(`store off: ${why}`);
+    return null;
+  }
+}
+const conversations = async () => (last = await teams.storeRun({ op: 'conversations' }));
+
+export const chats = (): Promise<teams.Chat[] | null> => call(async () => toChats(await conversations(), Date.now()));
+
+// up to n latest messages newer than since, or after the user's own last one; cacheFrom: Teams keeps no older ones here and
+// fewer than asked were found, so what came may not reach back as far as asked
+export const history = (c: Pick<teams.Chat, 'id'>, n: number, { since = 0, afterMine = false } = {}) => call(async () => {
+  const { suffix } = last ?? await conversations();
+  const { msgs, oldest } = await teams.storeRun({ op: 'messages', suffix, id: c.id, since, max: 2000 }) as { msgs: StoreMessage[]; oldest: number | null };
+  const mine = Math.max(0, ...msgs.filter(m => m.mine).map(m => m.at));
+  const from = Math.max(since, afterMine ? mine + 1 : 0);
+  const got = msgs.filter(m => m.at >= from).slice(-n);
+  const short = got.length < n && oldest !== null && oldest > since && !(afterMine && mine);
+  return { msgs: toMessages(got), ...(short ? { cacheFrom: oldest } : {}) };
+});
+
+// the latest Activity items; where: a chat's title, or "Team · Channel"
+export const activity = (): Promise<teams.Activity[] | null> => call(async () => {
+  const conv = await conversations();
+  const items = await teams.storeRun({ op: 'activity', suffix: conv.suffix, max: 20 }) as StoreActivity[];
+  const titles = new Map(toChats(conv, Date.now()).map(c => [c.id, c.title]));
+  return toActivity(items, t => conv.places[t] ?? titles.get(t) ?? '');
+});
+
+// for the self-check: the store answers and has chats
+export const check = async () => !!(await chats())?.length;

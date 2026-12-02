@@ -1,10 +1,13 @@
 // Drives the Teams web page in the hidden window: DOM reads via executeJavaScript, real input via the DevTools protocol.
 // Selectors use Teams' own data-tid / ids and image names, not UI texts, so any Teams language works.
 import type { WebContents } from 'electron';
+import { storePage, type StoreArg } from './storePage';
 
 export const TEAMS_URL = 'https://teams.cloud.microsoft/';
 // preview: the last message as the chat list shows it ("Author: text" in group chats, cut by Teams); time: "16:33" today, a date before
-export type Chat = { id: string; title: string; preview: string; time: string; type: string; unread: boolean; mention: boolean };
+// last*: only from Teams' local data (store.ts), not from the screen
+export type Chat = { id: string; title: string; preview: string; time: string; type: string; unread: boolean; mention: boolean;
+  lastId?: string; lastAt?: number; lastMine?: boolean; lastAuthor?: string };
 // replyTo, quote: a quoted reply's author and text, kept out of the message's own text
 // images: the srcs of the message's pictures (not its emoji), for imageData
 export type Message = { id: string; author: string; mine: boolean; text: string; replyTo?: string; quote?: string; images?: string[] };
@@ -41,6 +44,8 @@ export const emulateFocus = () => cdp('Emulation.setFocusEmulationEnabled', { en
 // loads in its turn in the app's queue, so a task already in it would wait for itself. There it fails at once.
 const run = (fn: (arg: any) => unknown, arg: unknown = null): Promise<any> => !wc.getURL() ? Promise.reject(fail(503, 'Teams page not loaded yet'))
   : within(wc.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true), 30_000, 'a script');
+// Teams' own local data, read in its page without touching the view (storePage.ts; store.ts uses it)
+export const storeRun = (arg: StoreArg): Promise<any> => run(storePage, arg);
 
 async function waitFor(fn: (arg: any) => unknown, arg: unknown = null, timeout = 15_000) {
   for (const end = Date.now() + timeout; ; await sleep(250)) {

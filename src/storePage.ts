@@ -1,0 +1,140 @@
+// Teams web keeps its chats, messages, people and Activity feed in its own IndexedDB. storePage runs inside the Teams page
+// (teams.ts run, or a harness over DevTools) and reads them: serialized as a whole, so it uses nothing from outside itself
+// and returns plain data. Read only: databases are opened without a version (never created or upgraded), every
+// transaction is readonly, and each is closed after the call. Only text and picture addresses leave the page. Shapes seen on
+// 2026-12-02 (Teams 26304); anything unexpected
+// throws, and the app reads the screen instead (store.ts). Message HTML is never parsed into a document (see text below).
+
+export type StoreChat = {
+  id: string; type: string; title: string; preview: string; memberIds: string[];
+  lastId: string; lastAt: number; lastFrom: string; lastFromName: string; lastText: string;
+  horizon: number; mentionsMe: boolean;
+};
+export type StoreMessage = { id: string; at: number; author: string; from: string; mine: boolean; text: string; replyTo?: string; quote?: string; images: string[] };
+export type StoreActivity = { id: string; type: string; subtype: string; at: number; thread: string; author: string; text: string };
+export type StoreArg =
+  | { op: 'conversations'; manager?: string }
+  | { op: 'messages'; suffix: string; id: string; since: number; max: number }
+  | { op: 'activity'; suffix: string; max: number };
+export type StoreResult = { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string> } | { msgs: StoreMessage[]; oldest: number | null }
+  | StoreActivity[];
+
+export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
+  const names = (await indexedDB.databases()).map(d => d.name ?? '');
+  const open = (name: string) => new Promise<IDBDatabase>((ok, no) => {
+    const r = indexedDB.open(name);
+    r.onupgradeneeded = () => { r.transaction?.abort(); no(new Error(`no database ${name}`)); }; // it did not exist: never create one
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error ?? new Error(`cannot open ${name}`));
+  });
+  const getAll = <T>(db: IDBDatabase, store: string, index?: string, range?: IDBKeyRange) => new Promise<T[]>((ok, no) => {
+    if (!db.objectStoreNames.contains(store)) return no(new Error(`no store ${store} in ${db.name}`));
+    const st = db.transaction(store, 'readonly').objectStore(store);
+    const q = (index ? st.index(index) : st).getAll(range);
+    q.onsuccess = () => ok(q.result as T[]);
+    q.onerror = () => no(q.error);
+  });
+  // "Teams:<manager>:<suffix>": the suffix (client, tenant, user, UI language) chosen by the conversations; a manager kept
+  // under another form of it (people's databases), any of its databases of the same language
+  const dbOf = (manager: string, suffix: string) => names.find(n => n === `Teams:${manager}:${suffix}`)
+    ?? names.find(n => n.startsWith(`Teams:${manager}:`) && n.endsWith(suffix.slice(suffix.lastIndexOf(':'))));
+  const read = async <T>(name: string | undefined, store: string, index?: string, range?: IDBKeyRange) => {
+    if (!name) throw new Error(`no database for ${store}`);
+    const db = await open(name);
+    try { return await getAll<T>(db, store, index, range); } finally { db.close(); }
+  };
+  // Teams' page enforces Trusted Types: no DOMParser or innerHTML for a string. Its message HTML is its own simple markup
+  // (p, br, span, strong, a, img, blockquote), so it is read as text: tags out, entities decoded, pictures (emoji too) left
+  // out of the text as the screen's innerText leaves them.
+  const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', nbsp: ' ' };
+  const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => e[0] !== '#' ? ENT[e.toLowerCase()] ?? m
+    : String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)));
+  const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const text = (html: string) => flat(decode((html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d|tr|pre)>/gi, ' ')
+    .replace(/<img\b[^>]*>/gi, '').replace(/<[^>]+>/g, '')));
+  const QUOTE = /<blockquote\b[^>]*itemtype="[^"]*schema\.skype\.com\/Reply"[^>]*>([\s\S]*?)<\/blockquote>/i;
+  const pictures = (html: string) => [...(html || '').matchAll(/<img\b[^>]*>/gi)].map(([tag]) => ({ tag, src: decode(/\bsrc="([^"]+)"/i.exec(tag)?.[1] ?? '') }))
+    .filter(p => p.src && !/\/emoticons\//.test(p.src) && !/itemtype="[^"]*Emoji/i.test(p.tag)).map(p => p.src);
+  const SYSTEM = /^(ThreadActivity|Event)\//;
+
+  if (arg.op === 'conversations') {
+    const manager = arg.manager ?? 'conversation-manager';
+    const candidates = names.filter(n => n.startsWith(`Teams:${manager}:`));
+    if (!candidates.length) throw new Error(`no database Teams:${manager}:*`);
+    let best: { suffix: string; convs: any[]; newest: number } | undefined;
+    for (const n of candidates) { // one set per UI language: the one Teams writes now has the newest message
+      const convs = await read<any>(n, 'conversations');
+      const newest = Math.max(0, ...convs.map(c => Number(c.lastMessageTimeUtc) || 0));
+      if (!best || newest > best.newest) best = { suffix: n.slice(`Teams:${manager}:`.length), convs, newest };
+    }
+    if (!best?.convs.length) throw new Error('no conversations');
+    const notes = best.convs.find(c => c.id === '48:notes'); // the self-chat: its last message is the user's own
+    const me = String(notes?.lastMessage?.fromUserId ?? '');
+    if (!me) throw new Error('the user\'s own id not found (no self-chat message)');
+    const chats = best.convs.filter(c => c.id && c.lastMessage && ['Chat', 'Meeting', 'StreamOfNotes'].includes(c.type)).map((c): StoreChat => {
+      const lm = c.lastMessage, tp = c.threadProperties ?? {};
+      let mentionsMe = false;
+      try { mentionsMe = JSON.parse(lm.properties?.mentions || '[]').some((m: { mri?: string }) => m.mri === me); } catch { /* no mentions */ }
+      // title and preview are Teams' own, as its chat list draws them (topic, else chatTitle.shortTitle: "Name, +2" for a
+      // group, "Name (вы)" for the self-chat; preview "Вы: …", a group's author by full name, "Отправлено изображение")
+      return {
+        id: c.id, type: c.type, title: flat(String(tp.topic || c.chatTitle?.shortTitle || '')), preview: text(String(lm.preview ?? '')),
+        memberIds: (c.members ?? []).map((m: { id: string }) => m.id).filter(Boolean),
+        lastId: String(lm.id ?? ''), lastAt: Number(c.lastMessageTimeUtc) || Date.parse(lm.originalarrivaltime) || 0,
+        lastFrom: String(lm.fromUserId ?? ''), lastFromName: String(lm.imdisplayname ?? ''),
+        lastText: SYSTEM.test(lm.messagetype ?? '') ? '' : text(String(lm.content ?? '').replace(QUOTE, '')),
+        horizon: Number(String(c.properties?.consumptionhorizon ?? '').split(';')[0]) || 0, mentionsMe,
+      };
+    });
+    // where an Activity item in a channel happened, as the feed writes it: "Team · Channel". A channel (Topic) names its team
+    // by teamId, the team's own record (Space, also its General channel) carries the team's name.
+    const byId = new Map(best.convs.map(c => [c.id, c]));
+    const places = Object.fromEntries(best.convs.filter(c => c.type === 'Topic' || c.type === 'Space').map(c => {
+      const tp = c.threadProperties ?? {}, team = String((c.type === 'Space' ? tp : byId.get(c.teamId)?.threadProperties)?.spaceThreadTopic ?? '');
+      const channel = String(tp.topic || tp.topicThreadTopic || '');
+      return [c.id, team && channel ? `${team} · ${channel}` : team || channel];
+    }));
+    return { suffix: best.suffix, me, chats, places };
+  }
+
+  if (arg.op === 'messages') {
+    const chains = await read<any>(dbOf('replychain-manager', arg.suffix), 'replychains-2', 'latestDeliveryTimeByConversationId',
+      IDBKeyRange.bound([arg.id, arg.since], [arg.id, Infinity]));
+    const all = chains.flatMap(ch => Object.values(ch.messageMap ?? {}) as any[]);
+    const times = all.map(m => Number(m.originalArrivalTime) || Number(m.id) || 0).filter(Boolean);
+    const msgs = all.filter(m => !SYSTEM.test(m.messageType ?? '') && !m.deletionInfo && (m.content ?? '') !== '')
+      .map((m): StoreMessage => {
+        const html = String(m.content ?? ''), box = QUOTE.exec(html)?.[1];
+        // "Reply with quote": the quoted author (itemprop="mri", else the first strong) and the quoted text (itemprop="preview")
+        const quote = box === undefined ? undefined : {
+          replyTo: text(/<[a-z]+\b[^>]*itemprop="mri"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<strong\b[^>]*>([\s\S]*?)<\/strong>/i.exec(box)?.[1] ?? ''),
+          quote: text(/<[a-z]+\b[^>]*itemprop="preview"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(box)?.[1] ?? ''),
+        };
+        const rest = html.replace(QUOTE, '');
+        return { id: String(m.id), at: Number(m.originalArrivalTime) || Number(m.id), author: String(m.imDisplayName ?? ''), from: String(m.creator ?? ''),
+          mine: !!m.isSentByCurrentUser, text: text(rest), ...quote, images: pictures(rest) };
+      })
+      .filter(m => m.id) // a file or a card alone has no text: kept, as the screen keeps it (the user's own one counts as theirs)
+      .sort((a, b) => a.at - b.at);
+    const seen = new Set<string>(); // an edit can leave a message in two chains: the newest copy stays
+    const unique = msgs.reverse().filter(m => !seen.has(m.id) && seen.add(m.id)).reverse();
+    return { msgs: unique.slice(-arg.max), oldest: times.length ? Math.min(...times) : null };
+  }
+
+  {
+    const items = (await read<any>(dbOf('activity-manager', arg.suffix), 'feed-items')).sort((a, b) => b.timestamp - a.timestamp).slice(0, arg.max);
+    const out: StoreActivity[] = [];
+    for (const a of items) { // the text and author are the source message's, read from the reply chains of its thread
+      let author = '', body = '';
+      if (a.sourceThreadId && a.sourceMessageId) {
+        const chains = await read<any>(dbOf('replychain-manager', arg.suffix), 'replychains-2', 'latestDeliveryTimeByConversationId',
+          IDBKeyRange.bound([a.sourceThreadId, Number(a.sourceMessageId) - 1], [a.sourceThreadId, Infinity])).catch(() => []);
+        const m = chains.flatMap(ch => Object.values(ch.messageMap ?? {}) as any[]).find(x => String(x.id) === String(a.sourceMessageId));
+        if (m) { author = String(m.imDisplayName ?? ''); body = text(String(m.content ?? '').replace(QUOTE, '')); }
+      }
+      out.push({ id: String(a.activityId), type: String(a.activityType ?? ''), subtype: String(a.activitySubtype ?? ''), at: Number(a.timestamp) || 0,
+        thread: String(a.sourceThreadId ?? ''), author, text: body });
+    }
+    return out;
+  }
+};

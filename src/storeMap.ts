@@ -1,0 +1,40 @@
+// Teams' local data (storePage.ts) in Soroka's own shapes: the chat list as the screen shows it (titles, "Вы: …" previews,
+// times), messages as lastMessages reads them, Activity kinds as their icons are named on screen. Pure: no Electron, so a
+// harness loads it too. Soroka sets Teams' UI language to Russian (base.ts appendSwitch('lang')): the screen's own words are
+// Russian, and so are these.
+import type { Chat, Message, Activity } from './teams';
+import type { StoreChat, StoreMessage, StoreActivity } from './storePage';
+
+const ME = 'Вы', SELF = ' (вы)';
+const pad = (n: number) => String(n).padStart(2, '0');
+// as the chat list writes a message's time: today its time, before that its date (yesterday too, seen 2026-12-02)
+export function listTime(at: number, now: number): string {
+  const d = new Date(at), today = new Date(now); today.setHours(0, 0, 0, 0);
+  if (at >= today.getTime()) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`;
+}
+export function toChats(data: { me: string; chats: StoreChat[] }, now: number): Chat[] {
+  return [...data.chats].sort((a, b) => b.lastAt - a.lastAt).map(c => {
+    const self = c.id === '48:notes';
+    // a one-on-one chat's id is the two people's ids "@unq.gbl.spaces"; a group's is "@thread.v2" (with or without a topic)
+    const type = self ? 'self' : c.type === 'Meeting' ? 'meeting' : c.id.endsWith('@unq.gbl.spaces') ? 'direct' : 'group';
+    const mine = c.lastFrom === data.me;
+    const unread = !mine && !self && Number(c.lastId) > c.horizon;
+    return { id: c.id, title: c.title || c.lastFromName, type, time: listTime(c.lastAt, now), unread, mention: unread && c.mentionsMe,
+      preview: c.preview || (mine ? `${ME}: ${c.lastText}` : c.lastText),
+      lastId: c.lastId, lastAt: c.lastAt, lastMine: mine, lastAuthor: c.lastFromName };
+  });
+}
+
+export const toMessages = (msgs: StoreMessage[]): Message[] => msgs.map(m => ({ id: m.id, author: m.author, mine: m.mine, text: m.text,
+  ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), ...(m.images.length ? { images: m.images } : {}) }));
+
+// the icon names checkActivity knows from the screen (main.ts ANNOUNCED), by the item's type/subtype
+const KINDS: Record<string, string> = {
+  'mention/person': 'iconsMention', 'mentionInChat/person': 'iconsMention', 'mention/tag': 'tagIcon',
+  'mention/channel': 'everyoneMentionIcon', 'mention/team': 'everyoneMentionIcon', 'mentionInChat/everyone': 'everyoneMentionIcon',
+  'follow/channelNewMessage': 'followChannelIcon',
+};
+// where: a chat's title, or a channel's team and name as the Activity feed writes them
+export const toActivity = (items: StoreActivity[], where: (thread: string) => string): Activity[] =>
+  items.map(a => ({ id: a.id, kind: KINDS[`${a.type}/${a.subtype}`] ?? `${a.type}/${a.subtype}`, title: a.author, text: a.text, where: where(a.thread) }));
