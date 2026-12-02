@@ -23,4 +23,8 @@
   !insertmacro sorokaRelink "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
   WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" DisplayIcon "$INSTDIR\icon-${VERSION}.ico"
   System::Call 'Shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
+  ; electron-builder has just copied this installer to %LOCALAPPDATA%\soroka-updater for electron-updater's partial
+  ; downloads. Soroka updates itself (src/update.ts) and never reads it: 100+ MB of nothing, on every install.
+  Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
+  RMDir "$LOCALAPPDATA\soroka-updater"
 !macroend
