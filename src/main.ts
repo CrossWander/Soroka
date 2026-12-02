@@ -413,7 +413,13 @@ export function newTeamsPage() {
   page.on('did-finish-load', () => { if (status === 'ready' && main()) void watch(); });
   // a new document (a load, F5, the sign-in page) has no header until its watcher finds one: Soroka's strip meanwhile.
   // On its commit, not its start: a navigation that never commits (a download, a stopped load) leaves the page as it was.
-  page.on('did-navigate', () => { if (main()) { onBar(null); darkSignIn(); } });
+  page.on('did-navigate', (_e, url) => {
+    if (!main()) return;
+    onBar(null); darkSignIn();
+    if (/^https:/.test(url) && !TEAMS_PAGE.test(url)) log('teams page: at', new URL(url).host); // where a first sign-in stops: the host only, its address carries tokens
+  });
+  // a sign-in step that did not load leaves Chromium's error page, blank in Electron: what failed, by host
+  page.on('did-fail-load', (_e, code, text, url, mainFrame) => { if (mainFrame && code !== -3) log(`teams page: ${URL.parse(url)?.host || url.split(':')[0]} did not load: ${text} (${code})`); });
   // Nothing in the Teams page drags the window but the header watchUi found ([data-tb-bar] in teams.UI_CSS: its empty space).
   // No rule for the rest: Teams sets no app-region of its own (none in its style sheets, checked live 2026-11-23), and an
   // explicit no-drag on every box — the rule here before — cut the drag area under the header wherever a box ran under it
@@ -1417,6 +1423,9 @@ function openWindow({ url }: Electron.HandlerDetails): Electron.WindowOpenHandle
 }
 // a page must not veto closing its window: a sign-in popup Teams opened did, and that cancelled the quit from the tray.
 // The app's own pages never leave for the web: a link there opens in the browser.
+// A server asking for a Windows or a password sign-in of its own (a company's sign-in server, a proxy): not answered, the
+// page stops there. Logged by host and scheme, to tell this from a network failure.
+app.on('login', (_e, _wc, details, info) => log(`auth asked: ${info.host} (${info.scheme}${info.isProxy ? ', proxy' : ''}) for ${URL.parse(details.url)?.host ?? '?'}`));
 app.on('web-contents-created', (_e, wc) => {
   wc.setWindowOpenHandler(openWindow);
   wc.on('will-prevent-unload', e => e.preventDefault());
