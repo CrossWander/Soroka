@@ -795,18 +795,23 @@ export function openPanel(tab: Tab) {
 function closePanel() {
   if (!panelTab) return;
   if (panelTab === 'drafts') panelSeenAt = Date.now();
-  const going = panelView, pages = (Object.keys(panelPages) as Tab[]).map(tab => {
+  const going = panelView, pages = (Object.keys(panelPages) as Tab[]).flatMap(tab => {
     const page = panelPages[tab]!.webContents;
+    if (tab === 'summary' && summaryRuns.has(page.id)) {
+      // a summary going on in the background ends with a toast and keeps its page: the tab opened again shows the run, then
+      // its result, not a new page's picker
+      if (settings.summaryBackground) return [];
+      summaryRuns.get(page.id)!.abort();
+    }
     delete panelPages[tab];
-    if (tab === 'summary' && !settings.summaryBackground) summaryRuns.get(page.id)?.abort(); // else it goes on and ends with a toast
-    return page;
+    return [page];
   });
   panelTab = null; panelView = null; panelGoing = going; arriving = null;
   layout(); // Teams takes its width back under the panel, which slides off to the right
   pushStrip();
   const gone = () => {
     if (teamsWin.isDestroyed()) return;
-    if (going) teamsWin.contentView.removeChildView(going);
+    if (going && going !== panelView) teamsWin.contentView.removeChildView(going); // a kept summary page may be back already
     for (const page of pages) page.close();
     if (panelGoing === going) { panelGoing = null; caption(); } // Windows' buttons in Teams' colours once it is gone
   };
@@ -814,6 +819,9 @@ function closePanel() {
   // off once Teams has drawn itself wider under it (~200 ms): sliding at once uncovered a blank band, then Teams jumped in
   const drawn = teamsPage.executeJavaScript('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))))').catch(() => {});
   void Promise.race([drawn, new Promise(r => setTimeout(r, 400))]).then(() => {
+    // ponytail: back during the 150 ms slide itself, its slide in stops this one and gone() never runs: the other tab's page
+    // stays till quit; close those pages at once if it ever matters
+    if (going === panelView) return gone(); // the kept summary page opened again meanwhile: it stays where it is
     const { x } = going.getBounds();
     slide(going, x, x + PANEL, 150, gone);
   });
