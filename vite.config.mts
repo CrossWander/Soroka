@@ -10,6 +10,6 @@ export default defineConfig({
   build: {
     outDir: '../dist/ui',
     emptyOutDir: true,
-    rollupOptions: { input: Object.fromEntries(['settings', 'drafts'].map(page => [page, resolve(import.meta.dirname, `web/${page}/index.html`)])) },
+    rollupOptions: { input: Object.fromEntries(['settings', 'drafts', 'summary'].map(page => [page, resolve(import.meta.dirname, `web/${page}/index.html`)])) },
   },
 });

@@ -94,7 +94,7 @@ const applyAutostart = () => app.setLoginItemSettings({
 // ---------- windows & tray ----------
 export let teamsWin: BrowserWindow; // its own page is the strip; Teams is the view below it
 export let teamsPage: Electron.WebContents;
-// the panel on the right of the Teams page: its tabs' pages (web/drafts, ui/summary.html), one on screen at a time
+// the panel on the right of the Teams page: its tabs' pages (web/drafts, web/summary), one on screen at a time
 type Tab = 'drafts' | 'summary';
 const panelPages: Partial<Record<Tab, WebContentsView>> = {};
 export let panelTab: Tab | null = null; // null: the panel is closed
@@ -755,7 +755,7 @@ const report = () => [
 ].join('\n');
 
 // The panel on the right of the Teams page, beside it rather than over it, with two tabs: the answers (web/drafts) and
-// the summary (ui/summary.html). A tab's page lives until the panel closes, so a summary goes on while "Replies" is on
+// the summary (web/summary). A tab's page lives until the panel closes, so a summary goes on while "Replies" is on
 // screen; closed, the panel's pages go: renderers less while it is not looked at.
 // A new page is white until it draws, so it gets its colours and comes on screen once loaded; the closed panel slides in
 // from the right over Teams, which narrows once it is in, and out the same way, Teams widened under it first; a tab of the
@@ -772,7 +772,7 @@ export function openPanel(tab: Tab) {
   if (!page) {
     page = panelPages[tab] = new WebContentsView({ webPreferences: { preload } });
     page.setBackgroundColor(panelBg());
-    page.webContents.loadFile(tab === 'drafts' ? built('drafts') : ui(`${tab}.html`));
+    page.webContents.loadFile(built(tab));
     page.webContents.on('before-input-event', hotkey);
   }
   if (panelTab === 'drafts' && tab !== 'drafts') panelSeenAt = Date.now();

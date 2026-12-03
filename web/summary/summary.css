@@ -1,0 +1,24 @@
+/* the panel's "Summary" tab, on the right of the Teams page: its line on the left, its head (PanelHead.vue) on top */
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; border-left: 1px solid var(--line); box-sizing: border-box; }
+main { flex: 1; min-height: 0; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+select, button, input { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+#chat, #question { flex: 1; min-width: 220px; }
+#pick { margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); max-height: 168px; overflow-y: auto; }
+#pick label { display: flex; gap: 8px; align-items: center; padding: 1px 0; }
+#pick p { margin: 0 0 4px; color: var(--muted); font-size: 12px; }
+button.go { background: var(--accent); border-color: var(--accent); color: var(--on-accent); cursor: pointer; }
+/* both labels take the same cell: the button keeps its width when "Summarize" turns into "Stop" */
+:is(#go, #plain) { display: inline-grid; } :is(#go, #plain) > span { grid-area: 1 / 1; }
+:is(#go, #plain) > span + span, :is(#go, #plain).running > span:first-child { visibility: hidden; } :is(#go, #plain).running > span + span { visibility: visible; }
+button:disabled { opacity: .5; }
+.statusline { display: flex; align-items: center; gap: 8px; min-height: 1.4em; color: var(--muted); }
+#status.error { color: var(--error); }
+#out { flex: 1; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+#out:empty { display: none; }
+/* the talk: the user's question on the right, the AI's answer under it */
+#out .q { justify-self: end; margin: 8px 0 4px auto; width: fit-content; max-width: 85%; background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 10px 10px 3px 10px; padding: 4px 10px; }
+#out .q:first-child { margin-top: 0; }
+.chip { font-size: 12px; padding: 2px 8px; cursor: pointer; }
+#jira:empty { display: none; }
+#agent.hot { border-color: var(--accent); color: var(--accent); } /* the messages carry ray-ids, stack traces, issue keys, file names */
