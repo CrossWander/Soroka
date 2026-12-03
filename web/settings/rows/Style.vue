@@ -4,8 +4,10 @@ import { ref, watch } from 'vue';
 import { invoke, errorText } from '../../shared/bridge';
 import { t } from '../../shared/i18n';
 import Row from '../../shared/Row.vue';
+import { SCHEMA } from '../../../src/shared/settings';
 import { state, save } from '../store';
 
+const e = SCHEMA.style;
 const box = ref<HTMLTextAreaElement>();
 const text = ref('');
 watch(() => state.shown, () => { if (document.activeElement !== box.value) text.value = state.settings.style; });
@@ -19,8 +21,8 @@ async function learn() {
 </script>
 
 <template>
-  <Row tall :name="t('set.styleNote')">
+  <Row tall :name="t(e.text.name)">
     <template #notes><span class="note" id="styleNote"><span v-if="busy" class="spin"></span>{{ note }}</span></template>
-    <textarea ref="box" id="style" maxlength="3000" :placeholder="t('set.stylePlaceholder')" v-model="text" @blur="save({ style: text.trim() })"></textarea><button class="link" id="styleLearn" :disabled="busy" @click="learn">{{ t('set.styleLearn') }}</button>
+    <textarea ref="box" id="style" :maxlength="e.max" :placeholder="e.text.ph && t(e.text.ph)" v-model="text" @blur="save({ style: text.trim() })"></textarea><button class="link" id="styleLearn" :disabled="busy" @click="learn">{{ t('set.styleLearn') }}</button>
   </Row>
 </template>

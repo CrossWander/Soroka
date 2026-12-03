@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import { invoke } from '../../shared/bridge';
 import { t } from '../../shared/i18n';
 import Row from '../../shared/Row.vue';
+import { SCHEMA } from '../../../src/shared/settings';
 import { useField } from '../store';
 
 const { el, value, invalid, changed } = useField('agent');
@@ -13,7 +14,7 @@ const note = computed(() => (agents.value ? t(agents.value.length ? 'set.agentNo
 </script>
 
 <template>
-  <Row :name="t('set.agent')">
+  <Row :name="t(SCHEMA.agent.text.name)">
     <template #notes><span class="note" id="agentNote">{{ note }}</span></template>
     <select ref="el" name="agent" id="agent" v-model="value" :aria-invalid="invalid ? 'true' : undefined" @change="changed">
       <option value="">{{ t('set.agentOff') }}</option>

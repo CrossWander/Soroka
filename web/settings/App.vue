@@ -2,6 +2,7 @@
 // The settings, as Teams' and Windows 11's own: the sections on the left, one of them on the right; a layer over the Teams
 // page (src/main.ts showSettings). Esc and ✕ close it; ?at=<section> opens that one (the guide's "how to connect" → ai).
 import { computed, nextTick, ref, type Component } from 'vue';
+import { SCHEMA, type Entry } from '../../src/shared/settings';
 import { invoke } from '../shared/bridge';
 import { t } from '../shared/i18n';
 import SettingRow from './SettingRow.vue';
@@ -50,7 +51,7 @@ setInterval(refresh, 3000);
           <div class="group">
             <template v-for="r in s.rows" :key="typeof r === 'string' ? r : r.custom">
               <SettingRow v-if="typeof r === 'string'" :k="r" />
-              <component v-else :is="CUSTOM[r.custom]" :hidden="hiddenFor(r.ai)" />
+              <component v-else :is="CUSTOM[r.custom]" :hidden="hiddenFor(r.ai ?? (SCHEMA as Record<string, Entry>)[r.custom]?.ai)" />
             </template>
           </div>
         </section>

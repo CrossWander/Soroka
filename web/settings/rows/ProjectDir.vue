@@ -3,8 +3,10 @@
 import { invoke } from '../../shared/bridge';
 import { t } from '../../shared/i18n';
 import Row from '../../shared/Row.vue';
+import { SCHEMA } from '../../../src/shared/settings';
 import { save, useField } from '../store';
 
+const e = SCHEMA.projectDir;
 const { el, value, invalid, changed } = useField('projectDir');
 async function pick() {
   const dir = await invoke('dir:pick');
@@ -13,7 +15,7 @@ async function pick() {
 </script>
 
 <template>
-  <Row :name="t('set.projectDir')">
-    <input ref="el" class="wide" name="projectDir" maxlength="500" v-model="value" :aria-invalid="invalid ? 'true' : undefined" @change="changed"><button id="projectPick" @click="pick">{{ t('set.projectPick') }}</button>
+  <Row :name="t(e.text.name)">
+    <input ref="el" class="wide" name="projectDir" :maxlength="e.max" v-model="value" :aria-invalid="invalid ? 'true' : undefined" @change="changed"><button id="projectPick" @click="pick">{{ t('set.projectPick') }}</button>
   </Row>
 </template>
