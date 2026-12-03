@@ -776,6 +776,7 @@ export function openPanel(tab: Tab) {
     page.webContents.on('before-input-event', hotkey);
   }
   if (panelTab === 'drafts' && tab !== 'drafts') panelSeenAt = Date.now();
+  if (panelTab !== tab) log(`panel: ${tab}`);
   panelTab = tab;
   pushStrip();
   const view = page;
@@ -806,6 +807,7 @@ function closePanel() {
     delete panelPages[tab];
     return [page];
   });
+  log(`panel: closed${panelPages.summary ? ', the summary goes on' : ''}`);
   panelTab = null; panelView = null; panelGoing = going; arriving = null;
   layout(); // Teams takes its width back under the panel, which slides off to the right
   pushStrip();
