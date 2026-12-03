@@ -16,7 +16,7 @@ npm start          # run from source
 npm run dist       # check the pages, build the installer into release/
 ```
 
-- The app's pages are Vue (`web/<page>/`), all but the toast (`ui/toast.html`). Vite builds them into `dist/ui/`; `npm start` and `npm run dist` do that for you.
+- The app's pages are Vue (`web/<page>/`). Vite builds them into `dist/ui/`; `npm start` and `npm run dist` do that for you.
 
 - Inside a VS Code terminal, remove `ELECTRON_RUN_AS_NODE` first. VS Code sets it, and with it Electron starts as plain Node.
 - Close the installed Soroka before `npm start`. Both use the same single-instance lock and the same port.

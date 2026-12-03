@@ -962,7 +962,7 @@ function announce(n: string, why?: string) {
   const queued = toastQueue.find(x => x.reply?.n === n);
   if (queued?.reply) { queued.message = d.last; queued.reply.msgs = msgs; queued.reply.marks = marksOf(msgs); return; }
   const ready = !!d.variants?.length;
-  // the card itself opens the chat; replying, Teams' quick reactions and the rest are in the card (ui/toast.html)
+  // the card itself opens the chat; replying, Teams' quick reactions and the rest are in the card (web/toast)
   toast({ title: d.note, message: d.last, tone: 'accent', long: true, click: i => openInTeams(d.chatId, (state.drafts[n]?.msgs ?? msgs)[i ?? 0] ?? { text: d.last, time: '' }),
     hint: why ?? (d.error ? t('toast.replyFailed') : ready ? t('toast.replyReady') : undefined),
     reply: { n, variants: d.variants ?? [], ai: aiReady(), quick: quickReplies(), msgs, brief: aiReady() && !aiSkipped(d.title),

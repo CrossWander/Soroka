@@ -1,6 +1,6 @@
 // Toasts: a card in the corner above the clock (as in AgentVitals), never takes focus
 import { BrowserWindow, screen } from 'electron';
-import { ui, handle, type Msg } from './base';
+import { built, handle, type Msg } from './base';
 import type { ToastView } from './shared/windows';
 import { t } from './i18n';
 import { signInCard } from './signin';
@@ -10,7 +10,7 @@ import { quitting, refreshTray, showDrafts, APP_ICON, APP_ICON_URL, preload, mar
 // stay: no timeout, the card waits for the user's answer; gone: it closed without one of its actions
 // stack: the mentions of one channel, in one card without a reply (key: 'chan:' + the channel)
 // full: the whole message, lines kept (a text to confirm)
-// sample: the guide's example card (src/guide.ts) — its buttons explain themselves instead of acting (ui/toast.html)
+// sample: the guide's example card (src/guide.ts) — its buttons explain themselves instead of acting (web/toast)
 // The page gets the card as ToastView (src/shared/windows.ts): the click, the actions' runs and gone stay here
 type Toast = Omit<ToastView, 'actions' | 'icon' | 'life' | 'closeLabel'> & { long?: boolean; stay?: boolean; click?: (msg?: number) => void; gone?: () => void;
   actions?: { label: string; run: () => void }[] };
@@ -71,7 +71,7 @@ export function toast(item: Toast, fromQueue = false) {
     closeLabel: t('toast.close') };
   if (toastWin) return toastWin.webContents.send('toast', payload);
   toastWin = cardWindow({ height: 160 });
-  toastWin.loadFile(ui('toast.html'));
+  toastWin.loadFile(built('toast'));
   toastWin.webContents.once('did-finish-load', () => toastWin?.webContents.send('toast', payload));
   toastWin.on('closed', () => { toastWin = null; placeRing(); nextToast(); });
 }

@@ -1,4 +1,4 @@
-/* Teams' ringing toast, mirrored in the look of the app's own cards (toast.html): who calls, then big buttons —
+/* Teams' ringing toast, mirrored in the look of the app's own cards (web/toast): who calls, then big buttons —
    video (an icon), accept (green) and decline (red), each pressing Teams' own button. Slides down in the top right
    corner and stays while Teams rings. */
 :root { color-scheme: light dark; --card: #ffffff; --fg: #1d1d1b; --muted: #616161; --line: rgba(0,0,0,.08); --accent: #5b5fc7; --btn: rgba(0,0,0,.05); --btn-hover: rgba(0,0,0,.1);

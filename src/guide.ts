@@ -27,7 +27,7 @@ const bubbles = (): teams.Bubble[] => {
   ];
 };
 // The example card: a message card as a real one looks, in the corner, in the queue as any card. 'sample' is no draft, and
-// its buttons only explain themselves (ui/toast.html): no AI, nothing sent, no chat opened.
+// its buttons only explain themselves (web/toast): no AI, nothing sent, no chat opened.
 function showSample() {
   const text = t('guide.sample.text');
   toast({ title: t('guide.sample.title'), message: text, hint: t('guide.sample.hint'), sample: true, long: true,
