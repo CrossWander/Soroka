@@ -1,4 +1,4 @@
-// The first-run guide (ui/guide.html): what Soroka adds to Teams, with its switches. Shown once after the first sign-in
+// The first-run guide (web/guide): what Soroka adds to Teams, with its switches. Shown once after the first sign-in
 // (base.ts firstRun) and from the tray. Its switches save through settings:set, as the settings page does.
 import { handle, log, errorText, serial, settings } from './base';
 import { hhmm } from './filters';

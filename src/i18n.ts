@@ -504,7 +504,7 @@ const S: Record<string, [string, string, string]> = {
   'set.notifyTest': ['Показати тестове', 'Show a test one', 'Показать тестовое'],
   'toast.test': ['Сорока на зв’язку', 'Soroka is here', 'Сорока на связи'],
   'toast.testText': ['Так виглядатимуть сповіщення про нові повідомлення.', 'This is how new-message notifications look.', 'Так будут выглядеть уведомления о новых сообщениях.'],
-  // the first-run guide (ui/guide.html)
+  // the first-run guide (web/guide)
   'guide.title': ['Сорока — путівник', 'Soroka — guide', 'Сорока — путеводитель'],
   'guide.of': ['Сорока · {n} з {total}', 'Soroka · {n} of {total}', 'Сорока · {n} из {total}'],
   'guide.skip': ['Пропустити', 'Skip', 'Пропустить'],

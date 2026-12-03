@@ -1,0 +1,53 @@
+/* The guide's own look: the settings' (web/shared/styles.css has the colours and the controls) on a card over the dimmed
+   Teams page, in the same layer (src/main.ts showSettings). */
+:root { --text: #3b3b38; --dot: #d6d6d2; --dim: rgba(20,20,20,.34); }
+@media (prefers-color-scheme: dark) { :root { --text: #d6d6d2; --dot: #4a4a47; --dim: rgba(0,0,0,.5); } }
+html, body { height: 100%; }
+html { opacity: 0; }
+html.ready { opacity: 1; transition: opacity .15s ease-out; }
+html.ready.leaving { opacity: 0; transition: opacity .12s ease-in; }
+@media (prefers-reduced-motion: reduce) { html.ready, html.ready.leaving { transition: none; } }
+/* at the window's top (web/shared/frame.ts): the band that moves the window, in the strip's colours, as on the settings */
+.framed body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--frame-top); app-region: drag; background: #ebebeb; }
+@media (prefers-color-scheme: dark) { .framed body::before { background: #1f1f1f; } }
+.dim { position: fixed; inset: 0; top: var(--frame-top, 0px); background: var(--dim); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; overflow-y: auto; }
+.card { width: 100%; max-width: 520px; max-height: 100%; overflow-y: auto; box-sizing: border-box; background: var(--card); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.24);
+  padding: 24px 28px 20px; display: flex; flex-direction: column; gap: 12px; }
+.card.wide { max-width: 580px; }
+.head { display: flex; align-items: center; gap: 10px; }
+.head span { font-size: 13px; color: var(--muted); }
+#close { margin-left: auto; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 18px; }
+#close:hover { color: var(--fg); background: var(--hover); }
+h1 { margin: 0; font-size: 22px; font-weight: 600; }
+.lead { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text); }
+.lead.small { font-size: 14px; color: var(--muted); }
+.rows { border-top: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.name { font-size: 15px; font-weight: 600; }
+.note { font-size: 13px; color: var(--muted); }
+.found { font-size: 13px; color: var(--ok); }
+.found.none { color: var(--muted); }
+.link { font-size: 13px; border-radius: 0; }
+.jira { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+/* the shared rules come after these in the built page (a chunk of their own): where both set a property, these say more */
+.jira input[type="url"] { flex: 1; height: 32px; box-sizing: border-box; padding: 0 10px; font-size: 13px; }
+.jira button { height: 32px; font-size: 13px; padding: 0 12px; }
+/* the switch of the settings page, a size larger */
+.row input[type="checkbox"] { width: 44px; height: 24px; border-radius: 12px; }
+.row input[type="checkbox"]::after { top: 4px; left: 4px; width: 14px; height: 14px; }
+.row input[type="checkbox"]:checked::after { left: 24px; }
+.foot { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+/* «Skip» and the main button keep their own look under the pointer: not the shared buttons' hover */
+.skip { border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 14px; padding: 10px 4px; }
+.skip:hover:not(:disabled) { color: var(--fg); background: transparent; }
+.dots { margin-left: auto; display: flex; gap: 6px; }
+.dots span { width: 6px; height: 6px; border-radius: 3px; background: var(--dot); }
+.dots span.on { width: 18px; background: var(--accent); }
+.main { border: 0; border-radius: 6px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; padding: 10px 20px; }
+.main:hover:not(:disabled) { background: var(--accent); }
+@media (prefers-color-scheme: dark) { .main { color: #1f1f1e; } }
+.second { font-size: 14px; padding: 9px 16px; }
+#status { font-size: 12px; color: var(--muted); min-height: 1em; }
+#status:empty { display: none; }
+#status.warn { color: var(--warn); }

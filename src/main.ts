@@ -846,14 +846,14 @@ function draftsChanged() {
 // The settings cover the Teams window; the page lays its sections out in as many columns as fit.
 // Its view is transparent: the page fades in over Teams from its first frame and out before it goes (web/settings);
 // Windows' buttons take its colours halfway through.
-// The first-run guide (ui/guide.html) is the same layer with its own page. at: the guide's step, or the settings' section.
+// The first-run guide (web/guide) is the same layer with its own page. at: the guide's step, or the settings' section.
 export let settingsPage: 'settings' | 'guide' = 'settings';
 export function showSettings(page: 'settings' | 'guide' = 'settings', at?: number | string) {
   showTeams(); // closes one open already: it comes back fresh, at the top
   settingsPage = page;
   const view = settingsView = new WebContentsView({ webPreferences: { preload } });
   view.setBackgroundColor('#00000000');
-  view.webContents.loadFile(page === 'settings' ? built('settings') : ui('guide.html'), { query: at === undefined ? {} : { at: String(at) } });
+  view.webContents.loadFile(built(page), { query: at === undefined ? {} : { at: String(at) } });
   teamsWin.contentView.addChildView(view);
   layout(); // its bounds
   view.webContents.focus();
