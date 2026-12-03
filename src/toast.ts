@@ -4,7 +4,8 @@ import { built, handle, APP_ICON, APP_ICON_URL, preload, type Msg } from './base
 import type { ToastView } from './shared/windows';
 import { t } from './i18n';
 import { signInCard } from './signin';
-import { quitting, refreshTray, showDrafts, marksOf } from './main';
+import { marksOf } from './handoff';
+import { quitting, refreshTray, showDrafts } from './main';
 
 // reply: a message card (its draft n): reply in the card, quick reactions, the actions go to its "⋯" menu
 // stay: no timeout, the card waits for the user's answer; gone: it closed without one of its actions

@@ -34,6 +34,7 @@ export function findMarks(texts: string[]): Marks {
   return out;
 }
 export const markNames = (m: Marks): (keyof Marks)[] => KINDS.filter(k => m[k].length);
+export const marksOf = (msgs: { text: string }[]) => markNames(findMarks(msgs.map(m => m.text)));
 
 // "By question": the talk the newest message belongs to — back from it while the messages follow each other closely.
 // ids are epoch ms (teams.Message).

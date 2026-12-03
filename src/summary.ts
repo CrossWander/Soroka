@@ -3,13 +3,13 @@ import * as teams from './teams';
 import * as digest from './digest';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { byQuestion, type Talk } from './handoff';
+import { byQuestion, marksOf, type Talk } from './handoff';
 import { log, errorText, settings, state, saveState, serial, type Summary } from './base';
 import { aiSkipped, skippedAuthor, authorOf, forAi, notToAi, hhmm, quiet, screenBusy } from './filters';
 import { askAi, modelFor, aiReady, line, when, type Request } from './aiuse';
 import { toast } from './toast';
 import { jiraBrief } from './jira';
-import { showTeams, teamsWin, status, inChat, readHistory, working, marksOf, openPanel, panelTab, windowInUse } from './main';
+import { showTeams, teamsWin, status, inChat, readHistory, working, openPanel, panelTab, windowInUse } from './main';
 import * as store from './store';
 
 // The panel's summary tab, with the chat picked; the user chooses the period and starts it. With a result: shows a summary

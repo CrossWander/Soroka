@@ -14,7 +14,7 @@ import * as store from './store';
 import { seenKey, sameMessage, recentChats } from './storeMap';
 import { validate } from './shared/settings';
 import * as ai from './ai';
-import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, renderChat, writeHandoff, type ChatLine, type Talk } from './handoff';
+import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, marksOf, renderChat, writeHandoff, type ChatLine, type Talk } from './handoff';
 import * as agents from './agents';
 import { t } from './i18n';
 import * as i18n from './i18n';
@@ -869,8 +869,6 @@ export function closeSettings() {
   });
 }
 handle('settings:close', () => closeSettings());
-
-export const marksOf = (msgs: { text: string }[]) => markNames(findMarks(msgs.map(m => m.text)));
 
 // "Suggest a reply": three variants into the answer card; the first one also into its text field. One run per card at a time:
 // asked again meanwhile (the toast's ✨ while drafts mode is at it), the caller waits for the run going on.
