@@ -1,0 +1,121 @@
+// electron test/ui/strip.cjs [page.html]: the strip over Teams against a stand-in of the app (lib.cjs), the built page by
+// default. What it shows is the app's answer to strip:get, and every `strip` event replaces it. navigator.windowControlsOverlay
+// is not there offscreen, so the measuring of Windows' buttons (strip:controls) is left to the live check.
+const { run } = require('./lib.cjs');
+
+const STATE = { badge: { red: 0, dot: false }, busy: '', note: '', active: true, panel: false, settings: false, covered: false };
+const of = over => ({ ...STATE, ...over });
+
+run('dist/ui/strip/index.html', `!!document.querySelector('#drafts[aria-pressed]')`, ({ T, sleep, js, load, click, called, emit, check }) => {
+const state = over => load(undefined, { answers: { 'strip:get': of(over) } });
+const badge = () => js(`(b => b && [b.textContent, b.className])(document.querySelector('#drafts .badge'))`);
+const pressed = () => js(`['drafts', 'settings'].map(id => document.getElementById(id).getAttribute('aria-pressed'))`);
+const status = () => js(`(s => [s.textContent, s.title, s.classList.contains('busy'), getComputedStyle(s, '::before').content])(document.getElementById('status'))`);
+const covers = async () => (await called('strip:covered')).length;
+const opacity = () => js(`['name', 'logo', 'status', 'drafts', 'settings'].map(id => getComputedStyle(document.getElementById(id)).opacity)`);
+
+return {
+  async names() {
+    await state({});
+    const got = await js(`['name', 'drafts', 'settings'].map(id => { const e = document.getElementById(id); return [e.textContent.trim(), e.title, e.getAttribute('aria-label')]; })`);
+    check('names: the name, and the two buttons with their tips as labels', JSON.stringify(got) === JSON.stringify([[T('strip.menu'), '', null],
+      ['▤', T('strip.draftsTip'), T('strip.draftsTip')], ['⚙', T('strip.settingsTip'), T('strip.settingsTip')]]), JSON.stringify(got));
+  },
+  async layout() { // the bar as Windows' own: 32 px over the whole width; it moves the window, its buttons do not
+    await state({});
+    const got = await js(`(r => [r('header').height, r('header').width === innerWidth, r('#drafts').width, r('#drafts').height,
+      getComputedStyle(document.querySelector('header')).getPropertyValue('-webkit-app-region'), getComputedStyle(document.getElementById('drafts')).getPropertyValue('-webkit-app-region')])(
+      s => document.querySelector(s).getBoundingClientRect())`);
+    check('layout: 32 px over the width, a drag area, buttons 32x28 outside it', JSON.stringify(got) === JSON.stringify([32, true, 32, 28, 'drag', 'no-drag']), JSON.stringify(got));
+  },
+  async badge() {
+    await state({ badge: { red: 3, dot: false } });
+    const three = await badge();
+    await state({ badge: { red: 12, dot: false } });
+    const many = await badge();
+    await state({ badge: { red: 0, dot: true } });
+    const dot = await badge();
+    await state({});
+    const none = await badge();
+    check('badge: the count, 9+ past nine, a dot for a result, nothing', JSON.stringify([three, many, dot, none]) === '[["3","badge"],["9+","badge"],["","badge dot"],null]',
+      JSON.stringify([three, many, dot, none]));
+  },
+  async pressed() {
+    await state({});
+    const none = await pressed();
+    await state({ panel: true });
+    const panel = await pressed();
+    await state({ settings: true });
+    const settings = await pressed();
+    check('pressed: ▤ and ⚙ say whether the panel and the settings are open', JSON.stringify([none, panel, settings]) === '[["false","false"],["true","false"],["false","true"]]', JSON.stringify([none, panel, settings]));
+  },
+  async status() {
+    await state({ busy: 'Сорока пише відповідь', note: 'Teams не відповідає' });
+    const busy = await status();
+    await state({ note: 'Teams не відповідає' });
+    const note = await status();
+    await state({});
+    const none = await status();
+    check('status: the work in progress with its spinner, else the note, else empty; the same in the tip',
+      JSON.stringify([busy.slice(0, 3), busy[3] !== 'none', note.slice(0, 3), note[3], none.slice(0, 3)])
+        === JSON.stringify([['Сорока пише відповідь', 'Сорока пише відповідь', true], true, ['Teams не відповідає', 'Teams не відповідає', false], 'none', ['', '', false]]),
+      JSON.stringify([busy, note, none]));
+  },
+  async event() { // the app pushes its state whenever it changes: the page follows, with nothing else asked
+    await state({});
+    await emit('strip', of({ badge: { red: 2, dot: false }, busy: 'Сорока читає чат', panel: true }));
+    await sleep(100);
+    const got = [await badge(), (await status())[0], (await pressed())[0]];
+    await emit('strip', of({ settings: true }));
+    await sleep(100);
+    check('event: a strip event replaces what is shown', JSON.stringify(got) === '[["2","badge"],"Сорока читає чат","true"]' && (await badge()) === null && (await status())[0] === ''
+      && (await pressed())[1] === 'true', JSON.stringify(got));
+  },
+  async acts() {
+    await state({});
+    await click('▤');
+    await click('⚙');
+    check('acts: ▤ and ⚙ ask the app for their actions', JSON.stringify(await called('strip:act')) === '[["drafts"],["settings"]]');
+  },
+  async covered() { // Teams' header is the title bar: this page drops its drag area, and only two frames later says so
+    await state({});
+    const shownBefore = await js(`document.querySelector('header').checkVisibility()`);
+    // a count of the calls at the start of each frame: the first frames see none, the third sees the call
+    const samples = await js(`new Promise(done => { const seen = [], at = () => __stub.calls().filter(c => c[0] === 'strip:covered').length;
+      const frame = () => { seen.push(at()); if (seen.length < 5) requestAnimationFrame(frame); else done(seen); };
+      requestAnimationFrame(frame);
+      __stub.emit('strip', ${JSON.stringify(of({ covered: true }))}); })`);
+    await sleep(100);
+    const hidden = !(await js(`document.querySelector('header').checkVisibility()`));
+    await emit('strip', of({ covered: true, busy: 'x' }));
+    await sleep(200);
+    const stays = await covers();
+    await emit('strip', of({}));
+    await sleep(200);
+    const back = [await js(`document.querySelector('header').checkVisibility()`), await covers()];
+    await emit('strip', of({ covered: true }));
+    await sleep(200);
+    check('covered: the drag area goes, strip:covered after two frames and once; the page back, a second time', shownBefore && JSON.stringify(samples) === '[0,0,1,1,1]' && hidden
+      && stays === 1 && back[0] === true && back[1] === 1 && (await covers()) === 2, JSON.stringify({ shownBefore, samples, hidden, stays, back }));
+  },
+  async coveredAtLoad() { // the app may know it before the page does
+    await state({ covered: true });
+    check('coveredAtLoad: covered from the start says so once and shows no bar', (await covers()) === 1 && !(await js(`document.querySelector('header').checkVisibility()`)));
+  },
+  async inactive() { // as every title bar: faded while another window is in use
+    await state({ active: false });
+    const faded = await opacity();
+    await state({});
+    const active = await opacity();
+    check('inactive: the bar is dimmed, and back to full', JSON.stringify([faded, active]) === JSON.stringify([Array(5).fill('0.5'), Array(5).fill('1')]), JSON.stringify([faded, active]));
+  },
+  async text() { // what the app says is text, never markup
+    const bad = '<img src=x onerror="window.__pwn = 1"><b>x</b>';
+    await state({ busy: bad });
+    const busy = await js(`[document.getElementById('status').textContent, document.querySelectorAll('img').length, typeof window.__pwn, document.querySelectorAll('#status *').length]`);
+    await state({ note: bad });
+    const note = await js(`[document.getElementById('status').textContent, document.querySelectorAll('img').length, typeof window.__pwn]`);
+    check('text: busy and note are shown literally', JSON.stringify([busy, note]) === JSON.stringify([[bad, 1, 'undefined', 0], [bad, 1, 'undefined']]), JSON.stringify([busy, note]));
+  },
+};
+});

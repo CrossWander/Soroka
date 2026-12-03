@@ -144,14 +144,14 @@ export function refreshTray() {
   pushStrip();
 }
 
-// ---------- the title bar: Teams' own header with Soroka's ▤ ⚙ in it (teams.watchUi), or Soroka's strip (ui/strip.html) ----------
+// ---------- the title bar: Teams' own header with Soroka's ▤ ⚙ in it (teams.watchUi), or Soroka's strip (web/strip/) ----------
 // One bar: once Teams' header is found (bar), it is the window's title bar — the Teams page, the panel and the settings start at
 // the top, and Windows draws — ☐ ✕ over its right end in its colours. Without it (the sign-in page, Teams loading, an error,
 // a header Teams has changed) Soroka's strip, 32 px as Windows' own, is the title bar and the rest sits under it.
 const STRIP = 32;
 let bar: teams.Bar | null = null;
 let raised: teams.Bar | null = null; // the bar the Teams page is up to the top with (onBar)
-let controls = 138; // the width of Windows' — ☐ ✕ in DIP, as ui/strip.html measures it: 3 × 46 until then
+let controls = 138; // the width of Windows' — ☐ ✕ in DIP, as web/strip/ measures it: 3 × 46 until then
 const top = () => (raised ? 0 : STRIP);
 // the top of the panel and the settings when they start at the top: a band that moves the window, clear of Windows' buttons
 const frame = () => ({ top: raised?.height ?? 0, right: raised ? controls : 0 });
@@ -327,7 +327,7 @@ function createTeamsWindow() {
   teamsWin = new BrowserWindow({ show: false, width: 1400, height: 900, title: 'Soroka', icon: APP_ICON, titleBarStyle: 'hidden', titleBarOverlay: overlay(),
     webPreferences: { preload } });
   teamsWin.removeMenu();
-  teamsWin.loadFile(ui('strip.html'), { query: { icon: APP_ICON_URL } });
+  teamsWin.loadFile(built('strip'), { query: { icon: APP_ICON_URL } });
   nativeTheme.on('updated', caption);
   nativeTheme.on('updated', darkSignIn); // the theme switched with a sign-in page up
   teamsWin.on('focus', pushStrip);
