@@ -19,7 +19,7 @@ async function setToken(value: string) {
   catch (e) { state.footer = t('set.error', { text: errorText(e) }); }
   finally { typed.value = ''; busy.value = false; void showToken(); } // the field keeps no secret
 }
-const saveTyped = () => { const v = typed.value.trim(); if (v) void setToken(v); };
+const saveTyped = () => { const v = typed.value.trim(); if (v && !busy.value) void setToken(v); }; // Enter too, as the button: not while saving
 </script>
 
 <template>
