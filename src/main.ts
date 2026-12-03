@@ -977,7 +977,7 @@ function showReactions(n: string) {
   const { workArea: wa } = screen.getPrimaryDisplay();
   const win = reactWin = new BrowserWindow({ width: 380, height: 470, x: wa.x + wa.width - 396, y: wa.y + wa.height - 486, show: false, icon: APP_ICON,
     frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, title: t('react.title', { title: '' }), webPreferences: { preload } });
-  win.loadFile(ui('react.html'), { query: { n } });
+  win.loadFile(built('react'), { query: { n } });
   win.once('ready-to-show', () => win.show());
   win.on('blur', () => { if (!win.isDestroyed()) win.close(); }); // like a menu
   win.on('closed', () => { if (reactWin === win) reactWin = null; });
