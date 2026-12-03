@@ -1,6 +1,6 @@
 // Which chats Soroka tells the user about (personal, @mentions, keywords, "Never from", "Only from"), what it keeps
-// from the AI ("Not to AI") and the quiet hours.
-import { settings, type Draft } from './base';
+// from the AI ("Not to AI"), the quiet hours and the apps over the whole screen.
+import { settings, log, type Draft } from './base';
 import { t } from './i18n';
 import type * as teams from './teams';
 
@@ -30,6 +30,26 @@ export function quiet() {
 }
 // ponytail: "Do not disturb" (and presenting) by the words of a ru/uk/en Teams; another UI language never reads as busy
 export const setDnd = (status: string) => { teamsDnd = /не беспокоить|не турбувати|do not disturb|презент|presenting/i.test(status); };
+// A game, a video or a presentation over the whole screen, by Windows' own test for holding its notifications
+// (SHQueryUserNotificationState: 2 a full-screen app, 3 a full-screen Direct3D game, 4 presentation mode, 7 a full-screen
+// Store app). Not Windows, or the call failing: never busy.
+let notificationState: (() => number) | null | undefined;
+function fullScreenApp() {
+  if (notificationState === undefined) try {
+    const query = (require('koffi') as typeof import('koffi')).load('shell32.dll').func('long __stdcall SHQueryUserNotificationState(_Out_ int *state)');
+    notificationState = () => { const out = [0]; return query(out) === 0 ? out[0] : 0; };
+  } catch { notificationState = null; }
+  return [2, 3, 4, 7].includes(notificationState?.() ?? 0);
+}
+// Cards held while an app fills the screen, by "Over full-screen apps": calls — every card; urgent — all but @mentions and
+// keyword hits; all — none. They wait as in the quiet hours. The call card is not a card here: it always comes.
+let wasFull = false;
+export function screenBusy(urgent = false) {
+  if (settings.fullScreen === 'all' || (urgent && settings.fullScreen === 'urgent')) return false;
+  const full = fullScreenApp();
+  if (full !== wasFull) { wasFull = full; log(`full screen: ${full ? 'on' : 'off'}`); }
+  return full;
+}
 
 export const keywordHit = (c: teams.Chat) => list(settings.keywords).some(k => `${c.title} ${c.preview}`.toLowerCase().includes(k));
 // a message for the user (personal, an @mention, a keyword hit); "Every message in group chats" brings a group's others too

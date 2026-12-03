@@ -54,7 +54,7 @@ export const logged = <A extends unknown[], T>(what: string, fn: (...a: A) => T 
 export type Settings = { wakeMode: string; draftModel: string; summaryModel: string; label: boolean; autostart: boolean; summaryBackground: boolean; style: string; language: string;
   onlyFrom: string; keywords: string; quietFrom: string; quietTo: string; digestAt: string; jiraUrl: string;
   muteFrom: string; groups: boolean; quietDnd: boolean; tones: string; remindAfter: string; followUpAfter: string; quickReplies: string; triage: boolean; links: string; officeMenu: boolean; activity: boolean; theme: string; aiSkip: string; webChat: string; aiOff: boolean;
-  agent: string; projectDir: string; projectAsk: boolean; handoffKeep: string }; // activity: mentions in channels, from Teams' Activity; theme: '' = the system's
+  agent: string; projectDir: string; projectAsk: boolean; handoffKeep: string; fullScreen: string }; // activity: mentions in channels, from Teams' Activity; theme: '' = the system's
 // aiOff: no AI at all — the app only notifies; no AI program is started
 // agent: the user's AI agent a card's chat goes to (agents.ts), '' = none chosen; projectDir: the folder it opens in, or
 // projectAsk: a folder picked each time; handoffKeep: hours the files handed over to it stay
@@ -64,9 +64,10 @@ export type Settings = { wakeMode: string; draftModel: string; summaryModel: str
 // webChat: the site "Open in AI chat" opens; '' = the one of the model's provider, else claude.ai
 // links: where web links from Teams and the cards open; '' = a window of the app, 'browser' = the default browser
 // officeMenu: the button of Teams' Office menu (the dotted grid top left); false hides it
+// fullScreen: which cards come over a full-screen app (filters.screenBusy): calls (none), urgent, all
 export const OPTIONS: Record<string, unknown[]> = { wakeMode: ['notify', 'drafts', 'monitor'], language: i18n.LANGS, remindAfter: ['', '60', '240', '1440'],
   followUpAfter: ['', '60', '240', '1440'], theme: ['', 'light', 'dark'], links: ['', 'browser'],
-  webChat: ['', ...Object.keys(ai.WEB)], handoffKeep: ['1', '24', '168'] };
+  webChat: ['', ...Object.keys(ai.WEB)], handoffKeep: ['1', '24', '168'], fullScreen: ['calls', 'urgent', 'all'] };
 // The first start on this computer: settings.json alone missed a user who never changed a setting (only updateSettings
 // writes it), and they got the first-run welcome on every start.
 export const firstRun = !fs.existsSync(file('settings.json')) && !fs.existsSync(file('state.json'));
@@ -74,7 +75,7 @@ export const settings = readJson<Settings>('settings.json', { wakeMode: 'notify'
   label: true, autostart: false, summaryBackground: true, style: '', language: '', // language '' = the system's, resolved at start
   onlyFrom: '', keywords: '', quietFrom: '', quietTo: '', digestAt: '', jiraUrl: '',
   muteFrom: '', groups: false, quietDnd: true, tones: '', remindAfter: '240', followUpAfter: '240', quickReplies: '', triage: false, links: '', officeMenu: true, activity: true, theme: '', aiSkip: '', webChat: '', aiOff: false,
-  agent: '', projectDir: '', projectAsk: false, handoffKeep: '24' }); // a day: a request left in the agent's field still finds its chat.md
+  agent: '', projectDir: '', projectAsk: false, handoffKeep: '24', fullScreen: 'urgent' }); // a day: a request left in the agent's field still finds its chat.md
 // The theme of every window, Teams' page included: its pages follow prefers-color-scheme, which nativeTheme sets.
 nativeTheme.themeSource = (settings.theme || 'system') as 'system' | 'light' | 'dark';
 settings.draftModel = ({ haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' } as Record<string, string>)[settings.draftModel] ?? settings.draftModel; // aliases saved before 0.4.4

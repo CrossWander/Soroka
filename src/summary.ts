@@ -5,7 +5,7 @@ import { t } from './i18n';
 import * as i18n from './i18n';
 import { byQuestion, type Talk } from './handoff';
 import { log, errorText, settings, state, saveState, serial, type Summary } from './base';
-import { aiSkipped, skippedAuthor, authorOf, forAi, notToAi, hhmm, quiet } from './filters';
+import { aiSkipped, skippedAuthor, authorOf, forAi, notToAi, hhmm, quiet, screenBusy } from './filters';
 import { askAi, modelFor, aiReady, line, when, type Request } from './aiuse';
 import { toast } from './toast';
 import { jiraBrief } from './jira';
@@ -169,7 +169,7 @@ export const askFrom = (a: unknown): Ask => {
 let digestRetry = 0, digestTries = 0;
 setInterval(() => {
   const day = new Date().toDateString();
-  if (!settings.digestAt || hhmm() < settings.digestAt || state.digestDay === day || status !== 'ready' || teamsWin.isFocused() || quiet() || Date.now() < digestRetry) return;
+  if (!settings.digestAt || hhmm() < settings.digestAt || state.digestDay === day || status !== 'ready' || teamsWin.isFocused() || quiet() || screenBusy() || Date.now() < digestRetry) return;
   state.digestDay = day; // marked before the run: the timer comes round again while it reads
   saveState();
   windowAnswer('*', t('summary.digest'), '', { plain: !modelFor('summaryModel', true), auto: true }).then(r => { // plain: no AI answers on its own

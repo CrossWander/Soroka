@@ -16,7 +16,7 @@ import * as agents from './agents';
 import { t } from './i18n';
 import * as i18n from './i18n';
 import { data, file, ui, ownPage, log, writeJson, errorText, handle, logged, OPTIONS, firstRun, state, saveState, waiting, pending, serial, settings, lowMemory, type Settings, type Draft, type Msg } from './base';
-import { aiSkipped, skippedAuthor, notToAi, forAi, hhmm, quiet, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft } from './filters';
+import { aiSkipped, skippedAuthor, notToAi, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft } from './filters';
 import { badge } from './badge';
 import { signInAsked, onSignIn, signIn } from './signin';
 import { jiraLinks, jiraBrief } from './jira';
@@ -1003,7 +1003,7 @@ function snooze(n: string, minutes: number) {
 }
 // Snoozed cards whose time came, and messages still without an answer after the time set in the settings.
 function remind() {
-  if (quiet()) return; // they wait for the quiet hours to end
+  if (quiet() || screenBusy()) return; // they wait for the quiet hours, or the app over the whole screen, to end
   // what came in the quiet hours, now they are over: one card, or one for all of them
   const hushed = waiting().filter(([, d]) => d.hushed);
   for (const [, d] of hushed) { delete d.hushed; d.at = Date.now(); } // "still waiting for your answer" counts from now, not from the night
@@ -1183,11 +1183,11 @@ async function tick() {
       return scan(before);
     });
     // each message on its own: one waiting for the AI does not hold back another's card. Drafts mode shows the card at once and
-    // its variants follow; in quiet hours it waits for them to end (remind).
+    // its variants follow; in quiet hours, or over a full-screen app (by the setting), it waits for them to end (remind).
     await Promise.all(found.map(async n => {
       if (await held(n)) return; // waits for nothing from the user: in the hourly round-up
       const d = state.drafts[n], auto = mode() === 'drafts' && !skipDraft(d) && !carded(n) && d.kind !== 'fyi'; // a card up already: its ✨ makes them on demand
-      if (quiet()) { d.hushed = true; saveState(); }
+      if (quiet() || screenBusy(d.urgent)) { d.hushed = true; saveState(); }
       else announce(n, auto ? t('toast.replyBusy') : undefined);
       if (auto) void suggest(n, { auto: true }).then(() => variantsReady(n)); // not awaited: the next look does not wait for the AI
     }));
@@ -1198,7 +1198,8 @@ async function tick() {
 }
 // Mentions in channels come through Teams' Activity feed. From Teams' local data (store.ts) it is read every 2 minutes, the
 // page untouched. Read on screen it switches the page to Activity for a moment: only when its button shows a number or every
-// 10 minutes, never under the user's hands. Not in quiet hours either way (what comes meanwhile is announced after them).
+// 10 minutes, never under the user's hands. Not in quiet hours either way, nor over a full-screen app when only calls may come there
+// (what comes meanwhile is announced after them).
 // The first read only remembers what is there.
 const ANNOUNCED = ['iconsMention', 'everyoneMentionIcon', 'tagIcon']; // @you, @everyone, @a tag of yours
 let activityAt = 0;
@@ -1206,7 +1207,7 @@ const channelCards = new Map<string, { msgs: Msg[]; id: string }>(); // per chan
 const readActivity = async () => (await store.activity()) ?? inChat(undefined, () => teams.activity()); // the chat open before comes back
 async function checkActivity() {
   const local = store.state() === 'ok';
-  if (!settings.activity || quiet() || (!local && windowInUse())
+  if (!settings.activity || quiet() || screenBusy(true) || (!local && windowInUse())
     || !(local ? Date.now() - activityAt > 2 * 60_000 : await teams.activityBadge() || Date.now() - activityAt > 10 * 60_000)) return;
   activityAt = Date.now();
   const items = await readActivity();
