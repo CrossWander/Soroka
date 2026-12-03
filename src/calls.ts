@@ -1,6 +1,7 @@
 // Calls and meetings: the ring card, the call in a window of its own, its compact view, sharing a screen
 import { BaseWindow, BrowserWindow, desktopCapturer, nativeImage, screen } from 'electron';
 import * as teams from './teams';
+import * as teamsUi from './teamsUi';
 import { built, handle, logged, log, errorText, serial, state, saveState } from './base';
 import { t } from './i18n';
 import { cardWindow, setRingCard } from './toast';
@@ -99,7 +100,7 @@ async function popOutCall(what: string) {
   await Promise.all([
     page.insertCSS('[data-tid="app-layout-area--nav"],[data-tid="title-bar"]{display:none!important}*{app-region:none!important}', { cssOrigin: 'user' })
       .then(key => { css = key; }),
-    teams.stopUi(), // still this page's: newTeamsPage attaches the next one
+    teamsUi.stopUi(), // still this page's: newTeamsPage attaches the next one
   ]).catch(() => {});
   await Promise.race([page.executeJavaScript('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'),
     new Promise(r => setTimeout(r, 300))]).catch(() => {});

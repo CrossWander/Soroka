@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
+import * as teamsUi from './teamsUi';
 import * as store from './store';
 import { seenKey, sameMessage, recentChats } from './storeMap';
 import { validate } from './shared/settings';
@@ -145,13 +146,13 @@ export function refreshTray() {
   pushStrip();
 }
 
-// ---------- the title bar: Teams' own header with Soroka's ▤ ⚙ in it (teams.watchUi), or Soroka's strip (web/strip/) ----------
+// ---------- the title bar: Teams' own header with Soroka's ▤ ⚙ in it (teamsUi.watchUi), or Soroka's strip (web/strip/) ----------
 // One bar: once Teams' header is found (bar), it is the window's title bar — the Teams page, the panel and the settings start at
 // the top, and Windows draws — ☐ ✕ over its right end in its colours. Without it (the sign-in page, Teams loading, an error,
 // a header Teams has changed) Soroka's strip, 32 px as Windows' own, is the title bar and the rest sits under it.
 const STRIP = 32;
-let bar: teams.Bar | null = null;
-let raised: teams.Bar | null = null; // the bar the Teams page is up to the top with (onBar)
+let bar: teamsUi.Bar | null = null;
+let raised: teamsUi.Bar | null = null; // the bar the Teams page is up to the top with (onBar)
 let controls = 138; // the width of Windows' — ☐ ✕ in DIP, as web/strip/ measures it: 3 × 46 until then
 const top = () => (raised ? 0 : STRIP);
 // the top of the panel and the settings when they start at the top: a band that moves the window, clear of Windows' buttons
@@ -167,7 +168,7 @@ function caption() {
   const o = overlay(), json = JSON.stringify(o);
   if (json !== lastOverlay) { lastOverlay = json; teamsWin.setTitleBarOverlay(o); }
 }
-// Teams' header found or gone (teams.watchUi; a page load starts without it).
+// Teams' header found or gone (teamsUi.watchUi; a page load starts without it).
 // Found: the strip drops its drag area first (stripState covered) and says so (strip:covered); only then the Teams page covers
 // it. A covered page is not drawn, its drag area is not updated, and Windows still asks it: the old one took every click on
 // Teams' header for a drag (seen live 2026-11-23). Gone: the Teams page moves down first, and the strip, in view, gets its own back.
@@ -178,7 +179,7 @@ function raise() {
   layout();
   sendFrame();
 }
-function onBar(b: teams.Bar | null) {
+function onBar(b: teamsUi.Bar | null) {
   if (JSON.stringify(b) === JSON.stringify(bar)) return;
   log(`teams bar: ${b ? `${b.height}px` : 'none'}`);
   bar = b;
@@ -205,14 +206,14 @@ const badgeNow = () => badge(pending(), panelTab === 'drafts' ? Infinity : panel
 const stripState = () => ({ badge: badgeNow(), busy: activity.at(-1) ?? '', note: status === 'ready' ? '' : t(`teams.${status}`),
   active: teamsWin?.isFocused() ?? true, panel: !!panelTab, settings: !!settingsView, covered: !!bar });
 const pushStrip = () => { if (teamsWin && !teamsWin.isDestroyed()) teamsWin.webContents.send('strip', stripState()); pushPage(); };
-// Soroka's buttons in the Teams page (teams.watchUi): their state goes in whenever it changes
-const running = new Set<teams.UiAct>(); // the buttons' actions going on: a second click (or hotkey) starts nothing
-function once(name: teams.UiAct, fn: () => Promise<unknown>) {
+// Soroka's buttons in the Teams page (teamsUi.watchUi): their state goes in whenever it changes
+const running = new Set<teamsUi.UiAct>(); // the buttons' actions going on: a second click (or hotkey) starts nothing
+function once(name: teamsUi.UiAct, fn: () => Promise<unknown>) {
   if (running.has(name)) return;
   running.add(name); pushPage();
   void fn().catch(e => log(`${name}:`, errorText(e))).finally(() => { running.delete(name); pushPage(); });
 }
-const pageUi = (): teams.PageUi => ({ chips: { suggest: t('strip.suggest'), improve: t('strip.improve'), summary: t('strip.summary'),
+const pageUi = (): teamsUi.PageUi => ({ chips: { suggest: t('strip.suggest'), improve: t('strip.improve'), summary: t('strip.summary'),
   tips: { suggest: t('strip.suggestTip'), improve: t('strip.improveTip'), summary: t('strip.summaryTip') }, empty: t('strip.improveEmpty'),
   ai: !settings.aiOff && aiReady(), running: [...running] }, // no AI (turned off, or none ready): only the summary, without AI
   bar: { badge: badgeNow(), busy: activity.at(-1) ?? '', panel: !!panelTab, settings: !!settingsView,
@@ -223,7 +224,7 @@ function pushPage() {
   const json = JSON.stringify(pageUi());
   if (status !== 'ready' || json === lastUi) return;
   lastUi = json;
-  teams.showUi(JSON.parse(json)).catch(() => { lastUi = ''; });
+  teamsUi.showUi(JSON.parse(json)).catch(() => { lastUi = ''; });
 }
 export async function working<T>(what: string, fn: () => Promise<T>) {
   activity.push(what); pushStrip();
@@ -407,12 +408,12 @@ export function newTeamsPage() {
   });
   // a sign-in step that did not load leaves Chromium's error page, blank in Electron: what failed, by host
   page.on('did-fail-load', (_e, code, text, url, mainFrame) => { if (mainFrame && code !== -3) log(`teams page: ${URL.parse(url)?.host || url.split(':')[0]} did not load: ${text} (${code})`); });
-  // Nothing in the Teams page drags the window but the header watchUi found ([data-tb-bar] in teams.UI_CSS: its empty space).
+  // Nothing in the Teams page drags the window but the header watchUi found ([data-tb-bar] in teamsUi.UI_CSS: its empty space).
   // No rule for the rest: Teams sets no app-region of its own (none in its style sheets, checked live 2026-11-23), and an
   // explicit no-drag on every box — the rule here before — cut the drag area under the header wherever a box ran under it
   // (the message list scrolled up does; any value but drag is no-drag, "none" too).
   page.on('dom-ready', () => {
-    if (main()) { officeMenuKey = undefined; void applyOfficeMenu(); void page.insertCSS(teams.UI_CSS, { cssOrigin: 'user' }); } // a new document has none of the old rules
+    if (main()) { officeMenuKey = undefined; void applyOfficeMenu(); void page.insertCSS(teamsUi.UI_CSS, { cssOrigin: 'user' }); } // a new document has none of the old rules
     if (main() && status === 'ready' && !windowInUse()) tellHidden(true, 'dom-ready'); // Teams reloading itself while hidden: its new document starts visible
   });
   teams.attach(page);
@@ -451,10 +452,10 @@ const watch = () => Promise.all([
   teams.watchCall(onCall),
   teams.watchSignIn(onSignIn),
   jiraLinks(),
-  teams.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar).then(() => { lastUi = ''; pushPage(); }),
+  teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar).then(() => { lastUi = ''; pushPage(); }),
 ]).catch(e => log('watch:', errorText(e)));
 
-// The picture of "nothing open" (teams.pickHint): a magpie on a branch types (the dots bubble comes from its beak) while a message
+// The picture of "nothing open" (teamsUi.pickHint): a magpie on a branch types (the dots bubble comes from its beak) while a message
 // comes in from the side, in Teams' colours. A light rim keeps the black bird visible on a dark background and is lost on a light one.
 let pickSvg = '';
 const pickPicture = () => pickSvg ||= 'data:image/svg+xml;base64,' + Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="260" height="170">
@@ -517,11 +518,11 @@ function comeBack() {
     if (!leftChat && !opening) return;
     const left = leftChat, open = opening, came = cameAt, theirs = () => touchedAt > came;
     leftChat = opening = undefined;
-    if (open) { await teams.pickHint(null); await open(); }
+    if (open) { await teamsUi.pickHint(null); await open(); }
     else if (left) {
       const back = !theirs() && await teams.backTo(left, theirs);
       log(`back: ${back ? 'on the chat left' : 'not, the user went on first'}, ${Date.now() - came} ms after the window came`);
-      await teams.pickHint(null); // a cover from before (a call under "select a chat") goes
+      await teamsUi.pickHint(null); // a cover from before (a call under "select a chat") goes
     }
   }).catch(e => log('show:', errorText(e)));
 }
@@ -597,7 +598,7 @@ export const inChat = async <T>(chatId: string | undefined, fn: (before?: string
     const covered = !!before && !(await teams.leftOff().catch(() => ({ id: before }))); // leftOff: none under the cover
     try { return await fn(before); } finally {
       if (before && before !== chatId) await teams.openChat({ id: before, title: before }).catch(e => log('restore chat:', errorText(e)));
-      if (covered && !windowInUse()) await teams.pickHint(onWatch()).catch(() => {});
+      if (covered && !windowInUse()) await teamsUi.pickHint(onWatch()).catch(() => {});
     }
   });
 };
@@ -719,7 +720,7 @@ export async function connect(openForLogin: boolean) {
       // known from Teams' local data even past the 25 chats the list draws, and opened as Teams' own notifications open one
       const self = (await store.chats())?.find(c => c.type === 'self') ?? await teams.selfChat();
       if (!windowInUse()) await teams.openAt(self);
-      if (!windowInUse()) await teams.pickHint(onWatch());
+      if (!windowInUse()) await teamsUi.pickHint(onWatch());
     }).catch(e => { if (!windowInUse()) log('on watch:', errorText(e)); });
   }
   store.reset(); // a new page: its local data is tried afresh

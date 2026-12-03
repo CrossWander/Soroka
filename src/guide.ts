@@ -5,6 +5,7 @@ import { hhmm } from './filters';
 import { toast } from './toast';
 import { aiInfo, aiReady } from './aiuse';
 import * as teams from './teams';
+import * as teamsUi from './teamsUi';
 import { t } from './i18n';
 import { showSettings, closeSettings } from './main';
 
@@ -19,7 +20,7 @@ handle('guide:close', (_e, to?: unknown) => {
 });
 
 // Step 3: bubbles on the window itself, one at a time, at Soroka's own buttons; then the guide's last step
-const bubbles = (): teams.Bubble[] => {
+const bubbles = (): teamsUi.Bubble[] => {
   const common = { head: t('guide.of', { n: 3, total: 4 }), next: t('guide.next'), close: t('toast.close') };
   return [
     { ...common, anchor: '[data-tb-chips]', title: t('guide.b1.title'), text: t('guide.b1.text') },
@@ -40,11 +41,11 @@ async function point(i: number): Promise<void> {
   if (!b) return showSettings('guide', 4);
   // the buttons over the box come up a moment after a chat opens: up to 3 s for them; a missing one is skipped
   for (const end = Date.now() + (i === 0 ? 3000 : 0); ; await new Promise(r => setTimeout(r, 250))) {
-    if (await teams.guideBubble(b).catch(() => false)) return;
+    if (await teamsUi.guideBubble(b).catch(() => false)) return;
     if (Date.now() >= end) return point(i + 1);
   }
 }
-const onAct = (act: teams.GuideAct) => {
+const onAct = (act: teamsUi.GuideAct) => {
   if (act === 'next') void point(at + 1).catch(e => log('guide:', errorText(e)));
   if (act === 'sample') showSample();
 };
@@ -54,9 +55,9 @@ const onAct = (act: teams.GuideAct) => {
 handle('guide:where', () => {
   closeSettings();
   void serial(async () => {
-    await teams.watchGuide(onAct);
+    await teamsUi.watchGuide(onAct);
     try {
-      if (!(await teams.leftOff())) { await teams.showChats(); await teams.openChat(await teams.selfChat()); await teams.pickHint(null); }
+      if (!(await teams.leftOff())) { await teams.showChats(); await teams.openChat(await teams.selfChat()); await teamsUi.pickHint(null); }
     } catch (e) { log('guide: no chat for the AI buttons:', errorText(e)); }
   }).then(() => point(0)).catch(e => { log('guide:', errorText(e)); showSettings('guide', 4); });
 });
