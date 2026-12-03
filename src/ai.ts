@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as claude from './claude';
 import { t } from './i18n';
+import type { WebChat } from './shared/settings';
 
 export type Info = { id: string; name: string; path?: string; version?: string; loggedIn?: boolean; plan?: string; expiresAt?: string;
   api?: boolean; error?: string; tools?: boolean; ready: boolean }; // loggedIn undefined: the program cannot tell; the first answer will
@@ -19,7 +20,7 @@ type Provider = { id: string; name: string; install: string; web?: string; login
 
 // The chat sites for "Open in AI chat": the request goes to the clipboard and the user pastes it there.
 export const WEB: Record<string, string> = { claude: 'https://claude.ai/new', chatgpt: 'https://chatgpt.com/', gemini: 'https://gemini.google.com/app',
-  m365: 'https://m365.cloud.microsoft/chat', github: 'https://github.com/copilot' };
+  m365: 'https://m365.cloud.microsoft/chat', github: 'https://github.com/copilot' } satisfies Record<WebChat, string>; // the sites the setting offers, no more, no less
 export const usage = claude.usage; // tokens per answer, where the program reports them
 
 const win = process.platform === 'win32';

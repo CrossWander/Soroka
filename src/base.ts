@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as ai from './ai';
-import * as i18n from './i18n';
+import { migrate } from './shared/settings';
 
 // Until 0.9.1 the app was called TeamsBridge: its data (Teams sign-in, settings, token) moves to the new name once.
 // While the old app still runs and holds the folder, this run keeps using it and the move is tried at the next start.
@@ -51,36 +51,14 @@ export const logged = <A extends unknown[], T>(what: string, fn: (...a: A) => T 
 };
 
 // ---------- settings & state ----------
-export type Settings = { wakeMode: string; draftModel: string; summaryModel: string; label: boolean; autostart: boolean; summaryBackground: boolean; style: string; language: string;
-  onlyFrom: string; keywords: string; quietFrom: string; quietTo: string; digestAt: string; jiraUrl: string;
-  muteFrom: string; groups: boolean; quietDnd: boolean; tones: string; remindAfter: string; followUpAfter: string; quickReplies: string; triage: boolean; links: string; officeMenu: boolean; activity: boolean; theme: string; aiSkip: string; webChat: string; aiOff: boolean;
-  agent: string; projectDir: string; projectAsk: boolean; handoffKeep: string; fullScreen: string }; // activity: mentions in channels, from Teams' Activity; theme: '' = the system's
-// aiOff: no AI at all — the app only notifies; no AI program is started
-// agent: the user's AI agent a card's chat goes to (agents.ts), '' = none chosen; projectDir: the folder it opens in, or
-// projectAsk: a folder picked each time; handoffKeep: hours the files handed over to it stay
-// wakeMode: what the AI does with a new message; the notification itself always comes
-// remindAfter: minutes a personal message may wait for an answer before a reminder; '' = never
-// followUpAfter: the same for the user's own question that nobody answered
-// webChat: the site "Open in AI chat" opens; '' = the one of the model's provider, else claude.ai
-// links: where web links from Teams and the cards open; '' = a window of the app, 'browser' = the default browser
-// officeMenu: the button of Teams' Office menu (the dotted grid top left); false hides it
-// fullScreen: which cards come over a full-screen app (filters.screenBusy): calls (none), urgent, all
-export const OPTIONS: Record<string, unknown[]> = { wakeMode: ['notify', 'drafts', 'monitor'], language: i18n.LANGS, remindAfter: ['', '60', '240', '1440'],
-  followUpAfter: ['', '60', '240', '1440'], theme: ['', 'light', 'dark'], links: ['', 'browser'],
-  webChat: ['', ...Object.keys(ai.WEB)], handoffKeep: ['1', '24', '168'], fullScreen: ['calls', 'urgent', 'all'] };
+// Each setting — its kind, default, check, texts and what it means — is in shared/settings.ts.
+export type { Settings } from './shared/settings';
 // The first start on this computer: settings.json alone missed a user who never changed a setting (only updateSettings
 // writes it), and they got the first-run welcome on every start.
 export const firstRun = !fs.existsSync(file('settings.json')) && !fs.existsSync(file('state.json'));
-export const settings = readJson<Settings>('settings.json', { wakeMode: 'notify', draftModel: 'claude:claude-haiku-5-5', summaryModel: 'claude:claude-opus-5-5',
-  label: true, autostart: false, summaryBackground: true, style: '', language: '', // language '' = the system's, resolved at start
-  onlyFrom: '', keywords: '', quietFrom: '', quietTo: '', digestAt: '', jiraUrl: '',
-  muteFrom: '', groups: false, quietDnd: true, tones: '', remindAfter: '240', followUpAfter: '240', quickReplies: '', triage: false, links: '', officeMenu: true, activity: true, theme: '', aiSkip: '', webChat: '', aiOff: false,
-  agent: '', projectDir: '', projectAsk: false, handoffKeep: '24', fullScreen: 'urgent' }); // a day: a request left in the agent's field still finds its chat.md
+export const settings = migrate(readJson<Record<string, unknown>>('settings.json', {}));
 // The theme of every window, Teams' page included: its pages follow prefers-color-scheme, which nativeTheme sets.
 nativeTheme.themeSource = (settings.theme || 'system') as 'system' | 'light' | 'dark';
-settings.draftModel = ({ haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' } as Record<string, string>)[settings.draftModel] ?? settings.draftModel; // aliases saved before 0.4.4
-for (const k of ['draftModel', 'summaryModel'] as const) if (!settings[k].includes(':')) settings[k] = `claude:${settings[k]}`; // before 0.10 every model was Claude's
-if (!OPTIONS.wakeMode.includes(settings.wakeMode)) settings.wakeMode = 'notify'; // "off" and "loop" before 0.5.3: notifications no longer switch off
 
 // kind, what the card is for: incoming — a message to the user; fyi — a group's message that only "Every message in group
 // chats" brought (no AI reply unasked, no reminder); request — made by "Suggest reply" or a Claude session on any chat;

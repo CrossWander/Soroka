@@ -9,13 +9,14 @@ import crypto from 'node:crypto';
 import * as teams from './teams';
 import * as store from './store';
 import { compareChats } from './storeMap';
+import { validate } from './shared/settings';
 import * as icon from './icon';
 import * as ai from './ai';
 import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, renderChat, writeHandoff, type ChatLine, type Talk } from './handoff';
 import * as agents from './agents';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { data, file, ui, ownPage, log, writeJson, errorText, handle, logged, OPTIONS, firstRun, state, saveState, waiting, pending, serial, settings, lowMemory, type Settings, type Draft, type Msg } from './base';
+import { data, file, ui, ownPage, log, writeJson, errorText, handle, logged, firstRun, state, saveState, waiting, pending, serial, settings, lowMemory, type Settings, type Draft, type Msg } from './base';
 import { aiSkipped, skippedAuthor, notToAi, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft } from './filters';
 import { badge } from './badge';
 import { signInAsked, onSignIn, signIn } from './signin';
@@ -29,24 +30,15 @@ import './update';
 import './guide';
 
 // ---------- settings & state ----------
-const isText = (max: number) => (v: unknown) => typeof v === 'string' && v.length <= max;
-const isTime = (v: unknown) => v === '' || (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
-const CHECKS: Record<string, (v: unknown) => boolean> = {
-  style: isText(3000), onlyFrom: isText(1000), keywords: isText(1000), quietFrom: isTime, quietTo: isTime, digestAt: isTime,
-  muteFrom: isText(1000), tones: isText(3000), quickReplies: isText(500), groups: v => typeof v === 'boolean', quietDnd: v => typeof v === 'boolean', triage: v => typeof v === 'boolean', officeMenu: v => typeof v === 'boolean', activity: v => typeof v === 'boolean', aiSkip: isText(1000), aiOff: v => typeof v === 'boolean',
-  jiraUrl: v => v === '' || (isText(200)(v) && /^https:\/\/[^\s/]+(\/\S*)?$/.test(v as string)),
-  label: v => typeof v === 'boolean', autostart: v => typeof v === 'boolean', summaryBackground: v => typeof v === 'boolean',
-  draftModel: v => usable().includes(v as string), summaryModel: v => usable().includes(v as string),
-  agent: v => v === '' || agents.detectAgents().some(a => a.id === v), projectDir: isText(500), projectAsk: v => typeof v === 'boolean',
-};
+// What only the main process can check: the models the AIs ready offer, the agents found here (shared/settings.ts validate).
+const CONTEXT = { models: usable, agents: () => agents.detectAgents().map(a => a.id) };
 // Quick replies: a click puts one into the reply field, the user sends it. None set: the built-in ones of the app's language.
 const quickReplies = () => (settings.quickReplies.trim() || t('quick.default')).split('\n').map(s => s.trim()).filter(Boolean).slice(0, 5);
 
 export function updateSettings(input: Record<string, unknown>) {
   const next: Record<string, unknown> = { ...settings };
   for (const [key, value] of Object.entries(input)) {
-    const ok = key in OPTIONS ? OPTIONS[key].includes(value) : !!CHECKS[key]?.(value);
-    if (!ok) throw Object.assign(new Error(key === 'jiraUrl' ? t('err.jiraUrl') : t('err.badSetting', { key })), { status: 400 });
+    if (!validate(key, value, CONTEXT)) throw Object.assign(new Error(key === 'jiraUrl' ? t('err.jiraUrl') : t('err.badSetting', { key })), { status: 400 });
     next[key] = value;
   }
   const old = { ...settings };
