@@ -10,7 +10,7 @@ import { quitting, refreshTray, showDrafts, APP_ICON, APP_ICON_URL, preload, mar
 // stack: the mentions of one channel, in one card without a reply (key: 'chan:' + the channel)
 // full: the whole message, lines kept (a text to confirm)
 // sample: the guide's example card (src/guide.ts) — its buttons explain themselves instead of acting (ui/toast.html)
-type Toast = { title: string; message: string; hint?: string; tone?: 'accent' | 'error'; long?: boolean; stay?: boolean; full?: boolean; sample?: boolean; click?: () => void; gone?: () => void;
+type Toast = { title: string; message: string; hint?: string; tone?: 'accent' | 'error'; long?: boolean; stay?: boolean; full?: boolean; sample?: boolean; click?: (msg?: number) => void; gone?: () => void;
   actions?: { label: string; run: () => void }[]; reply?: { n: string; variants: string[]; ai: boolean; quick: string[]; msgs: Msg[]; brief: boolean; agent: boolean; marks: string[] };
   stack?: { key: string; msgs: Msg[] } };
 // The cards (a message, the sign-in, a call): transparent, the page draws the card with its shadow and asks for its height.
@@ -39,7 +39,7 @@ export function setRingCard(win: BrowserWindow | null, height = 0) {
 export let toastWin: BrowserWindow | null = null;
 export let toastDraft: string | undefined; // the message card on screen: its draft, or its channel's stack key
 export const carded = (n: string) => toastDraft === n || toastQueue.some(x => (x.reply?.n ?? x.stack?.key) === n); // its card is up, or waits its turn
-let toastHandlers: ((() => void) | undefined)[] = [], toastGone: (() => void) | undefined;
+let toastHandlers: (((msg?: number) => void) | undefined)[] = [], toastGone: (() => void) | undefined;
 // One card at a time: a newer one waits its turn instead of wiping out the one on screen. A burst past 5 waiting comes as
 // one card counting the rest: they are in the tray's recent ones, and the messages in "Replies".
 export const toastQueue: Toast[] = [];
@@ -89,12 +89,12 @@ handle('toast:hold', () => { if (toastGuard) { clearTimeout(toastGuard); toastGu
 // and its page drew nothing until shown again, so a card sent to it never came up.
 // a closing card takes no more messages: the next one of its chat comes in a card of its own
 handle('toast:hidden', () => { toastDraft = undefined; toastWin?.close(); });
-handle('toast:click', (_e, action: number) => { // -1 = the card itself
+handle('toast:click', (_e, action: number, msg?: unknown) => { // -1 = the card itself; msg: which of its messages, by index
   const run = toastHandlers[action + 1];
   if (run) toastGone = undefined; // answered: not "closed without an answer"
   toastDraft = undefined;
   toastWin?.close();
-  run?.();
+  run?.(typeof msg === 'number' && Number.isInteger(msg) && msg >= 0 ? msg : undefined);
 });
 // A Claude session sends only what the user confirms in the app too: a card with the chat and the text, and the request
 // waits for the click. No answer in 3 minutes, or the card closed: not sent.

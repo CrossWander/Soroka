@@ -160,7 +160,8 @@
     card.classList.add('leaving'); card.classList.remove('shown');
     leaving = setTimeout(() => bridge.invoke('toast:hidden'), 230);
   }
-  const act = i => { clearTimeout(timer); card.classList.remove('shown'); bridge.invoke('toast:click', i); }; // -1 = the card itself
+  // -1 = the card itself; m: which of its messages Teams opens the chat at (the one clicked, else the first shown)
+  const act = (i, m) => { clearTimeout(timer); card.classList.remove('shown'); bridge.invoke('toast:click', i, m); };
   // the window fits the card, and the open menu above it
   const menuOpen = () => [$('menu'), $('agent-menu')].find(m => !m.hidden);
   const fit = () => bridge.invoke('toast:size', card.offsetHeight + 32 + (menuOpen() ? menuOpen().offsetHeight + 6 : 0));
@@ -172,10 +173,10 @@
   // fresh: how many at the end just came.
   // From 4 messages "In brief" offers the AI's few lines instead (briefOk: not for a chat kept from the AI).
   // all: the user opened the earlier ones too ("↑ N earlier"); a new card starts with the last 3.
-  let briefOk = false, msgsNow = [], all = false, key = null; // key: the card's draft n, or its channel's stack
+  let briefOk = false, msgsNow = [], all = false, key = null, shown = 0; // key: the card's draft n, or its channel's stack; shown: the first message in sight
   const cut = m => m.text.length >= 50 && m.text.endsWith('…'); // as main.ts: a short one ending with "…" is whole
   function showMsgs(msgs, fresh = 0) {
-    msgsNow = msgs;
+    msgsNow = msgs; shown = 0;
     const many = msgs.length > 1 || !!msgs[0]?.who || (msgs.length === 1 && (cut(msgs[0]) || msgs[0].text.length > 100));
     $('talk').hidden = !many; $('message').hidden = many; $('sum').hidden = true;
     $('brief').hidden = !(briefOk && msgs.length >= 4);
@@ -187,6 +188,7 @@
     if (!many) return;
     const people = [...new Set(msgs.map(m => m.who).filter(Boolean))]; // the colours by who wrote first, earlier ones too
     const from = all ? 0 : Math.max(0, msgs.length - 3), runs = [];
+    shown = from;
     for (const m of msgs.slice(from)) { const r = runs.at(-1); if (r && r.who === m.who) r.items.push(m); else runs.push({ who: m.who, items: [m] }); }
     const older = document.createElement('button');
     older.className = 'link';
@@ -207,6 +209,7 @@
         b.className = 'bubble' + (m.me ? ' me' : '') + (cut(m) && n ? ' cut' : ''); // a channel's card has no chat to read
         b.textContent = m.text;
         if (cut(m) && n) { b.title = t('card.whole'); b.onclick = e => { e.stopPropagation(); whole(); }; }
+        else b.onclick = e => { e.stopPropagation(); act(-1, msgs.indexOf(m)); }; // the chat at this message
         run.append(b);
       }
       const time = document.createElement('time');
@@ -424,7 +427,7 @@
   card.onmouseenter = () => { clearTimeout(timer); bridge.invoke('toast:hold'); };
   $('message').onclick = e => { if ($('message').classList.contains('full')) e.stopPropagation(); }; // scrolling the text is no answer
   card.onmouseleave = () => { if (!menuOpen()) arm(); };
-  card.onclick = () => act(-1);
+  card.onclick = () => act(-1, shown);
   $('close').onclick = e => { e.stopPropagation(); leave(); };
 </script>
 </body>

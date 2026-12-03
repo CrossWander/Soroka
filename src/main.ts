@@ -535,7 +535,18 @@ function comeBack() {
 const calling = async () => !!ring || teamsPage.isCurrentlyAudible() || await teams.inCall().catch(() => false);
 // loadedMB: the Teams page's size a minute after its load, what a low-memory Soroka measures its growth from
 let loadedAt = 0, loadedMB = 0;
-const openInTeams = (chatId: string) => { opening = () => teams.openChat({ id: chatId, title: chatId }); showTeams(); };
+// A card's chat opened at its message, as Teams' own notifications open it (teams.openAt). The message is found among the
+// chat's latest in Teams' local data by its text: a card holds its words, or their beginning where Teams' preview cut them,
+// in a group after the author's name ("Name: text").
+const openInTeams = (chatId: string, m?: Msg) => {
+  opening = async () => teams.openAt({ id: chatId, title: chatId }, m && await messageIn(chatId, m.text));
+  showTeams();
+};
+async function messageIn(chatId: string, text: string) {
+  const heads = [text, text.replace(/^[^:\n]{1,80}: /, '')].map(x => teams.plain(x.replace(/…$/, ''))).filter(Boolean);
+  if (!heads.length) return undefined;
+  return (await store.history({ id: chatId }, 200))?.msgs.findLast(x => heads.some(h => teams.plain(x.text).startsWith(h)))?.id;
+}
 export const windowInUse = () => teamsWin.isVisible() && !teamsWin.isMinimized();
 // Teams' page told the window is hidden or back (teams.pageHidden); a failure logged, never thrown at the window's events.
 // why: what told it, logged when it changes the page's state (a page left visible while hidden reads the open chat unseen)
@@ -944,7 +955,7 @@ function announce(n: string, why?: string) {
   if (queued?.reply) { queued.message = d.last; queued.reply.msgs = msgs; queued.reply.marks = marksOf(msgs); return; }
   const ready = !!d.variants?.length;
   // the card itself opens the chat; replying, Teams' quick reactions and the rest are in the card (ui/toast.html)
-  toast({ title: d.note, message: d.last, tone: 'accent', long: true, click: () => openInTeams(d.chatId),
+  toast({ title: d.note, message: d.last, tone: 'accent', long: true, click: i => openInTeams(d.chatId, (state.drafts[n]?.msgs ?? msgs)[i ?? 0] ?? { text: d.last, time: '' }),
     hint: why ?? (d.error ? t('toast.replyFailed') : ready ? t('toast.replyReady') : undefined),
     reply: { n, variants: d.variants ?? [], ai: aiReady(), quick: quickReplies(), msgs, brief: aiReady() && !aiSkipped(d.title),
       agent: !settings.aiOff && !!pickAgent(), marks: marksOf(msgs) },
@@ -1011,7 +1022,7 @@ function remind() {
   for (const [id, a] of Object.entries(state.asked)) {
     if (a.told || !settings.followUpAfter || Date.now() - a.at < Number(settings.followUpAfter) * 60_000) continue;
     a.told = true; saveState(); // once per question
-    toast({ title: t('toast.noAnswer', { title: a.title }), message: a.text, tone: 'accent', long: true, click: () => openInTeams(id),
+    toast({ title: t('toast.noAnswer', { title: a.title }), message: a.text, tone: 'accent', long: true, click: () => openInTeams(id, { text: a.text, time: '' }),
       actions: [{ label: t('act.nudge'), run: () => void nudge(id).catch(e => log('nudge:', errorText(e))) }] });
   }
 }

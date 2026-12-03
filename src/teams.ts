@@ -919,6 +919,24 @@ export async function openChat<T extends ChatRef>(c: T, stop?: () => boolean) {
   await exists('[id^="message-body-"]');
   return c;
 }
+// A chat opened the way Teams' own notifications open it: its chatById, at a message when given (Teams scrolls there), any
+// chat, not only the drawn ones. Reached through Teams' React context (entityCommanding); ponytail: an inner API of Teams,
+// so without it the list is clicked and the view scrolled to the message (backTo), as before.
+export async function openAt(c: ChatRef, mid?: string) {
+  const called = await run(({ id, mid }) => {
+    const el = document.querySelector('[data-tid="app-bar-wrapper"]') as any, key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+    let ec: any;
+    for (let f = key ? el[key] : null; f && !ec; f = f.return) ec = f.memoizedProps?.value?.entityCommanding;
+    if (typeof ec?.chat?.chatById !== 'function') return false;
+    // the command as Teams' own callers give it; without it chatById does nothing
+    const entityCommand = { stateTransition: 'new', visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
+    void Promise.resolve(ec.chat.chatById(id, { entityCommand, ...(mid ? { entityOptions: { messageId: mid } } : {}) })).catch(() => {});
+    return true;
+  }, { id: c.id, mid }).catch(() => false);
+  if (called && await waitFor(header, [HEADER, c.id], 5000)) return;
+  if (mid) await backTo({ id: c.id, spot: { mid, at: 40 } }, () => false);
+  else await openChat(c);
+}
 // The chat in the user's sight and where in it: the message at the top of the view and how far down it sat (no spot at the
 // newest messages, where Teams opens a chat itself). None under Soroka's "select a chat" (pickHint).
 export type LeftOff = { id: string; spot?: { mid: string; at: number } };
