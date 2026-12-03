@@ -4,7 +4,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { invoke, errorText } from '../shared/bridge';
 import { t } from '../shared/i18n';
-import type { Key, Settings } from '../../src/shared/settings';
+import { SCHEMA, type Key, type Settings } from '../../src/shared/settings';
 import type { Status } from '../../src/shared/ipc';
 
 export const state = reactive({
@@ -31,13 +31,15 @@ type FieldElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 // A field of one setting: its value (v-model), refilled on every show round unless it is the one kept or being typed in
 // (a switch is refilled anyway); saved on change, as typed but trimmed; turned down → aria-invalid till the next round.
 export function useField(key: Key) {
+  // a switch shows any value as the app takes it (truthy: on), not only true
+  const read = () => (SCHEMA[key].kind === 'switch' ? !!state.settings[key] : state.settings[key]);
   const el = ref<FieldElement>();
-  const value = ref<string | boolean>(state.settings[key]);
+  const value = ref<string | boolean>(read());
   const invalid = ref(false);
   watch(() => state.shown, () => {
     const e = el.value;
     if (!e || e === state.keep || (e === document.activeElement && e.type !== 'checkbox')) return;
-    value.value = state.settings[key];
+    value.value = read();
     invalid.value = false;
   });
   const changed = async () => {
