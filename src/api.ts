@@ -7,7 +7,8 @@ import * as store from './store';
 import { TOKEN, log, errorText, serial, settings, state, type Draft } from './base';
 import { aiSkipped, skippedAuthor, authorOf, skipDraft, wanted, notToAi, forAi } from './filters';
 import { t } from './i18n';
-import { status, inChat, readHistory, withLabel, addDraft, showDrafts, chatsBack } from './main';
+import { status, inChat, readHistory, showDrafts, chatsBack } from './main';
+import { withLabel, addDraft } from './drafts';
 import { windowAnswer } from './summary';
 import { toast, confirmSend } from './toast';
 

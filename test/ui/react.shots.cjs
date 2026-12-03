@@ -1,4 +1,4 @@
-// The reactions window's states for test/ui/shots.cjs, at the size main gives it (src/main.ts showReactions: 380 x 470).
+// The reactions window's states for test/ui/shots.cjs, at the size main gives it (src/drafts.ts showReactions: 380 x 470).
 // No network in the harness: Teams' pictures fail on both pages and the glyphs show.
 const answers = { 'react:get': { title: 'Олена Приклад', recent: ['party', 'clap', 'yes', 'heart', 'cool', 'fire'] } };
 module.exports = {

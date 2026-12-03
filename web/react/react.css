@@ -1,4 +1,4 @@
-/* The reactions window: a small picker like a menu, in the corner of the screen (src/main.ts showReactions) */
+/* The reactions window: a small picker like a menu, in the corner of the screen (src/drafts.ts showReactions) */
 :root { color-scheme: light dark; --bg: #f6f6f4; --card: #fff; --fg: #1d1d1b; --muted: #6b6b66; --line: #deded8; --accent: #5b5fc7; --error: #c4314b; --hover: #ececf8; }
 @media (prefers-color-scheme: dark) { :root { --bg: #1f1f1e; --card: #2a2a29; --fg: #ececea; --muted: #a0a09a; --line: #3d3d3b; --accent: #8f95ff; --error: #ff8a9e; --hover: #34344a; } }
 html, body { height: 100%; }

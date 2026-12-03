@@ -30,7 +30,7 @@ export const replyOpen = ref(false), field = ref(''), reacted = ref(false), aiSp
 export const draft = { variants: [] as string[], next: 0, sending: false };
 export const nextVariant = () => draft.variants[draft.next++ % draft.variants.length];
 
-export const cut = (m: Msg) => m.text.length >= 50 && m.text.endsWith('…'); // as main.ts: a short one ending with "…" is whole
+export const cut = (m: Msg) => m.text.length >= 50 && m.text.endsWith('…'); // as drafts.ts: a short one ending with "…" is whole
 // a single short whole message of a direct chat stays the plain text it always was (a long one would lose its end there)
 export const many = computed(() => { const m = msgs.value; return m.length > 1 || !!m[0]?.who || (m.length === 1 && (cut(m[0]) || m[0].text.length > 100)); });
 export const first = computed(() => (many.value && !all.value ? Math.max(0, msgs.value.length - 3) : 0)); // the first message in sight
