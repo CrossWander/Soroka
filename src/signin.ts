@@ -1,12 +1,12 @@
 // Teams asking to sign in again
 import { BrowserWindow, session } from 'electron';
-import { log, errorText, handle, ui } from './base';
+import { log, errorText, handle, built } from './base';
 import { refreshTray, PLAIN, teamsPage } from './main';
 import { cardWindow, corner, placeRing } from './toast';
 
 // Microsoft ended the sign-in (a password change, or IT asked) and Teams shows a banner whose "Sign in" does nothing here
 // (teams.watchSignIn). The app says so even with its window hidden: a card above the clock that follows the sign-in
-// through (ui/signin.html: asked → Microsoft's window open → signed in), "!" on the tray icon and "Sign in to Teams again"
+// through (web/signin/: asked → Microsoft's window open → signed in), "!" on the tray icon and "Sign in to Teams again"
 // first in its menu while it lasts. "Remind me in an hour" or ✕ put the card away for an hour; the "!" and the item stay.
 // signIn(): Microsoft's account page opens in Teams' session, hidden, and comes up when Microsoft asks for the sign-in.
 // Back on the account page and staying there (the page itself goes to the sign-in first, when one is due) the user is
@@ -32,7 +32,7 @@ function showSignInCard(state: 'ask' | 'wait' | 'done') {
   if (state === 'done') signInCardTimer = setTimeout(() => signInCard?.close(), 4000);
   if (signInCard) return signInCard.webContents.send('signin', state);
   const win = signInCard = cardWindow();
-  win.loadFile(ui('signin.html'));
+  win.loadFile(built('signin'));
   win.webContents.on('did-finish-load', () => win.webContents.send('signin', signInState)); // also after a reload (a language change)
   win.on('closed', () => { if (signInCard === win) { signInCard = null; signInState = ''; placeRing(); } });
 }
