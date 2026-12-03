@@ -1,33 +1,12 @@
-// npm run test:ui (electron test/ui/settings.cjs [page.html]): the built settings page's behaviour against a stand-in of the
-// app (stub-*.cjs, fixture.json), PASS/FAIL per check, exit 1 on a failure. Fields by [name], everything else by its visible
-// text, typing through webContents.insertText (a real edit: change fires on blur), keys through sendInputEvent. Offscreen:
-// nothing is shown on screen. Inside a VS Code terminal remove ELECTRON_RUN_AS_NODE first.
-const { app, BrowserWindow } = require('electron');
-const path = require('path');
-const stub = require('./stub-main.cjs');
-const { T } = stub;
-const page = path.resolve(process.argv[2] ?? path.join(__dirname, '..', '..', 'dist', 'ui', 'settings', 'index.html'));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-let win, failed = 0, loads = 0;
-const js = code => win.webContents.executeJavaScript(code);
-// in the page: the element whose own text is exactly `text`, and whether it is on screen
-const FIND = `window.__find = text => [...document.querySelectorAll('body *')].find(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === text));
-  window.__shown = text => { const e = __find(text); return !!e && e.checkVisibility(); }; 0`;
-async function load(at, over) {
-  // n: every load a new document (a URL that differs only in its hash would not run the page again)
-  await win.loadFile(page, { query: { ...(at ? { at } : {}), n: String(++loads) }, hash: over ? encodeURIComponent(JSON.stringify(over)) : '' });
-  for (let i = 0; i < 40 && !(await js(`document.documentElement.classList.contains('ready')`)); i++) await sleep(100);
-  await sleep(300);
-  await js(FIND);
-}
-const shown = text => js(`__shown(${JSON.stringify(text)})`);
-const calls = () => js('__stub.calls()');
-const sets = async () => (await calls()).filter(c => c[0] === 'settings:set').map(c => c[1]);
-const type = async (name, text) => { await js(`(e => { e.focus(); e.select?.(); })(document.querySelector('[name="${name}"]'))`); await win.webContents.insertText(text); };
-const key = async keyCode => { win.webContents.focus(); for (const t of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type: t, keyCode }); await sleep(200); };
-const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` ${detail}`}`); if (!ok) failed++; };
+// npm run test:ui (electron test/ui/settings.cjs [page.html]): the settings page's behaviour against a stand-in of the app
+// (lib.cjs), the built page by default. Fields by [name], everything else by its visible text.
+const { run } = require('./lib.cjs');
 
-const CHECKS = {
+run('dist/ui/settings/index.html', `document.documentElement.classList.contains('ready')`, ({ T, sleep, js, load, shown, calls, key, check, typeIn }) => {
+const sets = async () => (await calls()).filter(c => c[0] === 'settings:set').map(c => c[1]);
+const type = (name, text) => typeIn(`[name="${name}"]`, text);
+
+return {
   async save() {
     await load();
     await js(`(e => { e.value = 'dark'; e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="theme"]'))`);
@@ -182,12 +161,4 @@ const CHECKS = {
     check('fullScreen: the full-screen row shows its value', (await js(`document.querySelector('[name="fullScreen"]').value`)) === 'urgent' && await shown(T('set.fullScreen')));
   },
 };
-
-app.whenReady().then(async () => {
-  win = new BrowserWindow({ show: false, width: 1000, height: 1000, webPreferences: { offscreen: true, preload: stub.preload } });
-  for (const [name, run] of Object.entries(CHECKS)) {
-    try { await run(); } catch (e) { check(name, false, `threw: ${e.message}`); }
-  }
-  console.log(failed ? `${failed} failed` : 'all passed');
-  app.exit(failed ? 1 : 0);
 });

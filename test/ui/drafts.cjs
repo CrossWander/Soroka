@@ -1,0 +1,123 @@
+// electron test/ui/drafts.cjs [page.html]: the panel's «Replies» tab and its head against a stand-in of the app (lib.cjs),
+// the built page by default. Cards are the page's <article>s, found by their note; everything else by its visible text.
+const { run } = require('./lib.cjs');
+const fixture = require('./fixture.json');
+
+run('dist/ui/drafts/index.html', `!!document.querySelector('[role="tablist"]') && !!document.querySelector('article, p')`, ({ T, sleep, js, load, shown, click, called, emit, typeIn, key, check }) => {
+// in the page: card n's element (by its note), and one of its parts
+const card = n => `[...document.querySelectorAll('article')].find(a => a.textContent.includes(${JSON.stringify(fixture.drafts.find(d => d.n === n).note)}))`;
+const field = n => `${card(n)}.querySelector('textarea')`;
+const button = (n, text) => `[...${card(n)}.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)})`;
+const visible = expr => js(`(e => !!e && e.checkVisibility())(${expr})`);
+const set = (k, v) => js(`__stub.set(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
+
+return {
+  async head() {
+    await load();
+    const tabs = await js(`[...document.querySelectorAll('[role="tab"]')].map(b => [b.firstChild.textContent.trim(), b.getAttribute('aria-selected')])`);
+    await click(T('summary.tab'));
+    await click(T('drafts.head'));
+    await js(`document.querySelector('[aria-label="${T('drafts.hide')}"]').click()`);
+    await sleep(100);
+    const ok = JSON.stringify(tabs) === JSON.stringify([[T('drafts.head'), 'true'], [T('summary.tab'), 'false']]);
+    check('head: two tabs, this one selected; the other asks for its page, this one nothing; ✕ closes', ok
+      && JSON.stringify(await called('panel:tab')) === '[["summary"]]' && (await called('panel:close')).length === 1, JSON.stringify(tabs));
+  },
+  async badge() {
+    const read = () => js(`(b => b && [b.textContent, b.checkVisibility()])(document.querySelector('[role="tab"] span'))`);
+    await load();
+    const three = await read();
+    await load(undefined, { badge: { red: 12, dot: false } });
+    const many = await read();
+    await load(undefined, { badge: { red: 0, dot: true } });
+    const dot = await read();
+    await load(undefined, { badge: { red: 0, dot: false } });
+    const none = await read();
+    check('badge: the count, 9+ past nine, a dot for a result, nothing', JSON.stringify([three, many, dot, none]) === '[["3",true],["9+",true],["",true],["",false]]',
+      JSON.stringify([three, many, dot, none]));
+  },
+  async empty() {
+    await load(undefined, { drafts: [] });
+    const none = await shown(T('drafts.empty'));
+    await load();
+    check('empty: no cards says so; cards hide it', none && !(await shown(T('drafts.empty'))) && (await js(`document.querySelectorAll('article').length`)) === 4);
+  },
+  async variant() {
+    await load();
+    const v = fixture.drafts[0].variants[1];
+    await js(`[...${card('1')}.querySelectorAll('button')].find(b => b.textContent === ${JSON.stringify(v)}).click()`);
+    check('variant: a click puts it in the field', (await js(`${field('1')}.value`)) === v);
+  },
+  async enterSends() {
+    await load();
+    await typeIn('article textarea', 'Дякую, гляну');
+    await key('Enter', ['shift']);
+    const none = (await called('draft:send')).length;
+    await key('Enter');
+    await sleep(200);
+    const sent = JSON.stringify(await called('draft:send')); // a key event alone types nothing: no new line from Shift+Enter
+    check('enterSends: Enter sends (with the quote box), Shift+Enter does not', none === 0 && sent === JSON.stringify([['1', 'Дякую, гляну', false]]), sent);
+  },
+  async keepTyped() {
+    await load();
+    await typeIn('article textarea', 'мій текст');
+    const next = structuredClone(fixture.drafts);
+    next[0].variants = ['Новий варіант'];
+    next[2].text = 'Новий текст застосунку';
+    await set('drafts', next);
+    await emit('drafts');
+    await sleep(300);
+    const [mine, apps] = [await js(`${field('1')}.value`), await js(`${field('3')}.value`)];
+    check('keepTyped: a refresh keeps what the user typed; the app\'s own text follows the app', mine === 'мій текст' && apps === 'Новий текст застосунку', `${mine} | ${apps}`);
+  },
+  async snoozeRejectOpen() {
+    await load();
+    await js(`(s => { s.value = '60'; s.dispatchEvent(new Event('change')); })(${card('1')}.querySelector('select'))`);
+    await js(`${button('1', T('drafts.reject'))}.click()`);
+    await js(`${button('1', T('act.openChat'))}.click()`);
+    await js(`${button('1', T('summary.handoff'))}.click()`);
+    await js(`${button('1', '😊')}.click()`);
+    await sleep(200);
+    const got = [await called('draft:snooze'), await called('draft:reject'), await called('draft:open'), await called('draft:handoff'), await called('react:open')];
+    check('snoozeRejectOpen: later, dismiss, open in Teams, open in AI chat, reaction', JSON.stringify(got) === '[[["1",60]],[["1"]],[["1"]],[["1"]],[["1"]]]', JSON.stringify(got));
+  },
+  async suggestHint() {
+    await load();
+    await typeIn('article textarea', 'коротко');
+    await js(`${button('1', T('drafts.more'))}.click()`);
+    await sleep(100);
+    check('suggestHint: typed text goes to the AI as what the reply must say, and leaves the field',
+      JSON.stringify(await called('draft:suggest')) === '[["1","коротко"]]' && (await js(`${field('1')}.value`)) === '', JSON.stringify(await called('draft:suggest')));
+  },
+  async busyAndKinds() {
+    await load();
+    const busy = [await visible(`${card('2')}.querySelector('.spin')`), await js(`${button('2', T('drafts.suggest'))}.disabled`)];
+    const improve = [await visible(`${card('3')}.querySelector('select')`), await visible(button('3', '😊'))];
+    const nudge = await js(`${card('4')}.textContent.includes(${JSON.stringify(fixture.drafts[3].error)})`);
+    check('busyAndKinds: busy shows the spinner and holds ✨; «improve» has no snooze or reaction; an error shows', busy.every(Boolean) && !improve.some(Boolean) && nudge,
+      JSON.stringify({ busy, improve, nudge }));
+  },
+  async jira() {
+    await load();
+    const k = `DEMO-12 · ${fixture.jiraIssue.status} · ${fixture.jiraIssue.summary} ↗`;
+    const on = await visible(button('1', k));
+    await load(undefined, { settings: { jiraUrl: '' } });
+    check('jira: an issue key in a card is a button with its name and status, only with a Jira address', on && !(await js(`[...${card('1')}.querySelectorAll('button')].some(b => b.textContent.includes('DEMO-12'))`)));
+  },
+  async aiOffAndQuick() {
+    await load(undefined, { status: { aiOff: true, quick: ['Дякую!'] } });
+    const off = [await visible(button('1', T('drafts.more'))), await visible(button('1', T('summary.handoff')))];
+    await js(`${button('1', 'Дякую!')}.click()`);
+    check('aiOffAndQuick: «Do not use AI» hides ✨ and AI chat; a quick reply fills the field; none on «improve»',
+      !off.some(Boolean) && (await js(`${field('1')}.value`)) === 'Дякую!' && !(await js(`!!${button('3', 'Дякую!')}`)), JSON.stringify(off));
+  },
+  async framed() {
+    await load();
+    await emit('frame', { top: 48, right: 138 });
+    await sleep(100);
+    const [framed, drag, tab] = await js(`[document.documentElement.classList.contains('framed'), getComputedStyle(document.querySelector('[role="tablist"]')).appRegion,
+      getComputedStyle(document.querySelector('[role="tab"]')).appRegion]`);
+    check('framed: at the window\'s top the head moves the window, its buttons click', framed && drag === 'drag' && tab === 'no-drag', `${framed} ${drag} ${tab}`);
+  },
+};
+});

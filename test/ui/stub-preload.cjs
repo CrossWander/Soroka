@@ -1,6 +1,7 @@
 // A stand-in for src/preload.ts in the harness, sandboxed as the real one (a renderer without the sandbox does not start on
 // this machine): the same window.bridge (invoke/on), answered from fixture.json and the uk texts that stub-main.cjs hands
-// over. The URL hash may hold JSON overrides ({ settings: {...}, status: {...}, token: ... }).
+// over. The URL hash may hold JSON overrides ({ settings: {...}, status: {...}, token: ... }); preset: the summary tab's preset,
+// sent once the page has loaded, as main sends it (src/summary.ts showSummary).
 // window.__stub: calls() — every invoke so far; emit(event, payload) — an event from "main".
 const { contextBridge, ipcRenderer } = require('electron');
 const { fixture, strings } = ipcRenderer.sendSync('stub:data');
@@ -30,12 +31,19 @@ contextBridge.exposeInMainWorld('bridge', {
       case 'dir:pick': return 'C:\\Projects';
       case 'teams:check': await sleep(300); return {};
       case 'frame:get': return fixture.frame;
+      case 'drafts:get': return fixture.drafts;
+      case 'drafts:badge': return fixture.badge;
+      case 'jira:issue': return fixture.jiraIssue;
+      case 'chats:list': return fixture.chats;
+      case 'summary:last': return fixture.summaryLast?.[args[0]];
+      case 'summary:run': await sleep(800); return args[3]?.question ? { ...fixture.summary, text: `${fixture.answer} (${args[3].question})` } : fixture.summary;
+      case 'summary:agent': await sleep(300); return 'Claude Code';
       default: return undefined;
     }
   },
   on: (event, fn) => { (listeners[event] ??= []).push(fn); },
 });
-contextBridge.exposeInMainWorld('__stub', {
-  calls: () => JSON.parse(JSON.stringify(calls)),
-  emit: (event, payload) => { for (const fn of listeners[event] ?? []) fn(payload); },
-});
+const emit = (event, payload) => { for (const fn of listeners[event] ?? []) fn(payload); };
+// set(key, value): what the app answers from now on (a card list changed, before emit('drafts'))
+contextBridge.exposeInMainWorld('__stub', { calls: () => JSON.parse(JSON.stringify(calls)), emit, set: (k, v) => { fixture[k] = v; } });
+if (fixture.preset) addEventListener('load', () => setTimeout(() => emit('summary:preset', fixture.preset)));

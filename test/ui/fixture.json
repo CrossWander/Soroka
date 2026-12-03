@@ -1,24 +1,250 @@
 {
   "settings": {
-    "wakeMode": "notify", "draftModel": "claude:claude-haiku-5-5", "summaryModel": "claude:claude-opus-5-5", "label": true, "autostart": false,
-    "summaryBackground": true, "style": "", "language": "uk", "onlyFrom": "", "keywords": "", "quietFrom": "", "quietTo": "", "digestAt": "",
-    "jiraUrl": "https://jira.example.com", "muteFrom": "", "groups": false, "quietDnd": true, "tones": "", "remindAfter": "240", "followUpAfter": "240",
-    "quickReplies": "", "triage": false, "links": "", "officeMenu": true, "activity": true, "theme": "", "aiSkip": "", "webChat": "", "aiOff": false,
-    "agent": "", "projectDir": "", "projectAsk": false, "handoffKeep": "24", "fullScreen": "urgent"
+    "wakeMode": "notify",
+    "draftModel": "claude:claude-haiku-5-5",
+    "summaryModel": "claude:claude-opus-5-5",
+    "label": true,
+    "autostart": false,
+    "summaryBackground": true,
+    "style": "",
+    "language": "uk",
+    "onlyFrom": "",
+    "keywords": "",
+    "quietFrom": "",
+    "quietTo": "",
+    "digestAt": "",
+    "jiraUrl": "https://jira.example.com",
+    "muteFrom": "",
+    "groups": false,
+    "quietDnd": true,
+    "tones": "",
+    "remindAfter": "240",
+    "followUpAfter": "240",
+    "quickReplies": "",
+    "triage": false,
+    "links": "",
+    "officeMenu": true,
+    "activity": true,
+    "theme": "",
+    "aiSkip": "",
+    "webChat": "",
+    "aiOff": false,
+    "agent": "",
+    "projectDir": "",
+    "projectAsk": false,
+    "handoffKeep": "24",
+    "fullScreen": "urgent"
   },
   "status": {
-    "teams": "ready", "ready": true, "aiOff": false, "quick": [], "version": "0.0.0", "spent": 12000,
-    "check": { "rail": true, "chat": true, "activity": true, "list": true, "ids": true, "marks": true, "header": true, "messages": true, "compose": true, "chips": true, "menu": true, "bar": true, "store": true },
+    "teams": "ready",
+    "ready": true,
+    "aiOff": false,
+    "quick": [],
+    "version": "0.0.0",
+    "spent": 12000,
+    "check": {
+      "rail": true,
+      "chat": true,
+      "activity": true,
+      "list": true,
+      "ids": true,
+      "marks": true,
+      "header": true,
+      "messages": true,
+      "compose": true,
+      "chips": true,
+      "menu": true,
+      "bar": true,
+      "store": true
+    },
     "ai": [
-      { "id": "claude", "name": "Claude Code", "path": "C:\\ai\\claude.exe", "version": "2.1.0", "loggedIn": true, "plan": "max", "ready": true },
-      { "id": "codex", "name": "Codex", "path": "C:\\ai\\codex.exe", "version": "0.50.0", "loggedIn": false, "ready": false },
-      { "id": "gemini", "name": "Gemini CLI", "ready": false },
-      { "id": "copilot", "name": "Copilot CLI", "ready": false },
-      { "id": "ollama", "name": "Ollama", "ready": false }
+      {
+        "id": "claude",
+        "name": "Claude Code",
+        "path": "C:\\ai\\claude.exe",
+        "version": "2.1.0",
+        "loggedIn": true,
+        "plan": "max",
+        "ready": true
+      },
+      {
+        "id": "codex",
+        "name": "Codex",
+        "path": "C:\\ai\\codex.exe",
+        "version": "0.50.0",
+        "loggedIn": false,
+        "ready": false
+      },
+      {
+        "id": "gemini",
+        "name": "Gemini CLI",
+        "ready": false
+      },
+      {
+        "id": "copilot",
+        "name": "Copilot CLI",
+        "ready": false
+      },
+      {
+        "id": "ollama",
+        "name": "Ollama",
+        "ready": false
+      }
     ]
   },
-  "models": { "claude:claude-haiku-5-5": "ok", "claude:claude-opus-5-5": "ok", "claude:claude-fable-5-2": "needs paid credits" },
-  "agents": [{ "id": "claude-vscode", "name": "Claude Code (VS Code)", "now": true }],
-  "token": { "user": "Test User", "other": false, "bad": false },
-  "frame": { "top": 0, "right": 0 }
+  "models": {
+    "claude:claude-haiku-5-5": "ok",
+    "claude:claude-opus-5-5": "ok",
+    "claude:claude-fable-5-2": "needs paid credits"
+  },
+  "agents": [
+    {
+      "id": "claude-vscode",
+      "name": "Claude Code (VS Code)",
+      "now": true
+    }
+  ],
+  "token": {
+    "user": "Test User",
+    "other": false,
+    "bad": false
+  },
+  "frame": {
+    "top": 0,
+    "right": 0
+  },
+  "drafts": [
+    {
+      "n": "1",
+      "chatId": "c1",
+      "title": "Олена Приклад",
+      "note": "Олена Приклад",
+      "last": "Привіт! Глянеш DEMO-12 сьогодні? Там лишилось два питання по звіту.",
+      "text": "",
+      "kind": "incoming",
+      "status": "pending",
+      "at": 0,
+      "variants": [
+        "Так, гляну до обіду.",
+        "Сьогодні не встигну, завтра зранку.",
+        "Гляну, а які саме питання?"
+      ]
+    },
+    {
+      "n": "2",
+      "chatId": "c2",
+      "title": "Команда проєкту",
+      "note": "Згадка в «Команда проєкту»",
+      "last": "Іван Зразок: перевір, будь ласка, реліз",
+      "text": "",
+      "kind": "incoming",
+      "status": "pending",
+      "at": 0,
+      "busy": true
+    },
+    {
+      "n": "3",
+      "chatId": "c3",
+      "title": "Петро Тест",
+      "note": "Покращити текст · Петро Тест",
+      "last": "",
+      "text": "Добрий день! Надсилаю звіт за тиждень.",
+      "kind": "improve",
+      "status": "pending",
+      "at": 0,
+      "variants": [
+        "Добрий день! Надсилаю звіт за тиждень.",
+        "Привіт, ось звіт за тиждень."
+      ]
+    },
+    {
+      "n": "4",
+      "chatId": "c4",
+      "title": "Марія Взірець",
+      "note": "Досі без відповіді · Марія Взірець",
+      "last": "Ви: коли буде готовий макет?",
+      "text": "",
+      "kind": "nudge",
+      "status": "pending",
+      "at": 0,
+      "error": "ШІ не відповів вчасно"
+    }
+  ],
+  "badge": {
+    "red": 3,
+    "dot": false
+  },
+  "jiraIssue": {
+    "summary": "Звіт за тиждень",
+    "status": "In Progress"
+  },
+  "chats": [
+    {
+      "id": "c1",
+      "title": "Олена Приклад",
+      "type": "direct"
+    },
+    {
+      "id": "c2",
+      "title": "Команда проєкту",
+      "type": "group"
+    },
+    {
+      "id": "c3",
+      "title": "Петро Тест",
+      "type": "direct"
+    },
+    {
+      "id": "c4",
+      "title": "Марія Взірець",
+      "type": "direct"
+    },
+    {
+      "id": "c5",
+      "title": "Щотижнева нарада",
+      "type": "meeting"
+    },
+    {
+      "id": "c6",
+      "title": "Дизайн",
+      "type": "group"
+    },
+    {
+      "id": "c7",
+      "title": "Андрій Зразок",
+      "type": "direct"
+    },
+    {
+      "id": "c8",
+      "title": "Підтримка",
+      "type": "group"
+    },
+    {
+      "id": "c9",
+      "title": "Оксана Демо",
+      "type": "direct"
+    },
+    {
+      "id": "c10",
+      "title": "Реліз 2.0",
+      "type": "group"
+    },
+    {
+      "id": "c11",
+      "title": "Тарас Пробний",
+      "type": "direct"
+    },
+    {
+      "id": "c12",
+      "title": "Бухгалтерія",
+      "type": "group"
+    }
+  ],
+  "summary": {
+    "text": "Головне: звіт за тиждень готовий, DEMO-12 чекає на перевірку.\nРішили: реліз у п'ятницю.\nЧекають від мене: відповідь Олені щодо звіту.",
+    "count": 42,
+    "from": "01.12"
+  },
+  "answer": "Олена чекає відповіді щодо звіту до обіду.",
+  "summaryLast": {}
 }

@@ -1,0 +1,47 @@
+// electron test/ui/shots.cjs <settings|drafts|summary> <page.html> <outDir>: the page's states, light and dark, as PNGs named
+// <theme>-<width>-<state>.png, to put an old page next to its new one (compare.cjs). Animations stopped, so a spinner draws
+// the same each time. Offscreen: nothing is shown on screen; one window for all (a second one's first load failed here).
+const { app, BrowserWindow, nativeTheme } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const stub = require('./stub-main.cjs');
+const fixture = require('./fixture.json');
+
+const PANEL = `!!document.querySelector('[role="tablist"]')`;
+const PAGES = {
+  settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
+    states: Object.fromEntries(['general', 'notify', 'remind', 'replies', 'summary', 'ai', 'teams'].map(at => [at, { query: { at } }])) },
+  drafts: { widths: [360], height: 1100, ready: PANEL, states: {
+    list: {}, empty: { over: { drafts: [] } }, dot: { over: { badge: { red: 0, dot: true } } },
+    framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` }, aiOff: { over: { status: { aiOff: true, quick: ['Дякую!', 'Гляну пізніше'] } } } } },
+  summary: { widths: [360], height: 900, ready: PANEL, states: {
+    idle: {}, several: { act: `(s => { s.value = '+'; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))` },
+    result: { over: { preset: { chatId: 'c1', result: fixture.summary } } },
+    talk: { over: { preset: { chatId: 'c1', period: 'q', history: [{ q: 'Що чекають від мене?', a: fixture.answer }] } } },
+    noAi: { over: { status: { ready: false } } }, framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` } } },
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const [name, page, out] = process.argv.slice(2);
+const spec = PAGES[name];
+app.whenReady().then(async () => {
+  if (!spec) throw new Error(`a page: ${Object.keys(PAGES).join(', ')}`);
+  fs.mkdirSync(out, { recursive: true });
+  const win = new BrowserWindow({ show: false, width: spec.widths[0], height: spec.height, useContentSize: true, webPreferences: { offscreen: true, preload: stub.preload } });
+  let n = 0;
+  for (const theme of ['light', 'dark']) {
+    nativeTheme.themeSource = theme;
+    for (const width of spec.widths) {
+      win.setContentSize(width, spec.height);
+      for (const [state, { query = {}, over, act }] of Object.entries(spec.states)) {
+        await win.loadFile(path.resolve(page), { query: { ...query, n: String(++n) }, hash: over ? encodeURIComponent(JSON.stringify(over)) : '' });
+        await win.webContents.insertCSS('*, *::before, *::after { animation: none !important; transition: none !important; }');
+        for (let i = 0; i < 40 && !(await win.webContents.executeJavaScript(spec.ready)); i++) await sleep(100);
+        if (act) await win.webContents.executeJavaScript(`${act}; 0`);
+        await sleep(600); // the fade-in, the first status answer, the stand-in's answers
+        fs.writeFileSync(path.join(out, `${theme}-${width}-${state}.png`), (await win.webContents.capturePage()).toPNG());
+      }
+    }
+  }
+  console.log('shots:', fs.readdirSync(out).filter(f => f.endsWith('.png')).length);
+  app.quit();
+}).catch(e => { console.error(e); app.exit(1); });
