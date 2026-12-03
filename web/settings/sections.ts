@@ -1,0 +1,19 @@
+// The sections, listed on the left, and their rows in order: a setting of the schema (SettingRow), or a row of its own
+// (rows/*.vue) — for what is not one setting, or does more than show it. ai: as in the schema (hidden without a ready AI, or
+// while "Do not use AI" is on).
+import type { Key } from '../../src/shared/settings';
+
+export type Custom = 'jiraToken' | 'notifyTest' | 'quietHours' | 'style' | 'aiPrograms' | 'modelsCheck' | 'agent' | 'projectDir'
+  | 'teamsState' | 'selfCheck' | 'keys';
+export type SectionRow = Key | { custom: Custom; ai?: 'ready' | 'on' };
+export const SECTIONS: { id: string; title: string; intro?: string; rows: SectionRow[] }[] = [
+  { id: 'general', title: 'set.sec.general', rows: ['language', 'theme', 'autostart', 'links', 'officeMenu', 'jiraUrl', { custom: 'jiraToken' }, { custom: 'notifyTest' }] },
+  { id: 'notify', title: 'set.sec.notify', intro: 'set.notifyNote',
+    rows: ['onlyFrom', 'keywords', 'groups', 'muteFrom', { custom: 'quietHours' }, 'quietDnd', 'fullScreen', 'activity', 'triage'] },
+  { id: 'remind', title: 'set.sec.remind', rows: ['remindAfter', 'followUpAfter'] },
+  { id: 'replies', title: 'set.sec.replies', rows: ['quickReplies', 'wakeMode', 'draftModel', { custom: 'style', ai: 'ready' }, 'tones', 'label'] },
+  { id: 'summary', title: 'set.sec.summary', rows: ['digestAt', 'summaryBackground', 'summaryModel'] },
+  { id: 'ai', title: 'set.sec.ai', rows: ['aiOff', { custom: 'aiPrograms' }, { custom: 'modelsCheck', ai: 'on' }, 'webChat', { custom: 'agent', ai: 'on' },
+    { custom: 'projectDir', ai: 'on' }, 'projectAsk', 'handoffKeep', 'aiSkip'] },
+  { id: 'teams', title: 'set.sec.teams', rows: [{ custom: 'teamsState' }, { custom: 'selfCheck' }, { custom: 'keys' }] },
+];

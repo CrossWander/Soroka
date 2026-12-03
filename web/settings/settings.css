@@ -1,0 +1,59 @@
+/* The settings page's own layout: the sections on the left, one of them on the right, rows in groups (web/shared/styles.css
+   has the colours and the controls). */
+html, body { height: 100%; }
+/* over the Teams page in a transparent view (src/main.ts showSettings): fades in once filled (html.ready), out on closing.
+   The background is a layer of the page, not the body's: a body's goes to the canvas, which the fade does not touch */
+html { opacity: 0; }
+html.ready { opacity: 1; transition: opacity .15s ease-out; }
+html.ready.leaving { opacity: 0; transition: opacity .12s ease-in; }
+html::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--bg); }
+@media (prefers-reduced-motion: reduce) { html.ready, html.ready.leaving { transition: none; } }
+/* as Teams' and Windows 11's own settings: the sections on the left, one of them on the right */
+.shell { height: 100%; display: flex; }
+/* at the window's top (web/shared/frame.ts): a band that moves the window, as high as Teams' header, in the strip's colours */
+.framed body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--frame-top); app-region: drag; background: #ebebeb; }
+.framed .shell { height: calc(100% - var(--frame-top)); margin-top: var(--frame-top); }
+@media (prefers-color-scheme: dark) { .framed body::before { background: #1f1f1f; } }
+nav { width: 220px; flex: none; box-sizing: border-box; padding: 14px 8px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+nav h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px 10px; }
+nav button { border: 0; background: transparent; text-align: left; padding: 7px 10px; border-radius: 6px; position: relative; }
+nav button:hover { background: var(--hover); }
+nav button[aria-current="true"] { background: var(--sel); font-weight: 600; }
+nav button[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--accent); }
+.pane { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.inner { width: 100%; max-width: 700px; box-sizing: border-box; padding: 16px 22px 12px; flex: 1; }
+header { display: flex; align-items: center; margin-bottom: 10px; }
+h2 { font-size: 20px; font-weight: 600; margin: 0; }
+#close { margin-left: auto; border: 0; font-size: 15px; padding: 2px 8px; color: var(--muted); background: transparent; }
+#close:hover { color: var(--fg); background: var(--hover); }
+.intro { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+/* a row: the name and one line of explanation on the left, the control on the right */
+.group { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.group > * + *, #aiRows > * { border-top: 1px solid var(--line); }
+.group > #aiRows { border-top: 0; }
+.row { display: flex; align-items: center; gap: 16px; padding: 9px 14px; min-height: 42px; box-sizing: border-box; }
+.text, .row > .name { flex: 1; min-width: 0; }
+.text > span { display: block; }
+.note { color: var(--muted); font-size: 12px; }
+.group > .note { padding: 8px 14px; } /* under the rows: the AIs found, the self-check */
+.note:empty { display: none; }
+.note.warn { color: var(--warn); }
+.ctl { flex: none; display: flex; align-items: center; gap: 8px; max-width: 60%; min-width: 0; }
+.ctl > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a state: its title has it whole */
+.row > .grow { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* an AI program's state */
+.row.tall { flex-wrap: wrap; }
+.row.tall .ctl { max-width: none; flex-basis: 100%; flex-wrap: wrap; justify-content: flex-end; }
+#aiOthers { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: flex-end; white-space: normal; }
+input.wide { width: 260px; }
+textarea[name="quickReplies"] { height: 112px; } /* all five phrases in sight */
+label.row { cursor: pointer; }
+footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 12px; padding: 8px 22px 14px; max-width: 700px; box-sizing: border-box; }
+/* a narrow window: the sections above, the controls under their names */
+@media (max-width: 640px) {
+  .shell { flex-direction: column; }
+  nav { width: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
+  nav h1 { display: none; }
+  nav button[aria-current="true"]::before { display: none; }
+  .row { flex-wrap: wrap; }
+  .ctl { max-width: none; }
+}

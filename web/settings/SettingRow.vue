@@ -1,0 +1,45 @@
+<script setup lang="ts">
+// Any setting of the schema as its row, by its kind: a switch (its whole row the label), a text field (long: a box),
+// a time, a choice, a model of the AIs ready.
+import { computed, type Ref } from 'vue';
+import { SCHEMA, type Entry, type Key } from '../../src/shared/settings';
+import { t } from '../shared/i18n';
+import Row from '../shared/Row.vue';
+import Note from '../shared/Note.vue';
+import { state, useField, hiddenFor, modelGroups } from './store';
+
+const props = defineProps<{ k: Key }>();
+const e: Entry = SCHEMA[props.k];
+const { el, value, invalid, changed } = useField(props.k);
+const on = value as Ref<boolean>, text = value as Ref<string>; // as its kind has it
+// the note: short with its whole text, or whole; "{value}" picks the one for the saved value (what the AI does)
+const note = computed(() => {
+  const key = e.text.short ?? e.text.note;
+  return key && t(key.replace('{value}', String(state.settings[props.k])));
+});
+const full = computed(() => (e.text.short && e.text.note ? t(e.text.note) : undefined));
+const ph = e.text.ph && t(e.text.ph);
+const hidden = computed(() => hiddenFor(e.ai));
+const groups = computed(() => (e.kind === 'model' ? modelGroups(String(state.settings[props.k] ?? '')) : []));
+const bad = computed(() => (invalid.value ? 'true' : undefined));
+</script>
+
+<template>
+  <Row v-if="e.kind === 'switch'" tag="label" bare :name="t(e.text.name)" :note="e.text.whenOn ? undefined : note" :full="full" :hidden="hidden">
+    <template v-if="e.text.whenOn" #notes><Note :text="note ?? ''" :hidden="!state.settings[k]" /></template>
+    <input ref="el" type="checkbox" :name="k" v-model="on" :aria-invalid="bad" @change="changed">
+  </Row>
+  <Row v-else :name="t(e.text.name)" :note="note" :full="full" :tall="e.kind === 'text' && !!e.long" :hidden="hidden">
+    <textarea v-if="e.kind === 'text' && e.long" ref="el" :name="k" :maxlength="e.max" :placeholder="ph" v-model="text" :aria-invalid="bad" @change="changed"></textarea>
+    <input v-else-if="e.kind === 'text'" ref="el" class="wide" :name="k" :maxlength="e.max" :placeholder="ph" v-model="text" :aria-invalid="bad" @change="changed">
+    <input v-else-if="e.kind === 'time'" ref="el" type="time" :name="k" v-model="text" :aria-invalid="bad" @change="changed">
+    <select v-else-if="e.kind === 'choice'" ref="el" :name="k" v-model="text" :aria-invalid="bad" @change="changed">
+      <option v-for="c in e.choices" :key="c.value" :value="c.value">{{ c.label ?? t(c.key ?? '') }}</option>
+    </select>
+    <select v-else ref="el" :name="k" v-model="text" :aria-invalid="bad" @change="changed">
+      <optgroup v-for="g in groups" :key="g.label" :label="g.label">
+        <option v-for="o in g.options" :key="o.id" :value="o.id" :disabled="o.bad" :title="o.why">{{ o.text }}</option>
+      </optgroup>
+    </select>
+  </Row>
+</template>

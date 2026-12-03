@@ -28,9 +28,11 @@ if (lowMemory) app.commandLine.appendSwitch('enable-low-end-device-mode');
 export const data = app.getPath('userData');
 export const file = (name: string) => path.join(data, name);
 export const ui = (name: string) => path.join(__dirname, '..', 'ui', name);
-// A page of the app's own: a file of its ui folder, not any file: page (an HTML file dropped on a window goes there too)
-const UI_DIR = (path.join(__dirname, '..', 'ui') + path.sep).toLowerCase();
-export const ownPage = (url = '') => { try { return fileURLToPath(url).toLowerCase().startsWith(UI_DIR); } catch { return false; } }; // not a file: URL
+export const built = (name: string) => path.join(__dirname, 'ui', name, 'index.html'); // a page on Vue, built from web/ by Vite
+// A page of the app's own: a file of its ui folders (ui/, and dist/ui/ of the built ones), not any file: page (an HTML file
+// dropped on a window goes there too)
+const UI_DIRS = [path.join(__dirname, '..', 'ui'), path.join(__dirname, 'ui')].map(d => (d + path.sep).toLowerCase());
+export const ownPage = (url = '') => { try { const f = fileURLToPath(url).toLowerCase(); return UI_DIRS.some(d => f.startsWith(d)); } catch { return false; } }; // not a file: URL
 try { if (!fs.existsSync(file('soroka.log'))) fs.renameSync(file('bridge.log'), file('soroka.log')); } catch { /* no log of the old name */ } // bridge.log until 0.9.5
 // a log past 2 MB starts over at the app's start; the one before stays as *.old.log
 for (const name of ['soroka.log', 'events.log']) try { if (fs.statSync(file(name)).size > 2 << 20) fs.renameSync(file(name), file(name.replace('.log', '.old.log'))); } catch { /* none yet */ }

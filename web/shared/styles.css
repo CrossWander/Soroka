@@ -1,0 +1,29 @@
+/* The look every page of the app shares (from the settings page): colours of the light and dark themes, the font, the
+   controls (fields, buttons, the on/off switch), the status dot, the spinner, keys. */
+:root { color-scheme: light dark; --bg: #f6f6f4; --card: #fff; --fg: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --accent: #5b5fc7; --ok: #107c10; --warn: #c4314b;
+  --hover: rgba(0,0,0,.05); --sel: rgba(91,95,199,.10); --knob: #fff; --off: #8a8a85; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1f1f1e; --card: #2a2a29; --fg: #ececea; --muted: #a0a09a; --line: #3a3a38; --accent: #8f95ff; --ok: #6ccb5f; --warn: #ff8a9e;
+  --hover: rgba(255,255,255,.07); --sel: rgba(143,149,255,.14); --knob: #1f1f1e; --off: #8f8f8a; } }
+body { margin: 0; color: var(--fg); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+select, button, textarea, input { font: inherit; color: var(--fg); }
+select, input:not([type="checkbox"]), textarea { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); min-width: 0; max-width: 100%; }
+[aria-invalid="true"] { border-color: var(--warn) !important; } /* turned down: the text stays to be fixed */
+textarea { width: 100%; box-sizing: border-box; height: 84px; resize: vertical; }
+button { padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { background: var(--hover); }
+button:disabled { opacity: .5; cursor: default; }
+.link { border: 0; padding: 0; color: var(--accent); background: none; }
+.link:hover:not(:disabled) { background: none; text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* the switch of Teams and Windows 11 for an on/off setting */
+input[type="checkbox"] { appearance: none; width: 40px; height: 20px; flex: none; margin: 0; border-radius: 10px; border: 1px solid var(--off); position: relative; cursor: pointer; }
+input[type="checkbox"]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--off); transition: left .12s; }
+input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"]:checked::after { left: 23px; background: var(--knob); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); }
+kbd { font: 12px "Segoe UI", system-ui; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--card); }
+[hidden] { display: none !important; }
+.spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } input[type="checkbox"]::after { transition: none; } }

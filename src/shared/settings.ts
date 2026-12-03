@@ -2,10 +2,11 @@
 // the type, the defaults, the check (updateSettings) and the old-file fixes from here; the settings page takes its rows.
 // No imports: tsc compiles it for the main process, Vite bundles the same source into the pages.
 
-type Text = { name: string; note?: string; short?: string; ph?: string }; // short: the note's short form, `note` its whole text
+// short: the note's short form, `note` its whole text; whenOn: the note shows only while the switch is on
+type Text = { name: string; note?: string; short?: string; ph?: string; whenOn?: true };
 type Choice<V extends string> = { value: V; key?: string; label?: string }; // key: a text key; label: a name as it is (a language, a product)
 type Ai = 'ready' | 'on'; // hidden without a ready AI (data-ai), or while "Do not use AI" is on (data-ai-on)
-type Entry =
+export type Entry =
   | { kind: 'switch'; default: boolean; text: Text; ai?: Ai }
   | { kind: 'text'; default: string; text: Text; ai?: Ai; max: number; long?: true; pattern?: RegExp }
   | { kind: 'time'; default: string; text: Text; ai?: Ai }
@@ -59,7 +60,7 @@ export const SCHEMA = {
   // the site "Open in AI chat" opens; '' = the one of the model's provider, else claude.ai
   webChat: choice([{ value: '', key: 'set.webAuto' }, { value: 'claude', label: 'Claude' }, { value: 'chatgpt', label: 'ChatGPT' }, { value: 'gemini', label: 'Gemini' },
     { value: 'm365', label: 'Microsoft 365 Copilot' }, { value: 'github', label: 'GitHub Copilot' }] as const, '', { name: 'set.webChat', note: 'set.webNote' }, 'on'),
-  aiOff: on(false, { name: 'set.aiOff', note: 'set.aiOffNote' }), // no AI at all: the app only notifies, no AI program starts; its note shows only while on
+  aiOff: on(false, { name: 'set.aiOff', note: 'set.aiOffNote', whenOn: true }), // no AI at all: the app only notifies, no AI program starts
   // the user's AI agent a card's chat goes to (agents.ts), '' = none chosen; projectDir: the folder it opens in, or
   // projectAsk: a folder picked each time; handoffKeep: hours the files handed over to it stay (a day: a request left in
   // the agent's field still finds its chat.md)

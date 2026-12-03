@@ -16,7 +16,7 @@ import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, renderCha
 import * as agents from './agents';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { data, file, ui, ownPage, log, writeJson, errorText, handle, logged, firstRun, state, saveState, waiting, pending, serial, settings, lowMemory, type Settings, type Draft, type Msg } from './base';
+import { data, file, ui, built, ownPage, log, writeJson, errorText, handle, logged, firstRun, state, saveState, waiting, pending, serial, settings, lowMemory, type Settings, type Draft, type Msg } from './base';
 import { aiSkipped, skippedAuthor, notToAi, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft } from './filters';
 import { badge } from './badge';
 import { signInAsked, onSignIn, signIn } from './signin';
@@ -831,7 +831,7 @@ function draftsChanged() {
 }
 
 // The settings cover the Teams window; the page lays its sections out in as many columns as fit.
-// Its view is transparent: the page fades in over Teams from its first frame and out before it goes (ui/settings.html);
+// Its view is transparent: the page fades in over Teams from its first frame and out before it goes (web/settings);
 // Windows' buttons take its colours halfway through.
 // The first-run guide (ui/guide.html) is the same layer with its own page. at: the guide's step, or the settings' section.
 export let settingsPage: 'settings' | 'guide' = 'settings';
@@ -840,7 +840,7 @@ export function showSettings(page: 'settings' | 'guide' = 'settings', at?: numbe
   settingsPage = page;
   const view = settingsView = new WebContentsView({ webPreferences: { preload } });
   view.setBackgroundColor('#00000000');
-  view.webContents.loadFile(ui(`${page}.html`), { query: at === undefined ? {} : { at: String(at) } });
+  view.webContents.loadFile(page === 'settings' ? built('settings') : ui('guide.html'), { query: at === undefined ? {} : { at: String(at) } });
   teamsWin.contentView.addChildView(view);
   layout(); // its bounds
   view.webContents.focus();
