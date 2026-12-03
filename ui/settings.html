@@ -355,7 +355,8 @@
   }
   function showStatus({ teams, ai, ready, version, spent, check }) {
     $('about').textContent = `Soroka ${version} · created by Pavlo Dykalo`;
-    const broken = Object.keys(check).filter(k => check[k] === false), checked = Object.keys(check).length > 0;
+    // Teams' local data lost is no loss to show: the screen does its work as before (it is in the author's report)
+    const broken = Object.keys(check).filter(k => check[k] === false && k !== 'store'), checked = Object.keys(check).length > 0;
     const lost = broken.map(k => t(`diag.${k}`)).join(', ');
     state($('diagState'), !checked ? t('set.diagWait') : broken.length ? t('set.diagBroken', { list: lost }) : t('set.diagOk'), !checked ? '' : broken.length ? 'warn' : 'ok');
     $('diagNote').textContent = broken.length ? t('set.diagNote', { list: lost }) : '';

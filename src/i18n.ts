@@ -487,6 +487,7 @@ const S: Record<string, [string, string, string]> = {
   'diag.activity': ['згадки в каналах', 'channel mentions', 'упоминания в каналах'],
   'diag.list': ['нові повідомлення', 'new messages', 'новые сообщения'],
   'diag.messages': ['читання чатів і підсумки', 'reading chats and summaries', 'чтение чатов и выжимки'],
+  'diag.store': ['дані Teams', 'Teams data', 'данные Teams'],
   'diag.compose': ['надсилання відповідей', 'sending replies', 'отправка ответов'],
   'diag.menu': ['тема й мова Teams', 'Teams theme and language', 'тема и язык Teams'],
   'diag.chips': ['кнопки над полем вводу', 'buttons above the compose box', 'кнопки над полем ввода'],

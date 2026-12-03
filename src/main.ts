@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import * as teams from './teams';
 import * as store from './store';
+import { compareChats } from './storeMap';
 import * as icon from './icon';
 import * as ai from './ai';
 import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, renderChat, writeHandoff, type ChatLine, type Talk } from './handoff';
@@ -738,7 +739,9 @@ let teamsCheck: Record<string, boolean | null> = {};
 async function checkTeams(warn: boolean) {
   if (status !== 'ready') return teamsCheck;
   teamsCheck = await teams.selfCheck().catch(e => { log('teams check:', errorText(e)); return teamsCheck; });
-  const broken = Object.keys(teamsCheck).filter(k => teamsCheck[k] === false);
+  teamsCheck.store = store.state() !== 'off' && await store.check();
+  // Teams' local data lost is no warning: the screen does its work as before
+  const broken = Object.keys(teamsCheck).filter(k => teamsCheck[k] === false && k !== 'store');
   log('teams check:', checkLine());
   const key = `${app.getVersion()}|${broken.join(',')}`; // warn once for this version and this set of losses
   if (warn && broken.length && state.checkWarned !== key) {
@@ -748,7 +751,7 @@ async function checkTeams(warn: boolean) {
   }
   return teamsCheck;
 }
-const checkLine = () => Object.entries(teamsCheck).map(([k, v]) => `${k} ${v === null ? '–' : v ? 'ok' : 'MISSING'}`).join(', ') || 'not checked';
+const checkLine = () => Object.entries(teamsCheck).map(([k, v]) => `${k} ${v === null ? '–' : v ? 'ok' : 'MISSING'}${k === 'store' && v ? ` (${storeDisagree} disagreements)` : ''}`).join(', ') || 'not checked';
 // For the author when something broke: versions and the self-check, never chat names or texts.
 const report = () => [
   `Soroka ${app.getVersion()} · Electron ${process.versions.electron} · ${process.platform} ${process.getSystemVersion()}`,
@@ -1092,9 +1095,14 @@ let mentioned = new Set<string>(); // the groups unread with an @mention at the 
 // New personal messages, @mentions and keyword hits, read from the chat list: notify and monitor modes leave the chat
 // unread in Teams; drafts mode opens it for the transcript Claude needs (Teams then marks it read). One card per chat.
 // openId: the chat open in the window, whose new messages Teams reads at once while the window is up behind other programs
+let storeDisagree = 0; // looks where Teams' local data and the drawn list differed on unread or a mention
 async function scan(openId?: string) {
   const found: string[] = [];
   const chats = await teams.chatList();
+  // Teams' local data alongside the screen, for now only compared: cards still come from the drawn list
+  const data = store.state() === 'off' ? null : await store.chats();
+  const differ = data ? compareChats(chats, data) : [];
+  if (differ.length) { storeDisagree++; log(`store disagrees: ${differ.length}: ${differ.join(', ')}`); }
   closeAnswered(chats, openId);
   trackQuestions(chats);
   chatTitles = new Set(chats.map(c => c.title));

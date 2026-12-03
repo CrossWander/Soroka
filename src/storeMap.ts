@@ -26,6 +26,16 @@ export function toChats(data: { me: string; chats: StoreChat[] }, now: number): 
   });
 }
 
+// Where the drawn list and the data disagree on unread or a mention, for chats in both: "<kind> <type> screen=<v> data=<v>",
+// never titles (it goes to the log)
+export const compareChats = (screen: Chat[], data: Chat[]): string[] => {
+  const byId = new Map(data.map(c => [c.id, c]));
+  return screen.flatMap(s => {
+    const d = byId.get(s.id);
+    return !d ? [] : (['unread', 'mention'] as const).filter(k => s[k] !== d[k]).map(k => `${k} ${s.type} screen=${s[k]} data=${d[k]}`);
+  });
+};
+
 export const toMessages = (msgs: StoreMessage[]): Message[] => msgs.map(m => ({ id: m.id, author: m.author, mine: m.mine, text: m.text,
   ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), ...(m.images.length ? { images: m.images } : {}) }));
 
