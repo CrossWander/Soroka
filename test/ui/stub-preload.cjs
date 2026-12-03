@@ -1,0 +1,41 @@
+// A stand-in for src/preload.ts in the harness, sandboxed as the real one (a renderer without the sandbox does not start on
+// this machine): the same window.bridge (invoke/on), answered from fixture.json and the uk texts that stub-main.cjs hands
+// over. The URL hash may hold JSON overrides ({ settings: {...}, status: {...}, token: ... }).
+// window.__stub: calls() — every invoke so far; emit(event, payload) — an event from "main".
+const { contextBridge, ipcRenderer } = require('electron');
+const { fixture, strings } = ipcRenderer.sendSync('stub:data');
+const over = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {};
+for (const [k, v] of Object.entries(over)) fixture[k] = v && typeof v === 'object' && !Array.isArray(v) && fixture[k] ? { ...fixture[k], ...v } : v;
+const settings = { ...fixture.settings };
+const calls = [], listeners = {};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+contextBridge.exposeInMainWorld('bridge', {
+  invoke: async (channel, ...args) => {
+    calls.push([channel, ...args]);
+    if (fixture.fail?.includes(channel)) { await sleep(100); throw new Error('stub: failed'); } // over: { fail: [channels] }
+    switch (channel) {
+      case 'i18n:get': return { lang: 'uk', locale: 'uk-UA', name: 'Ukrainian', strings };
+      case 'settings:get': return { ...settings };
+      case 'settings:set':
+        if (args[0]?.jiraUrl === 'http://x' || args[0]?.jiraUrl?.length > 200) throw new Error(strings['err.jiraUrl']);
+        Object.assign(settings, args[0]);
+        return { ...settings };
+      case 'status:get': return fixture.status;
+      case 'models:get': return fixture.models;
+      case 'models:check': await sleep(800); return fixture.models;
+      case 'agents:list': return fixture.agents;
+      case 'jira:token': return fixture.token;
+      case 'jira:tokenSet': await sleep(300); return undefined;
+      case 'style:learn': await sleep(800); return 'Коротко і по ділу.';
+      case 'dir:pick': return 'C:\\Projects';
+      case 'teams:check': await sleep(300); return {};
+      case 'frame:get': return fixture.frame;
+      default: return undefined;
+    }
+  },
+  on: (event, fn) => { (listeners[event] ??= []).push(fn); },
+});
+contextBridge.exposeInMainWorld('__stub', {
+  calls: () => JSON.parse(JSON.stringify(calls)),
+  emit: (event, payload) => { for (const fn of listeners[event] ?? []) fn(payload); },
+});

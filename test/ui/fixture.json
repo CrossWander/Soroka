@@ -1,0 +1,24 @@
+{
+  "settings": {
+    "wakeMode": "notify", "draftModel": "claude:claude-haiku-5-5", "summaryModel": "claude:claude-opus-5-5", "label": true, "autostart": false,
+    "summaryBackground": true, "style": "", "language": "uk", "onlyFrom": "", "keywords": "", "quietFrom": "", "quietTo": "", "digestAt": "",
+    "jiraUrl": "https://jira.example.com", "muteFrom": "", "groups": false, "quietDnd": true, "tones": "", "remindAfter": "240", "followUpAfter": "240",
+    "quickReplies": "", "triage": false, "links": "", "officeMenu": true, "activity": true, "theme": "", "aiSkip": "", "webChat": "", "aiOff": false,
+    "agent": "", "projectDir": "", "projectAsk": false, "handoffKeep": "24", "fullScreen": "urgent"
+  },
+  "status": {
+    "teams": "ready", "ready": true, "aiOff": false, "quick": [], "version": "0.0.0", "spent": 12000,
+    "check": { "rail": true, "chat": true, "activity": true, "list": true, "ids": true, "marks": true, "header": true, "messages": true, "compose": true, "chips": true, "menu": true, "bar": true, "store": true },
+    "ai": [
+      { "id": "claude", "name": "Claude Code", "path": "C:\\ai\\claude.exe", "version": "2.1.0", "loggedIn": true, "plan": "max", "ready": true },
+      { "id": "codex", "name": "Codex", "path": "C:\\ai\\codex.exe", "version": "0.50.0", "loggedIn": false, "ready": false },
+      { "id": "gemini", "name": "Gemini CLI", "ready": false },
+      { "id": "copilot", "name": "Copilot CLI", "ready": false },
+      { "id": "ollama", "name": "Ollama", "ready": false }
+    ]
+  },
+  "models": { "claude:claude-haiku-5-5": "ok", "claude:claude-opus-5-5": "ok", "claude:claude-fable-5-2": "needs paid credits" },
+  "agents": [{ "id": "claude-vscode", "name": "Claude Code (VS Code)", "now": true }],
+  "token": { "user": "Test User", "other": false, "bad": false },
+  "frame": { "top": 0, "right": 0 }
+}
