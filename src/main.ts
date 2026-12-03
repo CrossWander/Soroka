@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import * as teams from './teams';
+import * as teamsSend from './teamsSend';
 import * as store from './store';
 import { seenKey, sameMessage, recentChats } from './storeMap';
 import { validate } from './shared/settings';
@@ -654,7 +655,7 @@ async function suggestThenShow(n: string) {
 }
 // "Improve my text": what the user typed in the open chat comes back as a card with versions; sending one replaces their text.
 async function improveHere() {
-  const c = await currentChat(async () => ({ text: (await teams.boxText()).trim(), msgs: await teams.lastMessages(10) }));
+  const c = await currentChat(async () => ({ text: (await teamsSend.boxText()).trim(), msgs: await teams.lastMessages(10) }));
   const text = c?.more.text;
   if (!c || !text) return toast({ title: t('toast.writeFirst'), message: t('toast.improveHere') });
   for (const d of pending()) if (d.chatId === c.id && d.kind === 'improve') state.drafts[d.n].status = 'rejected'; // one card per chat: the newest text
@@ -987,7 +988,7 @@ let reactWin: BrowserWindow | null = null;
 async function react(n: string, emoticon: string, tab: number, quiet = false) { // quiet: the card it came from says so itself
   const d = state.drafts[n];
   if (!d) throw new Error(t('err.handled'));
-  await inChat(d.chatId, () => teams.react({ id: d.chatId, title: d.title }, emoticon, tab));
+  await inChat(d.chatId, () => teamsSend.react({ id: d.chatId, title: d.title }, emoticon, tab));
   d.reminded = true;
   state.reactions = [emoticon, ...state.reactions.filter(x => x !== emoticon)].slice(0, 12);
   saveState();
@@ -1265,7 +1266,7 @@ async function sendDraft(n: string, text: string, quote = false) {
     const variant = d.variants?.find(v => flat(v) === flat(text));
     if (variant) text = variant;
     const fromAi = !!variant || (text === d.text && !!d.text && d.kind !== 'nudge' && !d.kept);
-    await inChat(d.chatId, () => teams.send({ id: d.chatId, title: d.title }, fromAi ? withLabel(text) : text, d.kind === 'improve' ? { replace: d.last } : { quote }));
+    await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, fromAi ? withLabel(text) : text, d.kind === 'improve' ? { replace: d.last } : { quote }));
     d.status = 'sent';
     delete d.error; delete d.context; delete d.msgs;
     toast({ title: t('toast.sent'), message: `${d.title}: ${text}` });

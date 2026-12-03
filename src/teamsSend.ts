@@ -1,0 +1,200 @@
+// What writes into the chats in Teams' page: typing (with Teams' own emoji), the compose box, reactions, sending, GIFs.
+import { run, cdp, click, press, CTRL, SHIFT, waitFor, exists, openChat, isOpen, lastMessages, selfChat, plain, fail, sleep, BOX, type ChatRef } from './teams';
+
+const insertText = (text: string) => cdp('Input.insertText', { text });
+const typeChar = async (ch: string) => {
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch });
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
+};
+
+// Unicode emoji show up as plain font glyphs in Teams. Its own emoji come from the suggestion list that ":code" opens:
+// [code to type, emoji id in the suggestion's image path]. Other emoji go in as Unicode.
+const TEAMS_EMOJI: Record<string, [string, string]> = {
+  '🤖': ['robot', 'smilerobot'], '😄': ['laugh', 'laugh'], '😆': ['laugh', 'laugh'], '😂': ['laugh', 'cwl'],
+  '🤣': ['rofl', 'rofl'], '🙂': ['smile', 'smile'], '😊': ['smile', 'smileeyes'], '🤔': ['think', 'think'],
+};
+const EMOJI_RE = /(\p{Extended_Pictographic}️?)/u;
+const SUGGESTION = '#autocomplete-picker-list [role="option"]';
+const suggestionIndex = (id: string): Promise<number> => run(({ sel, id }) =>
+  [...document.querySelectorAll(sel)].findIndex(o => (o.querySelector('img')?.getAttribute('src') || '').includes(`/emoticons/${id}/`)), { sel: SUGGESTION, id });
+async function typeLine(line: string) {
+  for (const part of line.split(EMOJI_RE).filter(Boolean)) {
+    const emoji = TEAMS_EMOJI[part];
+    if (!emoji) { await insertText(part); continue; }
+    const [code, id] = emoji;
+    for (const ch of `:${code}`) await typeChar(ch);
+    if (!(await waitFor(([s, id]) => [...document.querySelectorAll(s)].some(o => (o.querySelector('img')?.getAttribute('src') || '').includes(`/emoticons/${id}/`)), [SUGGESTION, id], 6000))) {
+      for (let i = 0; i <= code.length; i++) await press('Backspace'); // Teams no longer offers its picture: the plain emoji instead
+      await insertText(part);
+      continue;
+    }
+    await click(SUGGESTION, await suggestionIndex(id)); // a click, never Enter: Enter without the list would send a half-typed message
+    // the list stays ~0.9 s after the click, and while it is there Teams drops an Enter: the message would not go
+    await waitFor(s => !document.querySelector(s), '#autocomplete-picker-list', 3000);
+    await run(b => (document.querySelector(b) as HTMLElement | null)?.focus(), BOX);
+  }
+}
+
+const focusBox = () => run(b => (document.querySelector(b) as HTMLElement | null)?.focus(), BOX);
+const boxFocused = (): Promise<boolean> => run(b => !!document.activeElement?.closest(b), BOX);
+// Keys go out only while the compose box has the focus: Delete or Enter on a focused message could act on that message.
+async function ensureBoxFocus() {
+  if (await boxFocused()) return true;
+  await focusBox();
+  return boxFocused();
+}
+// Leaves nothing half-typed in the user's chat when sending is aborted.
+const clearBox = async () => { if (await ensureBoxFocus()) { await press('a', CTRL); await press('Delete'); } };
+// What the user has typed but not sent in the open chat ("Improve my text" reads it), without a quoted message's card.
+export const boxText = (): Promise<string> => run(b => {
+  const box = document.querySelector(b) as HTMLElement | null;
+  return (box?.innerText ?? '').replace((box?.querySelector('card') as HTMLElement | null)?.innerText || '\0', '');
+}, BOX);
+const boxQuote = () => exists(`${BOX} card`, 0); // "Reply with quote" puts the quoted message in the box as a card
+// A picture (or an emoji: Teams draws them as pictures too) in the box, or a file attached under it: the user's, not to go along.
+// emojiOk: the box's text gives way to a new one (send's replace), and its emoji with it.
+const boxHasFiles = (emojiOk = false): Promise<boolean> => run(([b, files, emojiOk]) => [...document.querySelector(b)?.querySelectorAll('img') ?? []]
+  .some(i => !emojiOk || !(/\/emoticons\//.test(i.src) || /Emoji/i.test(i.getAttribute('itemtype') || ''))) || !!document.querySelector(files), [BOX, ATTACHED, emojiOk]);
+// ponytail: Teams' bundle names its file cards "file-chiclet" and "attachments-…"; not yet seen with a file attached live
+const ATTACHED = '[data-tid="chat-pane-compose-message-footer"] :is([data-tid*="chiclet" i], [data-tid*="attachment" i])';
+
+// ---------- a message's hover bar: reactions and quoted replies ----------
+// The other side's latest message in the open chat: the one a toast announced, or a newer one.
+const theirLast = async () => (await lastMessages(30)).reverse().find(m => !m.mine);
+// Rests the mouse on a message, so Teams shows its hover bar, and clicks a button of that bar. keepOn: a toggle (a quick
+// reaction) already on is left alone — a click would take the user's reaction off.
+// ponytail: "on" read from aria-pressed / aria-checked, as Fluent's toggle buttons mark it; not yet seen on a reacted message
+async function hoverBar(mid: string, sel: string, keepOn = false) {
+  for (let attempt = 1; ; attempt++) {
+    const at = await run(id => {
+      const e = document.getElementById(`message-body-${id}`);
+      if (!e) return null;
+      e.scrollIntoView({ block: 'center' });
+      const r = e.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + Math.min(r.height / 2, 16) };
+    }, mid);
+    if (!at) throw fail(404, 'message not found in the chat');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); // the bar shows on entering the message
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+    if (await exists(sel, 3000)) {
+      if (keepOn && await run(s => { const b = document.querySelector(s); return b?.getAttribute('aria-pressed') === 'true' || b?.getAttribute('aria-checked') === 'true'; }, sel)) return;
+      return click(sel);
+    }
+    if (attempt === 3) throw fail(502, 'Teams did not show the message actions');
+  }
+}
+// A reaction on the other side's latest message: Teams' own quick one from the hover bar when it has it, else from the full
+// picker (tab: the picker's category with that reaction).
+// emoticon id → the hover bar's message-actions-<name>. Teams' quick 👍 "Like" is the emoticon "yes"; the picker's "like"
+// ("Мне нравится") is another thumb, the one that went out instead.
+const QUICK: Record<string, string> = { yes: 'like', heart: 'heart', laugh: 'laugh', surprised: 'surprised' };
+export async function react(c: ChatRef, emoticon: string, tab: number) {
+  await openChat(c);
+  const m = await theirLast();
+  if (!m) throw fail(404, 'no message from the other side in this chat');
+  if (QUICK[emoticon]) { await hoverBar(m.id, `[data-tid="message-actions-${QUICK[emoticon]}"]`, true); return { chat: c.title, reaction: emoticon }; }
+  await hoverBar(m.id, '[data-tid="expanded-reactions-picker-entry"]');
+  const button = `[data-tid="emoticon-button-${emoticon}"]`;
+  if (!(await exists('[data-tid^="emoji-categories-tab-"]', 5000))) throw fail(502, 'the reactions picker did not open');
+  if (!(await exists(button, 300))) await click(`[data-tid="emoji-categories-tab-${tab}"]`); // a category shows its reactions once opened
+  if (!(await exists(button, 5000))) { await press('Escape'); throw fail(404, `Teams has no reaction "${emoticon}" now`); }
+  await click(button);
+  return { chat: c.title, reaction: emoticon };
+}
+
+// The user's unsent text in the compose box is never sent along or wiped: with `replace` (that text, as "Improve my text"
+// read it) it gives way to the new one, otherwise sending stops. quote: as "Reply with quote" to the other side's latest message.
+export async function send(c: ChatRef, text: string, { replace, quote }: { replace?: string; quote?: boolean } = {}) {
+  await openChat(c);
+  await click(BOX);
+  const had = plain(await boxText());
+  if (had !== plain(replace ?? '') || (!replace && await boxQuote()) || await boxHasFiles(!!replace)) // a picture or a file would go along
+    throw Object.assign(fail(409, replace ? 'the text in the compose box has changed, not sent' : 'the compose box has your unsent text, not sent'), { boxTaken: !replace });
+  if (replace) await clearBox();
+  if (quote) {
+    const m = await theirLast();
+    if (!m) throw fail(404, 'no message from the other side to quote, not sent');
+    await hoverBar(m.id, '[data-tid="message-actions-more"]');
+    if (!(await exists('[data-tid="message-actions-quoted-reply"]', 3000))) { await press('Escape'); throw fail(502, 'no "Reply with quote" in Teams, not sent'); }
+    await click('[data-tid="message-actions-quoted-reply"]');
+    if (!(await waitFor(s => !!document.querySelector(s), `${BOX} card`, 5000))) throw fail(502, 'Teams did not add the quote, not sent');
+    if (!(await ensureBoxFocus())) { await clearBox(); throw fail(500, 'compose box lost the focus, not sent'); }
+  }
+  const lines = text.split('\n');
+  try {
+    for (let i = 0; i < lines.length; i++) {
+      if (i) await press('Enter', SHIFT);
+      if (lines[i]) await typeLine(lines[i]);
+    }
+  } catch (e) { await press('Escape'); await clearBox(); throw e; }
+  if (plain(await boxText()) !== plain(text)) { // never the text itself in the error: errors go to the log
+    await clearBox();
+    throw fail(500, 'the compose box does not hold the text as typed, not sent');
+  }
+  if (!(await isOpen(c))) throw fail(409, 'chat switched before send, not sent');
+  if (!(await ensureBoxFocus())) { await clearBox(); throw fail(500, 'compose box lost the focus, not sent'); } // not left there as "the user's"
+  await press('Enter');
+  // Teams empties the box as the message goes: then it went, however long the chat takes to show it. Still there: Teams did not
+  // take the Enter, and the text (the app's own) is wiped, so sending again cannot double it.
+  if (!(await waitFor(b => !(document.querySelector(b) as HTMLElement | null)?.innerText.trim(), BOX, 15_000))) {
+    await clearBox();
+    throw fail(500, 'Teams did not take the message, not sent');
+  }
+  return { chat: c.title, sent: text };
+}
+
+// Opens the GIF tab of the compose-area picker and searches; leaves the picker open.
+const RESULTS = '[role="menuitem"]:has(img)';
+async function searchGifs(query: string): Promise<{ label: string; src: string }[]> {
+  if (!(await exists(BOX, 0))) await openChat(await selfChat()); // the picker lives in a compose area
+  const gifTab = () => !!document.querySelector('[data-tid="unified-picker-tab-gifs"]');
+  // the button toggles, so click only while the picker is closed; right after load a click can be ignored, so retry.
+  // A multi-line draft moves it from "sendMessageCommands-…" to "newMessageCommands-…".
+  const FUN = '[data-tid$="MessageCommands-UnifiedFunPicker"]';
+  for (let attempt = 1; !(await run(gifTab)); attempt++) {
+    if (attempt > 3) throw fail(502, 'GIF picker did not open');
+    await exists(FUN, 5000); // the toolbar re-renders while typing
+    await click(FUN);
+    await waitFor(gifTab, null, 3000);
+  }
+  await click('[data-tid="unified-picker-tab-gifs"]');
+  const input = '[data-tid="unified-picker-content"] input[type="text"]';
+  await exists(input, 5000);
+  await click(input, -1);
+  await press('a', CTRL);
+  await insertText(query);
+  if (!(await exists(RESULTS, 10_000))) { await press('Escape'); throw fail(404, `no GIF for "${query}"`); }
+  await sleep(1500); // results re-render while the search settles
+  return run(s => [...document.querySelectorAll(s)].map(x => ({ label: x.getAttribute('aria-label') || '', src: x.querySelector('img')?.src || '' })), RESULTS);
+}
+
+export async function gifSearch(query: string, n: number) {
+  const list = await searchGifs(query);
+  await press('Escape');
+  return list.slice(0, n);
+}
+
+// With `text` the GIF goes in after it, as one message. The user's own unsent text, picture or file is never sent along or wiped.
+export async function sendGif(c: ChatRef, query: string, src?: string, text?: string) {
+  await openChat(c);
+  if (plain(await boxText()) || await boxQuote() || await boxHasFiles())
+    throw Object.assign(fail(409, 'the compose box has your unsent text, not sent'), { boxTaken: true });
+  let label: string;
+  try {
+    if (text) { await click(BOX); await typeLine(text); }
+    const list = await searchGifs(query);
+    const i = src ? list.findIndex(g => g.src === src) : Math.max(0, list.findIndex(g => g.label.toLowerCase().includes(query.toLowerCase())));
+    if (i < 0) throw fail(404, 'chosen GIF is no longer in the results, not sent');
+    label = list[i].label;
+    await click(RESULTS, i);
+    if (!(await waitFor(b => !!document.querySelector(b)?.querySelector('img[src*="giphy"]'), BOX, 10_000))) throw fail(502, 'GIF did not reach the compose box, not sent');
+    const typed = plain(await run(b => (document.querySelector(b) as HTMLElement | null)?.innerText ?? '', BOX));
+    if (typed !== plain(text ?? '')) throw fail(500, 'the compose box does not hold the text as typed, not sent');
+    if (!(await isOpen(c))) throw fail(409, 'chat switched before send, not sent');
+  } catch (e) { await press('Escape'); await clearBox(); throw e; }
+  if (!(await ensureBoxFocus())) throw fail(500, 'compose box lost the focus, not sent');
+  await press('End', CTRL);
+  await press('Enter');
+  if (!(await waitFor(b => !document.querySelector(b)?.querySelector('img'), BOX))) { await clearBox(); throw fail(500, 'Teams did not take the GIF, not sent'); }
+  return { chat: c.title, gif: label };
+}

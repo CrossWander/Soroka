@@ -2,6 +2,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import * as teams from './teams';
+import * as teamsSend from './teamsSend';
 import * as store from './store';
 import { TOKEN, log, errorText, serial, settings, state, type Draft } from './base';
 import { aiSkipped, skippedAuthor, authorOf, skipDraft, wanted, notToAi, forAi } from './filters';
@@ -91,7 +92,7 @@ export function startApi() {
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
         const c = await find(chat);
         if (!(await confirmSend(c.title, withLabel(text)))) return json(res, 403, { error: 'not sent: the user did not confirm it' });
-        return json(res, 200, await inChat(c.id, () => teams.send(c, withLabel(text))));
+        return json(res, 200, await inChat(c.id, () => teamsSend.send(c, withLabel(text))));
       }
       if (route === 'POST /draft') { // an answer card the user sends or rejects; nothing leaves without their click
         const { chat, text, note } = await body(req);
@@ -104,14 +105,14 @@ export function startApi() {
       if (route === 'POST /gif-search') {
         const { query, n } = await body(req);
         need(query?.trim(), 'query');
-        return json(res, 200, await serial(() => teams.gifSearch(query.trim(), Math.min(Number(n ?? 6), 20))));
+        return json(res, 200, await serial(() => teamsSend.gifSearch(query.trim(), Math.min(Number(n ?? 6), 20))));
       }
       if (route === 'POST /send-gif') {
         const { chat, query, src, text } = await body(req); // text: sent in the same message, before the GIF
         need(typeof chat === 'string' && typeof query === 'string' && query.trim(), 'chat and query');
         const c = await find(chat), said = typeof text === 'string' && text.trim() ? withLabel(text) : undefined;
         if (!(await confirmSend(c.title, `${said ? `${said}\n` : ''}GIF: ${query.trim()}`))) return json(res, 403, { error: 'not sent: the user did not confirm it' });
-        return json(res, 200, await inChat(c.id, () => teams.sendGif(c, query.trim(), typeof src === 'string' ? src : undefined, said)));
+        return json(res, 200, await inChat(c.id, () => teamsSend.sendGif(c, query.trim(), typeof src === 'string' ? src : undefined, said)));
       }
       json(res, 404, { error: 'not found' });
     } catch (e) { json(res, (e as { status?: number }).status ?? 500, { error: errorText(e) }); }
