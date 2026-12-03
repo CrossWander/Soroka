@@ -1,5 +1,4 @@
 // The settings page: the texts first, then the page (App.vue) in place of the body.
-import '../shared/styles.css';
 import './settings.css';
 import { createApp } from 'vue';
 import App from './App.vue';

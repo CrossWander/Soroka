@@ -1,5 +1,6 @@
 /* The guide's own look: the settings' (web/shared/styles.css has the colours and the controls) on a card over the dimmed
-   Teams page, in the same layer (src/main.ts showSettings). */
+   Teams page, in the same layer (src/main.ts showSettings). Imported here so its rules come first (see settings.css). */
+@import '../shared/styles.css';
 :root { --text: #3b3b38; --dot: #d6d6d2; --dim: rgba(20,20,20,.34); }
 @media (prefers-color-scheme: dark) { :root { --text: #d6d6d2; --dot: #4a4a47; --dim: rgba(0,0,0,.5); } }
 html, body { height: 100%; }
@@ -30,7 +31,6 @@ h1 { margin: 0; font-size: 22px; font-weight: 600; }
 .found.none { color: var(--muted); }
 .link { font-size: 13px; border-radius: 0; }
 .jira { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
-/* the shared rules come after these in the built page (a chunk of their own): where both set a property, these say more */
 .jira input[type="url"] { flex: 1; height: 32px; box-sizing: border-box; padding: 0 10px; font-size: 13px; }
 .jira button { height: 32px; font-size: 13px; padding: 0 12px; }
 /* the switch of the settings page, a size larger */

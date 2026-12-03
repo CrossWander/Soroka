@@ -1,5 +1,7 @@
 /* The settings page's own layout: the sections on the left, one of them on the right, rows in groups (web/shared/styles.css
-   has the colours and the controls). */
+   has the colours and the controls). Imported here, not from main.ts: so its rules come first in this page's CSS, and a rule
+   below wins a tie — imported from script by two pages, Vite put them in a file of their own linked after this one. */
+@import '../shared/styles.css';
 html, body { height: 100%; }
 /* over the Teams page in a transparent view (src/main.ts showSettings): fades in once filled (html.ready), out on closing.
    The background is a layer of the page, not the body's: a body's goes to the canvas, which the fade does not touch */
