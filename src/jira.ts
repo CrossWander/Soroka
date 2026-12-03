@@ -1,7 +1,7 @@
 // Jira: issue keys in the chats and the cards open in Jira, with the ticket's name and status beside them.
 import { BrowserWindow, net, safeStorage, session, shell } from 'electron';
 import fs from 'node:fs';
-import * as teams from './teams';
+import * as teamsJira from './teamsJira';
 import { file, log, errorText, handle, settings } from './base';
 import { t } from './i18n';
 import { findMarks } from './handoff';
@@ -17,7 +17,7 @@ function webWindow(url: string) {
 const jiraBase = () => settings.jiraUrl.replace(/\/+$/, '');
 handle('open:jira', (_e, key: string) => openJira(String(key)));
 function openJira(key: string) { // where the links of Teams open: here or in the browser
-  if (!settings.jiraUrl || !teams.JIRA_KEY.test(key)) return;
+  if (!settings.jiraUrl || !teamsJira.JIRA_KEY.test(key)) return;
   const url = `${jiraBase()}/browse/${key}`;
   if (settings.links === 'browser') void shell.openExternal(url); else webWindow(url);
 }
@@ -26,7 +26,7 @@ function openJira(key: string) { // where the links of Teams open: here or in th
 const jiraSeen = new Map<string, { at: number; issue: { summary: string; status: string } }>(); // 5 minutes
 handle('jira:issue', (_e, key: string) => jiraIssue(String(key)));
 async function jiraIssue(key: string) {
-  if (!settings.jiraUrl || !teams.JIRA_KEY.test(key)) return null;
+  if (!settings.jiraUrl || !teamsJira.JIRA_KEY.test(key)) return null;
   const hit = jiraSeen.get(key);
   if (hit && Date.now() - hit.at < 5 * 60_000) return hit.issue;
   const r = await jiraGet(`/rest/api/2/issue/${key}?fields=summary,status`);
@@ -57,9 +57,9 @@ export async function jiraBrief(texts: string[]) {
 // The same after the Jira links and keys in Teams' chats; a click on a key opens it as a link would. Not signed in: a hint
 // after the links, asked again in a minute (a click on the link opens Jira in a window of the app, where the user signs in).
 // ponytail: re-asked on the page's next change, not on the sign-in itself
-export const jiraLinks = () => teams.watchJira(jiraBase(), keys => {
-  for (const key of keys) void jiraIssue(key).then(i => i && 'login' in i ? teams.jiraText(key, t('jira.login'), 60_000, false)
-    : teams.jiraText(key, i ? [i.status, i.summary].filter(Boolean).join(' · ') : '', 5 * 60_000, !!i)).catch(e => log('jira links:', errorText(e)));
+export const jiraLinks = () => teamsJira.watchJira(jiraBase(), keys => {
+  for (const key of keys) void jiraIssue(key).then(i => i && 'login' in i ? teamsJira.jiraText(key, t('jira.login'), 60_000, false)
+    : teamsJira.jiraText(key, i ? [i.status, i.summary].filter(Boolean).join(' · ') : '', 5 * 60_000, !!i)).catch(e => log('jira links:', errorText(e)));
 }, key => openJira(key));
 // A GET to Jira as the user: with the saved token, when it was saved for this address and Jira still takes it; else with
 // the cookies of a sign-in in a window of the app. The token never follows a redirect: one fails the request.
