@@ -1,6 +1,7 @@
 // Toasts: a card in the corner above the clock (as in AgentVitals), never takes focus
 import { BrowserWindow, screen } from 'electron';
 import { ui, handle, type Msg } from './base';
+import type { ToastView } from './shared/windows';
 import { t } from './i18n';
 import { signInCard } from './signin';
 import { quitting, refreshTray, showDrafts, APP_ICON, APP_ICON_URL, preload, marksOf } from './main';
@@ -10,9 +11,9 @@ import { quitting, refreshTray, showDrafts, APP_ICON, APP_ICON_URL, preload, mar
 // stack: the mentions of one channel, in one card without a reply (key: 'chan:' + the channel)
 // full: the whole message, lines kept (a text to confirm)
 // sample: the guide's example card (src/guide.ts) — its buttons explain themselves instead of acting (ui/toast.html)
-type Toast = { title: string; message: string; hint?: string; tone?: 'accent' | 'error'; long?: boolean; stay?: boolean; full?: boolean; sample?: boolean; click?: (msg?: number) => void; gone?: () => void;
-  actions?: { label: string; run: () => void }[]; reply?: { n: string; variants: string[]; ai: boolean; quick: string[]; msgs: Msg[]; brief: boolean; agent: boolean; marks: string[] };
-  stack?: { key: string; msgs: Msg[] } };
+// The page gets the card as ToastView (src/shared/windows.ts): the click, the actions' runs and gone stay here
+type Toast = Omit<ToastView, 'actions' | 'icon' | 'life' | 'closeLabel'> & { long?: boolean; stay?: boolean; click?: (msg?: number) => void; gone?: () => void;
+  actions?: { label: string; run: () => void }[] };
 // The cards (a message, the sign-in, a call): transparent, the page draws the card with its shadow and asks for its height.
 const CARD = 392;
 export const cardWindow = (o: Electron.BrowserWindowConstructorOptions = {}) => new BrowserWindow({ width: CARD, height: 200, show: false, frame: false,
@@ -66,7 +67,7 @@ export function toast(item: Toast, fromQueue = false) {
   const { click, long, stay, gone, actions = [], ...card } = item;
   toastHandlers = [click, ...actions.map(a => a.run)];
   toastGone = gone;
-  const payload = { ...card, actions: actions.map(a => a.label), icon: APP_ICON_URL, life: stay ? 0 : long ? 10_000 : 4_000, // 10 s for what the user should act on
+  const payload: ToastView = { ...card, actions: actions.map(a => a.label), icon: APP_ICON_URL, life: stay ? 0 : long ? 10_000 : 4_000, // 10 s for what the user should act on
     closeLabel: t('toast.close') };
   if (toastWin) return toastWin.webContents.send('toast', payload);
   toastWin = cardWindow({ height: 160 });

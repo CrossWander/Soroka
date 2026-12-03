@@ -1,6 +1,6 @@
 // What the small windows show (types only), shared by main and their pages: the guide, reactions, the screen picker, the
-// sign-in card, the strip over Teams, the call card and the call's compact window.
-import type { Badge } from './drafts';
+// sign-in card, the strip over Teams, the call card, the call's compact window and the message card.
+import type { Badge, Msg } from './drafts';
 
 export type GuideState = { ai: { ready: boolean; name: string }; aiOff: boolean; jiraUrl: string; quietFrom: string; quietTo: string;
   remindAfter: string; digestAt: string };
@@ -14,3 +14,10 @@ export type RingView = { kind: 'call' | 'meeting'; title: string; message: strin
 export type MiniView = { mic: boolean | null; video: boolean | null; hand: boolean | null; count: number; speaker: string; people: string[];
   title: string; since: number; folded: boolean };
 export type MiniAct = 'mic' | 'video' | 'hand' | 'roster' | 'leave' | 'fold' | 'unfold' | 'expand';
+// The message card as main sends it (src/toast.ts toast()). reply: a message card (its draft n): the AI's variants made
+// already, the quick replies, the chat's messages, whether «In brief» and the agent are offered, what the messages carry
+// (marks); stack: a channel's mentions (key: 'chan:' + the channel); actions: its buttons' labels; life: ms on screen, 0 a
+// question that waits for the user; full: the whole message, lines kept; sample: the guide's example card
+export type ToastView = { title: string; message: string; hint?: string; tone?: 'accent' | 'error'; full?: boolean; sample?: boolean;
+  reply?: { n: string; variants: string[]; ai: boolean; quick: string[]; msgs: Msg[]; brief: boolean; agent: boolean; marks: string[] };
+  stack?: { key: string; msgs: Msg[] }; actions: string[]; icon: string; life: number; closeLabel: string };

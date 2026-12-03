@@ -1,10 +1,9 @@
 // The channels between the app's own pages and the main process: each one's arguments and result, each event's payload.
 // Types only: the preload is sandboxed and cannot import at run time, so it keeps its literal lists, which tsc checks
-// against these names both ways (Same). Exact types for what the pages moved to Vue use; the rest stay loose until their
-// page moves. A result the page does not use is `unknown`.
+// against these names both ways (Same). A result the page does not use is `unknown`.
 import type { Settings } from './settings';
-import type { Badge, Card, ChatItem, JiraIssue, Preset, Summary, SummaryAsk } from './drafts';
-import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SignInState, StripState } from './windows';
+import type { Badge, Card, ChatItem, JiraIssue, Msg, Preset, Summary, SummaryAsk, Talk } from './drafts';
+import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SignInState, StripState, ToastView } from './windows';
 
 export type Frame = { top: number; right: number }; // the window-top band: its height, and the width Windows' — ☐ ✕ take
 // an AI program known to the app: found here or not, signed in or not (loggedIn undefined: the program cannot tell); tools: an
@@ -13,7 +12,6 @@ export type AiInfo = { id: string; name: string; path?: string; version?: string
   api?: boolean; error?: string; tools?: boolean; ready: boolean };
 export type Status = { teams: string; ai: AiInfo[]; ready: boolean; aiOff: boolean; quick: string[]; version: string;
   check: Record<string, boolean | null>; spent: number };
-type Loose = (...a: any[]) => unknown;
 
 export interface Invoke {
   'i18n:get': () => { lang: string; locale: string; name: string; strings: Record<string, string> };
@@ -41,7 +39,7 @@ export interface Invoke {
   'drafts:get': () => Card[];
   'drafts:badge': () => Badge;
   'draft:send': (n: string, text: string, quote: boolean) => unknown;
-  'draft:suggest': (n: string, hint: string) => unknown;
+  'draft:suggest': (n: string, hint: string) => { variants: string[]; error?: string }; // hint: what the reply must say
   'draft:open': (n: string) => unknown;
   'draft:reject': (n: string) => unknown;
   'draft:snooze': (n: string, minutes: number) => unknown;
@@ -76,15 +74,23 @@ export interface Invoke {
   'ring:size': (height: number) => unknown;
   'mini:act': (what: MiniAct) => unknown;
   'mini:size': (width: number, height: number) => unknown;
-  // the toast, not moved yet
-  'draft:whole': Loose; 'draft:brief': Loose; 'draft:ask': Loose; 'draft:continue': Loose; 'draft:agent': Loose;
-  'toast:size': Loose; 'toast:hidden': Loose; 'toast:click': Loose; 'toast:focus': Loose; 'toast:hold': Loose;
+  // the message card: its window, and what it asks about its chat (n: its draft)
+  'toast:size': (height: number) => unknown;
+  'toast:hidden': () => unknown;
+  'toast:focus': () => unknown;
+  'toast:hold': () => unknown;
+  'toast:click': (action: number, msg?: number) => unknown; // action -1: the card itself; msg: which of its messages, by index
+  'draft:whole': (n: string) => Msg[];
+  'draft:brief': (n: string) => { text: string; msgs: Msg[] };
+  'draft:ask': (n: string, question: string) => { text: string; msgs: Msg[] };
+  'draft:continue': (n: string, talk: Talk) => unknown;
+  'draft:agent': (n: string, period: string) => string; // the agent's name
 }
 export interface Events {
   frame: Frame;
   drafts: unknown; // the cards changed: the panel asks again
   'summary:preset': Preset;
-  toast: unknown; 'toast:variants': unknown; 'toast:msgs': unknown;
+  toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string };
   strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState;
 }
 export type Channel = keyof Invoke;
