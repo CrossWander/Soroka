@@ -1,7 +1,9 @@
 // A stand-in for src/preload.ts in the harness, sandboxed as the real one (a renderer without the sandbox does not start on
 // this machine): the same window.bridge (invoke/on), answered from fixture.json and the uk texts that stub-main.cjs hands
 // over. The URL hash may hold JSON overrides ({ settings: {...}, status: {...}, token: ... }); preset: the summary tab's preset,
-// sent once the page has loaded, as main sends it (src/summary.ts showSummary).
+// sent once the page has loaded, as main sends it (src/summary.ts showSummary). For any page: answers: { channel: result }
+// for channels without a case below; atLoad: [[event, payload], ...] sent once it has loaded, as main sends a card's first
+// state on did-finish-load; slow: { channel: ms }; fail: [channels].
 // window.__stub: calls() — every invoke so far; emit(event, payload) — an event from "main".
 const { contextBridge, ipcRenderer } = require('electron');
 const { fixture, strings } = ipcRenderer.sendSync('stub:data');
@@ -39,7 +41,7 @@ contextBridge.exposeInMainWorld('bridge', {
       case 'summary:last': return fixture.summaryLast?.[args[0]];
       case 'summary:run': await sleep(800); return args[3]?.question ? { ...fixture.summary, text: `${fixture.answer} (${args[3].question})` } : fixture.summary;
       case 'summary:agent': await sleep(300); return 'Claude Code';
-      default: return undefined;
+      default: return fixture.answers?.[channel];
     }
   },
   on: (event, fn) => { (listeners[event] ??= []).push(fn); },
@@ -48,3 +50,4 @@ const emit = (event, payload) => { for (const fn of listeners[event] ?? []) fn(p
 // set(key, value): what the app answers from now on (a card list changed, before emit('drafts'))
 contextBridge.exposeInMainWorld('__stub', { calls: () => JSON.parse(JSON.stringify(calls)), emit, set: (k, v) => { fixture[k] = v; } });
 if (fixture.preset) addEventListener('load', () => setTimeout(() => emit('summary:preset', fixture.preset)));
+if (fixture.atLoad) addEventListener('load', () => setTimeout(() => { for (const [event, payload] of fixture.atLoad) emit(event, payload); }));

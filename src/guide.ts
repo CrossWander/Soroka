@@ -33,7 +33,6 @@ function showSample() {
   toast({ title: t('guide.sample.title'), message: text, hint: t('guide.sample.hint'), sample: true, long: true,
     reply: { n: 'sample', variants: [], ai: true, quick: [], msgs: [{ text, time: hhmm() }], brief: true, agent: false, marks: [] } });
 }
-handle('guide:sample', () => showSample());
 let at = 0;
 async function point(i: number): Promise<void> {
   at = i;

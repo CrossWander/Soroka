@@ -1,6 +1,7 @@
-// electron test/ui/shots.cjs <settings|drafts|summary> <page.html> <outDir>: the page's states, light and dark, as PNGs named
+// electron test/ui/shots.cjs <page> <page.html> <outDir>: the page's states, light and dark, as PNGs named
 // <theme>-<width>-<state>.png, to put an old page next to its new one (compare.cjs). Animations stopped, so a spinner draws
 // the same each time. Offscreen: nothing is shown on screen; one window for all (a second one's first load failed here).
+// A page not listed below brings its own spec in test/ui/<page>.shots.cjs: module.exports = { widths, height, ready, states }.
 const { app, BrowserWindow, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -22,9 +23,10 @@ const PAGES = {
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const [name, page, out] = process.argv.slice(2);
-const spec = PAGES[name];
+const own = path.join(__dirname, `${name}.shots.cjs`);
+const spec = PAGES[name] ?? (fs.existsSync(own) ? require(own) : undefined);
 app.whenReady().then(async () => {
-  if (!spec) throw new Error(`a page: ${Object.keys(PAGES).join(', ')}`);
+  if (!spec) throw new Error(`a page: ${Object.keys(PAGES).join(', ')}, or one with test/ui/<page>.shots.cjs`);
   fs.mkdirSync(out, { recursive: true });
   const win = new BrowserWindow({ show: false, width: spec.widths[0], height: spec.height, useContentSize: true, webPreferences: { offscreen: true, preload: stub.preload } });
   let n = 0;

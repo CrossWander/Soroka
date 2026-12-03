@@ -4,7 +4,7 @@
 
 **Goal:** The seven small windows still in `ui/` (guide, reactions, screen picker, sign-in card, strip, call card, compact call window) are rebuilt one to one in Vue on the stage-1 foundation, with every channel they use typed.
 
-**Architecture:** one Vite page per window, `web/<name>/`, loaded by main with `built(name)`; the windows themselves (sizes, places, transparency) do not change. Each window's channel and event types go into `src/shared/windows.ts`. Parity is proven per window: its `test/ui/` checks and screenshots run on the old page first, then on the new one.
+**Architecture:** one Vite page per window, `web/<name>/`, loaded by main with `built(name)`; the windows themselves (sizes, places, transparency) do not change. Each window's channel and event types go into `src/shared/windows.ts`. Parity is proven per window: its `test/ui/` checks and screenshots run on the old page first, then on the new one. At the user's request the windows are built in parallel, one agent per window in a git worktree of its own, on shared groundwork committed first (Task 0); their commits are then put on `master` one by one.
 
 **Tech Stack:** as stages 1–2: Electron 45.3, TypeScript 7 (main), Vue 3.5 + Vite 8 (pages), vue-tsc on TS 6 (`npm run check`), Vitest, offscreen Electron checks (`npm run test:ui`).
 
@@ -30,16 +30,19 @@
 
 ---
 
-Every window task has the same steps; each task names only what is its own.
+### Task 0: Groundwork for the windows in parallel
 
-1. Write `test/ui/<name>.cjs` (as `drafts.cjs`: `run(page, ready, make)`), with the stub answers and fixture data it needs; add it to `test:ui`.
+So that seven agents never edit the same file: every channel and event of the seven windows typed at once (`src/shared/windows.ts`, `src/shared/ipc.ts`; `guide:sample` dropped); `vite.config.mts` takes every `web/<page>/index.html`; `npm run test:ui` runs `test/ui/<page>.cjs` for every page (`test/ui/all.cjs`); the stub answers any channel from `answers` in the check's overrides and sends `atLoad` events on load; `shots.cjs` takes a page's states from `test/ui/<page>.shots.cjs`; each harness run has its own profile and no network.
+
+Every window task has the same steps; each task names only what is its own. Shared files (`src/shared/*`, `src/preload.ts`, `vite.config.mts`, `package.json`, `test/ui/lib.cjs`, `stub-*.cjs`, `shots.cjs`, `fixture.json`) are not edited by a window task: its data goes into its own check file's overrides.
+
+1. Write `test/ui/<name>.cjs` (as `drafts.cjs`: `run(page, ready, make)`), its data in `load(at, over)` overrides (`answers`, `atLoad`, `slow`, `fail`).
 2. Run it on the old page (`electron test/ui/<name>.cjs ui/<name>.html`). Expected: all PASS. A check that cannot pass on the old page is a wrong check: fix it.
-3. `shots.cjs <name> ui/<name>.html <scratch>/before` (add the window's states and size to `shots.cjs`).
-4. Type the window's channels and events in `src/shared/ipc.ts` with types from `src/shared/windows.ts`; main's handlers take them.
-5. Build `web/<name>/` (`index.html`, `main.ts`, `App.vue`, its CSS); add it to `vite.config.mts`; main loads `built('<name>')`; delete the old page.
-6. Run the checks on `dist/ui/<name>/index.html`: all PASS; screenshots equal `before/` (`compare.cjs`).
-7. All four verification commands clean.
-8. Commit: "Soroka: the <window> on Vue — same look and behaviour".
+3. `shots.cjs <name> ui/<name>.html <scratch>/before`, the window's size and states in `test/ui/<name>.shots.cjs`.
+4. Build `web/<name>/` (`index.html`, `main.ts`, `App.vue`, its CSS) on the types of Task 0; main loads `built('<name>')`; delete the old page.
+5. Run the checks on `dist/ui/<name>/index.html`: all PASS; screenshots equal `before/` (`compare.cjs`).
+6. All four verification commands clean.
+7. Commit: "Soroka: the <window> on Vue — same look and behaviour".
 
 ### Task 1: The guide
 

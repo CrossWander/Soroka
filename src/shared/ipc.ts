@@ -4,6 +4,7 @@
 // page moves. A result the page does not use is `unknown`.
 import type { Settings } from './settings';
 import type { Badge, Card, ChatItem, JiraIssue, Preset, Summary, SummaryAsk } from './drafts';
+import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SignInState, StripState } from './windows';
 
 export type Frame = { top: number; right: number }; // the window-top band: its height, and the width Windows' — ☐ ✕ take
 // an AI program known to the app: found here or not, signed in or not (loggedIn undefined: the program cannot tell); tools: an
@@ -56,19 +57,35 @@ export interface Invoke {
   'summary:last': (chatId: string) => (Summary & { at: number }) | undefined;
   'summary:handoff': (chatId: string, title: string, period: string, ask: SummaryAsk) => unknown;
   'summary:agent': (chatId: string, title: string, period: string, ask: SummaryAsk) => string;
-  // the pages not moved yet
-  'draft:whole': Loose; 'draft:brief': Loose; 'draft:ask': Loose; 'draft:continue': Loose; 'draft:agent': Loose; 'react:get': Loose;
-  'react:pick': Loose; 'ring:click': Loose; 'ring:dismiss': Loose; 'ring:size': Loose; 'share:sources': Loose; 'share:pick': Loose; 'toast:size': Loose; 'toast:hidden': Loose; 'toast:click': Loose;
-  'toast:focus': Loose; 'toast:hold': Loose; 'strip:get': Loose; 'strip:act': Loose; 'strip:controls': Loose; 'strip:covered': Loose;
-  'mini:size': Loose; 'mini:act': Loose; 'signin:size': Loose; 'signin:act': Loose; 'guide:get': Loose; 'guide:close': Loose;
-  'guide:where': Loose; 'guide:sample': Loose;
+  // the small windows
+  'guide:get': () => GuideState;
+  'guide:close': (to?: 'settings' | 'ai') => unknown; // to: the settings in its place
+  'guide:where': () => unknown;
+  'react:get': (n: string) => ReactInfo;
+  'react:pick': (n: string, id: string, tab: number, quiet?: boolean) => unknown; // the toast's quick reactions too
+  'share:sources': () => ShareSource[];
+  'share:pick': (id: string) => unknown;
+  'signin:act': (name: 'go' | 'later' | 'show') => unknown;
+  'signin:size': (height: number) => unknown;
+  'strip:get': () => StripState;
+  'strip:act': (name: string) => unknown;
+  'strip:controls': (width: number) => unknown;
+  'strip:covered': () => unknown;
+  'ring:click': (i: number) => unknown; // i: the button's index in Teams' toast
+  'ring:dismiss': () => unknown;
+  'ring:size': (height: number) => unknown;
+  'mini:act': (what: MiniAct) => unknown;
+  'mini:size': (width: number, height: number) => unknown;
+  // the toast, not moved yet
+  'draft:whole': Loose; 'draft:brief': Loose; 'draft:ask': Loose; 'draft:continue': Loose; 'draft:agent': Loose;
+  'toast:size': Loose; 'toast:hidden': Loose; 'toast:click': Loose; 'toast:focus': Loose; 'toast:hold': Loose;
 }
 export interface Events {
   frame: Frame;
   drafts: unknown; // the cards changed: the panel asks again
   'summary:preset': Preset;
-  toast: unknown; 'toast:variants': unknown; 'toast:msgs': unknown; strip: unknown;
-  ring: unknown; mini: unknown; signin: unknown;
+  toast: unknown; 'toast:variants': unknown; 'toast:msgs': unknown;
+  strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState;
 }
 export type Channel = keyof Invoke;
 export type EventName = keyof Events; // not Event: that would shadow the DOM's type in the pages
