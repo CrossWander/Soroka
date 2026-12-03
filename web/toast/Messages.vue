@@ -6,7 +6,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { invoke } from '../shared/bridge';
 import { plural, t } from '../shared/i18n';
 import type { Msg } from '../../src/shared/drafts';
-import { act, all, askable, askField, askOpen, briefDone, briefOk, busy, cut, fit, first, focus, fresh, leave, many, msgs, n, openAsk, request, scroll, showMsgs,
+import { act, all, askable, askField, askOpen, briefDone, briefOk, busy, came, cut, fit, first, focus, fresh, leave, many, msgs, n, openAsk, request, scroll, showMsgs,
   stillHere, sum, typing, view, whole } from './card';
 
 const talk = ref<HTMLElement>();
@@ -68,7 +68,7 @@ function carryOn() { // the talk goes on there
     <div v-for="(r, k) in runs" :key="k" class="run">
       <span v-if="r.who" :class="colour(r.who)">{{ r.who }}</span>
       <!-- a cut one: a click brings the whole text; another: the chat at this message -->
-      <div v-for="{ m, i } in r.items" :key="i" :class="['bubble', { me: m.me, cut: cutHere(m), fresh: i >= msgs.length - fresh }]" :title="cutHere(m) ? t('card.whole') : undefined"
+      <div v-for="{ m, i } in r.items" :key="came - msgs.length + i" :class="['bubble', { me: m.me, cut: cutHere(m), fresh: i >= msgs.length - fresh }]" :title="cutHere(m) ? t('card.whole') : undefined"
         @click.stop="cutHere(m) ? whole() : act(-1, i)">{{ m.text }}</div>
       <time>{{ r.items.at(-1)!.m.time }}</time>
     </div>

@@ -22,6 +22,9 @@ export const menu = ref<'' | 'more' | 'agent'>(''); // the open one of «⋯» a
 // the question and answer «Carry on in Summary» takes); briefDone: «In brief» answered, its link gone till the messages change.
 export const msgs = shallowRef<Msg[]>([]);
 export const fresh = ref(0), all = ref(false), briefOk = ref(false), briefDone = ref(false), scroll = ref(0);
+// came: how many came so far. A bubble's key is its message's number, counted back from the newest: a message keeps it as the
+// list moves on (main keeps the last 30), the next one takes a new one and is marked fresh anew; two equal ones differ too.
+export const came = ref(0);
 export const sum = shallowRef<{ head: string; text: string; talk?: Talk } | null>(null);
 export const marks = shallowRef<string[]>([]);
 export const askOpen = ref(false), askField = ref('');
@@ -90,7 +93,7 @@ export async function fit() {
 }
 export const say = (text: string, error = false) => { hint.value = { text, error }; return fit(); };
 export function showMsgs(list: Msg[], freshCount = 0) {
-  msgs.value = list; fresh.value = freshCount; sum.value = null; briefDone.value = false;
+  msgs.value = list; fresh.value = freshCount; came.value += freshCount; sum.value = null; briefDone.value = false;
   scroll.value++; // the newest in view
 }
 // What the user asked in the card and waits for: one at a time, and the card stays meanwhile (the mouse may leave it).

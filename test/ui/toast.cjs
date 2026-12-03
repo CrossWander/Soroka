@@ -259,11 +259,23 @@ return {
       JSON.stringify({ first, one, cut }));
   },
   async fresh() {
+    const marked = () => js(`[...document.querySelectorAll('#talk .bubble')].map(b => b.classList.contains('fresh') && !b.__was)`); // marked now, not before
     await show(card(TWO));
     await emit('toast:msgs', { n: '7', msgs: [...TWO, msg('Ти тут?', undefined, '10:07')], marks: [] });
     await sleep(150);
-    const got = await js(`[...document.querySelectorAll('#talk .bubble')].map(b => b.classList.contains('fresh'))`);
-    check('fresh: the chat\'s next message comes into the card, marked as new', same(got, [false, false, true]) && (await runs())[0].time === '10:07' && (await text('#sub')) === plural(3), JSON.stringify(got));
+    const got = [await marked(), (await runs())[0].time, await text('#sub')];
+    // main keeps a chat's last 30: with as many on the card, each next message is marked anew all the same
+    const LOTS = Array.from({ length: 33 }, (_, i) => msg(`№${i + 1}`));
+    await show(card(LOTS.slice(0, 30)));
+    const capped = [];
+    for (const end of [31, 32, 33]) {
+      await js(`document.querySelectorAll('#talk .bubble.fresh').forEach(b => { b.__was = true; }); 0`);
+      await emit('toast:msgs', { n: '7', msgs: LOTS.slice(end - 30, end), marks: [] });
+      await sleep(150);
+      capped.push([await marked(), (await runs()).flatMap(r => r.texts)]);
+    }
+    check('fresh: the chat\'s next message comes into the card, marked as new; with 30 on the card (main\'s cap) each next one anew',
+      same(got, [[false, false, true], '10:07', plural(3)]) && same(capped, [31, 32, 33].map(e => [[false, false, true], [`№${e - 2}`, `№${e - 1}`, `№${e}`]])), JSON.stringify({ got, capped }));
   },
 
   // ---- in brief, a question, the agent ----
