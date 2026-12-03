@@ -39,7 +39,7 @@ export const compareChats = (screen: Chat[], data: Chat[]): string[] => {
 export const toMessages = (msgs: StoreMessage[]): Message[] => msgs.map(m => ({ id: m.id, author: m.author, mine: m.mine, text: m.text,
   ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), ...(m.images.length ? { images: m.images } : {}) }));
 
-// the icon names checkActivity knows from the screen (main.ts ANNOUNCED), by the item's type/subtype
+// the icon names checkActivity knows from the screen (watcher.ts ANNOUNCED), by the item's type/subtype
 const KINDS: Record<string, string> = {
   'mention/person': 'iconsMention', 'mentionInChat/person': 'iconsMention', 'mention/tag': 'tagIcon',
   'mention/channel': 'everyoneMentionIcon', 'mention/team': 'everyoneMentionIcon', 'mentionInChat/everyone': 'everyoneMentionIcon',
@@ -49,7 +49,7 @@ const KINDS: Record<string, string> = {
 export const toActivity = (items: StoreActivity[], where: (thread: string) => string): Activity[] =>
   items.map(a => ({ id: a.id, kind: KINDS[`${a.type}/${a.subtype}`] ?? `${a.type}/${a.subtype}`, title: a.author, text: a.text, where: where(a.thread) }));
 
-// The last message announced per chat (main.ts scan): "<its id>|time|preview" from the local data, "time|preview" from the
+// The last message announced per chat (watcher.ts scan): "<its id>|time|preview" from the local data, "time|preview" from the
 // drawn list. A look on either path knows what the other announced (a look the two disagree on reads the list): by the id
 // when both have one, else as the list shows it. Past midnight the list shows a message's day instead of its time: the same
 // preview with a date is the same message, not a new one.
