@@ -106,8 +106,16 @@ return {
     await press('#agent-more');
     await hover(); await unhover();
     await tick(10_240);
-    check('menuHolds: an open menu («⋯» or ▾) holds the card, the mouse leaving too; once closed, the mouse leaving lets it go',
-      more === 0 && closed === 0 && agent === 0 && (await hidden()) === 1, JSON.stringify({ more, closed, agent }));
+    const gone = await hidden();
+    await show(card(TWO));
+    await press('#more');
+    await unhover();
+    await emit('toast:msgs', { n: '7', msgs: [...TWO, msg('Ти тут?')], marks: [] }); // the chat's next message does not start its life
+    await sleep(100);
+    await tick(60_000);
+    const msgs = [await hidden(), (await runs()).flatMap(r => r.texts).at(-1)];
+    check('menuHolds: an open menu («⋯» or ▾) holds the card, the mouse leaving and the chat\'s next message too; once closed, the mouse leaving lets it go',
+      more === 0 && closed === 0 && agent === 0 && gone === 1 && same(msgs, [0, 'Ти тут?']), JSON.stringify({ more, closed, agent, gone, msgs }));
   },
   async replyHolds() {
     await show(card(TWO, { brief: true }));
