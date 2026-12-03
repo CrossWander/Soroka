@@ -385,7 +385,7 @@ const S: Record<string, [string, string, string]> = {
   'set.officeMenuNote': ['Кнопка-сітка зліва вгорі: Outlook, Word, OneDrive… Вимкніть, якщо не користуєтеся.', 'The dotted grid top left: Outlook, Word, OneDrive… Turn it off if you never use it.', 'Кнопка-сетка слева вверху: Outlook, Word, OneDrive… Выключите, если не пользуетесь.'],
   'set.presence': ['Статус у Teams', 'Status in Teams', 'Статус в Teams'],
   'set.presenceComputer': ['Як у Teams на комп’ютері', 'As in the Teams app', 'Как в Teams на компьютере'],
-  'set.presenceAlways': ['Завжди «Доступний»', 'Always “Available”', 'Всегда «В сети»'],
+  'set.presenceAlways': ['Завжди «Доступний»', 'Always “Available”', 'Всегда «Доступен»'],
   'set.presenceNote': ['Teams у вікні бачить лише дії у власному вікні й за 5 хвилин без них показує, що вас немає. Сорока каже йому, що ви тут: поки ви працюєте в будь-якій програмі, або завжди. Статус, вибраний у Teams вручну, важливіший.', 'Teams in a window sees only what you do in that window, and after 5 minutes without any shows you as away. Soroka tells it you are here: while you work in any app, or always. A status you pick in Teams yourself comes first.', 'Teams в окне видит только действия в своём окне и через 5 минут без них показывает, что вас нет. Сорока говорит ему, что вы здесь: пока вы работаете в любой программе, или всегда. Статус, выбранный в Teams вручную, важнее.'],
   'set.jira': ['Jira', 'Jira', 'Jira'],
   'set.jiraPh': ['адреса Jira для посилань на задачі; порожньо — вимкнено', 'Jira address for issue links; empty — off', 'адрес Jira для ссылок на задачи; пусто — выключено'],
