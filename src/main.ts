@@ -29,6 +29,7 @@ import { quickReplies, suggestHere, improveHere } from './drafts';
 import { tick, startTimer, activityNow } from './watcher';
 import './update';
 import './guide';
+import './agentuse';
 
 // ---------- settings & state ----------
 // What only the main process can check: the models the AIs ready offer, the agents found here (shared/settings.ts validate).
@@ -235,7 +236,7 @@ function hotkey(e: Electron.Event, i: Electron.Input) {
 handle('strip:get', stripState);
 handle('strip:act', (_e, name: string) => { teamsPage.focus(); ACTIONS[name]?.(); });
 
-export const TEAMS_PAGE = teams.TEAMS_PAGE;
+const TEAMS_PAGE = teams.TEAMS_PAGE;
 // a sign-in page (not Teams' own) in the dark theme: darkened (teams.darkenSignIn)
 const darkSignIn = () => {
   const url = teamsPage.getURL();

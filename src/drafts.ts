@@ -13,7 +13,7 @@ import { showSummary, asked } from './summary';
 import { working, showDrafts, toPanel, refreshTray, inChat, readHistory, openInTeams, currentChat, windowInUse } from './main';
 
 // Quick replies: a click puts one into the reply field, the user sends it. None set: the built-in ones of the app's language.
-export const quickReplies =() => (settings.quickReplies.trim() || t('quick.default')).split('\n').map(s => s.trim()).filter(Boolean).slice(0, 5);
+export const quickReplies = () => (settings.quickReplies.trim() || t('quick.default')).split('\n').map(s => s.trim()).filter(Boolean).slice(0, 5);
 
 // a card left with the reply field open and nothing typed for a while: what is typed waits in "Replies", the next cards come.
 // "Replies" keeps what the user types there too; a field they emptied gives the card back to the app's text.

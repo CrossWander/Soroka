@@ -162,7 +162,7 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
         });
         card!.before(row);
       }
-      // the box's text without a quoted message's card, as boxText reads it
+      // the box's text without a quoted message's card, as teamsSend.boxText reads it
       const empty = !(input!.innerText ?? '').replace((input!.querySelector('card') as HTMLElement | null)?.innerText || '\0', '').trim();
       const c = ui.chips, key = JSON.stringify([c, empty]);
       if ((row as any).__tbKey === key) return; // the observer sees the row's own changes too

@@ -101,9 +101,9 @@ export const selfCheck = (): Promise<Record<string, boolean | null>> => run(() =
     header: chatOpen ? has('[id^="chat-header-"]') : null,
     messages: chatOpen ? has('[data-tid="chat-pane-message"][data-mid]') && has('[id^="content-"]') : null,
     compose: chatOpen ? has('[id^="new-message-"]') : null,
-    chips: chatOpen && has('[id^="chat-header-"]') ? has('[data-tb-chips]') : null, // Soroka's buttons above the box (watchUi)
+    chips: chatOpen && has('[id^="chat-header-"]') ? has('[data-tb-chips]') : null, // Soroka's buttons above the box (teamsUi.watchUi)
     menu: has('[data-tid="more-options-header"]'),
-    bar: has('[data-tb-group]'), // Soroka's ▤ ⚙ in Teams' header (watchUi)
+    bar: has('[data-tb-group]'), // Soroka's ▤ ⚙ in Teams' header (teamsUi.watchUi)
   };
 });
 
@@ -405,7 +405,7 @@ export async function openAt(c: ChatRef, mid?: string) {
   else await openChat(c);
 }
 // The chat in the user's sight and where in it: the message at the top of the view and how far down it sat (no spot at the
-// newest messages, where Teams opens a chat itself). None under Soroka's "select a chat" (pickHint).
+// newest messages, where Teams opens a chat itself). None under Soroka's "select a chat" (teamsUi.pickHint).
 export type LeftOff = { id: string; spot?: { mid: string; at: number } };
 export const leftOff = (): Promise<LeftOff | undefined> => run(h => {
   const id = !document.documentElement.hasAttribute('data-soroka-pick') && document.querySelector(h)?.id.replace('chat-header-', '');
@@ -483,7 +483,7 @@ export const imageData = (srcs: string[]): Promise<(string | null)[]> => run(src
 // veil: a text shown over the page while it reads; the veil also takes the clicks, since a click on another chat
 // would mix that chat into the history.
 type HistoryOptions = { since?: number; afterMine?: boolean; signal?: AbortSignal; veil?: string };
-let veiling: { page: WebContents; key: string } | null = null; // the veil on screen: a call's buttons take it away (ringClick)
+let veiling: { page: WebContents; key: string } | null = null; // the veil on screen: a call's buttons take it away (teamsCalls.ringClick, through dropVeil)
 export async function dropVeil() { if (veiling) { await veiling.page.removeInsertedCSS(veiling.key).catch(() => {}); veiling = null; } }
 const VEIL = (text: string) => `body::before { content: ''; position: fixed; inset: 0; z-index: 2147483646; background: rgba(0, 0, 0, .35); cursor: progress; }
   body::after { content: ${JSON.stringify(text)}; position: fixed; left: 50%; top: 40%; transform: translateX(-50%); z-index: 2147483647; max-width: 60vw;
