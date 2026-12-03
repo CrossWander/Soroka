@@ -971,8 +971,9 @@ export async function backTo(c: LeftOff, stop: () => boolean): Promise<boolean> 
 }
 // Soroka's own "nothing open" (a picture, a title, a line) over the self-chat opened at launch, as Teams shows on
 // start; the self-chat's mark in the list goes too: its background, its brighter text and its "⋯", in the colour of a chat
-// at rest. Empty texts: a blank cover. The first click outside it (the user's, or Soroka's own in the list) or key takes it
-// away; null, a chat opened for the user.
+// at rest. Empty texts: a blank cover. The first click on something to pick (a chat, a button, search; the user's, or
+// Soroka's own in the list) or a key other than a lone Alt, Ctrl, Shift or Win takes it away — a click on its picture or a
+// blank spot does not (Teams gave it to the page's frame); null, a chat opened for the user.
 export const pickHint = (hint: { picture: string; title: string; line: string } | null) => run(hint => {
   const root = document.documentElement;
   if (!hint) return root.removeAttribute('data-soroka-pick');
@@ -980,7 +981,9 @@ export const pickHint = (hint: { picture: string; title: string; line: string } 
   if (!s) {
     s = document.head.appendChild(document.createElement('style'));
     s.id = 'soroka-pick';
-    const off = (e: Event) => { if (e.type === 'keydown' || !(e.target as Element).closest?.('[data-tid="app-layout-area--main"]')) root.removeAttribute('data-soroka-pick'); };
+    const picked = (e: Event) => (e.type === 'keydown' ? !['Alt', 'Control', 'Shift', 'Meta'].includes((e as KeyboardEvent).key)
+      : !!(e.target as Element).closest?.('button, a, input, textarea, [role="treeitem"], [role="tab"], [role="menuitem"], [role="option"], [role="button"], [contenteditable="true"]'));
+    const off = (e: Event) => { if (picked(e)) root.removeAttribute('data-soroka-pick'); };
     addEventListener('pointerdown', off, true);
     addEventListener('keydown', off, true);
   }
