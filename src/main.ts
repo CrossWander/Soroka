@@ -343,25 +343,17 @@ function createTeamsWindow() {
   teamsWin.webContents.on('before-input-event', hotkey);
   teamsWin.on('close', e => { if (!quitting) { e.preventDefault(); teamsWin.hide(); } }); // like Teams: closing keeps it in the tray
   teamsWin.on('session-end', flushSession); // Windows signs out or shuts down: no before-quit comes
-  // hidden on the user's chat, new messages there would be read silently: park on the self-chat right away
+  // hidden or minimized, the page is told so at once, as Teams' own app tells its page: new messages in the user's chat stay
+  // unread there, and the chat stays open for their return
   teamsWin.on('hide', () => {
     closeSettings();
-    if (status === 'ready') serial(async () => {
-      if (!parked) leftChat = await teams.leftOff().catch(() => undefined); // to come back to when the window opens
-      await restoreChat(); await teams.trimMemory(); trimRam(); // trimMemory: ~35 MB of a fresh page
-    }).catch(e => log('park:', errorText(e)));
+    tellHidden(true, 'hide');
+    if (status === 'ready') serial(async () => { await teams.trimMemory(); trimRam(); }).catch(e => log('hide:', errorText(e))); // trimMemory: ~35 MB of a fresh page
   });
-  // minimized, the same: the app's own work meanwhile (the Activity feed, a reload) parked it with nothing to come back to,
-  // and the taskbar brought it back on "select a chat" instead of the user's chat
-  teamsWin.on('minimize', () => {
-    if (status === 'ready') serial(async () => {
-      if (!parked) leftChat = await teams.leftOff().catch(() => undefined);
-      await restoreChat();
-    }).catch(e => log('park:', errorText(e)));
-  });
-  // back by any way (the taskbar too, which showTeams does not see): the chats, if a call left them unloaded, and the user's chat
-  teamsWin.on('restore', () => { cameAt = Date.now(); });
-  teamsWin.on('focus', () => { void chatsBack().catch(e => log('chats:', errorText(e))); comeBack(); memoryBack(); });
+  teamsWin.on('minimize', () => tellHidden(true, 'minimize'));
+  // back by any way (the taskbar too, which showTeams does not see): the page told, the chats if a call left them unloaded
+  teamsWin.on('restore', () => { cameAt = Date.now(); if (windowInUse()) tellHidden(false, 'restore'); });
+  teamsWin.on('focus', () => { if (windowInUse()) tellHidden(false, 'focus'); void chatsBack().catch(e => log('chats:', errorText(e))); comeBack(); memoryBack(); });
   newTeamsPage();
 }
 export let teamsView: WebContentsView;
@@ -405,7 +397,6 @@ export function newTeamsPage() {
   view.setBackgroundColor(panelBg()); // not white until Teams draws: it may wait unloaded during a call (chatsAway)
   teamsWin.contentView.addChildView(view, 0); // under the settings, if they are open
   const page = teamsPage = view.webContents;
-  parked = false;
   layout();
   const main = () => page === teamsPage; // the page gone to a call window keeps these handlers: they must not act for it
   page.on('before-input-event', (e, i) => { if (main()) { if (i.type === 'keyDown') touchedAt = Date.now(); hotkey(e, i); } });
@@ -428,6 +419,7 @@ export function newTeamsPage() {
   // (the message list scrolled up does; any value but drag is no-drag, "none" too).
   page.on('dom-ready', () => {
     if (main()) { officeMenuKey = undefined; void applyOfficeMenu(); void page.insertCSS(teams.UI_CSS, { cssOrigin: 'user' }); } // a new document has none of the old rules
+    if (main() && status === 'ready' && !windowInUse()) tellHidden(true, 'dom-ready'); // Teams reloading itself while hidden: its new document starts visible
   });
   teams.attach(page);
 }
@@ -445,7 +437,7 @@ export function takeBack(view: WebContentsView, usedAt: number, detach: () => vo
   teamsWin.contentView.addChildView(view, 0);
   layout();
   teams.attach(teamsPage);
-  parked = false; leftChat = opening = undefined; // the user's own chat is in sight: nothing to go back to
+  leftChat = opening = undefined; // the user's own chat is in sight: nothing to go back to
   officeMenuKey = undefined; void applyOfficeMenu();
   if (status === 'call') { status = 'ready'; refreshTray(); }
   void watch();
@@ -506,15 +498,15 @@ const pickPicture = () => pickSvg ||= 'data:image/svg+xml;base64,' + Buffer.from
   </g>
 </svg>`).toString('base64');
 const onWatch = () => ({ picture: pickPicture(), title: t('teams.pickTitle'), line: t('teams.pickLine') });
-// The chat in the user's sight when the window hid, was minimized or a call took the page, and where in it; what a card
-// opens with the window instead. parked: the page is on the self-chat under Soroka's cover (restoreChat), till the user is back.
-let leftChat: teams.LeftOff | undefined, opening: (() => Promise<unknown>) | undefined, parked = false;
+// The chat in the user's sight when a call took the page, and where in it; what a card opens with the window instead.
+let leftChat: teams.LeftOff | undefined, opening: (() => Promise<unknown>) | undefined;
 // The user's last click or key in the Teams page, and when they last brought the window back: a chat they picked or a text
 // they started since then stays, Soroka's way back waits in the queue and comes too late for it.
 let touchedAt = 0, cameAt = 0;
 // One click on the tray icon: the Teams window, as in the Teams app.
 export function showTeams() {
   cameAt = Date.now();
+  tellHidden(false, 'show'); // before it shows: Teams reads the open chat as the user sees it
   void chatsBack().catch(e => log('chats:', errorText(e))); // waited unloaded during a call
   closeSettings(); // every way here (the tray, a toast, a sign-in, "Open" in the settings) wants the Teams page itself
   if (teamsWin.isMinimized()) teamsWin.restore();
@@ -524,20 +516,19 @@ export function showTeams() {
   comeBack(); // also when the focus did not come (a card's click may not give it)
 }
 // No reload here: the user waited for Teams to load each time they opened it; a long-lived page is refreshed while hidden (tick).
-// Back to the user's chat where they were, or what a card opens; nothing to go back to (a start): "select a chat" over the
-// parked self-chat, as Teams starts with none open. In the queue, after a park or a load asked before; a second call is a no-op.
+// What a card opens, or back to the chat a call took the page from; otherwise the user's chat is still open, as in Teams.
+// In the queue, after a load asked before; a second call is a no-op.
 function comeBack() {
   serial(async () => {
-    if (!parked && !opening) return;
-    const left = leftChat, open = opening, was = parked, came = cameAt, theirs = () => touchedAt > came;
-    leftChat = opening = undefined; parked = false;
+    if (!leftChat && !opening) return;
+    const left = leftChat, open = opening, came = cameAt, theirs = () => touchedAt > came;
+    leftChat = opening = undefined;
     if (open) { await teams.pickHint(null); await open(); }
     else if (left) {
       const back = !theirs() && await teams.backTo(left, theirs);
       log(`back: ${back ? 'on the chat left' : 'not, the user went on first'}, ${Date.now() - came} ms after the window came`);
-      await teams.pickHint(null); // its click took the blank cover away, unless it was the self-chat
+      await teams.pickHint(null); // a cover from before (a call under "select a chat") goes
     }
-    else if (was && !theirs()) await teams.pickHint(onWatch());
   }).catch(e => log('show:', errorText(e)));
 }
 // A call rings or goes on: reloading the page would drop it.
@@ -546,6 +537,10 @@ const calling = async () => !!ring || teamsPage.isCurrentlyAudible() || await te
 let loadedAt = 0, loadedMB = 0;
 const openInTeams = (chatId: string) => { opening = () => teams.openChat({ id: chatId, title: chatId }); showTeams(); };
 export const windowInUse = () => teamsWin.isVisible() && !teamsWin.isMinimized();
+// Teams' page told the window is hidden or back (teams.pageHidden); a failure logged, never thrown at the window's events.
+// why: what told it, logged when it changes the page's state (a page left visible while hidden reads the open chat unseen)
+const tellHidden = (hidden: boolean, why: string) => void teams.pageHidden(hidden)
+  .then(changed => { if (changed) log(`page ${hidden ? 'hidden' : 'shown'} (${why})`); }, e => log(`page ${hidden ? 'hidden' : 'shown'} (${why}):`, errorText(e)));
 // the Teams page's private bytes, MB: what a trim leaves, and what grows over a day
 const pageMB = () => Math.round((app.getAppMetrics().find(m => m.pid === teamsPage.getOSProcessId())?.memory.privateBytes ?? 0) / 1024);
 let win32: { empty(pid: number): void; lowPriority(pid: number, low: boolean): void } | null | undefined;
@@ -587,28 +582,18 @@ function trimRam() {
 }
 // the window back in use: its pages are the user's again, not the first to go
 const memoryBack = () => { if (lowMemory) for (const m of app.getAppMetrics()) kernel32()?.lowPriority(m.pid, false); };
-// After the app opened chats itself: give the user back their chat, or park a hidden window on the self-chat,
-// where nothing new arrives unseen (a new message in the chat left open would be read silently).
-// Never fails what it follows: the work before it is done, a failure here is only logged.
-async function restoreChat(before?: string) {
-  try {
-    if (before) await teams.openChat({ id: before, title: before });
-    else if (!windowInUse()) {
-      parked = true; // also if a step below fails: the page may have left the user's chat already
-      try { await teams.showChats(windowInUse); await teams.openChat(await teams.selfChat(), windowInUse); } // the user may have left it on Activity
-      catch (e) { if (!windowInUse()) throw e; parked = false; leftChat = undefined; return; } // the window back first: no park, the user's view stays
-      // covered till the window opens, so it never shows the self-chat: blank when the user's chat comes back, else "on watch"
-      await teams.pickHint(leftChat ? { picture: '', title: '', line: '' } : onWatch());
-    }
-  } catch (e) { log('restore chat:', errorText(e)); }
-}
-// Work in a chat the app opens itself (sending, a reaction, reading; undefined: in several): the user's own chat comes back
-// after it, or a hidden window parks on the self-chat, so later messages in that chat are not read unseen.
+// Work in a chat the app opens itself (sending, a reaction, reading; undefined: in several): the chat open before comes back
+// after it, the window hidden or not (hidden, Teams leaves new messages there unread: pageHidden), and the launch's "on watch"
+// over it, till the user picks a chat (its own click took it away). A failure coming back is only logged: the work is done.
 export const inChat = async <T>(chatId: string | undefined, fn: (before?: string) => Promise<T>) => {
   await chatsBack(); // a card sent during a call
   return serial(async () => {
-    const before = windowInUse() ? await teams.currentChatId() : undefined;
-    try { return await fn(before); } finally { await restoreChat(before && before !== chatId ? before : undefined); }
+    const before = await teams.currentChatId().catch(() => undefined);
+    const covered = !!before && !(await teams.leftOff().catch(() => ({ id: before }))); // leftOff: none under the cover
+    try { return await fn(before); } finally {
+      if (before && before !== chatId) await teams.openChat({ id: before, title: before }).catch(e => log('restore chat:', errorText(e)));
+      if (covered && !windowInUse()) await teams.pickHint(onWatch()).catch(() => {});
+    }
   });
 };
 // A chat's history from Teams' local data (store.ts): no chat opened, so none marked read and the user's view stays; Teams
@@ -721,7 +706,15 @@ export async function connect(openForLogin: boolean) {
     const back = await teams.backTo(l, theirs).catch(e => errorText(e));
     log(`back after the load: ${back === true ? 'on the chat left' : back === false ? 'not, the user went on first' : back}`);
   }
-  else await restoreChat(); // hidden, Teams opened the chat last in view, whose new messages it would read unseen: park
+  else if (!windowInUse()) {
+    tellHidden(true, 'load'); // a new page starts visible: hidden, it is told so (new messages unread)
+    // launched: as Teams' app starts with no chat open, the self-chat (nothing new comes there) under "on watch" till the
+    // user picks a chat; Teams' web page would open its last chat. Not if the window comes up meanwhile.
+    if (!loadedAt) await teams.showChats(windowInUse).then(async () => {
+      await teams.openChat(await teams.selfChat(), windowInUse);
+      if (!windowInUse()) await teams.pickHint(onWatch());
+    }).catch(e => { if (!windowInUse()) log('on watch:', errorText(e)); });
+  }
   store.reset(); // a new page: its local data is tried afresh
   status = 'ready'; refreshTray();
   loadedAt = Date.now(); loadedMB = 0;
@@ -1162,6 +1155,7 @@ async function tick() {
       if (grown) log(`reload: Teams page ${mb} MB (${loadedMB} after the load)`);
       await serial(() => connect(false)); return;
     }
+    if (!windowInUse()) tellHidden(true, 'tick'); // a safety net: whatever told it otherwise while hidden, it is hidden
     setDnd(await teams.myStatus().catch(() => ''));
     remind();
     if (mode() === 'drafts' && teamsWin.isFocused()) return; // drafts mode opens chats: not under the user's hands
@@ -1190,7 +1184,7 @@ async function tick() {
 const ANNOUNCED = ['iconsMention', 'everyoneMentionIcon', 'tagIcon']; // @you, @everyone, @a tag of yours
 let activityAt = 0;
 const channelCards = new Map<string, { msgs: Msg[]; id: string }>(); // per channel: the mentions in its last card, the latest's Activity id
-const readActivity = async () => (await store.activity()) ?? serial(async () => { try { return await teams.activity(); } finally { await restoreChat(); } });
+const readActivity = async () => (await store.activity()) ?? inChat(undefined, () => teams.activity()); // the chat open before comes back
 async function checkActivity() {
   const local = store.state() === 'ok';
   if (!settings.activity || quiet() || (!local && windowInUse())

@@ -38,6 +38,29 @@ export function attach(contents: WebContents) {
 export const darkenSignIn = (on: boolean) => cdp('Emulation.setAutoDarkModeOverride', on ? { enabled: true } : {});
 // Call once a page is loaded (hangs before that): the hidden window then takes keyboard input.
 export const emulateFocus = () => cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+// The window hidden or back, told to Teams' page as Teams' own app tells it (it reports its window's visibility and focus):
+// hidden, Teams leaves new messages in the open chat unread, as a hidden Teams does, so the user's chat can stay open.
+// Only what the page's scripts see changes (visibilityState, hidden, hasFocus and their events): the focus emulation stays, so
+// Soroka's keys still reach a hidden page. A new document starts visible: told again on its dom-ready (main.ts).
+const HIDE = (hidden: boolean) => {
+  const w = window as any;
+  if (!w.__tbVis) {
+    w.__tbVis = true;
+    const proto = Document.prototype, vis = Object.getOwnPropertyDescriptor(proto, 'visibilityState')!, hid = Object.getOwnPropertyDescriptor(proto, 'hidden')!;
+    const focus = proto.hasFocus;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get() { return w.__tbHidden ? 'hidden' : vis.get!.call(this); } });
+    Object.defineProperty(document, 'hidden', { configurable: true, get() { return w.__tbHidden ? true : hid.get!.call(this); } });
+    document.hasFocus = function () { return w.__tbHidden ? false : focus.call(this); };
+  }
+  if (!!w.__tbHidden === hidden) return false;
+  w.__tbHidden = hidden;
+  document.dispatchEvent(new Event('visibilitychange'));
+  window.dispatchEvent(new FocusEvent(hidden ? 'blur' : 'focus'));
+  return true; // changed
+};
+// in order: a hide and a show close together end as the last one says
+let telling: Promise<unknown> = Promise.resolve();
+export const pageHidden = (hidden: boolean): Promise<boolean> => (telling = telling.then(() => run(HIDE, hidden), () => run(HIDE, hidden))) as Promise<boolean>;
 
 // Runs fn inside the page. fn is serialized: it must not use anything from this module and must return plain data.
 // A page that never loaded anything waits for a load to run a script, for ever: the fresh page a call leaves behind (popOutCall)
@@ -928,8 +951,8 @@ export async function backTo(c: LeftOff, stop: () => boolean): Promise<boolean> 
   }
   return true;
 }
-// Soroka's own "nothing open" (a picture, a title, a line) over the self-chat a hidden window parks on, as Teams shows on
-// start; the parked chat's mark in the list goes too: its background, its brighter text and its "⋯", in the colour of a chat
+// Soroka's own "nothing open" (a picture, a title, a line) over the self-chat opened at launch, as Teams shows on
+// start; the self-chat's mark in the list goes too: its background, its brighter text and its "⋯", in the colour of a chat
 // at rest. Empty texts: a blank cover. The first click outside it (the user's, or Soroka's own in the list) or key takes it
 // away; null, a chat opened for the user.
 export const pickHint = (hint: { picture: string; title: string; line: string } | null) => run(hint => {

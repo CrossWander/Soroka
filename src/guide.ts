@@ -49,8 +49,8 @@ const onAct = (act: teams.GuideAct) => {
   if (act === 'next') void point(at + 1).catch(e => log('guide:', errorText(e)));
   if (act === 'sample') showSample();
 };
-// the layer goes, so the window shows; a chat is opened (the self-chat) when none is in sight — none open, or the parked one
-// under Soroka's "on watch" cover (leftOff is empty there), which goes — for the buttons over its box. A chat that would not
+// the layer goes, so the window shows; a chat is opened (the self-chat) when none is in sight — none open, or the self-chat
+// under Soroka's "on watch" cover at launch (leftOff is empty there), which goes — for the buttons over its box. A chat that would not
 // open only skips the first bubble: ▤ needs none.
 handle('guide:where', () => {
   closeSettings();
