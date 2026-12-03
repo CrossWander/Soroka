@@ -663,7 +663,7 @@ export async function watchSignIn(onChange: (what: 'shown' | 'gone' | 'click') =
 // ---------- the compact view of a call: what the call window's page shows, and its buttons ----------
 // The call window's page is not the one this module is attached to: its scripts run through its own webContents.
 // Teams' meeting bar has no raise-hand button of its own (only its compact view has): it is in the reactions menu.
-// ponytail: on and off are told by Teams' labels in a ru/uk/en Teams (as call.html tells a video button), null in another;
+// ponytail: on and off are told by Teams' labels in a ru/uk/en Teams (as the call card, web/call, tells a video button), null in another;
 // the speaker by a "… говорит / is speaking" label and the people by Teams' avatars, both seen only in Teams' compact view:
 // in the full meeting view either may stay empty. The log line of popOutCall's first look says which were found.
 export type CallView = { mic: boolean | null; video: boolean | null; hand: boolean | null; count: number; speaker: string; people: string[]; probe: string };
