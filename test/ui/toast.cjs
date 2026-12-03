@@ -600,7 +600,7 @@ return {
     for (const sel of ['#ai', '#send', '[data-react="yes"]', '[data-react="heart"]', '[data-react="laugh"]', '#more']) { await press(sel); said.push((await hint())[0]); }
     await press('#message');
     said.push((await hint())[0]);
-    await js(`${q('#field')}.focus(); 0`);
+    await typeIn('#field', 'Привіт'); // something to send: an Enter that went through would send it
     await key('Enter');
     said.push((await hint())[0]);
     const menu = await seen('#menu');
