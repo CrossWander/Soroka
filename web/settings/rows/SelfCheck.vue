@@ -16,7 +16,10 @@ const result = computed(() => {
   return !Object.keys(check).length ? { text: t('set.diagWait'), tone: '' as const, lost }
     : broken.length ? { text: t('set.diagBroken', { list: lost }), tone: 'warn' as const, lost } : { text: t('set.diagOk'), tone: 'ok' as const, lost };
 });
-async function run() { checking.value = true; await invoke('teams:check'); await refresh(); checking.value = false; }
+async function run() {
+  checking.value = true;
+  try { await invoke('teams:check'); await refresh(); } finally { checking.value = false; }
+}
 </script>
 
 <template>
