@@ -1,7 +1,7 @@
 // Calls and meetings: the ring card, the call in a window of its own, its compact view, sharing a screen
 import { BaseWindow, BrowserWindow, desktopCapturer, nativeImage, screen } from 'electron';
 import * as teams from './teams';
-import { ui, built, handle, logged, log, errorText, serial, state, saveState } from './base';
+import { built, handle, logged, log, errorText, serial, state, saveState } from './base';
 import { t } from './i18n';
 import { cardWindow, setRingCard } from './toast';
 import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack, takeBack, APP_ICON, preload, TEAMS_PAGE } from './main';
@@ -172,7 +172,7 @@ function showMini() {
   win.setContentProtection(true);
   win.setOverlayIcon(CALL_DOT, t('call.on'));
   win.on('page-title-updated', e => e.preventDefault()); // the taskbar names the call, not the page
-  win.loadFile(ui('mini.html'));
+  win.loadFile(built('mini'));
   let first = true;
   const look = () => void teams.callView(page).then(v => {
     if (first) { first = false; log(`call: compact view: speaker ${v.speaker ? 'found' : 'none'}, people ${v.people.length}, count ${v.count}; ${v.probe}`); }

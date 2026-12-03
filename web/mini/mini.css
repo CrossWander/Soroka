@@ -1,0 +1,54 @@
+/* The call's compact view in the look of the app's cards (the call card, the toast): who speaks, the meeting, how many are in
+   and how long, then Teams' own buttons, red when off, and a wide red Leave. "—" folds it to the buttons alone, with a
+   handle to drag it; the arrow there brings the card back. The window is transparent: the page draws the card with its
+   shadow and asks for its size (mini:size). */
+:root { color-scheme: light dark; --card: #ffffff; --fg: #1d1d1b; --muted: #616161; --line: rgba(0,0,0,.08); --accent: #5b5fc7; --btn: rgba(0,0,0,.05); --btn-hover: rgba(0,0,0,.1);
+  --off: #c4314b; --no: #c4314b; }
+@media (prefers-color-scheme: dark) { :root { --card: #2b2b2b; --fg: #f3f3f3; --muted: #b3b3b3; --line: rgba(255,255,255,.08); --accent: #9ea2ff; --btn: rgba(255,255,255,.07);
+  --btn-hover: rgba(255,255,255,.13); --off: #e37d80; } }
+html, body { margin: 0; background: transparent; overflow: hidden; font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fg); user-select: none; }
+[hidden] { display: none !important; }
+#box { width: max-content; padding: 8px 12px 16px; } /* room for the shadow */
+.card, .bar { background: var(--card); border: 1px solid var(--line); box-shadow: 0 6px 16px rgba(0,0,0,.28); app-region: drag; }
+button { all: unset; app-region: no-drag; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; color: inherit; border-radius: 6px; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.f { fill: currentColor; stroke: none; }
+.slash { display: none; }
+.off .slash { display: inline; }
+.off { color: var(--off); }
+.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+
+.card { width: 336px; box-sizing: border-box; border-radius: 8px; padding: 14px; display: grid; gap: 12px; position: relative; }
+.corner { position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; }
+.corner button { padding: 3px; color: var(--muted); border-radius: 4px; }
+.corner button:hover { color: var(--fg); background: var(--btn); }
+.corner svg.i { width: 16px; height: 16px; }
+.head { display: flex; gap: 12px; align-items: center; padding-right: 52px; min-width: 0; }
+.avatar { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 15px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.speaking .avatar { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.lines { min-width: 0; }
+.kind { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.name { font-weight: 600; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.name span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dots { display: inline-flex; align-items: center; gap: 2px; height: 12px; flex: none; }
+.dots i { width: 3px; height: 8px; border-radius: 2px; background: var(--accent); animation: talk .9s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes talk { 0%, 100% { height: 5px; } 50% { height: 12px; } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
+.btns { display: flex; gap: 8px; }
+.btns button { height: 34px; padding: 0 10px; background: var(--btn); font-weight: 600; font-size: 13px; }
+.btns button:hover { background: var(--btn-hover); }
+.leave, .bar .end { background: var(--no) !important; color: #fff; }
+.leave:hover, .bar .end:hover { filter: brightness(1.1); }
+.btns .leave { flex: 1; }
+.btns .leave svg.i { width: 18px; height: 18px; }
+
+.bar { width: max-content; display: flex; align-items: center; gap: 2px; padding: 6px 8px 6px 4px; border-radius: 12px; }
+.grip { width: 14px; height: 24px; display: grid; grid-template-columns: repeat(2, 3px); gap: 3px; align-content: center; justify-content: center; margin-right: 4px; }
+.grip i { width: 3px; height: 3px; border-radius: 50%; background: var(--muted); }
+.bar button { width: 36px; height: 36px; border-radius: 8px; }
+.bar button:hover { background: var(--btn); }
+.bar .end { width: 44px; margin-left: 4px; }
+.bar .unfold svg.i { width: 16px; height: 16px; color: var(--muted); }
