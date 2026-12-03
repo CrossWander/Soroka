@@ -1,0 +1,8 @@
+/* The panel's two tabs (web/drafts, web/summary): their colours, light and dark, and what both draw the same. Not the
+   settings' styles.css: the panel has its own palette, and its checkboxes are checkboxes, not switches. */
+:root { color-scheme: light dark; --bg: #f6f6f4; --card: #fff; --fg: #1d1d1b; --muted: #6b6b66; --line: #deded8; --accent: #5b5fc7; --error: #c4314b; --chip: #ececf8; --on-accent: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1f1f1e; --card: #2a2a29; --fg: #ececea; --muted: #a0a09a; --line: #3d3d3b; --accent: #8f95ff; --error: #ff8a9e; --chip: #34344a; --on-accent: #16171d; } }
+[hidden] { display: none !important; }
+.spin { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }

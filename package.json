@@ -10,7 +10,7 @@
     "start": "npm run build && electron .",
     "check": "node tools/vue-check/node_modules/vue-tsc/bin/vue-tsc.js -p web --noEmit",
     "test": "vitest run",
-    "test:ui": "npm run build && electron test/ui/settings.cjs && electron test/ui/drafts.cjs ui/drafts.html && electron test/ui/summary.cjs ui/summary.html",
+    "test:ui": "npm run build && electron test/ui/settings.cjs && electron test/ui/drafts.cjs && electron test/ui/summary.cjs ui/summary.html",
     "dist": "npm run check && npm run build && npm run icon && electron-builder --win nsis",
     "icon": "node -e \"const fs = require('fs'), i = require('./dist/icon'); fs.mkdirSync('build', { recursive: true }); fs.writeFileSync('build/icon.png', i.png(256)); fs.writeFileSync('build/icon.ico', i.ico())\""
   },

@@ -1,0 +1,26 @@
+<script setup lang="ts">
+// The panel's "Replies" tab: the cards waiting, refreshed whenever the app says they changed (the drafts event); a card per
+// number, kept and updated in place (DraftCard), so what is typed in one stays.
+import { ref } from 'vue';
+import { invoke, on } from '../shared/bridge';
+import { t } from '../shared/i18n';
+import PanelHead from '../shared/PanelHead.vue';
+import DraftCard from './DraftCard.vue';
+import type { Card } from '../../src/shared/drafts';
+
+const props = defineProps<{ jiraUrl: string }>();
+const cards = ref<Card[] | null>(null); // null: not asked yet
+const ready = ref(false), aiOff = ref(false), quick = ref<string[]>([]);
+async function render() {
+  const [list, s] = await Promise.all([invoke('drafts:get'), invoke('status:get')]);
+  cards.value = list; ready.value = s.ready; aiOff.value = s.aiOff; quick.value = s.quick;
+}
+on('drafts', render);
+void render();
+</script>
+
+<template>
+  <PanelHead tab="drafts" />
+  <p class="hint">{{ t('drafts.hint') }}</p>
+  <div id="list"><p class="empty" id="empty" :hidden="!cards || cards.length > 0">{{ t('drafts.empty') }}</p><DraftCard v-for="d in cards ?? []" :key="d.n" :d="d" :ready="ready" :ai-off="aiOff" :phrases="quick" :jira-url="props.jiraUrl" /></div>
+</template>

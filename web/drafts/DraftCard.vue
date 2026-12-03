@@ -1,0 +1,85 @@
+<script setup lang="ts">
+// One card of "Replies": the message, Jira's issues in it, the AI's variants, quick replies, the field and the buttons.
+// Message texts come from Teams and the AI: text only, never HTML.
+// The field is the user's: the app's text replaces only its own older one, never what the user typed or picked, and not
+// while the AI is at a new one — checked on every refresh (a refresh brings a new d). What the user types waits in the app
+// too (draft:keep): the chat's next message, or the panel closed, does not lose it.
+import { computed, ref, watch } from 'vue';
+import { invoke, errorText } from '../shared/bridge';
+import { t } from '../shared/i18n';
+import type { Card, JiraIssue } from '../../src/shared/drafts';
+
+const props = defineProps<{ d: Card; ready: boolean; aiOff: boolean; phrases: string[]; jiraUrl: string }>();
+const n = props.d.n;
+const LATER = [['', 'drafts.later'], ['30', 'drafts.later30'], ['60', 'drafts.later60'], ['180', 'drafts.later180'], ['-1', 'drafts.laterTomorrow']] as const;
+
+const field = ref<HTMLTextAreaElement>();
+const text = ref(''), later = ref(''), quote = ref(false), sending = ref(false);
+const err = ref(''), errOk = ref(false); // errOk: a result, not an error («Open in AI chat» done)
+let placed = '', keep: ReturnType<typeof setTimeout> | undefined; // placed: the text the app last put in the field
+watch(() => props.d, d => {
+  err.value = d.error || '';
+  if (d.text && !d.busy && (!text.value || text.value === placed)) text.value = placed = d.text;
+}, { immediate: true });
+
+const answersNoOne = computed(() => props.d.kind === 'improve' || props.d.kind === 'nudge'); // "Improve my text"; a nudge follows the user's own question
+const quick = computed(() => (answersNoOne.value ? [] : props.phrases));
+
+// issue keys in the message or the variants open in Jira, with their name and status from Jira as the user; the same keys:
+// Jira is not asked again (a sign-in asked for: asked again after it)
+const keys = computed(() => (props.jiraUrl ? [...new Set([props.d.last, ...(props.d.variants ?? [])].join(' ').match(/\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b/g) ?? [])] : []));
+const issues = ref<Record<string, JiraIssue | undefined>>({});
+let asked = '';
+watch([() => props.d, keys], () => {
+  if (asked === keys.value.join()) return;
+  asked = keys.value.join(); issues.value = {};
+  for (const k of keys.value) invoke('jira:issue', k).then(i => { issues.value[k] = i; if (i && 'login' in i) asked = ''; }, () => {});
+}, { immediate: true });
+const found = (k: string) => { const i = issues.value[k]; return i && 'summary' in i && i.summary ? i : undefined; };
+const login = (k: string) => { const i = issues.value[k]; return !!i && 'login' in i; };
+const issueText = (k: string) => { const i = found(k); return i ? `${k} · ${i.status} · ${i.summary} ↗` : login(k) ? `${k} · ${t('jira.login')} ↗` : `${k} ↗`; };
+const issueTitle = (k: string) => { const i = found(k); return i && `${k} · ${i.status}\n${i.summary}`; };
+const openIssue = (k: string) => void (login(k) ? invoke('jira:login') : invoke('open:jira', k));
+
+const typed = () => { clearTimeout(keep); keep = setTimeout(() => invoke('draft:keep', n, text.value), 600); };
+const pick = (v: string) => { text.value = v; field.value?.focus(); };
+function suggest() {
+  clearTimeout(keep);
+  // kept: what is typed went to the app already (draft:keep), so it is the card's text now and still the user's own;
+  // text of the user's own in the field is what the reply must say: the AI writes the variants after it
+  const mine = text.value.trim(), d = props.d, hint = mine && (d.kept || mine !== d.text) && !(d.variants ?? []).includes(mine) ? mine : '';
+  if (hint) text.value = '';
+  void invoke('draft:suggest', n, hint);
+}
+async function act(fn: () => Promise<unknown>) {
+  sending.value = true;
+  try { await fn(); } catch (e) { err.value = errorText(e); sending.value = false; }
+}
+const send = () => { clearTimeout(keep); void act(() => invoke('draft:send', n, text.value, quote.value)); };
+const enter = (e: KeyboardEvent) => { if (e.shiftKey) return; e.preventDefault(); if (!sending.value) send(); }; // as in Teams: Shift+Enter is a new line
+const handoff = () => invoke('draft:handoff', n).then(() => { err.value = t('summary.handoffDone'); errOk.value = true; }, e => { err.value = errorText(e); errOk.value = false; });
+const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(later.value)); }; // the card leaves and comes back as a notification
+</script>
+
+<template>
+  <article>
+    <div class="note"><span>{{ d.note }}</span><span class="links">
+      <select class="later" v-model="later" :aria-label="t('drafts.later')" :hidden="d.kind === 'improve'" @change="snooze"><option v-for="[v, k] in LATER" :key="v" :value="v">{{ t(k) }}</option></select>
+      <button class="link" :title="t('summary.handoffTip')" :hidden="aiOff" @click="handoff">{{ t('summary.handoff') }}</button>
+      <button class="link" @click="invoke('draft:open', n)">{{ t('act.openChat') }}</button>
+    </span></div>
+    <blockquote :hidden="!d.last">{{ d.last }}</blockquote>
+    <div class="jira"><button v-for="k in keys" :key="k" :title="issueTitle(k)" @click="openIssue(k)">{{ issueText(k) }}</button></div>
+    <div class="variants"><button v-for="v in d.variants ?? []" :key="v" :class="{ on: text === v }" @click="pick(v)">{{ v }}</button></div>
+    <div class="quick"><button v-for="q in quick" :key="q" @click="pick(q)">{{ q }}</button></div>
+    <div class="busy" :hidden="!d.busy"><span class="spin"></span>{{ t('drafts.busy') }}</div>
+    <textarea ref="field" v-model="text" :placeholder="t('drafts.placeholder')" @input="typed" @keydown.enter="enter"></textarea>
+    <label class="quote" :hidden="answersNoOne"><input type="checkbox" v-model="quote">{{ t('drafts.quote') }}</label>
+    <div :class="['err', { ok: errOk }]">{{ err }}</div>
+    <footer>
+      <button class="suggest" :hidden="aiOff" :disabled="!!d.busy || !ready" :title="ready ? '' : t('ai.needed')" @click="suggest">{{ t(d.variants?.length ? 'drafts.more' : 'drafts.suggest') }}</button>
+      <button class="react" :title="t('drafts.reactTip')" :hidden="answersNoOne" @click="invoke('react:open', n)">😊</button>
+      <span class="decide"><button class="reject" :disabled="sending" @click="act(() => invoke('draft:reject', n))">{{ t('drafts.reject') }}</button><button class="send" :disabled="sending" @click="send">{{ t('drafts.send') }}</button></span>
+    </footer>
+  </article>
+</template>
