@@ -127,8 +127,9 @@ return {
     const reply = await hidden();
     await show(card(TWO, { brief: true }));
     await press('#ask-open');
-    await typeIn('#ask-field', 'Що від мене хочуть?');
+    await tick(110_000);
     await hover(); await unhover();
+    await typeIn('#ask-field', 'Що від мене хочуть?'); // a key: two minutes from here, not from the opening
     await tick(110_000);
     check('replyHolds: the open reply field, and the question field, hold the card while the user types', reply === 0 && (await hidden()) === 0, String(reply));
   },
