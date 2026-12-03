@@ -2,6 +2,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import * as teams from './teams';
+import * as store from './store';
 import { TOKEN, log, errorText, serial, settings, state, type Draft } from './base';
 import { aiSkipped, skippedAuthor, authorOf, skipDraft, wanted, notToAi, forAi } from './filters';
 import { t } from './i18n';
@@ -27,6 +28,7 @@ const body = (req: http.IncomingMessage) => new Promise<any>((ok, no) => {
   req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch { no(Object.assign(new Error('bad json'), { status: 400 })); } });
 });
 const need = (ok: unknown, what: string) => { if (!ok) throw Object.assign(new Error(`${what} required`), { status: 400 }); };
+const find = (part: string) => serial(async () => teams.findChat(part, await store.readChats())); // in all chats, not only the drawn
 // The request's nonce when it is signed, fresh (30 s) and not seen before (a request cannot be played again), else ''.
 // The request from this computer's programs only, checked before: no browser page (it sends an Origin) and no other host
 // name pointed at 127.0.0.1 (a site's own DNS name, to reach the API through the user's browser).
@@ -59,8 +61,8 @@ export function startApi() {
       const hide = (c: teams.Chat) => (aiSkipped(c.title) || skippedAuthor(authorOf(c)) ? { ...c, preview: '' } : c);
       const hideDraft = ({ context, ...d }: Draft) => (aiSkipped(d.title) ? { ...d, last: '', preview: '', msgs: [] } : { ...d, last: skipDraft(d) ? '' : d.last,
         preview: skippedAuthor(authorOf({ type: 'group', preview: d.preview ?? '' })) ? '' : d.preview, msgs: d.msgs?.filter(m => !skippedAuthor(m.who ?? '')) });
-      if (route === 'GET /chats') return json(res, 200, (await serial(teams.chatList)).map(hide));
-      if (route === 'GET /unread') return json(res, 200, (await serial(teams.chatList)).filter(wanted).map(hide));
+      if (route === 'GET /chats') return json(res, 200, (await serial(store.readChats)).map(hide));
+      if (route === 'GET /unread') return json(res, 200, (await serial(store.readChats)).filter(wanted).map(hide));
       if (route === 'GET /drafts') return json(res, 200, Object.fromEntries(Object.entries(state.drafts).map(([n, d]) => [n, hideDraft(d)])));
       if (route === 'POST /notify') { // a Claude session tells the user something without opening anything
         const { title, message } = await body(req);
@@ -72,14 +74,14 @@ export function startApi() {
         const part = url.searchParams.get('chat');
         need(part, 'chat');
         const n = Math.min(Number(url.searchParams.get('n') ?? 20), 500);
-        const c = await serial(() => teams.findChat(part!));
+        const c = await find(part!);
         notToAi(c.title);
         return json(res, 200, { chat: c.title, messages: forAi((await readHistory(c, n)).msgs) });
       }
       if (route === 'GET /summary') { // the same summary the app's window shows
         const part = url.searchParams.get('chat');
         need(part, 'chat');
-        const c = await serial(() => teams.findChat(part!));
+        const c = await find(part!);
         notToAi(c.title); // the plain summary skips this check for the window, but here it goes to an AI session
         const r = await windowAnswer(c.id, c.title, `n${Number(url.searchParams.get('n') ?? 100)}`, { plain: url.searchParams.has('plain'), session: true }); // plain: no tokens
         return json(res, 200, { chat: c.title, summary: r.text, count: r.count });
@@ -87,14 +89,14 @@ export function startApi() {
       if (route === 'POST /send') { // goes out once the user confirms it in the app's card (confirmSend)
         const { chat, text } = await body(req);
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
-        const c = await serial(() => teams.findChat(chat));
+        const c = await find(chat);
         if (!(await confirmSend(c.title, withLabel(text)))) return json(res, 403, { error: 'not sent: the user did not confirm it' });
         return json(res, 200, await inChat(c.id, () => teams.send(c, withLabel(text))));
       }
       if (route === 'POST /draft') { // an answer card the user sends or rejects; nothing leaves without their click
         const { chat, text, note } = await body(req);
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
-        const c = await serial(() => teams.findChat(chat));
+        const c = await find(chat);
         const n = addDraft({ chatId: c.id, title: c.title, note: typeof note === 'string' && note.trim() ? note : c.title, last: '', text, kind: 'request', preview: c.preview, from: 'ai' });
         toast({ title: t('toast.claudeSuggests'), message: `${c.title}: ${text}`, tone: 'accent', long: true, click: () => showDrafts(true) });
         return json(res, 200, { draft: n });
@@ -107,7 +109,7 @@ export function startApi() {
       if (route === 'POST /send-gif') {
         const { chat, query, src, text } = await body(req); // text: sent in the same message, before the GIF
         need(typeof chat === 'string' && typeof query === 'string' && query.trim(), 'chat and query');
-        const c = await serial(() => teams.findChat(chat)), said = typeof text === 'string' && text.trim() ? withLabel(text) : undefined;
+        const c = await find(chat), said = typeof text === 'string' && text.trim() ? withLabel(text) : undefined;
         if (!(await confirmSend(c.title, `${said ? `${said}\n` : ''}GIF: ${query.trim()}`))) return json(res, 403, { error: 'not sent: the user did not confirm it' });
         return json(res, 200, await inChat(c.id, () => teams.sendGif(c, query.trim(), typeof src === 'string' ? src : undefined, said)));
       }

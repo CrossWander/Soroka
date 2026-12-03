@@ -215,7 +215,7 @@ export async function learnStyle() {
   const held = store.state() !== 'ok';
   const load = async () => {
     const texts: string[] = [];
-    for (const c of (await (held ? teams.chatList() : serial(teams.chatList))).filter(c => !c.unread && (c.type === 'direct' || c.type === 'group') && !aiSkipped(c.title)).slice(0, 8))
+    for (const c of (await (held ? teams.chatList() : serial(store.readChats))).filter(c => !c.unread && (c.type === 'direct' || c.type === 'group') && !aiSkipped(c.title)).slice(0, 8))
       texts.push(...(await readHistory(c, 60, { held })).msgs.filter(m => m.mine && m.text).map(m => m.text));
     return texts;
   };

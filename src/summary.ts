@@ -132,7 +132,7 @@ async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain
 type Ask = { chats?: Picked[]; question?: string; plain?: boolean; session?: boolean; auto?: boolean; history?: Talk[] };
 export const NONE: Record<string, string> = { '*': 'sum.noneToday', '!': 'sum.noneMissed' };
 export async function windowRequest(chatId: string, title: string, period: string, { chats = [], question, plain, session, history }: Ask, signal?: AbortSignal) {
-  const all = (await serial(teams.chatList)).filter(c => c.type !== 'self');
+  const all = (await serial(store.readChats)).filter(c => c.type !== 'self');
   // today's chats show a clock time ("16:33"), older ones a date; ponytail: 15 chats, raise for busier days
   if (chatId === '*') return chatsRequest(all.filter(c => /^\d{1,2}:\d{2}/.test(c.time)).slice(0, 15), { since: new Date().setHours(0, 0, 0, 0), signal, plain, session, keepUnread: true }, question, history);
   if (chatId === '!') return chatsRequest(all.filter(c => c.unread).slice(0, 10), { n: 100, afterMine: true, signal, plain, session }, question, history);
@@ -152,7 +152,7 @@ export const windowAnswer = (chatId: string, title: string, period: string, ask:
   });
 // The summary without AI (digest.ts): the user's name, from the self-chat's title, finds their mentions.
 async function plainSummary(parts: digest.Part[], several: boolean) {
-  const chats = await serial(teams.chatList);
+  const chats = await serial(store.readChats);
   for (const p of parts) p.direct = chats.find(c => c.id === p.id)?.type === 'direct';
   return digest.text(parts, { me: chats.find(c => c.type === 'self')?.title ?? '', when, several });
 }

@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import * as teams from './teams';
 import * as store from './store';
-import { compareChats } from './storeMap';
+import { seenKey, sameMessage } from './storeMap';
 import { validate } from './shared/settings';
 import * as icon from './icon';
 import * as ai from './ai';
@@ -629,7 +629,7 @@ export const chatsBack = () => (status !== 'call' ? Promise.resolve()
 const currentChat = <T = undefined>(more?: () => Promise<T>) => serial(async () => {
   const id = await teams.currentChatId();
   if (!id) return undefined;
-  const c = (await teams.chatList()).find(x => x.id === id) ?? { id, title: id };
+  const c = (await store.readChats()).find(x => x.id === id) ?? { id, title: id };
   return { ...c, more: await more?.() as T };
 });
 // "Suggest a reply" for the chat the user is looking at: an answer card with variants, sent only on their click.
@@ -715,7 +715,9 @@ export async function connect(openForLogin: boolean) {
     // launched: as Teams' app starts with no chat open, the self-chat (nothing new comes there) under "on watch" till the
     // user picks a chat; Teams' web page would open its last chat. Not if the window comes up meanwhile.
     if (!loadedAt) await teams.showChats(windowInUse).then(async () => {
-      await teams.openChat(await teams.selfChat(), windowInUse);
+      // known from Teams' local data even past the 25 chats the list draws, and opened as Teams' own notifications open one
+      const self = (await store.chats())?.find(c => c.type === 'self') ?? await teams.selfChat();
+      if (!windowInUse()) await teams.openAt(self);
       if (!windowInUse()) await teams.pickHint(onWatch());
     }).catch(e => { if (!windowInUse()) log('on watch:', errorText(e)); });
   }
@@ -743,7 +745,7 @@ async function checkTeams(warn: boolean) {
   }
   return teamsCheck;
 }
-const checkLine = () => Object.entries(teamsCheck).map(([k, v]) => `${k} ${v === null ? '–' : v ? 'ok' : 'MISSING'}${k === 'store' && v ? ` (${storeDisagree} disagreements)` : ''}`).join(', ') || 'not checked';
+const checkLine = () => Object.entries(teamsCheck).map(([k, v]) => `${k} ${v === null ? '–' : v ? 'ok' : 'MISSING'}${k === 'store' && v ? ` (${store.disagreements()} disagreements)` : ''}`).join(', ') || 'not checked';
 // For the author when something broke: versions and the self-check, never chat names or texts.
 const report = () => [
   `Soroka ${app.getVersion()} · Electron ${process.versions.electron} · ${process.platform} ${process.getSystemVersion()}`,
@@ -1050,9 +1052,9 @@ function trackQuestions(chats: teams.Chat[]) {
 }
 // A message's card is done when the user answered in Teams itself (their message is now the chat's last one), or read
 // the chat without asking the app for anything on it: no reply variants asked for or failing, not snoozed.
-// In drafts mode the app reads the chat itself, but its card has the variants (or their error) by then.
 // A card made on request (suggest, improve, a Claude session's draft) is done when the user wrote in that chat since it was
-// made, or after a day untouched. In drafts mode the app opens the chats itself: there a card is never taken as read.
+// made, or after a day untouched. A card whose chat the app opened itself (drafts mode, read on screen) is never taken as
+// read; from Teams' local data drafts mode opens nothing.
 // The chat open in a window up behind other programs: Teams reads its new messages at once, the user has not (behindOpen).
 function closeAnswered(chats: teams.Chat[], openId?: string) {
   let changed = false;
@@ -1068,33 +1070,28 @@ function closeAnswered(chats: teams.Chat[], openId?: string) {
     else if (d.kind === 'nudge') { if (mine(c)) continue; d.status = 'answered'; } // the other side answered the question
     else if (mine(c)) d.status = 'answered';
     // its card on screen keeps it: the user may be reading it there (its whole texts opened the chat)
-    // drafts mode opens the chats itself, so read there says nothing of the user, unless the app left it unopened (fyi)
-    else if (k !== toastDraft && (mode() !== 'drafts' || d.kind === 'fyi') && !c.unread && !d.variants?.length && !d.error && !d.remindAt && !d.kept && !behindOpen(c.id, openId)) d.status = 'read';
+    // read says nothing of the user where the app opened the chat itself
+    else if (k !== toastDraft && !d.opened && !c.unread && !d.variants?.length && !d.error && !d.remindAt && !d.kept && !behindOpen(c.id, openId)) d.status = 'read';
     else continue;
     delete d.context; delete d.msgs; changed = true;
   }
   if (changed) draftsChanged();
 }
-// The last message announced per chat is "time|preview". Past midnight Teams shows a message's day instead of its time:
-// the same preview with a date is the same message, not a new one.
-const sameMessage = (seen: string | undefined, c: teams.Chat) =>
-  seen === `${c.time}|${c.preview}` || (!!seen && seen.slice(seen.indexOf('|') + 1) === c.preview && !/^\d{1,2}:\d{2}$/.test(c.time));
 let chatTitles = new Set<string>(); // the chats in the list at the last look: Activity's mentions in them came as their own cards
 const behindOpen = (chatId: string, openId?: string) => chatId === openId && teamsWin.isVisible() && !teamsWin.isFocused();
 let openLook = ''; // the open chat's "id|time|preview" at the last look
 let mentioned = new Set<string>(); // the groups unread with an @mention at the last look
 
-// New personal messages, @mentions and keyword hits, read from the chat list: notify and monitor modes leave the chat
-// unread in Teams; drafts mode opens it for the transcript Claude needs (Teams then marks it read). One card per chat.
+// New personal messages, @mentions and keyword hits, read from the chat list: Teams' local data (every chat), else the
+// drawn list. Notify and monitor modes leave the chat unread in Teams; drafts mode reads the message the AI needs from the
+// local data, or opens the chat on screen (Teams then marks it read). One card per chat.
 // openId: the chat open in the window, whose new messages Teams reads at once while the window is up behind other programs
-let storeDisagree = 0; // looks where Teams' local data and the drawn list differed on unread or a mention
+let relook: NodeJS.Timeout | undefined; // the next look, soon after one where the local data and the drawn list disagreed
 async function scan(openId?: string) {
   const found: string[] = [];
-  const chats = await teams.chatList();
-  // Teams' local data alongside the screen, for now only compared: cards still come from the drawn list
-  const data = store.state() === 'off' ? null : await store.chats();
-  const differ = data ? compareChats(chats, data) : [];
-  if (differ.length) { storeDisagree++; log(`store disagrees: ${differ.length}: ${differ.join(', ')}`); }
+  // the two update a moment apart, either first: that look reads the drawn list, and the next comes in 2 s, not in 30
+  const chats = await store.readChats(() => { relook ??= setTimeout(() => { relook = undefined; void tick(); }, 2000); });
+  const local = chats.some(c => c.lastId); // from Teams' local data
   closeAnswered(chats, openId);
   trackQuestions(chats);
   chatTitles = new Set(chats.map(c => c.title));
@@ -1110,15 +1107,21 @@ async function scan(openId?: string) {
   // A group's card on screen takes the chat's next messages too, not only those that mention the user.
   const onCard = (c: teams.Chat) => !!toastDraft && state.drafts[toastDraft]?.chatId === c.id && state.drafts[toastDraft].status === 'pending' && c.unread;
   for (const c of chats.filter(c => (wanted(c) || onCard(c) || readBehind(c)) && !sameMessage(state.seen[c.id], c)).slice(0, 5)) {
-    const seen = () => { delete state.seen[c.id]; state.seen[c.id] = `${c.time}|${c.preview}`; saveState(); }; // the newest last: the state keeps the latest
+    const seen = () => { delete state.seen[c.id]; state.seen[c.id] = seenKey(c); saveState(); }; // the newest last: the state keeps the latest
     if (!listed(c)) { seen(); continue; }
     let context: string[] | undefined, last = c.preview; // the preview is cut by Teams; the opened chat gives the whole message
     const who = authorOf(c);
     let msg: Msg = { who: who || undefined, text: who ? c.preview.slice(who.length + 2) : c.preview, time: c.time };
     const fyi = !called(c) && !onCard(c); // only "every message in group chats" brought it: no AI reply unasked, no reminder, the group stays unread
+    let opened = false; // the app opened the chat for its card
     if (mode() === 'drafts' && !aiSkipped(c.title) && !fyi) {
-      await teams.openChat(c);
-      const msgs = await teams.lastMessages(15);
+      // from Teams' local data once it has the message (it may come a moment after the list): nothing opens. Else the chat is
+      // opened on screen, never under the user's hands (the next look).
+      const kept = local ? await store.history(c, 15) : null, has = kept?.msgs.at(-1)?.id === c.lastId;
+      if (kept && !has) log('drafts: the message not in the local data yet, read on screen');
+      if (!has && teamsWin.isFocused()) continue;
+      if (!has) { await teams.openChat(c); opened = true; }
+      const msgs = has ? kept!.msgs : await teams.lastMessages(15);
       const m = msgs.at(-1);
       if (!m || m.mine) { seen(); continue; }
       context = forAi(msgs).map(line);
@@ -1130,7 +1133,7 @@ async function scan(openId?: string) {
       fs.appendFileSync(file('events.log'), JSON.stringify({ at: new Date().toISOString(), chat: c.title, type: c.type, last }) + '\n');
     const note = c.type === 'direct' ? c.title : t(c.mention ? 'toast.mention' : fyi ? 'toast.group' : 'toast.keyword', { title: c.title });
     const old = waiting().find(([, d]) => d.chatId === c.id && d.kind !== 'improve')?.[0], urgent = c.mention || keywordHit(c);
-    if (!old) { found.push(addDraft({ chatId: c.id, title: c.title, note, last, text: '', context, kind: fyi ? 'fyi' : 'incoming', urgent, msgs: [{ ...msg, me: c.type !== 'direct' && !fyi }] })); continue; }
+    if (!old) { found.push(addDraft({ chatId: c.id, title: c.title, note, last, text: '', context, kind: fyi ? 'fyi' : 'incoming', urgent, opened, msgs: [{ ...msg, me: c.type !== 'direct' && !fyi }] })); continue; }
     // A newer message joins what the card answers, and wakes a snoozed one. A direct chat's card gathers all the user has not
     // read, and so does a group's of every message; a group's starts again from the message that called it, unless its card
     // is still up (then that one keeps its why). Text the user typed for it stays. Still unread since its @mention card
@@ -1139,7 +1142,7 @@ async function scan(openId?: string) {
     const msgs = c.type === 'direct' || fyi || up || quietly ? [...(d.msgs ?? []), msg].slice(-30) : [{ ...msg, me: true }];
     // the card is an incoming one now, a request's or a nudge's too (an answer that came while the reminder was being written)
     const kind: Draft['kind'] = (up || quietly ? d.kind === 'fyi' : fyi) ? 'fyi' : 'incoming';
-    Object.assign(d, { last, context, variants: undefined, text: d.kept ? d.text : '', kind, msgs,
+    Object.assign(d, { last, context, variants: undefined, text: d.kept ? d.text : '', kind, msgs, opened: d.opened || opened,
       ...(up || quietly ? {} : { note, urgent }), ...(quietly ? {} : { at: Date.now(), remindAt: undefined, reminded: false, held: undefined,
         back: undefined, from: undefined, ready: undefined }) }); // an incoming card now: no red, no dot (src/badge.ts)
     draftsChanged();
@@ -1169,7 +1172,8 @@ async function tick() {
     if (!windowInUse()) tellHidden(true, 'tick'); // a safety net: whatever told it otherwise while hidden, it is hidden
     setDnd(await teams.myStatus().catch(() => ''));
     remind();
-    if (mode() === 'drafts' && teamsWin.isFocused()) return; // drafts mode opens chats: not under the user's hands
+    // drafts mode opens chats on screen: not under the user's hands (from Teams' local data it opens none)
+    if (mode() === 'drafts' && teamsWin.isFocused() && store.state() !== 'ok') return;
     const found = await inChat(undefined, async before => {
       if (!windowInUse()) await teams.showChats(); // the chat list is not there while Teams shows Activity
       return scan(before);
@@ -1424,13 +1428,13 @@ handle('draft:agent', logged('agent', (_e, n: string, period: unknown) => {
 // From the summary tab: its chat and period, with the talk there; the last question asked is the agent's question
 handle('summary:agent', logged('summary agent', async (_e, chatId: string, title: string, period: string, ask: unknown) => {
   const { question, history = [] } = askFrom(ask);
-  const real = (await serial(teams.chatList)).find(c => c.id === String(chatId)); // "Not to AI" goes by the chat's real name
+  const real = (await serial(store.readChats)).find(c => c.id === String(chatId)); // "Not to AI" goes by the chat's real name
   return toAgent({ chatId: String(chatId), title: real?.title ?? String(title), period: String(period), question: question ?? history.at(-1)?.q, history });
 }));
 handle('draft:open', (_e, n: string) => state.drafts[n] && openInTeams(state.drafts[n].chatId));
 handle('draft:snooze', (_e, n: string, minutes: number) => snooze(String(n), [30, 60, 180, -1].includes(Number(minutes)) ? Number(minutes) : 60));
 handle('draft:reject',(_e, n: string) => { const d = state.drafts[n]; if (d?.status === 'pending') { d.status = 'rejected'; delete d.context; delete d.msgs; } draftsChanged(); });
-handle('chats:list', async () => (await serial(teams.chatList)).filter(c => c.type !== 'self').map(({ id, title, type }) => ({ id, title, type })));
+handle('chats:list', async () => (await serial(store.readChats)).filter(c => c.type !== 'self').map(({ id, title, type }) => ({ id, title, type })));
 handle('summary:run', (e, chatId: string, title: string, period: string, ask: unknown) => windowSummary(e.sender, String(chatId), String(title), String(period), askFrom(ask)));
 handle('summary:handoff', logged('summary handoff', async (_e: unknown, chatId: string, title: string, period: string, ask: unknown) => {
   const req = await windowRequest(String(chatId), String(title), String(period), { ...askFrom(ask), plain: false }); // goes to an AI site: never the "Not to AI" chats

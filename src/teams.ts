@@ -814,10 +814,14 @@ export const jiraText = (key: string, text: string, ttl: number, found: boolean)
 // Chromium's "memory is short" pass and a full garbage collection: the page drops what it can rebuild.
 export const trimMemory = () => cdp('Memory.simulatePressureNotification', { level: 'critical' }).then(() => cdp('HeapProfiler.collectGarbage'));
 
-export async function findChat(part: string) {
-  const hits = (await chatList()).filter(c => c.title.includes(part));
+// The chat a Claude session names by its title or a part of it, in chats newest first (store.readChats): one titled exactly
+// so (the newest of those), else the only one whose title has it; several: 409 with the 5 newest, never one picked.
+export function findChat(part: string, chats: Chat[]) {
+  const exact = chats.find(c => c.title === part);
+  if (exact) return exact;
+  const hits = chats.filter(c => c.title.includes(part));
   if (!hits.length) throw fail(404, `no chat matches "${part}"`);
-  if (hits.length > 1) throw fail(409, `ambiguous "${part}": ${hits.map(c => c.title).join(' | ')}`);
+  if (hits.length > 1) throw fail(409, `ambiguous "${part}": ${hits.slice(0, 5).map(c => c.title).join(' | ')}${hits.length > 5 ? ` | … ${hits.length - 5} more` : ''}`);
   return hits[0];
 }
 export async function selfChat() {

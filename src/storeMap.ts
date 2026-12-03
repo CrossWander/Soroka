@@ -48,3 +48,15 @@ const KINDS: Record<string, string> = {
 // where: a chat's title, or a channel's team and name as the Activity feed writes them
 export const toActivity = (items: StoreActivity[], where: (thread: string) => string): Activity[] =>
   items.map(a => ({ id: a.id, kind: KINDS[`${a.type}/${a.subtype}`] ?? `${a.type}/${a.subtype}`, title: a.author, text: a.text, where: where(a.thread) }));
+
+// The last message announced per chat (main.ts scan): "<its id>|time|preview" from the local data, "time|preview" from the
+// drawn list. A look on either path knows what the other announced (a look the two disagree on reads the list): by the id
+// when both have one, else as the list shows it. Past midnight the list shows a message's day instead of its time: the same
+// preview with a date is the same message, not a new one.
+export const seenKey = (c: Chat) => `${c.lastId ? `${c.lastId}|` : ''}${c.time}|${c.preview}`;
+export function sameMessage(seen: string | undefined, c: Chat) {
+  if (!seen) return false;
+  const [, id, shown] = /^(?:(\d{10,})\|)?(.*)$/s.exec(seen)!; // ids are epoch ms; a time "12:30" or date "03.12" never matches
+  if (id && c.lastId) return id === c.lastId;
+  return shown === `${c.time}|${c.preview}` || (shown.slice(shown.indexOf('|') + 1) === c.preview && !/^\d{1,2}:\d{2}$/.test(c.time));
+}

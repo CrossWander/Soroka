@@ -3,7 +3,7 @@
 // until the next load, and every reader answers null, which means "read the screen as before".
 import * as teams from './teams';
 import { log, errorText } from './base';
-import { toChats, toMessages, toActivity } from './storeMap';
+import { toChats, toMessages, toActivity, compareChats } from './storeMap';
 import type { StoreChat, StoreMessage, StoreActivity } from './storePage';
 
 export type StoreState = 'unknown' | 'ok' | 'off';
@@ -29,6 +29,20 @@ async function call<T>(fn: () => Promise<T>): Promise<T | null> {
 const conversations = async () => (last = await teams.storeRun({ op: 'conversations' }));
 
 export const chats = (): Promise<teams.Chat[] | null> => call(async () => toChats(await conversations(), Date.now()));
+
+// The chats every reader works from: Teams' local data, all of them (not only the 25 the list draws), when it answers and
+// agrees with the drawn chats on unread and mentions; else the drawn list. A disagreement is logged, counted for the
+// self-check line and told to onDiffer: the two update a moment apart, either first.
+let disagree = 0;
+export const disagreements = () => disagree;
+export async function readChats(onDiffer?: () => void): Promise<teams.Chat[]> {
+  const screen = await teams.chatList(), data = await chats();
+  const differ = data ? compareChats(screen, data) : [];
+  if (!differ.length) return data ?? screen;
+  disagree++; log(`store disagrees: ${differ.length}: ${differ.join(', ')}`);
+  onDiffer?.();
+  return screen;
+}
 
 // up to n latest messages newer than since, or after the user's own last one; cacheFrom: Teams keeps no older ones here and
 // fewer than asked were found, so what came may not reach back as far as asked
