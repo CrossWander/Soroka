@@ -23,7 +23,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 app.disableHardwareAcceleration(); // nothing here needs the GPU process
 app.commandLine.appendSwitch('lang', 'ru-RU'); // the app's own Teams UI language; selectors don't depend on it
 // A computer of 8 GB or less (Windows counts a bit under 8 of 8), where Soroka's ~800 MB are felt: Chromium's settings for
-// weak devices, ~80 MB less (measured); main.ts does more (tick, trimRam). SOROKA_LOW_MEMORY=1 turns it on anywhere.
+// weak devices, ~80 MB less (measured); main.ts and memory.ts do more (tick, trimRam). SOROKA_LOW_MEMORY=1 turns it on anywhere.
 export const lowMemory = os.totalmem() <= 8.5 * 2 ** 30 || process.env.SOROKA_LOW_MEMORY === '1';
 if (lowMemory) app.commandLine.appendSwitch('enable-low-end-device-mode');
 
