@@ -71,6 +71,8 @@ export const SCHEMA = {
   // which cards come over a full-screen app (filters.screenBusy): calls (none), urgent, all
   fullScreen: choice([{ value: 'calls', key: 'set.fullCalls' }, { value: 'urgent', key: 'set.fullUrgent' }, { value: 'all', key: 'set.fullAll' }] as const,
     'urgent', { name: 'set.fullScreen', note: 'set.fullScreenNote' }),
+  // what Teams says of the user (presence.ts): '' available while the computer is in use, as Teams desktop; 'always' always
+  presence: choice([{ value: '', key: 'set.presenceComputer' }, { value: 'always', key: 'set.presenceAlways' }] as const, '', { name: 'set.presence', note: 'set.presenceNote' }),
 } satisfies Record<string, Entry>;
 
 export type Key = keyof typeof SCHEMA;

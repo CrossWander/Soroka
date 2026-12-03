@@ -33,7 +33,8 @@
     "projectDir": "",
     "projectAsk": false,
     "handoffKeep": "24",
-    "fullScreen": "urgent"
+    "fullScreen": "urgent",
+    "presence": ""
   },
   "status": {
     "teams": "ready",

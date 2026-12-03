@@ -15,7 +15,7 @@ describe('settings schema', () => {
       label: true, autostart: false, summaryBackground: true, style: '', language: '',
       onlyFrom: '', keywords: '', quietFrom: '', quietTo: '', digestAt: '', jiraUrl: '',
       muteFrom: '', groups: false, quietDnd: true, tones: '', remindAfter: '240', followUpAfter: '240', quickReplies: '', triage: false, links: '', officeMenu: true, activity: true, theme: '', aiSkip: '', webChat: '', aiOff: false,
-      agent: '', projectDir: '', projectAsk: false, handoffKeep: '24', fullScreen: 'urgent',
+      agent: '', projectDir: '', projectAsk: false, handoffKeep: '24', fullScreen: 'urgent', presence: '',
     });
   });
 
@@ -35,6 +35,7 @@ describe('settings schema', () => {
     expect(choices('webChat')).toEqual(['', 'claude', 'chatgpt', 'gemini', 'm365', 'github']);
     expect(choices('handoffKeep')).toEqual(['1', '24', '168']);
     expect(choices('fullScreen')).toEqual(['calls', 'urgent', 'all']);
+    expect(choices('presence')).toEqual(['', 'always']);
   });
 
   test('validate refuses wrong types and too-long text', () => {

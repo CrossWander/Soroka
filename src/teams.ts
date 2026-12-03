@@ -296,6 +296,9 @@ export async function selfChat() {
 
 // The user's own status as their avatar button names it ("Ваш профиль, состояние Не беспокоить"), in Teams' language.
 export const myStatus = (): Promise<string> => run(() => document.getElementById('idna-me-control-avatar-trigger')?.getAttribute('aria-label') ?? '');
+// The input Teams' idle tracker counts (it listens on window for scroll, wheel, touch, mouse and key events, trusted or
+// not; seen 2026-12-03): an old-style wheel event, which nothing else in the page acts on.
+export const nudgePresence = (): Promise<void> => run(() => { dispatchEvent(new Event('DOMMouseScroll')); });
 // ---------- theme ----------
 // Teams draws itself in the scheme the app set: its page background is dark exactly when prefers-color-scheme says dark.
 export const themeFollowed = (): Promise<boolean> => run(() => {

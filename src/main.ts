@@ -30,6 +30,7 @@ import { tick, startTimer, activityNow } from './watcher';
 import './update';
 import './guide';
 import './agentuse';
+import './presence';
 
 // ---------- settings & state ----------
 // What only the main process can check: the models the AIs ready offer, the agents found here (shared/settings.ts validate).
