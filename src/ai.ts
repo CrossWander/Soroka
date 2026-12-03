@@ -8,10 +8,9 @@ import path from 'node:path';
 import * as claude from './claude';
 import { t } from './i18n';
 import type { WebChat } from './shared/settings';
+import type { AiInfo } from './shared/ipc';
 
-export type Info = { id: string; name: string; path?: string; version?: string; loggedIn?: boolean; plan?: string; expiresAt?: string;
-  api?: boolean; error?: string; tools?: boolean; ready: boolean }; // loggedIn undefined: the program cannot tell; the first answer will
-  // tools: an AI of SEALED that may have a tool on after all (Codex with a feature nobody reviewed): it answers on a click only
+export type Info = AiInfo; // shared/ipc.ts: the settings page shows them as they are
 type Found = Omit<Info, 'id' | 'name' | 'ready'>;
 type Provider = { id: string; name: string; install: string; web?: string; login?: string[]; // login: arguments that sign in, in a terminal
   exe: () => string | undefined; info: (exe: string) => Promise<Found>;

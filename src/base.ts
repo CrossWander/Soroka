@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as ai from './ai';
 import { migrate } from './shared/settings';
+import type { Channel, Invoke } from './shared/ipc';
 
 // Until 0.9.1 the app was called TeamsBridge: its data (Teams sign-in, settings, token) moves to the new name once.
 // While the old app still runs and holds the folder, this run keeps using it and the move is tried at the next start.
@@ -43,8 +44,9 @@ export const writeJson = (name: string, value: unknown) => {
 };
 export const errorText = (e: unknown) => (e as Error).message;
 // The app's own pages only (ownPage): a web page in one of its windows never reaches these, wherever it navigated.
-export const handle = (channel: string, fn: (e: Electron.IpcMainInvokeEvent, ...a: any[]) => unknown) =>
-  ipcMain.handle(channel, (e, ...a) => { if (!ownPage(e.senderFrame?.url)) throw new Error('not allowed'); return fn(e, ...a); });
+// Typed by the channel contract (shared/ipc.ts): a channel the pages cannot call, or a handler of the wrong shape, breaks the build.
+export const handle = <C extends Channel>(channel: C, fn: (e: Electron.IpcMainInvokeEvent, ...a: Parameters<Invoke[C]>) => ReturnType<Invoke[C]> | Promise<Awaited<ReturnType<Invoke[C]>>>) =>
+  ipcMain.handle(channel, (e, ...a) => { if (!ownPage(e.senderFrame?.url)) throw new Error('not allowed'); return fn(e, ...(a as Parameters<Invoke[C]>)); }); // typed as the contract says; what a page sends is not checked here
 // What fails also goes to soroka.log (chat names and errors, never message texts): a run that failed unseen can be traced.
 export const logged = <A extends unknown[], T>(what: string, fn: (...a: A) => T | Promise<T>) => async (...a: A) => {
   try { return await fn(...a); } catch (e) { log(`${what}:`, errorText(e)); throw e; }
