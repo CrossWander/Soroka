@@ -1,0 +1,20 @@
+// The call card's states for shots.cjs: the width of a card window, a height that holds the tallest. The ring is what main
+// sends (src/calls.ts ringView), as the stand-in sends it when the page has loaded.
+const call = { kind: 'call', title: 'Олена Приклад', message: '', live: true, buttons: [
+  { label: 'Прийняти', reject: false }, { label: 'Відхилити', reject: true }, { label: 'Прийняти з відео', reject: false }, { label: 'Повідомлення', reject: false }] };
+const meeting = { kind: 'meeting', title: 'Планування спринту', message: 'Іван Петренко', live: true, buttons: [{ label: 'Приєднатися', reject: false }, { label: 'Закрити', reject: true }] };
+const at = ring => ({ atLoad: [['ring', ring]] });
+
+module.exports = {
+  widths: [392],
+  height: 300,
+  ready: `document.querySelectorAll('.buttons button').length > 0`,
+  states: {
+    call: { over: at(call) },
+    meeting: { over: at(meeting) },
+    meetingGone: { over: at({ ...meeting, live: false }) },
+    error: { over: { ...at(call), fail: ['ring:click'] }, act: `document.querySelector('.buttons .yes').click()` },
+    long: { over: at({ ...call, title: 'Олександр Олександрович Дуже-Довгоприкладний із відділу зовнішніх зв’язків', message: 'розпочав груповий дзвінок «Щотижнева синхронізація команд» '.repeat(2),
+      buttons: [...call.buttons, { label: 'Відповісти повідомленням і додати нагадування', reject: false }] }) },
+  },
+};

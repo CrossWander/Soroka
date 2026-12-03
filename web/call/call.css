@@ -1,0 +1,36 @@
+/* Teams' ringing toast, mirrored in the look of the app's own cards (toast.html): who calls, then big buttons —
+   video (an icon), accept (green) and decline (red), each pressing Teams' own button. Slides down in the top right
+   corner and stays while Teams rings. */
+:root { color-scheme: light dark; --card: #ffffff; --fg: #1d1d1b; --muted: #616161; --line: rgba(0,0,0,.08); --accent: #5b5fc7; --btn: rgba(0,0,0,.05); --btn-hover: rgba(0,0,0,.1);
+  --yes: #0e7a0b; --no: #c4314b; } /* white text on them at 4.5:1 or more */
+@media (prefers-color-scheme: dark) { :root { --card: #2b2b2b; --fg: #f3f3f3; --muted: #b3b3b3; --line: rgba(255,255,255,.08); --accent: #9ea2ff; --btn: rgba(255,255,255,.07); --btn-hover: rgba(255,255,255,.13); } }
+html, body { margin: 0; background: transparent; overflow: hidden; font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fg); user-select: none; }
+[hidden] { display: none !important; }
+.card { margin: 12px 16px 20px; padding: 14px; display: grid; gap: 12px; position: relative;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 22px rgba(0,0,0,.28);
+  opacity: 0; transform: translateY(-110%); transition: opacity .38s cubic-bezier(.215,.61,.355,1), transform .38s cubic-bezier(.215,.61,.355,1); }
+.card.shown { opacity: 1; transform: none; }
+.head { display: flex; gap: 12px; align-items: center; padding-right: 18px; min-width: 0; }
+.who { min-width: 0; }
+.avatar { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 15px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.live .avatar { animation: halo 1.6s ease-out infinite; } /* ringing: a soft pulse, like Teams' own */
+@keyframes halo { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@media (prefers-reduced-motion: reduce) { .live .avatar { animation: none; } }
+.kind { color: var(--muted); font-size: 12px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* who started it: two lines */
+.kind.error { color: var(--no); }
+.title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Teams' labels are whole, however long: what does not fit in one row goes to the next (Join, Decline, Message did not fit) */
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.buttons button { font: 600 13px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; border: 0; border-radius: 6px; padding: 8px 12px; cursor: pointer; color: #fff;
+  display: flex; gap: 6px; align-items: center; justify-content: center; flex: 1 0 auto; white-space: nowrap; }
+.buttons .video, .buttons .other { flex: none; background: var(--btn); color: var(--fg); }
+.buttons .video:hover, .buttons .other:hover { background: var(--btn-hover); }
+.buttons .yes { background: var(--yes); } .buttons .no { background: var(--no); }
+.buttons .yes:hover, .buttons .no:hover { filter: brightness(1.1); }
+.buttons svg { width: 18px; height: 18px; flex: none; }
+.no svg { transform: rotate(135deg); }
+.buttons button:disabled { opacity: .6; cursor: default; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.close { position: absolute; top: 8px; right: 10px; border: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; padding: 0 2px; cursor: pointer; }
+.close:hover { color: var(--fg); }

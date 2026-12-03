@@ -1,7 +1,7 @@
 // Calls and meetings: the ring card, the call in a window of its own, its compact view, sharing a screen
 import { BaseWindow, BrowserWindow, desktopCapturer, nativeImage, screen } from 'electron';
 import * as teams from './teams';
-import { ui, handle, logged, log, errorText, serial, state, saveState } from './base';
+import { ui, built, handle, logged, log, errorText, serial, state, saveState } from './base';
 import { t } from './i18n';
 import { cardWindow, setRingCard } from './toast';
 import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack, takeBack, APP_ICON, preload, TEAMS_PAGE } from './main';
@@ -33,7 +33,7 @@ const ringView = () => ring && { kind: ring.kind, title: ring.title, message: ri
 function showRing() {
   if (ringWin) return ringWin.webContents.send('ring', ringView());
   const win = ringWin = cardWindow({ title: t('call.window') });
-  win.loadFile(ui('call.html'));
+  win.loadFile(built('call'));
   win.webContents.on('did-finish-load', () => win.webContents.send('ring', ringView())); // also after a reload (a language change)
   win.on('closed', () => { if (ringWin === win) { ringWin = null; setRingCard(null); } });
 }
