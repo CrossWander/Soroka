@@ -19,6 +19,11 @@ return {
     const want = [T('summary.digest'), T('summary.missed'), T('summary.several'), ...fixture.chats.map(c => c.title)];
     check('picker: today, the unread, several, then the chats; the newest picked', JSON.stringify(options) === JSON.stringify(want) && (await chat()) === 'c1', JSON.stringify(options));
   },
+  async loading() { // the app reads the chats after whatever Teams work is ahead of it: the picker says so meanwhile
+    await load(undefined, { slow: { 'chats:list': 6000 } }); // longer than load() waits for the list
+    const shown = await js(`(s => s.options[s.selectedIndex]?.textContent ?? '')(document.querySelector('select'))`);
+    check('loading: the picker says the chats are loading', shown === T('summary.loading'), JSON.stringify(shown));
+  },
   async several() {
     await load();
     await pick('+');

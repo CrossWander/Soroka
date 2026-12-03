@@ -13,6 +13,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 contextBridge.exposeInMainWorld('bridge', {
   invoke: async (channel, ...args) => {
     calls.push([channel, ...args]);
+    if (fixture.slow?.[channel]) await sleep(fixture.slow[channel]); // over: { slow: { channel: ms } }
     if (fixture.fail?.includes(channel)) { await sleep(100); throw new Error('stub: failed'); } // over: { fail: [channels] }
     switch (channel) {
       case 'i18n:get': return { lang: 'uk', locale: 'uk-UA', name: 'Ukrainian', strings };

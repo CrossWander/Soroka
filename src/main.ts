@@ -756,7 +756,8 @@ const report = () => [
 
 // The panel on the right of the Teams page, beside it rather than over it, with two tabs: the answers (web/drafts) and
 // the summary (web/summary). A tab's page lives until the panel closes, so a summary goes on while "Replies" is on
-// screen; closed, the panel's pages go: renderers less while it is not looked at.
+// screen; closed, the panel's pages go: renderers less while it is not looked at. All but a summary still running in the
+// background: its page stays, out of sight, till the panel closes again after the run.
 // A new page is white until it draws, so it gets its colours and comes on screen once loaded; the closed panel slides in
 // from the right over Teams, which narrows once it is in, and out the same way, Teams widened under it first; a tab of the
 // open one takes the place of the other at once.

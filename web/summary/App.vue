@@ -153,7 +153,7 @@ async function copy() {
   <main>
     <div class="row">
       <select id="chat" :aria-label="t('summary.chat')" v-model="chat" :disabled="running" @change="chatChanged">
-        <option v-if="!chats.length">{{ t('summary.loading') }}</option>
+        <option v-if="!chats.length" value="">{{ t('summary.loading') }}</option>
         <option v-for="c in chats" :key="c.id" :value="c.id">{{ c.title }}</option>
       </select>
       <select id="period" :title="t('summary.period')" v-model="period" :disabled="running || chat === '*' || chat === '!'" @change="periodChanged">
