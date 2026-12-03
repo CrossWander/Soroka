@@ -60,3 +60,7 @@ export function sameMessage(seen: string | undefined, c: Chat) {
   if (id && c.lastId) return id === c.lastId;
   return shown === `${c.time}|${c.preview}` || (shown.slice(shown.indexOf('|') + 1) === c.preview && !/^\d{1,2}:\d{2}$/.test(c.time));
 }
+
+// The chats to pick from (the summary window): the 25 newest, as the drawn list had, and every other one with a message in
+// the last 2 weeks; an old chat comes back with its next message. chats: newest first.
+export const recentChats = (chats: Chat[], now: number) => chats.filter((c, i) => i < 25 || !c.lastAt || now - c.lastAt < 14 * 86_400_000);

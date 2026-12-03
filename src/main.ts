@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import * as teams from './teams';
 import * as store from './store';
-import { seenKey, sameMessage } from './storeMap';
+import { seenKey, sameMessage, recentChats } from './storeMap';
 import { validate } from './shared/settings';
 import * as icon from './icon';
 import * as ai from './ai';
@@ -1434,7 +1434,7 @@ handle('summary:agent', logged('summary agent', async (_e, chatId: string, title
 handle('draft:open', (_e, n: string) => state.drafts[n] && openInTeams(state.drafts[n].chatId));
 handle('draft:snooze', (_e, n: string, minutes: number) => snooze(String(n), [30, 60, 180, -1].includes(Number(minutes)) ? Number(minutes) : 60));
 handle('draft:reject',(_e, n: string) => { const d = state.drafts[n]; if (d?.status === 'pending') { d.status = 'rejected'; delete d.context; delete d.msgs; } draftsChanged(); });
-handle('chats:list', async () => (await serial(store.readChats)).filter(c => c.type !== 'self').map(({ id, title, type }) => ({ id, title, type })));
+handle('chats:list', async () => recentChats((await serial(store.readChats)).filter(c => c.type !== 'self'), Date.now()).map(({ id, title, type }) => ({ id, title, type })));
 handle('summary:run', (e, chatId: string, title: string, period: string, ask: unknown) => windowSummary(e.sender, String(chatId), String(title), String(period), askFrom(ask)));
 handle('summary:handoff', logged('summary handoff', async (_e: unknown, chatId: string, title: string, period: string, ask: unknown) => {
   const req = await windowRequest(String(chatId), String(title), String(period), { ...askFrom(ask), plain: false }); // goes to an AI site: never the "Not to AI" chats
