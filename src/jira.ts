@@ -30,7 +30,7 @@ async function jiraIssue(key: string) {
   const hit = jiraSeen.get(key);
   if (hit && Date.now() - hit.at < 5 * 60_000) return hit.issue;
   const r = await jiraGet(`/rest/api/2/issue/${key}?fields=summary,status`);
-  if (r?.status === 401) return { login: true };
+  if (r?.status === 401) return { login: true as const };
   if (!r?.ok) return null; // no such ticket, no access to it, or Jira away
   const j = await r.json().catch(() => undefined);
   const issue = { summary: String(j?.fields?.summary ?? ''), status: String(j?.fields?.status?.name ?? '') };

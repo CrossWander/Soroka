@@ -43,8 +43,8 @@ export function byQuestion<T extends { id: string }>(msgs: T[], gapMs: number): 
   return msgs.slice(Math.max(i, 0));
 }
 
-// The questions asked about the chat in Soroka, and the AI's answers
-export type Talk = { q: string; a: string };
+export type { Talk } from './shared/drafts';
+import type { Talk } from './shared/drafts';
 // images: the picture files next to chat.md, '' for one that could not be taken from Teams
 export type ChatLine = { author: string; mine: boolean; time: string; text: string; images: string[] };
 export function renderChat(o: { header: string; title: string; period: string; lines: ChatLine[]; marks: Marks; talk: Talk[]; fence: string; noImage: string }): string {

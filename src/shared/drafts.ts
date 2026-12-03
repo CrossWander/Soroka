@@ -1,0 +1,43 @@
+// The cards in "Replies" and the summaries: what the main process keeps (state.json) and the panel's pages show. Types only:
+// tsc compiles it for the main process, the pages import it as types.
+
+// kind, what the card is for: incoming — a message to the user; fyi — a group's message that only "Every message in group
+// chats" brought (no AI reply unasked, no reminder); request — made by "Suggest reply" or a Claude session on any chat;
+// improve — "Improve my text": `last` is the user's own unsent text from the compose box, and sending replaces it; nudge — a
+// reminder about the user's own question nobody answered (`last`), closed when an answer comes. A new message in the chat
+// makes any but improve an incoming card.
+// remindAt: snoozed until then; reminded: the "still waiting for your answer" reminder went out; answered: the user replied
+// in Teams itself; read: read it there
+// urgent: an @mention or a keyword hit, never held back; held: "AI sorts" found it waits for nothing from the user
+// hushed: came in quiet hours, announced when they end; preview: the chat's last message when a card made by request was
+// first seen in the list (a new one of the user's own closes the card)
+// kept: `text` is the user's own, typed in a card or in "Replies" (draft:keep): it stays over the chat's next message and goes
+// without the AI label
+export type Draft = { chatId: string; title: string; note: string; last: string; text: string; variants?: string[]; busy?: boolean; error?: string;
+  context?: string[]; kind: 'incoming' | 'fyi' | 'request' | 'improve' | 'nudge'; status: 'pending' | 'sent' | 'rejected' | 'answered' | 'read'; at: number;
+  remindAt?: number; reminded?: boolean; urgent?: boolean; held?: boolean; hushed?: boolean; preview?: string; msgs?: Msg[]; kept?: boolean;
+  from?: 'ai'; back?: boolean; failed?: boolean; ready?: number; opened?: boolean };
+// from: an AI session's draft (POST /draft); back: came back by a reminder (its snooze ended, or "still no answer");
+// failed: its send failed; ready: when a result the user asked for (variants, improved text) came, or failed (src/badge.ts)
+// opened: the app opened its chat for it (drafts mode, read on screen): the chat read then says nothing of the user
+// msgs: the messages of an incoming card, as they came one by one (the chat list's preview, or the opened chat's text in
+// drafts mode); who: their author in a group; me: the message the card came for in a group (the mention, the keyword)
+export type Msg = { who?: string; text: string; time: string; me?: boolean };
+
+// marks: for one chat, what its messages carry for a look into code ("Look into it in the agent" stands out then)
+export type Summary = { text: string; count: number; from: string; marks?: string[] };
+// The questions asked about a chat in Soroka, and the AI's answers
+export type Talk = { q: string; a: string };
+
+// A card as the panel gets it (drafts:get): with its number, without the transcript, which stays in the main process
+export type Card = Omit<Draft, 'context'> & { n: string };
+// The mark on ▤ and on the "Replies" tab (src/badge.ts): red with the count, or a dot
+export type Badge = { red: number; dot: boolean };
+// A chat to pick in the summary tab (chats:list)
+export type ChatItem = { id: string; title: string; type: string };
+// What the summary tab asks for besides the chat and the period: the ticked chats, a question, without AI, the talk so far
+export type SummaryAsk = { chats?: { id: string; title: string }[]; question?: string; plain?: boolean; history?: Talk[] };
+// What the summary tab opens with (summary:preset): the chat, a result made already, or a card's question with its talk
+export type Preset = { chatId?: string; result?: Summary; period?: string; history?: Talk[] };
+// An issue key's name and status from Jira as the user, or that Jira asks for a sign-in; null: no address, no such issue
+export type JiraIssue = { summary: string; status: string } | { login: true } | null;

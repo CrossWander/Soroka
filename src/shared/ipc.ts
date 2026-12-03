@@ -3,6 +3,7 @@
 // against these names both ways (Same). Exact types for what the pages moved to Vue use; the rest stay loose until their
 // page moves. A result the page does not use is `unknown`.
 import type { Settings } from './settings';
+import type { Badge, Card, ChatItem, JiraIssue, Preset, Summary, SummaryAsk } from './drafts';
 
 export type Frame = { top: number; right: number }; // the window-top band: its height, and the width Windows' — ☐ ✕ take
 // an AI program known to the app: found here or not, signed in or not (loggedIn undefined: the program cannot tell); tools: an
@@ -33,20 +34,40 @@ export interface Invoke {
   'report:copy': () => unknown;
   'notify:test': () => unknown;
   'frame:get': () => Frame;
+  // the panel: «Replies» (a card is its number n) and «Summary»
+  'panel:tab': (tab: 'drafts' | 'summary') => unknown;
+  'panel:close': () => unknown;
+  'drafts:get': () => Card[];
+  'drafts:badge': () => Badge;
+  'draft:send': (n: string, text: string, quote: boolean) => unknown;
+  'draft:suggest': (n: string, hint: string) => unknown;
+  'draft:open': (n: string) => unknown;
+  'draft:reject': (n: string) => unknown;
+  'draft:snooze': (n: string, minutes: number) => unknown;
+  'draft:handoff': (n: string) => unknown;
+  'draft:keep': (n: string, text: string) => unknown;
+  'react:open': (n: string) => unknown;
+  'open:jira': (key: string) => unknown;
+  'jira:issue': (key: string) => JiraIssue;
+  'jira:login': () => unknown;
+  'chats:list': () => ChatItem[];
+  'summary:run': (chatId: string, title: string, period: string, ask: SummaryAsk) => Summary;
+  'summary:stop': () => unknown;
+  'summary:last': (chatId: string) => (Summary & { at: number }) | undefined;
+  'summary:handoff': (chatId: string, title: string, period: string, ask: SummaryAsk) => unknown;
+  'summary:agent': (chatId: string, title: string, period: string, ask: SummaryAsk) => string;
   // the pages not moved yet
-  'drafts:get': Loose; 'drafts:badge': Loose; 'draft:send': Loose; 'draft:suggest': Loose; 'draft:open': Loose; 'draft:reject': Loose;
-  'draft:snooze': Loose; 'draft:handoff': Loose; 'draft:keep': Loose; 'draft:whole': Loose; 'draft:brief': Loose; 'draft:ask': Loose;
-  'draft:continue': Loose; 'draft:agent': Loose; 'panel:tab': Loose; 'panel:close': Loose; 'react:open': Loose; 'react:get': Loose;
-  'react:pick': Loose; 'ring:click': Loose; 'ring:dismiss': Loose; 'ring:size': Loose; 'chats:list': Loose; 'summary:run': Loose;
-  'summary:stop': Loose; 'summary:last': Loose; 'summary:handoff': Loose; 'summary:agent': Loose; 'open:jira': Loose; 'jira:issue': Loose;
-  'jira:login': Loose; 'share:sources': Loose; 'share:pick': Loose; 'toast:size': Loose; 'toast:hidden': Loose; 'toast:click': Loose;
+  'draft:whole': Loose; 'draft:brief': Loose; 'draft:ask': Loose; 'draft:continue': Loose; 'draft:agent': Loose; 'react:get': Loose;
+  'react:pick': Loose; 'ring:click': Loose; 'ring:dismiss': Loose; 'ring:size': Loose; 'share:sources': Loose; 'share:pick': Loose; 'toast:size': Loose; 'toast:hidden': Loose; 'toast:click': Loose;
   'toast:focus': Loose; 'toast:hold': Loose; 'strip:get': Loose; 'strip:act': Loose; 'strip:controls': Loose; 'strip:covered': Loose;
   'mini:size': Loose; 'mini:act': Loose; 'signin:size': Loose; 'signin:act': Loose; 'guide:get': Loose; 'guide:close': Loose;
   'guide:where': Loose; 'guide:sample': Loose;
 }
 export interface Events {
   frame: Frame;
-  drafts: unknown; toast: unknown; 'toast:variants': unknown; 'toast:msgs': unknown; 'summary:preset': unknown; strip: unknown;
+  drafts: unknown; // the cards changed: the panel asks again
+  'summary:preset': Preset;
+  toast: unknown; 'toast:variants': unknown; 'toast:msgs': unknown; strip: unknown;
   ring: unknown; mini: unknown; signin: unknown;
 }
 export type Channel = keyof Invoke;
