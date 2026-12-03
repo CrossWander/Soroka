@@ -209,7 +209,7 @@ export async function pickShare(request: Electron.DisplayMediaRequestHandlerHand
   const win = shareWin = new BrowserWindow({ width, height, x: Math.round(at.x + (at.width - width) / 2), y: Math.round(at.y + (at.height - height) / 2),
     show: false, title: t('share.title'), icon: APP_ICON, minimizable: false, alwaysOnTop: true, webPreferences: { preload } });
   win.removeMenu();
-  win.loadFile(ui('share.html'));
+  win.loadFile(built('share'));
   win.once('ready-to-show', () => win.show());
   win.on('closed', () => { shareWin = null; shareSources = []; shareDone?.(null); shareDone = null; }); // closed without a choice: nothing shared
 }
