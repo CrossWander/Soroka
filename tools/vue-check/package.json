@@ -1,0 +1,9 @@
+{
+  "name": "soroka-vue-check",
+  "private": true,
+  "description": "Type-checks the app's pages (web/): vue-tsc needs TypeScript's JS API, which TypeScript 7 (the main build's) does not have",
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vue-tsc": "3.3.14"
+  }
+}
