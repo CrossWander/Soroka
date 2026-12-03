@@ -82,8 +82,8 @@ export const DEFAULTS = Object.fromEntries(Object.entries(SCHEMA).map(([k, e]) =
 // What only the main process knows: the models the AIs ready offer, the agents found here. Asked only for their own kind.
 export type Context = { models(): string[]; agents(): string[] };
 export function validate(key: string, value: unknown, ctx: Context): boolean {
+  if (!Object.hasOwn(SCHEMA, key)) return false; // not "constructor" and the like, which every object has
   const e = (SCHEMA as Record<string, Entry>)[key];
-  if (!e) return false;
   switch (e.kind) {
     case 'switch': return typeof value === 'boolean';
     case 'text': return typeof value === 'string' && value.length <= e.max && (!e.pattern || value === '' || e.pattern.test(value));

@@ -53,6 +53,10 @@ describe('settings schema', () => {
     expect(validate('nope', '', ctx)).toBe(false);
   });
 
+  test('validate refuses names every object has', () => {
+    for (const k of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) expect(validate(k, '', ctx)).toBe(false);
+  });
+
   test('migrate keeps what today keeps', () => {
     const s = migrate({ draftModel: 'haiku', summaryModel: 'claude-opus-5-5', wakeMode: 'loop', extra: 1, groups: 'x' });
     expect(s.draftModel).toBe('claude:claude-haiku-5-5');
