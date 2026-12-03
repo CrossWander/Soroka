@@ -1,7 +1,7 @@
 // Soroka: tray app that keeps Teams web in a hidden window, tells the user about personal messages and @mentions,
 // suggests replies and chat summaries with the AI of the user's own subscription (Claude Code, Codex, Gemini… on this
 // computer), and sends only what the user approves.
-import { app, BaseWindow, BrowserWindow, Menu, Tray, WebContentsView, clipboard, dialog, nativeImage, nativeTheme, net, screen, session, shell, systemPreferences } from 'electron';
+import { app, BaseWindow, BrowserWindow, Menu, Tray, WebContentsView, clipboard, dialog, nativeTheme, net, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,13 +13,12 @@ import * as teamsCalls from './teamsCalls';
 import * as store from './store';
 import { seenKey, sameMessage, recentChats } from './storeMap';
 import { validate } from './shared/settings';
-import * as icon from './icon';
 import * as ai from './ai';
 import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, renderChat, writeHandoff, type ChatLine, type Talk } from './handoff';
 import * as agents from './agents';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { data, file, built, ownPage, log, writeJson, errorText, handle, logged, firstRun, state, saveState, waiting, pending, serial, settings, lowMemory, type Settings, type Draft, type Msg } from './base';
+import { data, file, built, ownPage, log, writeJson, errorText, handle, logged, firstRun, state, saveState, waiting, pending, serial, settings, lowMemory, preload, image, APP_ICON, APP_ICON_URL, type Settings, type Draft, type Msg } from './base';
 import { aiSkipped, skippedAuthor, notToAi, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft } from './filters';
 import { badge } from './badge';
 import { signInAsked, onSignIn, signIn } from './signin';
@@ -108,16 +107,6 @@ let settingsCover = false; // the settings, faded in, are under Windows' buttons
 let tray: Tray;
 export let status: 'starting' | 'login' | 'ready' | 'call' = 'starting'; // call: the chats page waits unloaded (chatsAway)
 export let quitting = false;
-export const preload = path.join(__dirname, 'preload.js');
-
-// Icons at 1×, 1.5× and 2× so the tray stays sharp at any display scaling.
-function image(size: number, opts?: Parameters<typeof icon.draw>[1]) {
-  const img = nativeImage.createFromBuffer(icon.png(size, opts), { scaleFactor: 1 });
-  for (const scale of [1.5, 2]) img.addRepresentation({ scaleFactor: scale, buffer: icon.png(Math.round(size * scale), opts) });
-  return img;
-}
-export const APP_ICON = image(64);
-export const APP_ICON_URL = `data:image/png;base64,${icon.png(72).toString('base64')}`;
 
 let lastTray = '';
 export function refreshTray() {

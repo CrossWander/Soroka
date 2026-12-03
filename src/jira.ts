@@ -2,10 +2,10 @@
 import { BrowserWindow, net, safeStorage, session, shell } from 'electron';
 import fs from 'node:fs';
 import * as teamsJira from './teamsJira';
-import { file, log, errorText, handle, settings } from './base';
+import { file, log, errorText, handle, settings, APP_ICON } from './base';
 import { t } from './i18n';
 import { findMarks } from './handoff';
-import { APP_ICON, status, settingsView, settingsPage, toPanel } from './main';
+import { status, settingsView, settingsPage, toPanel } from './main';
 
 // Issue keys found in messages open in Jira; nothing else is opened from here.
 // A web page in a window of the app, with Teams' session: Microsoft 365 opens signed in, and so does Jira once signed in there.

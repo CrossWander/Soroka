@@ -1,12 +1,13 @@
 // Soroka's base, shared by the rest of the app: its data folder and log, the guard of its own IPC, the settings,
-// the cards' state, the local API's token and the queue of the Teams page.
-import { app, ipcMain, nativeTheme } from 'electron';
+// the cards' state, the local API's token, the queue of the Teams page, the app's icon and its pages' preload.
+import { app, ipcMain, nativeImage, nativeTheme } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as ai from './ai';
+import * as icon from './icon';
 import { migrate } from './shared/settings';
 import type { Channel, Invoke } from './shared/ipc';
 import type { Draft, Summary } from './shared/drafts';
@@ -109,3 +110,14 @@ export const TOKEN = fs.readFileSync(tokenFile, 'utf8').trim();
 // One page = one thing at a time.
 let chain: Promise<unknown> = Promise.resolve();
 export const serial = <T>(fn: () => Promise<T>): Promise<T> => { const r = chain.then(fn); chain = r.catch(() => {}); return r; };
+
+export const preload = path.join(__dirname, 'preload.js');
+
+// Icons at 1×, 1.5× and 2× so the tray stays sharp at any display scaling.
+export function image(size: number, opts?: Parameters<typeof icon.draw>[1]) {
+  const img = nativeImage.createFromBuffer(icon.png(size, opts), { scaleFactor: 1 });
+  for (const scale of [1.5, 2]) img.addRepresentation({ scaleFactor: scale, buffer: icon.png(Math.round(size * scale), opts) });
+  return img;
+}
+export const APP_ICON = image(64);
+export const APP_ICON_URL = `data:image/png;base64,${icon.png(72).toString('base64')}`;

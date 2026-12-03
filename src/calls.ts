@@ -1,12 +1,13 @@
 // Calls and meetings: the ring card, the call in a window of its own, its compact view, sharing a screen
 import { BaseWindow, BrowserWindow, desktopCapturer, nativeImage, screen } from 'electron';
 import * as teams from './teams';
+import { TEAMS_PAGE } from './teams';
 import * as teamsUi from './teamsUi';
 import * as teamsCalls from './teamsCalls';
-import { built, handle, logged, log, errorText, serial, state, saveState } from './base';
+import { built, handle, logged, log, errorText, serial, state, saveState, APP_ICON, preload } from './base';
 import { t } from './i18n';
 import { cardWindow, setRingCard } from './toast';
-import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack, takeBack, APP_ICON, preload, TEAMS_PAGE } from './main';
+import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack, takeBack } from './main';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
