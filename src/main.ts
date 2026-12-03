@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
 import * as teamsUi from './teamsUi';
+import * as teamsCalls from './teamsCalls';
 import * as store from './store';
 import { seenKey, sameMessage, recentChats } from './storeMap';
 import { validate } from './shared/settings';
@@ -442,14 +443,14 @@ export function takeBack(view: WebContentsView, usedAt: number, detach: () => vo
 // Teams reports a change of the unread chats: look at once instead of waiting for the timer
 const watch = () => Promise.all([
   teams.watchChats(() => { log('unread chats changed'); void tick(); }), // the timer still checks if this fails
-  teams.watchRings(onRing),
+  teamsCalls.watchRings(onRing),
   teams.watchToasts(x => { // what Teams shows in this page, to learn from
     log(`teams toast: ${x.kind} · ${x.title} · ${x.outline}`);
     // a mention (of the user, everyone, a group): Teams' toast came 5–10 min before the Activity check found it (log 11-25..12-01),
     // so it reads Activity now; a few seconds for the feed to have it
     if (/\b(mention|everyone|channel)-badge-icon/.test(x.outline)) setTimeout(() => { if (status !== 'ready') return; activityAt = 0; void checkActivity().catch(e => log('activity:', errorText(e))); }, 5000);
   }),
-  teams.watchCall(onCall),
+  teamsCalls.watchCall(onCall),
   teams.watchSignIn(onSignIn),
   jiraLinks(),
   teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar).then(() => { lastUi = ''; pushPage(); }),
@@ -527,7 +528,7 @@ function comeBack() {
   }).catch(e => log('show:', errorText(e)));
 }
 // A call rings or goes on: reloading the page would drop it.
-const calling = async () => !!ring || teamsPage.isCurrentlyAudible() || await teams.inCall().catch(() => false);
+const calling = async () => !!ring || teamsPage.isCurrentlyAudible() || await teamsCalls.inCall().catch(() => false);
 // loadedMB: the Teams page's size a minute after its load, what a low-memory Soroka measures its growth from
 let loadedAt = 0, loadedMB = 0;
 // A card's chat opened at its message, as Teams' own notifications open it (teams.openAt). The message is found among the

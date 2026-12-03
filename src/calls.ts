@@ -2,6 +2,7 @@
 import { BaseWindow, BrowserWindow, desktopCapturer, nativeImage, screen } from 'electron';
 import * as teams from './teams';
 import * as teamsUi from './teamsUi';
+import * as teamsCalls from './teamsCalls';
 import { built, handle, logged, log, errorText, serial, state, saveState } from './base';
 import { t } from './i18n';
 import { cardWindow, setRingCard } from './toast';
@@ -10,11 +11,11 @@ import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway,
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
 // 5 minutes, and "Join" then goes through the meeting chat. Accepting or joining shows the Teams window with the call.
-export let ring: (teams.Ring & { live: boolean }) | null = null; // live: Teams still shows its toast
+export let ring: (teamsCalls.Ring & { live: boolean }) | null = null; // live: Teams still shows its toast
 let ringWin: BrowserWindow | null = null;
 let ringTimer: NodeJS.Timeout | undefined;
 let ringHidden = ''; // the caller whose toast the user hid with its cross: not shown again while that call rings
-export function onRing(r: teams.Ring | null) {
+export function onRing(r: teamsCalls.Ring | null) {
   if (r) {
     if (r.title === ringHidden) return;
     if (!ring?.live) log(`ring: ${r.kind}, buttons: ${r.buttons.map(b => (b.reject ? 'reject' : 'other')).join('/')}, tids: ${r.outline.slice(0, 400)}`);
@@ -50,8 +51,8 @@ async function ringAction(i: number) {
   const b = r?.buttons[i];
   if (!r || !b) return closeRing();
   try {
-    if (r.live) await teams.ringClick(i); // not through serial(): a call cannot wait for a summary that reads history
-    else if (!b.reject) await serial(() => teams.joinMeeting(`${r.title} ${r.message}`));
+    if (r.live) await teamsCalls.ringClick(i); // not through serial(): a call cannot wait for a summary that reads history
+    else if (!b.reject) await serial(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
   } catch (e) { showTeams(); throw e; } // the card stays and says why; Teams' own buttons are in its window
 
   // an accepted call, or a meeting's join screen, comes up in its own window (onCall): if it never does, show where it is
@@ -69,7 +70,7 @@ export function onCall(on: string) { // either page may report: the main one a c
   if (on && !callWin) void popOutCall(on).catch(e => log('call:', errorText(e)));
   // looked at again a few seconds on: between the join screen and the call itself neither may be in the page for a moment
   // (a page that does not answer in 5 s counts as ended)
-  else if (!on && callWin) setTimeout(() => void Promise.race([callPage?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teams.CALL_UI)})`),
+  else if (!on && callWin) setTimeout(() => void Promise.race([callPage?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`),
     new Promise(r => setTimeout(() => r(false), 5000))]).then(still => { if (!still) void endCall(); }, () => void endCall()), 3000);
 }
 let endCall = async () => { callWin?.close(); }; // the call window's own, set by popOutCall
@@ -131,7 +132,7 @@ async function popOutCall(what: string) {
   // leaving: Teams' own hang-up first, so the others see it at once, then the page goes and its memory with it
   win.on('close', () => {
     state.callBounds = win.getNormalBounds(); saveState();
-    if (!kept) void page.executeJavaScript(`document.querySelector(${JSON.stringify(teams.LEAVE)})?.click()`).catch(() => {}) // "Leave", seen in a live call
+    if (!kept) void page.executeJavaScript(`document.querySelector(${JSON.stringify(teamsCalls.LEAVE)})?.click()`).catch(() => {}) // "Leave", seen in a live call
       .finally(() => setTimeout(() => page.close(), 1000));
   });
   win.on('closed', () => {
@@ -175,7 +176,7 @@ function showMini() {
   win.on('page-title-updated', e => e.preventDefault()); // the taskbar names the call, not the page
   win.loadFile(built('mini'));
   let first = true;
-  const look = () => void teams.callView(page).then(v => {
+  const look = () => void teamsCalls.callView(page).then(v => {
     if (first) { first = false; log(`call: compact view: speaker ${v.speaker ? 'found' : 'none'}, people ${v.people.length}, count ${v.count}; ${v.probe}`); }
     if (!win.isDestroyed()) win.webContents.send('mini', { ...v, probe: undefined, title: title(), since: callSince, folded: state.miniMode === 'bar' });
   }, () => {});
@@ -231,5 +232,5 @@ handle('mini:act', logged('compact view', async (e, what: string) => {
   if (what === 'fold' || what === 'unfold') { state.miniMode = what === 'fold' ? 'bar' : ''; return saveState(); } // the page folds itself
   if (what === 'leave') return callWin.close(); // as closing the call window: Teams' "Leave", then the page goes
   if (what === 'expand' || what === 'roster') { callWin.restore(); callWin.focus(); }
-  if (what === 'mic' || what === 'video' || what === 'hand' || what === 'roster') await teams.callPress(callPage, what);
+  if (what === 'mic' || what === 'video' || what === 'hand' || what === 'roster') await teamsCalls.callPress(callPage, what);
 }));
