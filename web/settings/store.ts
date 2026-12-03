@@ -53,7 +53,11 @@ export const hiddenFor = (ai?: 'ready' | 'on') => (ai === 'ready' ? !aiReady.val
 
 // The models of every AI ready, grouped by AI ("provider:model"); a model the plan does not include stays, greyed out with
 // the reason, and so does a chosen one whose AI is not ready now.
-export const names = computed(() => Object.fromEntries((state.status?.ai ?? []).map(p => [p.id, p.name]))); // provider id → its name
+// provider id → its name; the same object while they stay the same, so the model lists are not rebuilt every 3 s
+export const names = computed<Record<string, string>>(old => {
+  const now = Object.fromEntries((state.status?.ai ?? []).map(p => [p.id, p.name]));
+  return old && JSON.stringify(old) === JSON.stringify(now) ? old : now;
+});
 export const provider = (id: string) => id.slice(0, id.indexOf(':'));
 const cap = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
 function modelName(id: string) {
