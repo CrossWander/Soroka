@@ -103,6 +103,7 @@
 
 ```bash
 npm ci
+npm --prefix tools/vue-check ci   # перевірка типів сторінок, один раз
 npm start          # запуск із коду
 npm run dist       # збірка release/Soroka-Setup-<версія>.exe
 ```

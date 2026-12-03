@@ -103,6 +103,7 @@ Without any AI, Soroka still notifies, lets you reply by hand and makes the extr
 
 ```bash
 npm ci
+npm --prefix tools/vue-check ci   # the pages' type check, once
 npm start          # run from source
 npm run dist       # build release/Soroka-Setup-<version>.exe
 ```

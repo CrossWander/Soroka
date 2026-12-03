@@ -11,9 +11,12 @@ Thanks for wanting to help. Soroka is a personal project, so a few things make a
 
 ```bash
 npm ci
+npm --prefix tools/vue-check ci   # the pages' type check, once
 npm start          # run from source
-npm run dist       # build the installer into release/
+npm run dist       # check the pages, build the installer into release/
 ```
+
+- The settings page is Vue (`web/`). Vite builds it into `dist/ui/`; `npm start` and `npm run dist` do that for you.
 
 - Inside a VS Code terminal, remove `ELECTRON_RUN_AS_NODE` first. VS Code sets it, and with it Electron starts as plain Node.
 - Close the installed Soroka before `npm start`. Both use the same single-instance lock and the same port.
@@ -21,7 +24,7 @@ npm run dist       # build the installer into release/
 
 ## A change
 
-- `npx tsc` must pass with no errors.
+- `npx tsc`, `npm run check` (the pages' types) and `npm test` must pass with no errors.
 - Try the change on your own Teams. Use your own chat with yourself («(you)» in the chat list) for anything that sends, and delete the test messages afterwards.
 - Every text the user sees goes into `src/i18n.ts` in all three languages: Ukrainian, English, Russian.
 - Keep the change to what it is for: no unrelated renames or reformatting.

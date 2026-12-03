@@ -41,6 +41,9 @@ jobs:
 
       - run: npm ci
 
+      # the pages' type check (npm run check, part of dist) runs on its own TypeScript 6: vue-tsc does not run on 7
+      - run: npm --prefix tools/vue-check ci
+
       - name: Build the installer
         shell: bash
         run: npm run dist -- --publish never
