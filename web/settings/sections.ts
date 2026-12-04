@@ -5,10 +5,10 @@ import type { Key } from '../../src/shared/settings';
 
 // rows of several elements: an attribute given to them is dropped, so they cannot be hidden (ai)
 type Multi = 'aiPrograms' | 'selfCheck' | 'keys';
-export type Custom = Multi | 'jiraToken' | 'notifyTest' | 'quietHours' | 'style' | 'modelsCheck' | 'agent' | 'projectDir' | 'teamsState';
+export type Custom = Multi | 'jiraToken' | 'notifyTest' | 'quietHours' | 'style' | 'modelsCheck' | 'agent' | 'projectDir' | 'teamsState' | 'statusSchedule';
 export type SectionRow = Key | { custom: Exclude<Custom, Multi>; ai?: 'ready' | 'on' } | { custom: Multi; ai?: never };
 export const SECTIONS: { id: string; title: string; intro?: string; rows: SectionRow[] }[] = [
-  { id: 'general', title: 'set.sec.general', rows: ['language', 'theme', 'autostart', 'links', 'officeMenu', 'presence', 'jiraUrl', { custom: 'jiraToken' }, { custom: 'notifyTest' }] },
+  { id: 'general', title: 'set.sec.general', rows: ['language', 'theme', 'autostart', 'links', 'officeMenu', 'presence', { custom: 'statusSchedule' }, 'jiraUrl', { custom: 'jiraToken' }, { custom: 'notifyTest' }] },
   { id: 'notify', title: 'set.sec.notify', intro: 'set.notifyNote',
     rows: ['onlyFrom', 'keywords', 'groups', 'muteFrom', { custom: 'quietHours' }, 'quietDnd', 'fullScreen', 'activity', 'triage'] },
   { id: 'remind', title: 'set.sec.remind', rows: ['remindAfter', 'followUpAfter'] },

@@ -16,11 +16,14 @@ export type Entry =
 
 const on = (d: boolean, text: Text, ai?: Ai) => ({ kind: 'switch' as const, default: d, text, ai });
 const text = (max: number, text: Text, o: { long?: true; pattern?: RegExp; ai?: Ai } = {}) => ({ kind: 'text' as const, default: '', max, text, ...o });
-const time = (text: Text) => ({ kind: 'time' as const, default: '', text });
+const time = (text: Text, d = '') => ({ kind: 'time' as const, default: d, text });
 const choice = <const V extends string>(choices: readonly Choice<V>[], d: NoInfer<V> | '', text: Text, ai?: Ai) => ({ kind: 'choice' as const, default: d, choices, text, ai });
 const model = (d: string) => ({ kind: 'model' as const, default: d, text: { name: 'set.model' }, ai: 'ready' as const });
 const keys = <const V extends string>(prefix: string, values: readonly V[]) => values.map(value => ({ value, key: `${prefix}${value}` }));
 const REMIND = [{ value: '', key: 'set.remindNever' }, ...keys('set.remind', ['60', '240', '1440'] as const)];
+// the status schedule's windows (schedule.ts, presence.ts): Teams' status categories; '' leaves the window off
+const STATUS = [{ value: '', key: 'set.status.none' }, ...keys('set.status.', ['BeRightBack', 'Away', 'Offline'] as const)];
+const SCHEDULE = { name: 'set.statusSchedule', short: 'set.statusScheduleShort', note: 'set.statusScheduleNote' };
 
 export const SCHEMA = {
   // what the AI does with a new message; the notification itself always comes
@@ -73,6 +76,13 @@ export const SCHEMA = {
     'urgent', { name: 'set.fullScreen', note: 'set.fullScreenNote' }),
   // what Teams says of the user (presence.ts): '' available while the computer is in use, as Teams desktop; 'always' always
   presence: choice([{ value: '', key: 'set.presenceComputer' }, { value: 'always', key: 'set.presenceAlways' }] as const, '', { name: 'set.presence', note: 'set.presenceNote' }),
+  // the status Soroka sets in Teams for these hours, until their end (presence.ts); one row (StatusSchedule.vue)
+  lunchFrom: time(SCHEDULE, '13:00'),
+  lunchTo: time(SCHEDULE, '14:00'),
+  lunchStatus: choice(STATUS, '', SCHEDULE),
+  offWorkFrom: time(SCHEDULE, '19:00'),
+  offWorkTo: time(SCHEDULE, '09:00'),
+  offWorkStatus: choice(STATUS, '', SCHEDULE),
 } satisfies Record<string, Entry>;
 
 export type Key = keyof typeof SCHEMA;

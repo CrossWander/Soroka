@@ -34,7 +34,13 @@
     "projectAsk": false,
     "handoffKeep": "24",
     "fullScreen": "urgent",
-    "presence": ""
+    "presence": "",
+    "lunchFrom": "13:00",
+    "lunchTo": "14:00",
+    "lunchStatus": "",
+    "offWorkFrom": "19:00",
+    "offWorkTo": "09:00",
+    "offWorkStatus": ""
   },
   "status": {
     "teams": "ready",

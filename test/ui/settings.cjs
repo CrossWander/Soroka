@@ -160,5 +160,15 @@ return {
     await load('notify');
     check('fullScreen: the full-screen row shows its value', (await js(`document.querySelector('[name="fullScreen"]').value`)) === 'urgent' && await shown(T('set.fullScreen')));
   },
+  async statusSchedule() {
+    await load();
+    const row = await js(`['lunchFrom', 'lunchTo', 'offWorkFrom', 'offWorkTo'].map(n => document.querySelector('input[type="time"][name="' + n + '"]')?.value)
+      .concat(['lunchStatus', 'offWorkStatus'].map(n => document.querySelector('select[name="' + n + '"]')?.options.length))`);
+    check('statusSchedule: two windows with their times and four statuses each, in General', JSON.stringify(row) === JSON.stringify(['13:00', '14:00', '19:00', '09:00', 4, 4])
+      && await shown(T('set.statusSchedule')), JSON.stringify(row));
+    await js(`(e => { e.value = 'Away'; e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="lunchStatus"]'))`);
+    await sleep(300);
+    check('statusSchedule: a status picked is saved', (await sets()).some(p => p.lunchStatus === 'Away'), JSON.stringify(await sets()));
+  },
 };
 });
