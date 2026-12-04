@@ -398,6 +398,8 @@ const S: Record<string, [string, string, string]> = {
   'set.status.BeRightBack': ['Скоро повернуся', 'Be right back', 'Скоро вернусь'],
   'set.status.Away': ['Немає на місці', 'Appear away', 'Нет на месте'],
   'set.status.Offline': ['Не в мережі', 'Appear offline', 'Не в сети'],
+  'set.poorNetVideo': ['Слабкий інтернет у дзвінку: вимикати відео інших', 'Weak connection in a call: turn others’ video off', 'Слабый интернет в звонке: выключать видео других'],
+  'set.poorNetVideoNote': ['Коли Teams каже, що зв’язок слабкий, Сорока вимикає камери інших учасників — лише у вас. Звук і показ екрана лишаються, вашу камеру вона не чіпає. Раз за дзвінок; назад — кнопкою на картці або в Teams: Вигляд → Інші відео.', 'When Teams says the connection is weak, Soroka turns off the other people’s cameras — for you only. Audio and the shared screen stay, your camera is untouched. Once a call; back by the card’s button or in Teams: View → Other videos.', 'Когда Teams говорит, что связь слабая, Сорока выключает камеры других участников — только у вас. Звук и показ экрана остаются, вашу камеру она не трогает. Раз за звонок; обратно — кнопкой на карточке или в Teams: Вид → Другие видео.'],
   'set.jira': ['Jira', 'Jira', 'Jira'],
   'set.jiraPh': ['адреса Jira для посилань на задачі; порожньо — вимкнено', 'Jira address for issue links; empty — off', 'адрес Jira для ссылок на задачи; пусто — выключено'],
   'set.jiraToken': ['Токен Jira', 'Jira token', 'Токен Jira'],

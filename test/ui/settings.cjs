@@ -170,5 +170,11 @@ return {
     await sleep(300);
     check('statusSchedule: a status picked is saved', (await sets()).some(p => p.lunchStatus === 'Away'), JSON.stringify(await sets()));
   },
+  async poorNetVideo() {
+    await load();
+    const [on, after] = await js(`(e => [e?.checked, !!e && !!document.querySelector('[name="offWorkStatus"]')
+      && !!(document.querySelector('[name="offWorkStatus"]').compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)])(document.querySelector('[name="poorNetVideo"]'))`);
+    check('poorNetVideo: the weak-connection switch is on, after the status schedule', on === true && after && await shown(T('set.poorNetVideo')), `${on} ${after}`);
+  },
 };
 });

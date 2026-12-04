@@ -40,7 +40,8 @@
     "lunchStatus": "",
     "offWorkFrom": "19:00",
     "offWorkTo": "09:00",
-    "offWorkStatus": ""
+    "offWorkStatus": "",
+    "poorNetVideo": true
   },
   "status": {
     "teams": "ready",

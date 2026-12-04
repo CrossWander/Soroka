@@ -83,6 +83,8 @@ export const SCHEMA = {
   offWorkFrom: time(SCHEDULE, '19:00'),
   offWorkTo: time(SCHEDULE, '09:00'),
   offWorkStatus: choice(STATUS, '', SCHEDULE),
+  // a weak connection in a call: others' video off, once a call (calls.ts popOutCall)
+  poorNetVideo: on(true, { name: 'set.poorNetVideo', note: 'set.poorNetVideoNote' }),
 } satisfies Record<string, Entry>;
 
 export type Key = keyof typeof SCHEMA;
