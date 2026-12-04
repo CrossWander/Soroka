@@ -4,9 +4,9 @@ import * as teams from './teams';
 import { TEAMS_PAGE } from './teams';
 import * as teamsUi from './teamsUi';
 import * as teamsCalls from './teamsCalls';
-import { built, handle, logged, log, errorText, serial, state, saveState, APP_ICON, preload } from './base';
+import { built, handle, logged, log, errorText, serial, state, saveState, settings, APP_ICON, preload } from './base';
 import { t } from './i18n';
-import { cardWindow, setRingCard } from './toast';
+import { cardWindow, setRingCard, toast } from './toast';
 import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack, takeBack } from './main';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
@@ -136,7 +136,25 @@ async function popOutCall(what: string) {
     if (!kept) void page.executeJavaScript(`document.querySelector(${JSON.stringify(teamsCalls.LEAVE)})?.click()`).catch(() => {}) // "Leave", seen in a live call
       .finally(() => setTimeout(() => page.close(), 1000));
   });
+  // A weak connection (settings.poorNetVideo): the first time Teams marks it Bad in this call, others' video goes off and
+  // a card says so, with a way back; once a call, whatever came of it, so video the user turned back on stays on.
+  // 'busy' (a menu open) waits for the next look.
+  let netDone = false, netBusy = false;
+  const net = setInterval(async () => {
+    if (netDone || netBusy || !settings.poorNetVideo) return;
+    netBusy = true;
+    try {
+      if (!(await teamsCalls.callNetBad(page).catch(() => false))) return;
+      const r = await teamsCalls.setIncomingVideo(page, 'off').catch(e => `failed: ${errorText(e)}`);
+      if (r === 'busy') return;
+      netDone = true;
+      log(`call: weak network: ${r}`);
+      if (r === 'off') toast({ title: t('toast.poorNet'), message: t('toast.poorNetText'), long: true, actions: [{ label: t('toast.poorNetOn'),
+        run: () => { if (callPage === page) void teamsCalls.setIncomingVideo(page, 'on').then(r => log('call: video back:', r), e => log('call: video back:', errorText(e))); } }] });
+    } finally { netBusy = false; }
+  }, 5000);
   win.on('closed', () => {
+    clearInterval(net);
     if (callWin === win) { callWin = null; callPage = null; log('call: window closed'); }
     miniWin?.close();
     void chatsBack().catch(e => log('call: chats page:', errorText(e))); // what came during the call comes now
