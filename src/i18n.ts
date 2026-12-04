@@ -53,6 +53,8 @@ const S: Record<string, [string, string, string]> = {
   'toast.teamsLoginText': ['Сесія завершилася — сповіщення й відповіді чекають на вхід.', 'The session ended: notifications and replies wait for you to sign in.', 'Сессия закончилась — уведомления и ответы ждут входа.'],
   'toast.teamsLoginHint': ['Натисніть, щоб увійти', 'Click to sign in', 'Нажмите, чтобы войти'],
   'toast.teamsOffline': ['Teams не завантажується', 'Teams does not load', 'Teams не загружается'],
+  'toast.statusFailed': ['Статус за розкладом не поставився', 'The scheduled status was not set', 'Статус по расписанию не поставился'],
+  'toast.statusFailedText': ['Teams змінив меню ({step}). Статус лишився, як був.', 'Teams changed its menu ({step}). Your status stays as it was.', 'Teams изменил меню ({step}). Статус остался как был.'],
   'toast.teamsOfflineText': ['Мабуть, немає мережі. Soroka пробує знову кожні 5 хвилин; F5 — одразу.', 'Maybe the network is away. Soroka tries again every 5 minutes; F5 tries now.', 'Видимо, нет сети. Soroka пробует снова каждые 5 минут; F5 — сразу.'],
   'toast.aiLogin': ['Потрібно увійти в {name}', 'Sign in to {name}', 'Нужно войти в {name}'],
   'toast.noAnswer': ['{title}: немає відповіді на ваше питання', '{title}: no answer to your question', '{title}: нет ответа на ваш вопрос'],

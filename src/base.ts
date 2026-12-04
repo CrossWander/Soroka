@@ -74,6 +74,7 @@ export const state = readJson('state.json', { nextDraft: 1, drafts: {} as Record
   activitySeen: [] as string[], reactions: [] as string[], // activitySeen: Activity items already looked at; reactions: the user's recent ones
   asked: {} as Record<string, { title: string; text: string; at: number; told?: boolean }>, // asked: per chat, the user's own question still unanswered
   checkWarned: '', // checkWarned: "version|missing parts" the self-check last warned about
+  statusSet: [] as string[], statusWarned: '', // the status schedule's pieces set (presence.ts); "version|step" last said failed
   toolsOk: [] as string[], // toolsOk: the AIs with tools of their own the user let read chats
   callBounds: null as Electron.Rectangle | null, // callBounds: where the user left the call window
   miniAt: null as { x: number; y: number } | null, // miniAt: where the user left the call's compact view
