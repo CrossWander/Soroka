@@ -2,6 +2,7 @@
 // from the AI ("Not to AI"), the quiet hours and the apps over the whole screen.
 import { settings, log, type Draft } from './base';
 import { t } from './i18n';
+import { inRange } from './schedule';
 import type * as teams from './teams';
 
 const list = (s: string) => s.split(/[,;\n]/).map(x => x.trim().toLowerCase()).filter(Boolean);
@@ -21,13 +22,7 @@ export const forAi = (msgs: teams.Message[]) => msgs.filter(m => m.mine || !skip
 export const hhmm = () => new Date().toTimeString().slice(0, 5);
 // Quiet hours may cross midnight (22:00–08:00); "Do not disturb" in Teams counts too when the setting says so.
 let teamsDnd = false; // read from the page on every look at the chat list
-export function quiet() {
-  if (settings.quietDnd && teamsDnd) return true;
-  const { quietFrom: a, quietTo: b } = settings;
-  if (!a || !b || a === b) return false;
-  const now = hhmm();
-  return a < b ? now >= a && now < b : now >= a || now < b;
-}
+export const quiet = () => (settings.quietDnd && teamsDnd) || inRange(settings.quietFrom, settings.quietTo, hhmm());
 // ponytail: "Do not disturb" (and presenting) by the words of a ru/uk/en Teams; another UI language never reads as busy
 export const setDnd = (status: string) => { teamsDnd = /не беспокоить|не турбувати|do not disturb|презент|presenting/i.test(status); };
 // A game, a video or a presentation over the whole screen, by Windows' own test for holding its notifications
