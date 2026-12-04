@@ -2,6 +2,8 @@
 // Selectors use Teams' own data-tid / ids and image names, not UI texts, so any Teams language works.
 import type { WebContents } from 'electron';
 import { storePage, type StoreArg } from './storePage';
+import { statusPage } from './statusPage';
+import type { StatusCategory } from './schedule';
 
 export const TEAMS_URL = 'https://teams.cloud.microsoft/';
 // preview: the last message as the chat list shows it ("Author: text" in group chats, cut by Teams); time: "16:33" today, a date before
@@ -296,6 +298,18 @@ export async function selfChat() {
 
 // The user's own status as their avatar button names it ("Ваш профиль, состояние Не беспокоить"), in Teams' language.
 export const myStatus = (): Promise<string> => run(() => document.getElementById('idna-me-control-avatar-trigger')?.getAttribute('aria-label') ?? '');
+// A status until a time, through Teams' own Duration panel (statusPage.ts): Teams' server ends it, Soroka never resets it.
+// The menus close with Escape, only while one is still open.
+const STATUS_AT: Record<StatusCategory, number> = { BeRightBack: 3, Away: 4, Offline: 5 }; // in Teams' list of statuses
+const STATUS_UI = '[data-tid="me-control-menu-dialog"],[data-tid="me-control-set-availability"],[data-tid="me-control-set-presence-status-popover"]';
+export async function setStatusUntil(status: StatusCategory, end: Date): Promise<void> {
+  try {
+    const r = await run(statusPage, { index: STATUS_AT[status], endMs: end.getTime() });
+    if (typeof r === 'object') throw Object.assign(fail(502, `${r.missing} not found in Teams`), { step: r.missing });
+  } finally {
+    for (let i = 0; i < 4 && await run(sel => !!document.querySelector(sel), STATUS_UI).catch(() => false); i++) await press('Escape').catch(() => {});
+  }
+}
 // The input Teams' idle tracker counts (it listens on window for scroll, wheel, touch, mouse and key events, trusted or
 // not; seen 2026-12-03): an old-style wheel event, which nothing else in the page acts on.
 export const nudgePresence = async (): Promise<void> => { await run(() => { dispatchEvent(new Event('DOMMouseScroll')); }); };
