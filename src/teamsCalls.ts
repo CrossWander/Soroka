@@ -1,6 +1,7 @@
 // Calls in Teams' page: the ringing toast and its buttons, joining a meeting, a call going on, the call window's compact view.
 import type { WebContents } from 'electron';
 import { run, bind, click, exists, within, chatList, openChat, OUT, MSG, dropVeil } from './teams';
+import { netBad, incomingVideo } from './netPage';
 
 // ---------- calls: an incoming call, or a meeting that started, as Teams shows it in its page ----------
 // Teams' toast for them, at the bottom right, marks its parts with data-testid (its notifications app, read in its bundle):
@@ -151,3 +152,6 @@ export const callPress = (page: WebContents, what: 'mic' | 'video' | 'hand' | 'r
   if (menu?.getAttribute('aria-expanded') === 'true') menu.click(); // the menu it opened
   return !!hand;
 }, [what, CALL_SEL]);
+// A weak connection as Teams marks it, and Teams' switch for others' video (netPage.ts; calls.ts popOutCall acts on them)
+export const callNetBad = (page: WebContents): Promise<boolean> => runOn(page, netBad, null);
+export const setIncomingVideo = (page: WebContents, want: 'off' | 'on'): Promise<'off' | 'on' | 'already' | 'missing' | 'busy'> => runOn(page, incomingVideo, want);
