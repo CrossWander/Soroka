@@ -1,33 +1,40 @@
-// The status schedule's arithmetic (settings: lunch*, offWork*; presence.ts sets the status): which window piece is in force
-// now, and whether Teams' own label shows a status Teams set by itself. No imports: the tests and the main process share it.
+// The status schedule's arithmetic (settings statusWindows; presence.ts sets the status): which window piece is in force
+// now, and whether Teams' own label shows a status Teams set by itself. Type imports only: the tests and the main process
+// share it.
+import type { StatusCategory, StatusWindow } from './shared/settings';
+export type { StatusCategory } from './shared/settings';
 
-// Teams' status categories Soroka may set, as its Duration panel names them
-export type StatusCategory = 'BeRightBack' | 'Away' | 'Offline';
-// A window crossing midnight is two pieces: to midnight (Teams' "Today"), and from midnight to its end. The key tells
-// one piece from another, so each is set once.
-export type Piece = { name: 'lunch' | 'offWork'; status: StatusCategory; start: Date; end: Date; key: string };
-type Times = { lunchFrom: string; lunchTo: string; lunchStatus: string; offWorkFrom: string; offWorkTo: string; offWorkStatus: string };
+// A window belongs to the weekday it starts on. One crossing midnight is two pieces: to midnight (Teams' "Today"), and
+// from midnight to its end. The key tells one piece from another, so each is set once; it names the window by its times
+// and status, not its place in the list, so a window removed above it does not set it again.
+export type Piece = { status: StatusCategory; start: Date; end: Date; key: string };
 
-// HH:MM strings; empty or equal ends: off
+// HH:MM strings; empty or equal ends: off (the quiet hours)
 export const inRange = (a: string, b: string, now: string): boolean =>
   !!a && !!b && a !== b && (a < b ? now >= a && now < b : now >= a || now < b);
 
 const hhmm = (d: Date) => d.toTimeString().slice(0, 5);
 const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const atTime = (d: Date, t: string) => { const [h, m] = t.split(':').map(Number); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m); };
-const nextMidnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+const atTime = (d: Date, t: string, plusDays = 0) => { const [h, m] = t.split(':').map(Number); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + plusDays, h, m); };
 
-function piece(name: Piece['name'], from: string, to: string, status: string, now: Date): Piece | null {
-  if (!status || !inRange(from, to, hhmm(now))) return null;
-  const crossing = from > to, beforeMidnight = hhmm(now) >= from;
-  const start = crossing && !beforeMidnight ? atTime(now, '00:00') : atTime(now, from);
-  const end = crossing && beforeMidnight ? nextMidnight(now) : atTime(now, to);
-  return { name, status: status as StatusCategory, start, end, key: `${name}|${day(start)} ${hhmm(start)}` };
+function piece({ days, from, to, status }: StatusWindow, now: Date): Piece | null {
+  if (!status || !from || !to) return null;
+  const t = hhmm(now), allDay = from === to, crossing = from > to || (allDay && from !== '00:00'); // 00:00–00:00: the calendar day
+  const startDay = t >= from && (crossing || allDay || t < to) ? atTime(now, '00:00')
+    : crossing && t < to ? atTime(now, '00:00', -1) : null; // past midnight: the window began yesterday
+  if (!startDay || !days.includes(startDay.getDay())) return null;
+  const start = atTime(startDay, from), end = atTime(startDay, to, crossing || allDay ? 1 : 0);
+  // the piece of today: from today's midnight at the earliest, to the next one at the latest
+  const today = atTime(now, '00:00'), tomorrow = atTime(now, '00:00', 1);
+  const pStart = start < today ? today : start, pEnd = end > tomorrow ? tomorrow : end;
+  return { status, start: pStart, end: pEnd, key: `${from}-${to} ${status}|${day(pStart)} ${hhmm(pStart)}` };
 }
 
-// lunch first, where the two overlap
-export const statusWindow = (s: Times, now: Date): Piece | null =>
-  piece('lunch', s.lunchFrom, s.lunchTo, s.lunchStatus, now) ?? piece('offWork', s.offWorkFrom, s.offWorkTo, s.offWorkStatus, now);
+// the first window in force, where windows overlap
+export const statusWindow = (windows: readonly StatusWindow[], now: Date): Piece | null => {
+  for (const w of windows) { const p = piece(w, now); if (p) return p; }
+  return null;
+};
 
 // Whether the schedule may set this piece now: not yet set; at its start, or later once the computer is left (switched on at
 // 08:40 inside 19:00–09:00, the user is at it: no Offline); not under the user's hands (Teams' window hidden, or not focused

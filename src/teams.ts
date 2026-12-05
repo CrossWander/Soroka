@@ -300,7 +300,7 @@ export async function selfChat() {
 export const myStatus = (): Promise<string> => run(() => document.getElementById('idna-me-control-avatar-trigger')?.getAttribute('aria-label') ?? '');
 // A status until a time, through Teams' own Duration panel (statusPage.ts): Teams' server ends it, Soroka never resets it.
 // The menus close with Escape, only while one is still open.
-const STATUS_AT: Record<StatusCategory, number> = { BeRightBack: 3, Away: 4, Offline: 5 }; // in Teams' list of statuses
+const STATUS_AT: Record<StatusCategory, number> = { DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 }; // in Teams' list of statuses
 const STATUS_UI = '[data-tid="me-control-menu-dialog"],[data-tid="me-control-set-availability"],[data-tid="me-control-set-presence-status-popover"]';
 export async function setStatusUntil(status: StatusCategory, end: Date): Promise<void> {
   try {

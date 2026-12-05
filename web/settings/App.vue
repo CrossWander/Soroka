@@ -20,9 +20,10 @@ import TeamsState from './rows/TeamsState.vue';
 import SelfCheck from './rows/SelfCheck.vue';
 import Keys from './rows/Keys.vue';
 import StatusSchedule from './rows/StatusSchedule.vue';
+import Presence from './rows/Presence.vue';
 
 const CUSTOM: Record<Custom, Component> = { jiraToken: JiraToken, notifyTest: NotifyTest, quietHours: QuietHours, style: Style, aiPrograms: AiPrograms,
-  modelsCheck: ModelsCheck, agent: Agent, projectDir: ProjectDir, teamsState: TeamsState, selfCheck: SelfCheck, keys: Keys, statusSchedule: StatusSchedule };
+  modelsCheck: ModelsCheck, agent: Agent, projectDir: ProjectDir, teamsState: TeamsState, selfCheck: SelfCheck, keys: Keys, statusSchedule: StatusSchedule, presence: Presence };
 
 const at = new URLSearchParams(location.search).get('at');
 const current = ref(SECTIONS.some(s => s.id === at) ? at! : 'general');

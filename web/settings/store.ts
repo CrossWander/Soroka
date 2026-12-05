@@ -4,7 +4,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { invoke, errorText } from '../shared/bridge';
 import { t } from '../shared/i18n';
-import { SCHEMA, type Key, type Settings } from '../../src/shared/settings';
+import { SCHEMA, type ScalarKey, type Settings } from '../../src/shared/settings';
 import type { Status } from '../../src/shared/ipc';
 
 export const state = reactive({
@@ -30,7 +30,7 @@ export const refresh = () => invoke('status:get').then(s => { state.status = s; 
 type FieldElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 // A field of one setting: its value (v-model), refilled on every show round unless it is the one kept or being typed in
 // (a switch is refilled anyway); saved on change, as typed but trimmed; turned down → aria-invalid till the next round.
-export function useField(key: Key) {
+export function useField(key: ScalarKey) {
   // a switch shows any value as the app takes it (truthy: on), not only true
   const read = () => (SCHEMA[key].kind === 'switch' ? !!state.settings[key] : state.settings[key]);
   const el = ref<FieldElement>();

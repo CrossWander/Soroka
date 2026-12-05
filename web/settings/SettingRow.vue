@@ -2,13 +2,13 @@
 // Any setting of the schema as its row, by its kind: a switch (its whole row the label), a text field (long: a box),
 // a time, a choice, a model of the AIs ready.
 import { computed, type Ref } from 'vue';
-import { SCHEMA, type Entry, type Key } from '../../src/shared/settings';
+import { SCHEMA, type Entry, type ScalarKey } from '../../src/shared/settings';
 import { t } from '../shared/i18n';
 import Row from '../shared/Row.vue';
 import Note from '../shared/Note.vue';
 import { state, useField, hiddenFor, modelGroups } from './store';
 
-const props = defineProps<{ k: Key }>();
+const props = defineProps<{ k: ScalarKey }>();
 const e: Entry = SCHEMA[props.k];
 const { el, value, invalid, changed } = useField(props.k);
 const on = value as Ref<boolean>, text = value as Ref<string>; // as its kind has it

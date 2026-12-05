@@ -1,8 +1,9 @@
 // What Teams says of the user (settings.presence). Teams in a web page counts only input inside its own page and, 5 minutes
 // without it, shows the user away even while they work in other apps. Once a minute Soroka gives the page that input:
 // while the computer is in use, the way Teams desktop goes ('', the default), or always ('always'). A status the user set
-// in Teams by hand wins over both: Teams keeps it until it expires.
-// The status schedule (settings lunch*, offWork*; schedule.ts): at a window's start Soroka sets its status through Teams'
+// in Teams by hand wins over both: Teams keeps it until it expires. Only on the weekdays ticked (settings.presenceDays): on
+// the others Soroka leaves the status to Teams.
+// The status schedule (settings statusWindows, each on its own days; schedule.ts): at a window's start Soroka sets its status through Teams'
 // Duration panel until the window's end, which Teams' server keeps. Once per window piece (state.statusSet); only while Teams
 // shows a status of its own (Available, Away: a meeting, a call, Busy or the user's own stays); never under the user's hands;
 // a piece found over 30 minutes late only once the computer is left (switched on at 08:40 in 19:00–09:00, the day does not
@@ -50,8 +51,9 @@ async function scheduled(p: Piece) {
 }
 
 setInterval(() => {
-  const piece = statusWindow(settings, new Date());
+  const now = new Date(), piece = statusWindow(settings.statusWindows, now);
   if (piece) void scheduled(piece);
-  if (holdNudge(piece, state.statusSet) || status !== 'ready' || (settings.presence !== 'always' && powerMonitor.getSystemIdleState(60) !== 'active')) return;
+  if (!settings.presenceDays.includes(now.getDay()) || holdNudge(piece, state.statusSet) || status !== 'ready'
+    || (settings.presence !== 'always' && powerMonitor.getSystemIdleState(60) !== 'active')) return;
   nudgePresence().catch(() => {}); // reloading: the next minute tries again
 }, 60_000);

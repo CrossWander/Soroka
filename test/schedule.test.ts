@@ -1,8 +1,11 @@
 import { expect, test } from 'vitest';
 import { inRange, statusWindow, autoStatus, due, holdNudge } from '../src/schedule';
+import type { StatusWindow } from '../src/shared/settings';
 
-const S = { lunchFrom: '13:00', lunchTo: '14:00', lunchStatus: 'BeRightBack', offWorkFrom: '19:00', offWorkTo: '09:00', offWorkStatus: 'Offline' };
-const at = (h: number, m = 0, d = 4) => new Date(2026, 11, d, h, m);
+const W = (days: number[], from: string, to: string, status: StatusWindow['status']): StatusWindow => ({ days, from, to, status });
+const WEEK = [1, 2, 3, 4, 5];
+const LIST = [W(WEEK, '13:00', '14:00', 'BeRightBack'), W(WEEK, '19:00', '09:00', 'Offline')];
+const at = (h: number, m = 0, d = 4) => new Date(2026, 11, d, h, m); // 2026-12-04 is a Friday, 05 Sat, 07 Mon
 
 test('inRange: plain, across midnight, off', () => {
   expect(inRange('13:00', '14:00', '13:30')).toBe(true);
@@ -14,24 +17,45 @@ test('inRange: plain, across midnight, off', () => {
   expect(inRange('', '14:00', '13:30')).toBe(false);
 });
 
-test('lunch: one piece, ends at its end', () => {
-  const p = statusWindow(S, at(13, 20))!;
-  expect([p.name, p.status, p.start.getTime(), p.end.getTime()]).toEqual(['lunch', 'BeRightBack', at(13).getTime(), at(14).getTime()]);
+test('a window on its days only', () => {
+  const p = statusWindow(LIST, at(13, 20))!;
+  expect([p.status, p.start.getTime(), p.end.getTime()]).toEqual(['BeRightBack', at(13).getTime(), at(14).getTime()]);
+  expect(statusWindow(LIST, at(13, 20, 5))).toBeNull(); // Saturday not ticked
+  expect(statusWindow(LIST, at(15))).toBeNull();
 });
 
-test('after work before midnight ends at midnight, after midnight at its end, with different keys', () => {
-  const eve = statusWindow(S, at(20))!, morn = statusWindow(S, at(1, 0, 5))!;
-  expect([eve.start.getTime(), eve.end.getTime()]).toEqual([at(19).getTime(), at(0, 0, 5).getTime()]);
-  expect([morn.start.getTime(), morn.end.getTime()]).toEqual([at(0, 0, 5).getTime(), at(9, 0, 5).getTime()]);
-  expect(eve.key).not.toBe(morn.key);
-  expect(statusWindow(S, at(20, 30))!.key).toBe(eve.key); // the same piece a minute later
+test('days: a window belongs to the day it starts', () => {
+  const fri = statusWindow(LIST, at(20)), sat = statusWindow(LIST, at(1, 0, 5));
+  expect([fri!.start, fri!.end].map(d => d.getTime())).toEqual([at(19), at(0, 0, 5)].map(d => d.getTime()));
+  expect([sat!.start, sat!.end].map(d => d.getTime())).toEqual([at(0, 0, 5), at(9, 0, 5)].map(d => d.getTime()));
+  expect(fri!.key).not.toBe(sat!.key);
+  expect(statusWindow(LIST, at(20, 30))!.key).toBe(fri!.key); // the same piece a minute later
+  expect(statusWindow(LIST, at(19, 30, 5))).toBeNull(); // Saturday evening: no window of its own
+  expect(statusWindow(LIST, at(1, 0, 7))).toBeNull(); // Monday 01:00: Sunday's evening, not ticked
 });
 
-test('off: status empty, times empty or equal, outside', () => {
-  expect(statusWindow({ ...S, lunchStatus: '' }, at(13, 20))).toBeNull();
-  expect(statusWindow({ ...S, lunchFrom: '' }, at(13, 20))).toBeNull();
-  expect(statusWindow({ ...S, lunchTo: '13:00' }, at(13, 20))).toBeNull();
-  expect(statusWindow(S, at(15))).toBeNull();
+test('a whole day: from === to', () => {
+  const sat = [W([6], '00:00', '00:00', 'DoNotDisturb')];
+  expect([statusWindow(sat, at(0, 0, 5))!.start, statusWindow(sat, at(23, 59, 5))!.end].map(d => d.getTime())).toEqual([at(0, 0, 5), at(0, 0, 6)].map(d => d.getTime()));
+  expect(statusWindow(sat, at(12))).toBeNull(); // Friday
+  const nine = [W([5], '09:00', '09:00', 'Away')];
+  expect(statusWindow(nine, at(8, 59))).toBeNull(); // Friday before 09:00: Thursday's day, not ticked
+  expect(statusWindow(nine, at(9))!.end.getTime()).toBe(at(0, 0, 5).getTime()); // Friday's piece to midnight
+  expect(statusWindow(nine, at(8, 59, 5))!.end.getTime()).toBe(at(9, 0, 5).getTime()); // and on Saturday to 09:00
+});
+
+test('off: empty time, status none; the upper window wins', () => {
+  expect(statusWindow([W(WEEK, '', '14:00', 'Away')], at(13, 20))).toBeNull();
+  expect(statusWindow([W(WEEK, '13:00', '14:00', '')], at(13, 20))).toBeNull();
+  expect(statusWindow([], at(13, 20))).toBeNull();
+  expect(statusWindow([W(WEEK, '12:00', '15:00', 'Away'), LIST[0]], at(13, 20))!.status).toBe('Away');
+});
+
+test('key: by the window, not its place', () => {
+  const k = statusWindow([LIST[1]], at(20))!.key;
+  expect(statusWindow([W(WEEK, '12:00', '12:30', 'Away'), LIST[1]], at(20))!.key).toBe(k);
+  expect(statusWindow([W(WEEK, '19:00', '10:00', 'Offline')], at(20))!.key).not.toBe(k);
+  expect(k).toBe('19:00-09:00 Offline|2026-12-04 19:00');
 });
 
 test('autoStatus: Available or Away only, the label as Teams writes it', () => {
@@ -44,7 +68,7 @@ test('autoStatus: Available or Away only, the label as Teams writes it', () => {
 });
 
 test('due: at the start; late only once the computer is left; never under the hands; once; never after the end', () => {
-  const lunch = statusWindow(S, at(13, 0))!;
+  const lunch = statusWindow(LIST, at(13, 0))!;
   const left = { idle: true, inUse: false, focused: false }, working = { idle: false, inUse: false, focused: false };
   expect(due(lunch, at(13, 5).getTime(), [], working)).toBe(true);
   expect(due(lunch, at(13, 40).getTime(), [], working)).toBe(false);
@@ -57,7 +81,7 @@ test('due: at the start; late only once the computer is left; never under the ha
 });
 
 test('holdNudge: Soroka keeps the user available except inside a piece it has set (or given up on)', () => {
-  const lunch = statusWindow(S, at(13, 0))!;
+  const lunch = statusWindow(LIST, at(13, 0))!;
   expect(holdNudge(null, [])).toBe(false);
   expect(holdNudge(lunch, [])).toBe(false); // not set yet, or never to be (08:40, a meeting): still available
   expect(holdNudge(lunch, [lunch.key])).toBe(true);

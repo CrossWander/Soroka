@@ -6,13 +6,21 @@
 type Text = { name: string; note?: string; short?: string; ph?: string; whenOn?: true };
 type Choice<V extends string> = { value: V; key?: string; label?: string }; // key: a text key; label: a name as it is (a language, a product)
 type Ai = 'ready' | 'on'; // hidden without a ready AI (data-ai), or while "Do not use AI" is on (data-ai-on)
+// Teams' status categories the schedule may set (schedule.ts, teams.ts STATUS_AT), as its Duration panel names them
+export type StatusCategory = 'BeRightBack' | 'Away' | 'Offline' | 'DoNotDisturb';
+// A window of the status schedule: the weekdays it starts on (JavaScript's: 0 Sunday … 6 Saturday), its times (HH:MM or
+// '': off) and the status ('': off)
+export type StatusWindow = { days: number[]; from: string; to: string; status: '' | StatusCategory };
+export const WINDOWS_MAX = 10;
 export type Entry =
   | { kind: 'switch'; default: boolean; text: Text; ai?: Ai }
   | { kind: 'text'; default: string; text: Text; ai?: Ai; max: number; long?: true; pattern?: RegExp }
   | { kind: 'time'; default: string; text: Text; ai?: Ai }
   | { kind: 'choice'; default: string; text: Text; ai?: Ai; choices: readonly Choice<string>[] }
   | { kind: 'model'; default: string; text: Text; ai?: Ai } // one of the models the AIs ready offer (main: usable())
-  | { kind: 'agent'; default: string; text: Text; ai?: Ai }; // '' or an agent found on this computer (main: detectAgents())
+  | { kind: 'agent'; default: string; text: Text; ai?: Ai } // '' or an agent found on this computer (main: detectAgents())
+  | { kind: 'windows'; default: StatusWindow[]; text: Text; ai?: Ai } // the status schedule (StatusSchedule.vue draws it)
+  | { kind: 'days'; default: number[]; text: Text; ai?: Ai }; // weekdays, as a window's
 
 const on = (d: boolean, text: Text, ai?: Ai) => ({ kind: 'switch' as const, default: d, text, ai });
 const text = (max: number, text: Text, o: { long?: true; pattern?: RegExp; ai?: Ai } = {}) => ({ kind: 'text' as const, default: '', max, text, ...o });
@@ -22,8 +30,9 @@ const model = (d: string) => ({ kind: 'model' as const, default: d, text: { name
 const keys = <const V extends string>(prefix: string, values: readonly V[]) => values.map(value => ({ value, key: `${prefix}${value}` }));
 const REMIND = [{ value: '', key: 'set.remindNever' }, ...keys('set.remind', ['60', '240', '1440'] as const)];
 // the status schedule's windows (schedule.ts, presence.ts): Teams' status categories; '' leaves the window off
-const STATUS = [{ value: '', key: 'set.status.none' }, ...keys('set.status.', ['BeRightBack', 'Away', 'Offline'] as const)];
+export const STATUS = [{ value: '', key: 'set.status.none' }, ...keys('set.status.', ['BeRightBack', 'Away', 'Offline', 'DoNotDisturb'] as const satisfies readonly StatusCategory[])];
 const SCHEDULE = { name: 'set.statusSchedule', short: 'set.statusScheduleShort', note: 'set.statusScheduleNote' };
+const WEEKDAYS = [1, 2, 3, 4, 5];
 
 export const SCHEMA = {
   // what the AI does with a new message; the notification itself always comes
@@ -76,35 +85,42 @@ export const SCHEMA = {
     'urgent', { name: 'set.fullScreen', note: 'set.fullScreenNote' }),
   // what Teams says of the user (presence.ts): '' available while the computer is in use, as Teams desktop; 'always' always
   presence: choice([{ value: '', key: 'set.presenceComputer' }, { value: 'always', key: 'set.presenceAlways' }] as const, '', { name: 'set.presence', note: 'set.presenceNote' }),
-  // the status Soroka sets in Teams for these hours, until their end (presence.ts); one row (StatusSchedule.vue)
-  lunchFrom: time(SCHEDULE, '13:00'),
-  lunchTo: time(SCHEDULE, '14:00'),
-  lunchStatus: choice(STATUS, '', SCHEDULE),
-  offWorkFrom: time(SCHEDULE, '19:00'),
-  offWorkTo: time(SCHEDULE, '09:00'),
-  offWorkStatus: choice(STATUS, '', SCHEDULE),
+  // the weekdays Soroka touches the status on at all (presence.ts); on the others Teams is left to itself (Presence.vue)
+  presenceDays: { kind: 'days' as const, default: WEEKDAYS, text: { name: 'set.presenceDays' } },
+  // the status Soroka sets in Teams for these days and hours, until their end (presence.ts); one row (StatusSchedule.vue)
+  statusWindows: { kind: 'windows' as const, text: SCHEDULE, default: [
+    { days: WEEKDAYS, from: '13:00', to: '14:00', status: '' }, { days: WEEKDAYS, from: '19:00', to: '09:00', status: '' }] as StatusWindow[] },
   // a weak connection in a call: others' video off, once a call (calls.ts popOutCall)
   poorNetVideo: on(true, { name: 'set.poorNetVideo', note: 'set.poorNetVideoNote' }),
 } satisfies Record<string, Entry>;
 
 export type Key = keyof typeof SCHEMA;
-export type Settings = { [K in Key]: (typeof SCHEMA)[K]['kind'] extends 'switch' ? boolean : string };
+type Kind<K extends Key> = (typeof SCHEMA)[K]['kind'];
+export type Settings = { [K in Key]: Kind<K> extends 'switch' ? boolean : Kind<K> extends 'windows' ? StatusWindow[] : Kind<K> extends 'days' ? number[] : string };
+export type ScalarKey = { [K in Key]: Settings[K] extends string | boolean ? K : never }[Key]; // the ones a single field shows (useField)
 // the sites "Open in AI chat" may open (ai.WEB has exactly these)
 export type WebChat = Exclude<(typeof SCHEMA)['webChat']['choices'][number]['value'], ''>;
 export const DEFAULTS = Object.fromEntries(Object.entries(SCHEMA).map(([k, e]) => [k, e.default])) as Settings;
 
 // What only the main process knows: the models the AIs ready offer, the agents found here. Asked only for their own kind.
 export type Context = { models(): string[]; agents(): string[] };
+const isTime = (v: unknown) => v === '' || (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
+const isDays = (v: unknown) => Array.isArray(v) && v.every(d => Number.isInteger(d) && d >= 0 && d <= 6) && new Set(v).size === v.length;
+const WINDOW_KEYS = 'days,from,status,to';
+const isWindow = (w: unknown) => typeof w === 'object' && w !== null && !Array.isArray(w) && Object.keys(w).sort().join() === WINDOW_KEYS
+  && isDays((w as StatusWindow).days) && isTime((w as StatusWindow).from) && isTime((w as StatusWindow).to) && STATUS.some(c => c.value === (w as StatusWindow).status);
 export function validate(key: string, value: unknown, ctx: Context): boolean {
   if (!Object.hasOwn(SCHEMA, key)) return false; // not "constructor" and the like, which every object has
   const e = (SCHEMA as Record<string, Entry>)[key];
   switch (e.kind) {
     case 'switch': return typeof value === 'boolean';
     case 'text': return typeof value === 'string' && value.length <= e.max && (!e.pattern || value === '' || e.pattern.test(value));
-    case 'time': return value === '' || (typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value));
+    case 'time': return isTime(value);
     case 'choice': return e.choices.some(c => c.value === value);
     case 'model': return typeof value === 'string' && ctx.models().includes(value);
     case 'agent': return value === '' || (typeof value === 'string' && ctx.agents().includes(value));
+    case 'days': return isDays(value);
+    case 'windows': return Array.isArray(value) && value.length <= WINDOWS_MAX && value.every(isWindow);
   }
 }
 
@@ -116,5 +132,16 @@ export function migrate(raw: Record<string, unknown>): Settings {
   s.draftModel = ALIASES[s.draftModel] ?? s.draftModel;
   for (const k of ['draftModel', 'summaryModel'] as const) if (!s[k].includes(':')) s[k] = `claude:${s[k]}`; // before 0.10 every model was Claude's
   if (!SCHEMA.wakeMode.choices.some(c => c.value === s.wakeMode)) s.wakeMode = 'notify'; // "off" and "loop" before 0.5.3
+  // the two fixed windows of 0.34.0 (lunch, after work) become the first two of the list, every day as they were
+  const old = s as Record<string, unknown>, OLD = ['lunchFrom', 'lunchTo', 'lunchStatus', 'offWorkFrom', 'offWorkTo', 'offWorkStatus'];
+  if (!('statusWindows' in raw) && OLD.some(k => k in raw)) {
+    const o = { lunchFrom: '13:00', lunchTo: '14:00', lunchStatus: '', offWorkFrom: '19:00', offWorkTo: '09:00', offWorkStatus: '', ...raw } as Record<string, string>;
+    const all = [0, 1, 2, 3, 4, 5, 6];
+    // equal times were off then; now they are a whole day, so such a window stays off
+    const status = (from: string, to: string, st: string) => (from === to ? '' : st) as StatusWindow['status'];
+    s.statusWindows = [{ days: all, from: o.lunchFrom, to: o.lunchTo, status: status(o.lunchFrom, o.lunchTo, o.lunchStatus) },
+      { days: [...all], from: o.offWorkFrom, to: o.offWorkTo, status: status(o.offWorkFrom, o.offWorkTo, o.offWorkStatus) }];
+  }
+  for (const k of OLD) delete old[k];
   return s;
 }

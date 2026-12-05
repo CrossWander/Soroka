@@ -162,18 +162,51 @@ return {
   },
   async statusSchedule() {
     await load();
-    const row = await js(`['lunchFrom', 'lunchTo', 'offWorkFrom', 'offWorkTo'].map(n => document.querySelector('input[type="time"][name="' + n + '"]')?.value)
-      .concat(['lunchStatus', 'offWorkStatus'].map(n => document.querySelector('select[name="' + n + '"]')?.options.length))`);
-    check('statusSchedule: two windows with their times and four statuses each, in General', JSON.stringify(row) === JSON.stringify(['13:00', '14:00', '19:00', '09:00', 4, 4])
-      && await shown(T('set.statusSchedule')), JSON.stringify(row));
-    await js(`(e => { e.value = 'Away'; e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="lunchStatus"]'))`);
+    const row = await js(`[0, 1].flatMap(i => ['from', 'to'].map(f => document.querySelector('input[type="time"][name="statusWindows.' + i + '.' + f + '"]')?.value)
+      .concat(document.querySelector('select[name="statusWindows.' + i + '.status"]')?.options.length,
+        [...document.querySelectorAll('[data-days="statusWindows.' + i + '"] [data-day]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.day).join('')))`);
+    check('statusSchedule: two windows with their times, five statuses and Mon–Fri each, in General',
+      JSON.stringify(row) === JSON.stringify(['13:00', '14:00', 5, '12345', '19:00', '09:00', 5, '12345']) && await shown(T('set.statusSchedule')), JSON.stringify(row));
+    await js(`(e => { e.value = 'Away'; e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="statusWindows.0.status"]'))`);
     await sleep(300);
-    check('statusSchedule: a status picked is saved', (await sets()).some(p => p.lunchStatus === 'Away'), JSON.stringify(await sets()));
+    check('statusSchedule: a status picked is saved', (await sets()).some(p => p.statusWindows?.[0].status === 'Away'), JSON.stringify(await sets()));
+    await js(`__find(${JSON.stringify(T('set.windowAdd'))}).click()`);
+    await sleep(300);
+    const added = (await sets()).at(-1)?.statusWindows;
+    check('statusSchedule: «+ window» adds a third line, saved', added?.length === 3 && !!(await js(`!!document.querySelector('[name="statusWindows.2.from"]')`)), JSON.stringify(added));
+    await js(`document.querySelectorAll('button[aria-label=${JSON.stringify(T('set.windowRemove'))}]')[2].click()`);
+    await sleep(300);
+    check('statusSchedule: «✕» removes it, saved', (await sets()).at(-1)?.statusWindows?.length === 2, JSON.stringify((await sets()).at(-1)));
+  },
+  async statusDays() {
+    await load();
+    await js(`document.querySelector('[data-days="statusWindows.0"] [data-day="0"]').click()`);
+    await sleep(300);
+    check('statusDays: Sunday ticked on a window saves 0 with the rest', JSON.stringify((await sets()).at(-1)?.statusWindows?.[0].days) === '[0,1,2,3,4,5]', JSON.stringify(await sets()));
+    const ten = Array.from({ length: 10 }, () => ({ days: [1], from: '10:00', to: '11:00', status: '' }));
+    await load(undefined, { settings: { statusWindows: ten } });
+    check('statusDays: at 10 windows no «+ window»', !(await shown(T('set.windowAdd'))) && (await js(`!!document.querySelector('[name="statusWindows.9.from"]')`)));
+  },
+  async statusRefused() {
+    await load(undefined, { fail: ['settings:set'] });
+    await js(`(e => { e.value = '13:13'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="statusWindows.0.from"]'))`);
+    await sleep(3800); // the refusal, then a status refresh
+    const [value, invalid] = await js(`(e => [e.value, e.getAttribute('aria-invalid')])(document.querySelector('[name="statusWindows.0.from"]'))`);
+    check('statusRefused: a refused list stays as typed, marked', value === '13:13' && invalid === 'true', `${value} ${invalid}`);
+  },
+  async presenceDays() {
+    await load();
+    const [choice, days] = await js(`[document.querySelector('select[name="presence"]')?.value,
+      [...document.querySelectorAll('[data-days="presenceDays"] [data-day]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.day).join('')]`);
+    check('presenceDays: the presence row has its choice and Mon–Fri', choice === '' && days === '12345', `${choice} ${days}`);
+    await js(`document.querySelector('[data-days="presenceDays"] [data-day="6"]').click()`);
+    await sleep(300);
+    check('presenceDays: Saturday ticked is saved', JSON.stringify((await sets()).at(-1)?.presenceDays) === '[1,2,3,4,5,6]', JSON.stringify(await sets()));
   },
   async poorNetVideo() {
     await load();
-    const [on, after] = await js(`(e => [e?.checked, !!e && !!document.querySelector('[name="offWorkStatus"]')
-      && !!(document.querySelector('[name="offWorkStatus"]').compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)])(document.querySelector('[name="poorNetVideo"]'))`);
+    const [on, after] = await js(`(e => [e?.checked, !!e && !!document.querySelector('[name="statusWindows.1.status"]')
+      && !!(document.querySelector('[name="statusWindows.1.status"]').compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)])(document.querySelector('[name="poorNetVideo"]'))`);
     check('poorNetVideo: the weak-connection switch is on, after the status schedule', on === true && after && await shown(T('set.poorNetVideo')), `${on} ${after}`);
   },
 };

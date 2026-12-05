@@ -16,7 +16,8 @@ describe('settings schema', () => {
       onlyFrom: '', keywords: '', quietFrom: '', quietTo: '', digestAt: '', jiraUrl: '',
       muteFrom: '', groups: false, quietDnd: true, tones: '', remindAfter: '240', followUpAfter: '240', quickReplies: '', triage: false, links: '', officeMenu: true, activity: true, theme: '', aiSkip: '', webChat: '', aiOff: false,
       agent: '', projectDir: '', projectAsk: false, handoffKeep: '24', fullScreen: 'urgent', presence: '',
-      lunchFrom: '13:00', lunchTo: '14:00', lunchStatus: '', offWorkFrom: '19:00', offWorkTo: '09:00', offWorkStatus: '',
+      presenceDays: [1, 2, 3, 4, 5],
+      statusWindows: [{ days: [1, 2, 3, 4, 5], from: '13:00', to: '14:00', status: '' }, { days: [1, 2, 3, 4, 5], from: '19:00', to: '09:00', status: '' }],
       poorNetVideo: true,
     });
   });
@@ -38,8 +39,6 @@ describe('settings schema', () => {
     expect(choices('handoffKeep')).toEqual(['1', '24', '168']);
     expect(choices('fullScreen')).toEqual(['calls', 'urgent', 'all']);
     expect(choices('presence')).toEqual(['', 'always']);
-    expect(choices('lunchStatus')).toEqual(['', 'BeRightBack', 'Away', 'Offline']);
-    expect(choices('offWorkStatus')).toEqual(['', 'BeRightBack', 'Away', 'Offline']);
   });
 
   test('validate refuses wrong types and too-long text', () => {
@@ -58,6 +57,22 @@ describe('settings schema', () => {
     expect(validate('nope', '', ctx)).toBe(false);
   });
 
+  test('validate: windows and days', () => {
+    const ok = { days: [0, 6], from: '00:00', to: '00:00', status: 'DoNotDisturb' };
+    expect(validate('statusWindows', [ok], ctx)).toBe(true);
+    expect(validate('statusWindows', [], ctx)).toBe(true);
+    expect(validate('statusWindows', [{ ...ok, from: '' }], ctx)).toBe(true);
+    expect(validate('statusWindows', Array(10).fill(ok), ctx)).toBe(true);
+    expect(validate('statusWindows', Array(11).fill(ok), ctx)).toBe(false);
+    for (const bad of [{ ...ok, days: [7] }, { ...ok, days: [1, 1] }, { ...ok, days: [1.5] }, { ...ok, days: '1' }, { ...ok, from: '24:00' }, { ...ok, status: 'Busy' },
+      { ...ok, extra: 1 }, { days: [1], from: '', to: '' }, null, 'x', [ok]]) expect(validate('statusWindows', [bad], ctx)).toBe(false);
+    expect(validate('statusWindows', 'x', ctx)).toBe(false);
+    expect(validate('statusWindows', null, ctx)).toBe(false);
+    expect(validate('presenceDays', [], ctx)).toBe(true);
+    expect(validate('presenceDays', [0, 1, 2, 3, 4, 5, 6], ctx)).toBe(true);
+    for (const bad of [[7], [-1], [2, 2], ['1'], 'x', null]) expect(validate('presenceDays', bad, ctx)).toBe(false);
+  });
+
   test('validate refuses names every object has', () => {
     for (const k of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) expect(validate(k, '', ctx)).toBe(false);
   });
@@ -71,5 +86,19 @@ describe('settings schema', () => {
     expect(s.groups).toBe('x');
     const rest = Object.entries(DEFAULTS).filter(([k]) => !['draftModel', 'summaryModel', 'wakeMode', 'groups'].includes(k));
     for (const [k, v] of rest) expect(s[k as keyof typeof s]).toEqual(v);
+  });
+
+  test('migrate: old windows become two, every day', () => {
+    const s = migrate({ lunchFrom: '12:00', lunchTo: '13:00', lunchStatus: 'Away', offWorkFrom: '18:01', offWorkTo: '09:01', offWorkStatus: 'Offline' });
+    const all = [0, 1, 2, 3, 4, 5, 6];
+    expect(s.statusWindows).toEqual([{ days: all, from: '12:00', to: '13:00', status: 'Away' }, { days: all, from: '18:01', to: '09:01', status: 'Offline' }]);
+    expect(['lunchFrom', 'lunchTo', 'lunchStatus', 'offWorkFrom', 'offWorkTo', 'offWorkStatus'].filter(k => k in s)).toEqual([]);
+    expect(migrate({ lunchStatus: 'Away' }).statusWindows[1]).toEqual({ days: all, from: '19:00', to: '09:00', status: '' }); // the rest from the old defaults
+    const kept = migrate({ statusWindows: [], lunchStatus: 'Away' }); // already new: kept, the old keys dropped
+    expect([kept.statusWindows, 'lunchStatus' in kept]).toEqual([[], false]);
+    expect(migrate({}).statusWindows).toEqual(DEFAULTS.statusWindows);
+    expect(migrate({}).presenceDays).toEqual([1, 2, 3, 4, 5]);
+    // equal times were off before (inRange); a whole day now: they stay off
+    expect(migrate({ lunchFrom: '13:00', lunchTo: '13:00', lunchStatus: 'Away', offWorkStatus: 'Offline' }).statusWindows.map(w => w.status)).toEqual(['', 'Offline']);
   });
 });
