@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { data, ownPage, log, errorText, settings, APP_ICON } from './base';
-import { TEAMS_PAGE } from './teams';
+import { TEAMS_PAGE, DESKTOP_LINK } from './teams';
 import { pickShare } from './calls';
 import { teamsPage } from './main';
 
@@ -16,7 +16,18 @@ export function teamsSession() {
   // a screen or a window the user picks (pickShare), and writing to the clipboard (its "Copy link"); reading it they do not get.
   // Its notifications stay off (the app shows its own).
   const ALLOWED = ['media', 'speaker-selection', 'fullscreen', 'clipboard-sanitized-write', 'display-capture'];
-  ses.setPermissionRequestHandler((_wc, permission, done, details) => done(ALLOWED.includes(permission) && TEAMS_PAGE.test(details.requestingUrl)));
+  // a refusal goes to the log once a run per permission and host (never the address: it may carry a token), so "it did
+  // nothing" (a link that did not copy) shows which page asked for what
+  const refused = new Set<string>();
+  ses.setPermissionRequestHandler((_wc, permission, done, details) => {
+    // "Open in the desktop app": on the web Teams starts Office through a hidden frame, which asks for openExternal. Its links
+    // only (DESKTOP_LINK), asked by Teams' own document: requestingUrl is the frame that started it, never a site in a tab
+    const ok = TEAMS_PAGE.test(details.requestingUrl) && (ALLOWED.includes(permission)
+      || permission === 'openExternal' && 'externalURL' in details && DESKTOP_LINK.test(details.externalURL ?? ''));
+    const what = `${permission} for ${URL.parse(details.requestingUrl)?.host || '?'}`;
+    if (!ok && !refused.has(what)) { refused.add(what); log(`permission refused: ${what}`); }
+    done(ok);
+  });
   // checks too, which Electron allows by default: the web pages of chat links open in this session and get none
   ses.setPermissionCheckHandler((_wc, _permission, origin) => TEAMS_PAGE.test(`${origin}/`));
   ses.setDisplayMediaRequestHandler(pickShare);
@@ -75,8 +86,9 @@ export function teamsSession() {
 export const flushSession = () => { const ses = session.fromPartition('persist:teams'); void ses.cookies.flushStore(); ses.flushStorageData(); };
 // The windows pages open (window.open), Teams' and those of the pages opened from it alike. Microsoft's sign-in, and links
 // (Outlook from the apps menu, links in messages) in a window of the app: Teams' session, so Microsoft 365 opens signed in.
-// Only web pages: other schemes would start programs. "Links: in the browser" sends the pages to the default browser;
-// Microsoft's sign-in stays here, Teams needs it, and so do the apps of Teams' Office menu (the dotted grid), whose
+// Only web pages: other schemes would start programs, and window.open does not say which frame asked (a site in a Teams tab
+// could start one with no click). Logged by the scheme; Office's links go by the permission above.
+// "Links: in the browser" sends the pages to the default browser; Microsoft's sign-in stays here, Teams needs it, and so do the apps of Teams' Office menu (the dotted grid), whose
 // Microsoft addresses carry the account: login_hint. A page asks for no frameless, transparent or always-on-top window,
 // which could pass for a card of the app or a sign-in prompt: its window is a plain one, its address in the title.
 const MICROSOFT = /^https:\/\/([\w-]+\.)*(microsoft\.com|microsoft365\.com|office\.com|office365\.com|sharepoint\.com|live\.com|cloud\.microsoft)\//;
@@ -84,7 +96,7 @@ export const PLAIN: Electron.BrowserWindowConstructorOptions = { frame: true, tr
   kiosk: false, titleBarStyle: 'default', icon: APP_ICON, autoHideMenuBar: true };
 function openWindow({ url }: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse {
   if (/^https:\/\/login\.(microsoftonline|live)\.com\//.test(url)) return { action: 'allow', overrideBrowserWindowOptions: PLAIN };
-  if (!/^https?:\/\//.test(url)) return { action: 'deny' };
+  if (!/^https?:\/\//.test(url)) { log(`link refused: ${url.split(':')[0]}:`); return { action: 'deny' }; }
   // Teams' own windows (a meeting's content, an app, its pages) stay in the app with its session, as in the Teams app
   if (settings.links === 'browser' && !TEAMS_PAGE.test(url) && !(MICROSOFT.test(url) && /[?&]login_hint=/.test(url))) { void shell.openExternal(url); return { action: 'deny' }; }
   return { action: 'allow', overrideBrowserWindowOptions: { ...PLAIN, width: 1200, height: 820 } };

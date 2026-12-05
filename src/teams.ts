@@ -22,6 +22,10 @@ export const plain = (t: string) => t.replace(/[\p{Extended_Pictographic}️​-
 
 // Teams' own pages: the app talks to these only.
 export const TEAMS_PAGE = /^https:\/\/([\w-]+\.)*(teams\.cloud\.microsoft|teams\.microsoft\.com|teams\.live\.com)\//;
+// Links Teams' page may hand to Windows (session.ts): an e-mail address, and Office's own ("Open in the desktop app") as Teams
+// builds them, always to a document on the web: "ms-word:ofe|or|…|cid|…|ct|…|u|https://…" or "onenote:https://…". No other
+// program, no file or share (\\host), no second target: Office reads %7C as "|" and %5C as "\", so none of them either.
+export const DESKTOP_LINK = /^(mailto:|(ms-(word|excel|powerpoint|visio)|onenote):(of[ev](\|(or|cid|ct)\|[^|%\\]*)*\|u\|)?https:\/\/(?![^]*%(7c|5c))[^|\\]+$)/i;
 // A page that stopped answering (a hung renderer) fails the step instead of holding the app's queue for ever.
 export const within = <T>(p: Promise<T>, ms: number, what: string) => new Promise<T>((ok, no) => {
   const timer = setTimeout(() => no(fail(504, `the Teams page did not answer in ${ms / 1000} s (${what})`)), ms);
