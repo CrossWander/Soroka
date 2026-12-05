@@ -190,22 +190,28 @@ export async function bind(name: string, fn: (payload: string) => void) {
   bindings.set(name, fn);
   await cdp('Runtime.addBinding', { name });
 }
-const BINDING = 'tbChatsChanged';
+const BINDING = 'tbChatsChanged', SHOWN = 'tbChatShown';
 export async function watchChats(onChange: () => void) {
   await bind(BINDING, () => onChange());
-  await run(name => {
+  // another chat in sight: where the user is gets read again (leftOff), for a call to go back to (leftBefore)
+  await bind(SHOWN, () => void leftOff().catch(() => {}));
+  await run(([name, shown, h]) => {
     const w = window as any;
     w.__tbWatch?.disconnect();
     const unread = () => [...document.querySelectorAll('[role="treeitem"][data-item-type="chat"]')]
       .filter(e => (e.getAttribute('aria-labelledby') || '').includes('chat_list_unread_text'))
       .map(e => `${e.getAttribute('data-fui-tree-item-value')} ${e.querySelector('[id^="message-preview-chat-list-item_"]')?.textContent}`).join('\n');
-    let last = unread(), timer = 0;
+    let last = unread(), chat = '', timer = 0;
     w.__tbWatch = new MutationObserver(() => { // Teams changes the page constantly: compare at most twice a second
       if (timer) return;
-      timer = window.setTimeout(() => { timer = 0; const now = unread(); if (now !== last) { last = now; w[name]?.(''); } }, 500);
+      timer = window.setTimeout(() => {
+        timer = 0;
+        const now = unread(); if (now !== last) { last = now; w[name]?.(''); }
+        const c = document.querySelector(h)?.id ?? ''; if (c && c !== chat) { chat = c; w[shown]?.(''); }
+      }, 500);
     });
     w.__tbWatch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-labelledby'] });
-  }, BINDING);
+  }, [BINDING, SHOWN, HEADER]);
 }
 
 // Teams' own parts, never the inside of a message: a card or formatted text in a message might carry an id or a data-tid
@@ -424,6 +430,9 @@ export async function openAt(c: ChatRef, mid?: string) {
 // The chat in the user's sight and where in it: the message at the top of the view and how far down it sat (no spot at the
 // newest messages, where Teams opens a chat itself). None under Soroka's "select a chat" (teamsUi.pickHint).
 export type LeftOff = { id: string; spot?: { mid: string; at: number } };
+// The last one found stands in for a while (leftBefore): a call takes the page to its stage before the call window asks.
+let lastLeft: { left: LeftOff; at: number } | undefined;
+export const leftBefore = (now: number) => (lastLeft && now - lastLeft.at < 120_000 ? lastLeft.left : undefined);
 export const leftOff = (): Promise<LeftOff | undefined> => run(h => {
   const id = !document.documentElement.hasAttribute('data-soroka-pick') && document.querySelector(h)?.id.replace('chat-header-', '');
   if (!id) return undefined;
@@ -432,7 +441,7 @@ export const leftOff = (): Promise<LeftOff | undefined> => run(h => {
   const top = v.getBoundingClientRect().top;
   const m = [...v.querySelectorAll<HTMLElement>('[data-tid="chat-pane-message"][data-mid]')].find(e => e.getBoundingClientRect().top >= top);
   return { id, spot: m && { mid: m.dataset.mid, at: Math.round(m.getBoundingClientRect().top - top) } };
-}, HEADER);
+}, HEADER).then((l: LeftOff | undefined) => { if (l) lastLeft = { left: l, at: Date.now() }; return l; });
 // Back there: Teams opens a chat at its newest messages and loads older ones as the view nears the top, so it goes up
 // until the message is there (a few loads), then puts it where it was. stop: the user went on (a click or key of theirs),
 // then theirs stays and it says false.

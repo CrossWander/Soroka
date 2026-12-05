@@ -222,6 +222,7 @@ export async function tick() {
     if (await reloadIfNeeded()) return; // connected again or reloaded (main.ts): the next look is on the new page
     if (!windowInUse()) tellHidden(true, 'tick'); // a safety net: whatever told it otherwise while hidden, it is hidden
     setDnd(await teams.myStatus().catch(() => ''));
+    await teams.leftOff().catch(() => {}); // remembered: the chat in sight before a call (calls.ts popOutCall)
     remind();
     // drafts mode opens chats on screen: not under the user's hands (from Teams' local data it opens none)
     if (mode() === 'drafts' && teamsWin.isFocused() && store.state() !== 'ok') return;

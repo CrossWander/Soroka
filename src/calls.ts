@@ -90,8 +90,9 @@ async function popOutCall(what: string) {
   win.removeMenu();
   const page = callPage = view.webContents;
   // the chat the call came over, while this page is still the one the teams module reads (newTeamsPage below): the main
-  // window goes back to it after the call; none from the launch's self-chat under "on watch", read before that cover goes
-  const left = teams.leftOff().catch(() => undefined);
+  // window goes back to it after the call; none from the launch's self-chat under "on watch", read before that cover goes.
+  // By now Teams shows the call, not the chat: the one the watcher saw last (2 minutes at most) stands in.
+  const left = teams.leftOff().catch(() => undefined).then(l => l ?? teams.leftBefore(Date.now()));
   // only the call: Teams' left rail and its title bar (search, the Office menu) stay in the chats window. The rail goes with
   // its whole layout area: hidden alone, it left its grid column as an empty band on the left.
   // No drag areas either, and gone while the page is still in the main window: in a window with a frame Electron drops the
