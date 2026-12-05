@@ -154,4 +154,8 @@ export const callPress = (page: WebContents, what: 'mic' | 'video' | 'hand' | 'r
 }, [what, CALL_SEL]);
 // A weak connection as Teams marks it, and Teams' switch for others' video (netPage.ts; calls.ts popOutCall acts on them)
 export const callNetBad = (page: WebContents): Promise<boolean> => runOn(page, netBad, null);
+// The switch opens Teams' "More" and "View" menus in the call window: only with the user's hands off it — the window not in
+// focus or minimized, and no key or click in it for 15 s
+export const handsOff = ({ now, inputAt, focused, minimized }: { now: number; inputAt: number; focused: boolean; minimized: boolean }) =>
+  (!focused || minimized) && now - inputAt > 15_000;
 export const setIncomingVideo = (page: WebContents, want: 'off' | 'on'): Promise<'off' | 'on' | 'already' | 'missing' | 'busy'> => runOn(page, incomingVideo, want);

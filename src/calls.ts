@@ -138,13 +138,14 @@ async function popOutCall(what: string) {
   });
   // A weak connection (settings.poorNetVideo): the first time Teams marks it Bad in this call, others' video goes off and
   // a card says so, with a way back; once a call, whatever came of it, so video the user turned back on stays on.
-  // 'busy' (a menu open) waits for the next look.
+  // 'busy' (a menu open) and the user's hands on the window (handsOff) wait for the next look.
   let netDone = false, netBusy = false;
   const net = setInterval(async () => {
     if (netDone || netBusy || !settings.poorNetVideo) return;
     netBusy = true;
     try {
       if (!(await teamsCalls.callNetBad(page).catch(() => false))) return;
+      if (!teamsCalls.handsOff({ now: Date.now(), inputAt: Math.max(keyAt, clickAt), focused: win.isFocused(), minimized: win.isMinimized() })) return;
       const r = await teamsCalls.setIncomingVideo(page, 'off').catch(e => `failed: ${errorText(e)}`);
       if (r === 'busy') return;
       netDone = true;
