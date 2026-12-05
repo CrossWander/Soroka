@@ -23,12 +23,15 @@ async function typeLine(line: string) {
     if (!emoji) { await insertText(part); continue; }
     const [code, id] = emoji;
     for (const ch of `:${code}`) await typeChar(ch);
-    if (!(await waitFor(([s, id]) => [...document.querySelectorAll(s)].some(o => (o.querySelector('img')?.getAttribute('src') || '').includes(`/emoticons/${id}/`)), [SUGGESTION, id], 6000))) {
+    const offered = await waitFor(([s, id]) => [...document.querySelectorAll(s)].some(o => (o.querySelector('img')?.getAttribute('src') || '').includes(`/emoticons/${id}/`)), [SUGGESTION, id], 6000);
+    // the list can close between that look and the pick (seen 2026-12-03): then as when it never came
+    const at = offered ? await suggestionIndex(id) : -1;
+    if (at < 0) {
       for (let i = 0; i <= code.length; i++) await press('Backspace'); // Teams no longer offers its picture: the plain emoji instead
       await insertText(part);
       continue;
     }
-    await click(SUGGESTION, await suggestionIndex(id)); // a click, never Enter: Enter without the list would send a half-typed message
+    await click(SUGGESTION, at); // a click, never Enter: Enter without the list would send a half-typed message
     // the list stays ~0.9 s after the click, and while it is there Teams drops an Enter: the message would not go
     await waitFor(s => !document.querySelector(s), '#autocomplete-picker-list', 3000);
     await run(b => (document.querySelector(b) as HTMLElement | null)?.focus(), BOX);
@@ -108,9 +111,25 @@ export async function send(c: ChatRef, text: string, { replace, quote }: { repla
   await openChat(c);
   await click(BOX);
   const had = plain(await boxText());
-  if (had !== plain(replace ?? '') || (!replace && await boxQuote()) || await boxHasFiles(!!replace)) // a picture or a file would go along
-    throw Object.assign(fail(409, replace ? 'the text in the compose box has changed, not sent' : 'the compose box has your unsent text, not sent'), { boxTaken: !replace });
-  if (replace) await clearBox();
+  // which check stops it goes to the log (never the text): a picture or a file would go along
+  const taken = had !== plain(replace ?? '') ? (replace ? 'the text in the compose box has changed' : 'the compose box has your unsent text')
+    : !replace && await boxQuote() ? 'the compose box has a quote' : await boxHasFiles(!!replace) ? 'the compose box has a picture or a file' : '';
+  if (taken) throw Object.assign(fail(409, `${taken}, not sent`), { boxTaken: !replace });
+  if (!replace) return typeAndSend(c, text, quote);
+  await clearBox();
+  try { return await typeAndSend(c, text, quote); } catch (e) {
+    // the text it was to replace goes back in the box, in this chat only (seen 2026-12-03: wiped, and every retry refused)
+    if (await isOpen(c).catch(() => false)) await putBack(replace).catch(() => {});
+    throw e;
+  }
+}
+// the user's text as "Improve my text" read it, typed back plain, line by line (a new line is Shift+Enter, never Enter)
+async function putBack(text: string) {
+  await clearBox();
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) { if (i) await press('Enter', SHIFT); if (lines[i]) await insertText(lines[i]); }
+}
+async function typeAndSend(c: ChatRef, text: string, quote?: boolean) {
   if (quote) {
     const m = await theirLast();
     if (!m) throw fail(404, 'no message from the other side to quote, not sent');

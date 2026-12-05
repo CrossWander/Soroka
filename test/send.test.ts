@@ -1,0 +1,66 @@
+// teamsSend.send against a stand-in of Teams' compose box: the page's scripts run here on a small fake document, the keys and
+// clicks Soroka sends through the debugger change it as Teams would (only what send needs: the box, the emoji suggestions, the
+// chat header). Two failures seen live: the suggestion list gone before the click (2026-12-03), and a send cut short after
+// "Improve my text" cleared the box, which left the user's text wiped.
+import { beforeEach, expect, test } from 'vitest';
+import { attach, BOX } from '../src/teams';
+import { send } from '../src/teamsSend';
+
+const SUGGESTION = '#autocomplete-picker-list [role="option"]', HEADER = '[id^="chat-header-"]';
+const EMOJI: Record<string, string> = { robot: 'smilerobot', smile: 'smile' };
+let page: { box: string; selected: boolean; list: string[]; vanish: boolean; looks: number; garble: boolean; attached: boolean; sent: string[] };
+
+const el = (x: number, extra: object = {}) => ({ scrollIntoView() {}, getBoundingClientRect: () => ({ x, y: 0, width: 0, height: 0 }), ...extra });
+const box = () => el(1000, { get innerText() { return page.box; }, focus() {}, querySelector: () => null, querySelectorAll: () => [] });
+const options = () => {
+  if (page.vanish && page.looks++ > 0) page.list = []; // shown to the first look only: gone by the time Soroka picks it
+  return page.list.map((id, i) => el(i, { querySelector: () => ({ getAttribute: () => `https://x/emoticons/${id}/default/20_f.png` }) }));
+};
+const doc = {
+  querySelector: (s: string) => (s === BOX ? box() : s === '#autocomplete-picker-list' ? (page.list.length ? {} : null) : s.includes('chiclet') ? (page.attached ? {} : null) : null),
+  querySelectorAll: (s: string) => (s === SUGGESTION ? options() : s.startsWith(HEADER) ? [{ id: 'chat-header-c1' }] : s === BOX ? [box()] : []),
+  get activeElement() { return { closest: (s: string) => (s === BOX ? box() : null) }; },
+};
+const typed = (text: string) => {
+  page.box = page.selected ? text : page.box + text; page.selected = false;
+  const code = /:([a-z]+)$/.exec(page.box)?.[1];
+  page.list = code && EMOJI[code] ? [EMOJI[code]] : [];
+};
+async function command(method: string, p: any) {
+  if (method === 'Input.insertText') typed(page.garble ? `${p.text}x` : p.text);
+  else if (method === 'Input.dispatchKeyEvent' && p.type !== 'keyUp') {
+    if (p.key === 'a' && p.modifiers & 2) page.selected = true;
+    else if (p.key === 'Delete' && page.selected) { page.box = ''; page.selected = false; }
+    else if (p.key === 'Backspace') page.box = page.box.slice(0, -1);
+    else if (p.key === 'Escape') page.list = [];
+    else if (p.key === 'Enter' && !(p.modifiers & 8)) { page.sent.push(page.box); page.box = ''; }
+    else if (p.key === 'Enter') page.box += '\n';
+    else if (p.text) typed(p.text);
+  } else if (method === 'Input.dispatchMouseEvent' && p.type === 'mouseReleased' && p.x < 1000) {
+    page.box = page.box.replace(/:[a-z]+$/, ''); page.list = []; // Teams puts its picture in, which the box's text leaves out
+  }
+}
+attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: async (code: string) => (0, eval)(code),
+  debugger: { isAttached: () => true, attach() {}, sendCommand: command } } as never);
+Object.assign(globalThis, { document: doc });
+beforeEach(() => { page = { box: '', selected: false, list: [], vanish: false, looks: 0, garble: false, attached: false, sent: [] }; });
+
+test('the emoji list gone before the click: the emoji goes in plain and the message is sent', async () => {
+  page.box = 'my draft'; page.vanish = true;
+  await send({ id: 'c1', title: 'T' }, 'Готово 🤖', { replace: 'my draft' });
+  expect(page.sent).toEqual(['Готово 🤖']);
+});
+
+test('a send cut short after "Improve my text" cleared the box puts the user\'s text back', async () => {
+  page.box = 'my draft'; page.garble = true; // the box does not hold the text as typed
+  await expect(send({ id: 'c1', title: 'T' }, 'Better text', { replace: 'my draft' })).rejects.toThrow(/not sent/);
+  expect([page.sent, page.box.replace(/x$/, '')]).toEqual([[], 'my draft']);
+});
+
+test('a refusal says which check stopped it, and the box is never touched', async () => {
+  page.box = 'something else';
+  await expect(send({ id: 'c1', title: 'T' }, 'Better text', { replace: 'my draft' })).rejects.toThrow('the text in the compose box has changed, not sent');
+  page.box = 'my draft'; page.attached = true;
+  await expect(send({ id: 'c1', title: 'T' }, 'Better text', { replace: 'my draft' })).rejects.toThrow('the compose box has a picture or a file, not sent');
+  expect([page.box, page.sent]).toEqual(['my draft', []]);
+});
