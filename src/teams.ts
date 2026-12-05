@@ -9,7 +9,7 @@ export const TEAMS_URL = 'https://teams.cloud.microsoft/';
 // preview: the last message as the chat list shows it ("Author: text" in group chats, cut by Teams); time: "16:33" today, a date before
 // last*: only from Teams' local data (store.ts), not from the screen
 export type Chat = { id: string; title: string; preview: string; time: string; type: string; unread: boolean; mention: boolean;
-  lastId?: string; lastAt?: number; lastMine?: boolean; lastAuthor?: string };
+  lastId?: string; lastAt?: number; lastMine?: boolean; lastAuthor?: string; lastKind?: string; lastText?: string }; // last*: from Teams' local data only
 // replyTo, quote: a quoted reply's author and text, kept out of the message's own text
 // images: the srcs of the message's pictures (not its emoji), for imageData
 export type Message = { id: string; author: string; mine: boolean; text: string; replyTo?: string; quote?: string; images?: string[] };

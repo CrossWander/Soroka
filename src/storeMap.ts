@@ -22,18 +22,38 @@ export function toChats(data: { me: string; chats: StoreChat[] }, now: number): 
     const unread = !mine && !self && Number(c.lastId) > c.horizon;
     return { id: c.id, title: c.title || c.lastFromName, type, time: listTime(c.lastAt, now), unread, mention: unread && c.mentionsMe,
       preview: c.preview || (mine ? `${ME}: ${c.lastText}` : c.lastText),
-      lastId: c.lastId, lastAt: c.lastAt, lastMine: mine, lastAuthor: c.lastFromName };
+      lastId: c.lastId, lastAt: c.lastAt, lastMine: mine, lastAuthor: c.lastFromName, lastKind: c.lastKind, lastText: c.lastText };
   });
 }
 
-// Where the drawn list and the data disagree on unread or a mention, for chats in both: "<kind> <type> screen=<v> data=<v>",
-// never titles (it goes to the log)
-export const compareChats = (screen: Chat[], data: Chat[]): string[] => {
+// Whether a chat's last message is the user's own: Teams' local data knows; the drawn list only by Teams' "Вы: …" preview
+// (ru/uk/en UI) on a read chat — the preview alone anyone can fake ("You: …", or a guest named "You"), the user's own leaves it read
+export const MINE = /^(Вы|Ви|You): /;
+export const lastIsMine = (c: Chat) => c.lastMine ?? (!c.unread && MINE.test(c.preview));
+// the user's own question a chat ends on (reminders): its whole text from the data; from the drawn list the preview, which
+// Teams cuts (a long question may lose its "?")
+export const askedText = (c: Chat): string => {
+  if (!lastIsMine(c)) return '';
+  const text = c.lastText ?? c.preview.replace(MINE, '');
+  return text.includes('?') ? text : '';
+};
+
+// Where the drawn list and the data disagree on unread or a mention, for chats in both: "<kind> <type> screen=<v> data=<v>
+// last=<the data's last message kind>", never titles (it goes to the log)
+const FLAGS = ['unread', 'mention'] as const;
+const disputes = (screen: Chat[], data: Chat[]) => {
   const byId = new Map(data.map(c => [c.id, c]));
-  return screen.flatMap(s => {
-    const d = byId.get(s.id);
-    return !d ? [] : (['unread', 'mention'] as const).filter(k => s[k] !== d[k]).map(k => `${k} ${s.type} screen=${s[k]} data=${d[k]}`);
-  });
+  return screen.flatMap(s => { const d = byId.get(s.id); return d ? FLAGS.filter(k => s[k] !== d[k]).map(k => ({ k, s, d })) : []; });
+};
+export const compareChats = (screen: Chat[], data: Chat[]): string[] =>
+  disputes(screen, data).map(({ k, s, d }) => `${k} ${s.type} screen=${s[k]} data=${d[k]}${d.lastKind ? ` last=${d.lastKind}` : ''}`);
+// the same disagreement (chats and values) has the same key, whatever the order; none: ''
+export const disputeKey = (screen: Chat[], data: Chat[]): string =>
+  disputes(screen, data).map(({ k, s, d }) => `${s.id}|${k}|${s[k]}|${d[k]}`).sort().join(' ');
+// every chat of the data, a disputed one as the screen draws it (no lastId: its announcement goes by the drawn preview)
+export const mergeChats = (screen: Chat[], data: Chat[]): Chat[] => {
+  const drawn = new Map(screen.map(s => [s.id, s]));
+  return data.map(d => { const s = drawn.get(d.id); return s && FLAGS.some(k => s[k] !== d[k]) ? s : d; });
 };
 
 export const toMessages = (msgs: StoreMessage[]): Message[] => msgs.map(m => ({ id: m.id, author: m.author, mine: m.mine, text: m.text,

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import * as teams from './teams';
 import * as store from './store';
-import { seenKey, sameMessage } from './storeMap';
+import { seenKey, sameMessage, lastIsMine, askedText, MINE } from './storeMap';
 import { marksOf } from './handoff';
 import { t } from './i18n';
 import { file, log, errorText, state, saveState, waiting, settings, type Draft, type Msg } from './base';
@@ -94,17 +94,13 @@ async function nudge(chatId: string) {
     ?? addDraft({ chatId, title: a.title, note: t('drafts.nudgeNote', { title: a.title }), last: a.text, text: t('drafts.nudgeText'), kind: 'nudge' });
   if (aiReady() && !skipDraft(state.drafts[n])) await suggestThenShow(n); else showDrafts(true);
 }
-// ponytail: Teams writes the user's own last message as "Вы: …" / "Ви: …" / "You: …" (ru/uk/en UI); other languages are not caught
-const MINE = /^(Вы|Ви|You): /;
-// the preview alone anyone can fake ("You: …", or a guest named "You"); the user's own last message leaves the chat read
-const mine = (c: teams.Chat) => !c.unread && MINE.test(c.preview);
-// The user's own questions: the chat's last message is theirs and asks something. Kept until an answer comes; only from
-// today, so the first run does not bring up old ones. ponytail: a question mark in the preview Teams cuts; a long question may lose it.
+const mine = lastIsMine;
+// The user's own questions: the chat's last message is theirs and asks something (askedText: whole from Teams' local data).
+// Kept until an answer comes; only from today, so the first run does not bring up old ones.
 function trackQuestions(chats: teams.Chat[]) {
   const today = /^\d{1,2}:\d{2}$/, before = JSON.stringify(state.asked);
   for (const c of chats) {
-    const q = (c.type === 'direct' || c.type === 'group') && !named(c, settings.muteFrom) && mine(c) && c.preview.includes('?')
-      ? c.preview.replace(MINE, '') : '';
+    const q = (c.type === 'direct' || c.type === 'group') && !named(c, settings.muteFrom) ? askedText(c) : '';
     if (!q) { delete state.asked[c.id]; continue; } // answered, or the user's last word asks nothing
     if (state.asked[c.id]?.text === q || !today.test(c.time)) continue;
     const [h, m] = c.time.split(':').map(Number);
@@ -179,8 +175,9 @@ async function scan(openId?: string) {
     let opened = false; // the app opened the chat for its card
     if (mode() === 'drafts' && !aiSkipped(c.title) && !fyi) {
       // from Teams' local data once it has the message (it may come a moment after the list): nothing opens. Else the chat is
-      // opened on screen, never under the user's hands (the next look).
-      const kept = local ? await store.history(c, 15) : null, has = kept?.msgs.at(-1)?.id === c.lastId;
+      // opened on screen, never under the user's hands (the next look). A chat drawn on screen (a disagreement: mergeChats)
+      // has no id of its last message, so it is read there.
+      const kept = local ? await store.history(c, 15) : null, has = !!c.lastId && kept?.msgs.at(-1)?.id === c.lastId;
       if (kept && !has) log('drafts: the message not in the local data yet, read on screen');
       if (!has && teamsWin.isFocused()) continue;
       if (!has) { await teams.openChat(c); opened = true; }

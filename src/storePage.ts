@@ -7,7 +7,7 @@
 
 export type StoreChat = {
   id: string; type: string; title: string; preview: string; memberIds: string[];
-  lastId: string; lastAt: number; lastFrom: string; lastFromName: string; lastText: string;
+  lastId: string; lastAt: number; lastFrom: string; lastFromName: string; lastText: string; lastKind: string; // lastKind: Teams' messagetype
   horizon: number; mentionsMe: boolean;
 };
 export type StoreMessage = { id: string; at: number; author: string; from: string; mine: boolean; text: string; replyTo?: string; quote?: string; images: string[] };
@@ -82,7 +82,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
         memberIds: (c.members ?? []).map((m: { id: string }) => m.id).filter(Boolean),
         lastId: String(lm.id ?? ''), lastAt: Number(c.lastMessageTimeUtc) || Date.parse(lm.originalarrivaltime) || 0,
         lastFrom: String(lm.fromUserId ?? ''), lastFromName: String(lm.imdisplayname ?? ''),
-        lastText: SYSTEM.test(lm.messagetype ?? '') ? '' : text(String(lm.content ?? '').replace(QUOTE, '')),
+        lastText: SYSTEM.test(lm.messagetype ?? '') ? '' : text(String(lm.content ?? '').replace(QUOTE, '')), lastKind: String(lm.messagetype ?? ''),
         horizon: Number(String(c.properties?.consumptionhorizon ?? '').split(';')[0]) || 0, mentionsMe,
       };
     });

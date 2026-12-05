@@ -60,7 +60,7 @@ export function startApi() {
       const route = `${req.method} ${url.pathname}`;
       // a Claude session is AI too: the chats on the "Not to AI" list come without their messages
       // the chats on the "Not to AI" list, and the messages of the people on it, come without their text
-      const hide = (c: teams.Chat) => (aiSkipped(c.title) || skippedAuthor(authorOf(c)) ? { ...c, preview: '' } : c);
+      const hide = (c: teams.Chat) => (aiSkipped(c.title) || skippedAuthor(authorOf(c)) ? { ...c, preview: '', lastText: '' } : c);
       const hideDraft = ({ context, ...d }: Draft) => (aiSkipped(d.title) ? { ...d, last: '', preview: '', msgs: [] } : { ...d, last: skipDraft(d) ? '' : d.last,
         preview: skippedAuthor(authorOf({ type: 'group', preview: d.preview ?? '' })) ? '' : d.preview, msgs: d.msgs?.filter(m => !skippedAuthor(m.who ?? '')) });
       if (route === 'GET /chats') return json(res, 200, (await serial(store.readChats)).map(hide));
