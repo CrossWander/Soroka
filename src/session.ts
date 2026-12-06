@@ -1,12 +1,13 @@
 // What web pages may do: Teams' session (permissions, no telemetry, downloads, the sign-in kept), the windows they open, where they go
-import { app, BaseWindow, dialog, session, shell } from 'electron';
+import { app, BaseWindow, BrowserWindow, Menu, dialog, session, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { data, ownPage, log, errorText, settings, APP_ICON } from './base';
 import { TEAMS_PAGE, DESKTOP_LINK } from './teams';
 import { pickShare } from './calls';
-import { teamsPage } from './main';
+import { teamsPage, teamsWin } from './main';
+import { t } from './i18n';
 
 export function teamsSession() {
   const ses = session.fromPartition('persist:teams');
@@ -81,6 +82,19 @@ export function teamsSession() {
       expirationDate: Date.now() / 1000 + 90 * 86_400 }).catch(e => log('sign-in cookie:', errorText(e)));
   });
   void ses.cookies.get({}).then(all => log(`sign-in cookies kept: ${all.filter(c => SIGN_IN.test(c.domain ?? '')).length}`));
+  // Spelling in Ukrainian, Russian and English, in Teams and in Soroka's own pages (the default session); both had `ru` alone.
+  // Windows' own checker does the work: no Hunspell `.bdic` is downloaded (none in the profile; each language says
+  // `downloading`, then `ready` 0.2 s later, with no download), seen 2026-12-06; the `spelling:` lines say it every run.
+  for (const [name, s] of [['teams', ses], ['own', session.defaultSession]] as const) {
+    const said = (what: string) => (_e: Electron.Event, code: string) => log(`spelling: ${name} ${code}: ${what}`);
+    s.on('spellcheck-dictionary-initialized', said('ready'));
+    s.on('spellcheck-dictionary-download-begin', said('downloading'));
+    s.on('spellcheck-dictionary-download-success', said('downloaded'));
+    s.on('spellcheck-dictionary-download-failure', said('download failed'));
+    const want = ['uk', 'ru', 'en-US'], have = s.availableSpellCheckerLanguages, missing = want.filter(l => !have.includes(l));
+    s.setSpellCheckerLanguages(want.filter(l => have.includes(l))); // another would throw
+    log(`spelling: ${name}: ${s.getSpellCheckerLanguages().join(',')}${missing.length ? `; not available: ${missing.join(',')}` : ''}`);
+  }
 }
 // the cookies (the sign-in among them) and the page's storage are written out, not left to the next lazy write
 export const flushSession = () => { const ses = session.fromPartition('persist:teams'); void ses.cookies.flushStore(); ses.flushStorageData(); };
@@ -111,8 +125,26 @@ function openWindow({ url }: Electron.HandlerDetails): Electron.WindowOpenHandle
 // A server asking for a Windows or a password sign-in of its own (a company's sign-in server, a proxy): not answered, the
 // page stops there. Logged by host and scheme, to tell this from a network failure.
 app.on('login', (_e, _wc, details, info) => log(`auth asked: ${info.host} (${info.scheme}${info.isProxy ? ', proxy' : ''}) for ${URL.parse(details.url)?.host ?? '?'}`));
+// Right-click in a text field or on selected text: the spelling's suggestions and "Add to dictionary", then cut, copy and
+// paste, done in the page clicked: a menu role acts on the focused window, and a card is focusable only once its reply
+// field opens (toast:focus). The page may be gone under the open menu (a card's own timer): then a pick does nothing.
+// Elsewhere no menu; where Teams shows a menu of its own (a message) it cancels the right-click and this one never comes.
+function editMenu(wc: Electron.WebContents, p: Electron.ContextMenuParams) {
+  if (!p.isEditable && !p.selectionText.trim()) return;
+  const live = (fn: () => void) => () => { if (!wc.isDestroyed()) fn(); }; // Electron throws on a page gone: its error dialog
+  const word = p.misspelledWord;
+  const spelling: Electron.MenuItemConstructorOptions[] = word ? [
+    ...p.dictionarySuggestions.slice(0, 5).map(s => ({ label: s, click: live(() => wc.replaceMisspelling(s)) })),
+    { label: t('ctx.addWord'), click: live(() => wc.session.addWordToSpellCheckerDictionary(word)) }, { type: 'separator' }] : [];
+  Menu.buildFromTemplate([...spelling,
+    ...(p.isEditable ? [{ label: t('ctx.cut'), enabled: p.editFlags.canCut, click: live(() => wc.cut()) }] : []),
+    { label: t('ctx.copy'), enabled: p.editFlags.canCopy, click: live(() => wc.copy()) },
+    ...(p.isEditable ? [{ label: t('ctx.paste'), enabled: p.editFlags.canPaste, click: live(() => wc.paste()) }] : []),
+  ]).popup({ window: BrowserWindow.fromWebContents(wc) ?? teamsWin }); // a view (Teams, the panel, the settings): the Teams window
+}
 app.on('web-contents-created', (_e, wc) => {
   wc.setWindowOpenHandler(openWindow);
+  wc.on('context-menu', (_e, p) => editMenu(wc, p));
   wc.on('will-prevent-unload', e => e.preventDefault());
   wc.on('will-navigate', (e, url) => {
     if (!ownPage(wc.getURL()) || ownPage(url)) return;
