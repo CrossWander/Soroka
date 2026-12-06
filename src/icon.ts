@@ -210,17 +210,18 @@ export function ico(sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]) {
 // The picture of "nothing open" (teamsUi.pickHint): a magpie on a branch types (the dots bubble comes from its beak) while a message
 // comes in from the side, in Teams' colours. A light rim keeps the black bird visible on a dark background and is lost on a light one.
 let pickSvg = '';
-export const pickPicture = () => pickSvg ||= 'data:image/svg+xml;base64,' + Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="260" height="170">
-  <defs>
+const DEFS = `<defs>
     <linearGradient id="tail" x1="0" y1="0" x2="1" y2="0.6"><stop offset="0" stop-color="#164a44"/><stop offset=".45" stop-color="#2a7f97"/><stop offset=".8" stop-color="#5a4fb0"/><stop offset="1" stop-color="#2e2b55"/></linearGradient>
     <linearGradient id="wing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b4680"/><stop offset=".6" stop-color="#1f6a86"/><stop offset="1" stop-color="#14232e"/></linearGradient>
     <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2e37"/><stop offset="1" stop-color="#0c0d10"/></linearGradient>
-  </defs>
-  <rect x="8" y="10" width="62" height="32" rx="14" fill="#7F85F5"/><path d="M40 41 L49 60 L50 41 Z" fill="#7F85F5"/>
+  </defs>`;
+// the dots bubble from the beak and the message coming in from the side
+const BUBBLES = `<rect x="8" y="10" width="62" height="32" rx="14" fill="#7F85F5"/><path d="M40 41 L49 60 L50 41 Z" fill="#7F85F5"/>
   <circle cx="26" cy="26" r="4" fill="#fff"/><circle cx="39" cy="26" r="4" fill="#fff"/><circle cx="52" cy="26" r="4" fill="#fff"/>
   <rect x="158" y="8" width="94" height="44" rx="16" fill="#E8EBFA"/><path d="M232 51 L246 66 L243 50 Z" fill="#E8EBFA"/>
-  <rect x="172" y="21" width="58" height="6" rx="3" fill="#7F85F5"/><rect x="172" y="34" width="38" height="6" rx="3" fill="#7F85F5"/>
-  <g transform="translate(28 25)">
+  <rect x="172" y="21" width="58" height="6" rx="3" fill="#7F85F5"/><rect x="172" y="34" width="38" height="6" rx="3" fill="#7F85F5"/>`;
+// the magpie on its branch
+const BIRD = `<g transform="translate(28 25)">
     <path d="M14 116 C56 110 120 112 200 104" stroke="#9a7354" stroke-width="5" stroke-linecap="round" fill="none"/>
     <path d="M150 108 C160 98 170 94 182 92" stroke="#9a7354" stroke-width="3" stroke-linecap="round" fill="none"/>
     <g fill="none" stroke="#dfe2ec" stroke-opacity=".75" stroke-width="3.2" stroke-linejoin="round">
@@ -242,5 +243,16 @@ export const pickPicture = () => pickSvg ||= 'data:image/svg+xml;base64,' + Buff
     <path d="${BEAK}" fill="#0b0c0e"/>
     <path d="M24.5 47 C31 47 38 46.8 45 46" stroke="#4a4f58" stroke-width=".7" fill="none"/>
     <circle cx="55.5" cy="40" r="2.4" fill="#050506"/><circle cx="54.7" cy="39.2" r=".8" fill="#fff" fill-opacity=".9"/>
-  </g>
+  </g>`;
+export const pickPicture = () => pickSvg ||= 'data:image/svg+xml;base64,' + Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="260" height="170">
+  ${DEFS}
+  ${BUBBLES}
+  ${BIRD}
+</svg>`).toString('base64');
+
+// The magpie alone on its branch, no bubbles, cropped to it: the empty "Replies" and "nothing missed" (main.ts openPanel)
+let magpieSvg = '';
+export const magpiePicture = () => magpieSvg ||= 'data:image/svg+xml;base64,' + Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="214" height="118" viewBox="38 44 214 118">
+  ${DEFS}
+  ${BIRD}
 </svg>`).toString('base64');

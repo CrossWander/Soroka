@@ -10,6 +10,7 @@ import { preset } from './preset';
 import type { ChatItem, Summary, SummaryAsk, Talk } from '../../src/shared/drafts';
 
 const props = defineProps<{ jiraUrl: string; summaryBackground: boolean }>();
+const magpie = new URLSearchParams(location.search).get('magpie') ?? undefined; // the empty screen's picture, from main
 type Choice = Pick<ChatItem, 'id' | 'title'>;
 const DIGEST = { id: '*', title: t('summary.digest') }; // every chat with a message today
 const MISSED = { id: '!', title: t('summary.missed') }; // the unread chats, each since the user's last message
@@ -25,11 +26,12 @@ const talk = ref<Talk[]>([]), talkShown = ref(false), outText = ref(''), outEl =
 const status = ref(t('summary.hint')), statusError = ref(false), jiraText = ref(''), copyShown = ref(false), agentHot = ref(false);
 const ready = ref(true), aiOff = ref(false), agentsFound = ref(false), agentBusy = ref(false), handoffBusy = ref(false);
 const question = ref(''), copyLabel = ref(t('summary.copy'));
+const calm = ref(false); // nothing missed, nothing today: the magpie on watch over the result
 
 const plainTalk = () => talk.value.map(({ q, a }) => ({ q, a })); // to the app: plain objects, not Vue's
 const say = (text: string, error = false) => { status.value = text; statusError.value = error; };
-const setOut = (text: string) => { outText.value = text; talkShown.value = false; };
-const showTalk = () => { talkShown.value = true; void nextTick(() => { if (outEl.value) outEl.value.scrollTop = outEl.value.scrollHeight; }); };
+const setOut = (text: string, nothing = false) => { outText.value = text; talkShown.value = false; calm.value = nothing; };
+const showTalk = () => { talkShown.value = true; calm.value = false; void nextTick(() => { if (outEl.value) outEl.value.scrollTop = outEl.value.scrollHeight; }); };
 // Issue keys in the summary open in Jira (only when its address is set)
 const jiraKeys = computed(() => (props.jiraUrl ? [...new Set(jiraText.value.match(/\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b/g) ?? [])] : []));
 // several chats at once: today's and the unread ones have their own period; the ticked ones show their list
@@ -82,7 +84,7 @@ function apply() {
   return true;
 }
 function show(r: Summary, c: Choice, asked?: string) {
-  if (asked) { talk.value.push({ q: asked, a: r.text }); showTalk(); } else setOut(r.text);
+  if (asked) { talk.value.push({ q: asked, a: r.text }); showTalk(); } else setOut(r.text, (c.id === '*' || c.id === '!') && !r.count);
   jiraText.value = r.text;
   say(asked ? t('summary.answer', { title: c.title })
     : c.id === '*' ? t('summary.digestDone', { n: r.count || '' }).replace(/:\s*$/, '')
@@ -171,7 +173,7 @@ async function copy() {
     </div>
     <div class="row" :hidden="!ready"><input id="question" maxlength="500" :placeholder="t('summary.askPh')" v-model="question" @keydown.enter="ask"><button id="ask" :disabled="askDisabled" @click="ask">{{ t('summary.ask') }}</button></div>
     <div class="statusline"><span class="spin" id="spin" :hidden="!spin"></span><span id="status" :class="{ error: statusError }">{{ status }}</span></div>
-    <div id="out" ref="outEl"><template v-if="talkShown"><template v-for="(x, i) in talk" :key="i"><div class="q">{{ x.q }}</div><div class="a">{{ x.a }}</div></template></template><template v-else>{{ outText }}</template></div>
+    <div id="out" ref="outEl" :class="{ calm }"><template v-if="talkShown"><template v-for="(x, i) in talk" :key="i"><div class="q">{{ x.q }}</div><div class="a">{{ x.a }}</div></template></template><template v-else><img v-if="calm && magpie" class="magpie" :src="magpie" alt=""><b v-if="calm">{{ t('teams.pickTitle') }}</b>{{ outText }}</template></div>
     <div class="row" id="jira"><button v-for="k in jiraKeys" :key="k" class="chip" @click="invoke('open:jira', k)">{{ k }} ↗</button></div>
     <div class="row"><button id="copy" :hidden="!copyShown" @click="copy">{{ copyLabel }}</button></div>
   </main>

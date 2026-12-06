@@ -10,9 +10,25 @@ const seen = text => js(`[...document.querySelectorAll('body *')].some(e => [...
 const has = text => js(`document.body.innerText.includes(${JSON.stringify(text)})`);
 const chat = () => js(`document.querySelector('select').value`);
 const pick = id => js(`(s => { s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))`);
+const PIC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')}`;
+// the picture on screen and loaded: a picture the page's CSP blocks is there, with no size
+const loaded = sel => `(i => !!i && i.checkVisibility() && i.complete && i.naturalWidth > 0)(document.querySelector(${JSON.stringify(sel)}))`;
 const ask = `input[placeholder="${T('summary.askPh')}"]`;
 
 return {
+  async calm() {
+    const got = [];
+    for (const [chatId, count] of [['!', 0], ['*', 0], ['!', 3], ['c1', 0]]) {
+      await load(undefined, { preset: { chatId, result: { text: 'x', count, from: '' } } }, { magpie: PIC });
+      got.push([await js(loaded('#out img.magpie')), await seen(T('teams.pickTitle'))]);
+    }
+    await load(undefined, { preset: { chatId: '!', result: { text: 'x', count: 0, from: '' } } }, { magpie: PIC });
+    await click(T('summary.go'));
+    await sleep(1200);
+    got.push([await js(loaded('#out img.magpie'))]); // the next run's result: gone
+    check('calm: the magpie over an empty «what did I miss» or «today» only; gone at the next run',
+      JSON.stringify(got) === '[[true,true],[true,true],[false,false],[false,false],[false]]', JSON.stringify(got));
+  },
   async picker() {
     await load();
     const options = await js(`[...document.querySelector('select').options].map(o => o.textContent)`);

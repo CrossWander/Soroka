@@ -8,6 +8,7 @@ import { invoke, errorText } from '../shared/bridge';
 import { t } from '../shared/i18n';
 
 const props = defineProps<{ state: GuideState | null }>();
+const icon = new URLSearchParams(location.search).get('icon') ?? undefined; // the app's icon, from main
 let s = props.state;
 const close = (to?: 'settings' | 'ai') => invoke('guide:close', to);
 addEventListener('keydown', e => { if (e.key === 'Escape') void close(); }); // as the settings and Teams' own dialogs
@@ -79,7 +80,7 @@ show(steps().includes(first) ? first : 4);
   <div class="dim">
     <div class="card" :class="{ wide: step === 2 }" role="dialog" aria-modal="true" aria-labelledby="title">
       <div class="head">
-        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#5b5fc7"/><path d="M7 17c3-5 8-7 14-6-3 1-5 3-6 6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+        <img :src="icon" width="28" height="28" alt="">
         <span>{{ t('guide.of', { n: list.indexOf(step) + 1, total: list.length }) }}</span>
         <button id="close" :aria-label="t('toast.close')" :title="t('toast.close')" @click="close()">✕</button>
       </div>

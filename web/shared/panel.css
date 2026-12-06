@@ -6,3 +6,5 @@
 .spin { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+/* the magpie on watch over an empty screen (Replies, What did I miss): from main, ?magpie= */
+.magpie { display: block; width: 160px; height: auto; margin: 0 auto 10px; }

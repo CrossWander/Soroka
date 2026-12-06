@@ -9,7 +9,7 @@ import * as teamsCalls from './teamsCalls';
 import * as store from './store';
 import { recentChats } from './storeMap';
 import { validate } from './shared/settings';
-import { pickPicture } from './icon';
+import { pickPicture, magpiePicture } from './icon';
 import * as ai from './ai';
 import * as agents from './agents';
 import { t } from './i18n';
@@ -603,7 +603,7 @@ export function openPanel(tab: Tab) {
   if (!page) {
     page = panelPages[tab] = new WebContentsView({ webPreferences: { preload } });
     page.setBackgroundColor(panelBg());
-    page.webContents.loadFile(built(tab));
+    page.webContents.loadFile(built(tab), { query: { magpie: magpiePicture() } }); // the empty screens' magpie (web/drafts, web/summary)
     page.webContents.on('before-input-event', hotkey);
   }
   if (panelTab === 'drafts' && tab !== 'drafts') panelSeenAt = Date.now();
@@ -678,7 +678,7 @@ export function showSettings(page: 'settings' | 'guide' = 'settings', at?: numbe
   settingsPage = page;
   const view = settingsView = new WebContentsView({ webPreferences: { preload } });
   view.setBackgroundColor('#00000000');
-  view.webContents.loadFile(built(page), { query: at === undefined ? {} : { at: String(at) } });
+  view.webContents.loadFile(built(page), { query: { ...(at === undefined ? {} : { at: String(at) }), ...(page === 'guide' ? { icon: APP_ICON_URL } : {}) } });
   teamsWin.contentView.addChildView(view);
   layout(); // its bounds
   view.webContents.focus();

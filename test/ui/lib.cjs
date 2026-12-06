@@ -19,8 +19,8 @@ function run(page, ready, make) {
     T: stub.T, sleep, js,
     // n: every load a new document (a URL that differs only in its hash would not run the page again); over: the fixture's
     // overrides, as JSON in the hash (stub-preload.cjs)
-    async load(at, over) {
-      await win.loadFile(file, { query: { ...(at ? { at } : {}), n: String(++loads) }, hash: over ? encodeURIComponent(JSON.stringify(over)) : '' });
+    async load(at, over, query = {}) { // query: more of the address, as main gives it (magpie, icon)
+      await win.loadFile(file, { query: { ...query, ...(at ? { at } : {}), n: String(++loads) }, hash: over ? encodeURIComponent(JSON.stringify(over)) : '' });
       for (let i = 0; i < 40 && !(await js(ready)); i++) await sleep(100);
       await sleep(300);
       await js(FIND);

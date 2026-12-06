@@ -7,18 +7,20 @@ const fs = require('fs');
 const path = require('path');
 const stub = require('./stub-main.cjs');
 const fixture = require('./fixture.json');
+const magpie = require(path.join(__dirname, '..', '..', 'dist', 'icon.js')).magpiePicture(); // as main gives it
 
 const PANEL = `!!document.querySelector('[role="tablist"]')`;
 const PAGES = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
     states: Object.fromEntries(['general', 'notify', 'remind', 'replies', 'summary', 'ai', 'teams'].map(at => [at, { query: { at } }])) },
   drafts: { widths: [360], height: 1100, ready: PANEL, states: {
-    list: {}, empty: { over: { drafts: [] } }, dot: { over: { badge: { red: 0, dot: true } } },
+    list: {}, empty: { over: { drafts: [] }, query: { magpie } }, dot: { over: { badge: { red: 0, dot: true } } },
     framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` }, aiOff: { over: { status: { aiOff: true, quick: ['Дякую!', 'Гляну пізніше'] } } } } },
   summary: { widths: [360], height: 900, ready: PANEL, states: {
     idle: {}, several: { act: `(s => { s.value = '+'; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))` },
     result: { over: { preset: { chatId: 'c1', result: fixture.summary } } },
     talk: { over: { preset: { chatId: 'c1', period: 'q', history: [{ q: 'Що чекають від мене?', a: fixture.answer }] } } },
+    calm: { over: { preset: { chatId: '!', result: { text: stub.T('sum.noneMissed'), count: 0, from: '' } } }, query: { magpie } },
     noAi: { over: { status: { ready: false } } }, framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` } } },
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));

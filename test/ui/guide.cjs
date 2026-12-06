@@ -9,6 +9,9 @@ const guide = (g = {}) => ({ answers: { 'guide:get': { ...GUIDE, ...g } } });
 run('dist/ui/guide/index.html', `document.documentElement.classList.contains('ready') && !!document.getElementById('title')?.textContent`, ({ T, sleep, js, load, shown, called, emit, typeIn, key, check }) => {
 const field = label => `document.querySelector('input[aria-label="${label}"]')`;
 const SW = { ai: field(T('guide.ai')), jira: field(T('guide.jira')), quiet: field(T('set.quiet')), remind: field(T('guide.remind')), digest: field(T('set.digest')) };
+const PIC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')}`;
+// the picture on screen and loaded: a picture the page's CSP blocks is there, with no size
+const loaded = sel => `(i => !!i && i.checkVisibility() && i.complete && i.naturalWidth > 0)(document.querySelector(${JSON.stringify(sel)}))`;
 const URL = field(T('guide.jiraUrl'));
 // the visible button with that text («Далі» is two buttons, one of them hidden)
 const press = async text => { await js(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)} && b.checkVisibility()).click()`); await sleep(100); };
@@ -33,6 +36,10 @@ return {
     const short = [step(1, 1, 3, T('guide.next')), step(2, 2, 3, T('guide.next')), step(4, 3, 3, T('toast.close'))];
     check('steps: 1→2→3→4 with an AI on and ready, 1→2→4 without one or with the AI off; the count, the dots, the main button focused',
       JSON.stringify([ai, none, off]) === JSON.stringify([want, short, short]), JSON.stringify([ai, none, off]));
+  },
+  async icon() {
+    await load(undefined, guide(), { icon: PIC });
+    check("icon: the app's icon in the head, loaded", await js(`${loaded('.head img')} && document.querySelector('.head img').getAttribute('src') === ${JSON.stringify(PIC)}`));
   },
   async at() {
     const got = [];

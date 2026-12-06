@@ -16,6 +16,8 @@ button:disabled { opacity: .5; }
 #status.error { color: var(--error); }
 #out { flex: 1; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
 #out:empty { display: none; }
+#out.calm { text-align: center; color: var(--muted); }
+#out.calm b { display: block; color: var(--fg); margin-bottom: 4px; }
 /* the talk: the user's question on the right, the AI's answer under it */
 #out .q { justify-self: end; margin: 8px 0 4px auto; width: fit-content; max-width: 85%; background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 10px 10px 3px 10px; padding: 4px 10px; }
 #out .q:first-child { margin-top: 0; }

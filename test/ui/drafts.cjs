@@ -9,6 +9,9 @@ const card = n => `[...document.querySelectorAll('article')].find(a => a.textCon
 const field = n => `${card(n)}.querySelector('textarea')`;
 const button = (n, text) => `[...${card(n)}.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)})`;
 const visible = expr => js(`(e => !!e && e.checkVisibility())(${expr})`);
+const PIC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')}`;
+// the picture on screen and loaded: a picture the page's CSP blocks is there, with no size
+const loaded = sel => `(i => !!i && i.checkVisibility() && i.complete && i.naturalWidth > 0)(document.querySelector(${JSON.stringify(sel)}))`;
 const set = (k, v) => js(`__stub.set(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
 
 return {
@@ -37,10 +40,12 @@ return {
       JSON.stringify([three, many, dot, none]));
   },
   async empty() {
-    await load(undefined, { drafts: [] });
-    const none = await shown(T('drafts.empty'));
-    await load();
-    check('empty: no cards says so; cards hide it', none && !(await shown(T('drafts.empty'))) && (await js(`document.querySelectorAll('article').length`)) === 4);
+    await load(undefined, { drafts: [] }, { magpie: PIC });
+    const none = [await shown(T('drafts.empty')), await shown(T('teams.pickTitle')), await js(loaded('img.magpie'))];
+    await load(undefined, undefined, { magpie: PIC });
+    const cards = [await shown(T('drafts.empty')), await js(loaded('img.magpie')), await js(`document.querySelectorAll('article').length`)];
+    check('empty: no cards — the magpie on watch over the old text; cards hide it', JSON.stringify([none, cards]) === '[[true,true,true],[false,false,4]]',
+      JSON.stringify([none, cards]));
   },
   async variant() {
     await load();
