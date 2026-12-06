@@ -108,9 +108,10 @@ const tokenFile = file('token.txt');
 if (!fs.existsSync(tokenFile) || fs.readFileSync(tokenFile, 'utf8').trim().length < 32) { fs.mkdirSync(data, { recursive: true }); fs.writeFileSync(tokenFile, crypto.randomBytes(24).toString('hex')); }
 export const TOKEN = fs.readFileSync(tokenFile, 'utf8').trim();
 
-// One page = one thing at a time.
+// One page = one thing at a time. fn is called with nothing: then(fn) would hand it the task before's result
+// (serial(store.readChats) took it for its onDiffer).
 let chain: Promise<unknown> = Promise.resolve();
-export const serial = <T>(fn: () => Promise<T>): Promise<T> => { const r = chain.then(fn); chain = r.catch(() => {}); return r; };
+export const serial = <T>(fn: () => Promise<T>): Promise<T> => { const r = chain.then(() => fn()); chain = r.catch(() => {}); return r; };
 
 export const preload = path.join(__dirname, 'preload.js');
 
