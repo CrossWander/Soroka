@@ -8,7 +8,8 @@ import { send } from '../src/teamsSend';
 
 const SUGGESTION = '#autocomplete-picker-list [role="option"]', HEADER = '[id^="chat-header-"]';
 const EMOJI: Record<string, string> = { robot: 'smilerobot', smile: 'smile' };
-let page: { box: string; selected: boolean; list: string[]; vanishAt: number; looks: number; garble: boolean; attached: boolean; sent: string[] };
+let page: { box: string; selected: boolean; list: string[]; vanishAt: number; looks: number; garble: boolean; attached: boolean; sent: string[];
+  steal: string; lost: boolean; blind: string[] }; // steal: once the box holds this text, the focus leaves it (a dialog); blind: input sent then
 
 const el = (x: number, extra: object = {}) => ({ scrollIntoView() {}, getBoundingClientRect: () => ({ x, y: 0, width: 0, height: 0 }), ...extra });
 const box = () => el(1000, { get innerText() { return page.box; }, focus() {}, querySelector: () => null, querySelectorAll: () => [] });
@@ -19,7 +20,7 @@ const options = () => {
 const doc = {
   querySelector: (s: string) => (s === BOX ? box() : s === '#autocomplete-picker-list' ? (page.list.length ? {} : null) : s.includes('chiclet') ? (page.attached ? {} : null) : null),
   querySelectorAll: (s: string) => (s === SUGGESTION ? options() : s.startsWith(HEADER) ? [{ id: 'chat-header-c1' }] : s === BOX ? [box()] : []),
-  get activeElement() { return { closest: (s: string) => (s === BOX ? box() : null) }; },
+  get activeElement() { return { closest: (s: string) => (s === BOX && !page.lost ? box() : null) }; },
 };
 const typed = (text: string) => {
   page.box = page.selected ? text : page.box + text; page.selected = false;
@@ -27,7 +28,8 @@ const typed = (text: string) => {
   page.list = code && EMOJI[code] ? [EMOJI[code]] : [];
 };
 async function command(method: string, p: any) {
-  if (method === 'Input.insertText') typed(page.garble ? `${p.text}x` : p.text);
+  if (page.lost && method.startsWith('Input.') && method !== 'Input.dispatchMouseEvent') { if (p.type !== 'keyUp') page.blind.push(p.key ?? p.text); return; }
+  if (method === 'Input.insertText') { typed(page.garble ? `${p.text}x` : p.text); if (page.steal && page.box === page.steal) page.lost = true; }
   else if (method === 'Input.dispatchKeyEvent' && p.type !== 'keyUp') {
     if (p.key === 'a' && p.modifiers & 2) page.selected = true;
     else if (p.key === 'Delete' && page.selected) { page.box = ''; page.selected = false; }
@@ -43,7 +45,7 @@ async function command(method: string, p: any) {
 attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: async (code: string) => (0, eval)(code),
   debugger: { isAttached: () => true, attach() {}, sendCommand: command } } as never);
 Object.assign(globalThis, { document: doc });
-beforeEach(() => { page = { box: '', selected: false, list: [], vanishAt: 0, looks: 0, garble: false, attached: false, sent: [] }; });
+beforeEach(() => { page = { box: '', selected: false, list: [], vanishAt: 0, looks: 0, garble: false, attached: false, sent: [], steal: '', lost: false, blind: [] }; });
 
 test('the emoji list gone before the click: the emoji goes in plain and the message is sent', async () => {
   page.box = 'my draft'; page.vanishAt = 2;
@@ -69,4 +71,11 @@ test('the emoji list gone just before the click: the emoji goes in plain too', a
   page.box = 'my draft'; page.vanishAt = 3; // seen by the wait and the index, gone for the click's own look
   await send({ id: 'c1', title: 'T' }, 'Готово 🤖', { replace: 'my draft' });
   expect(page.sent).toEqual(['Готово 🤖']);
+});
+
+// The focus taken from the box (a dialog of Teams) after the text went in: nothing is typed or pressed elsewhere
+test("with the compose box's focus gone, nothing is typed anywhere else", async () => {
+  page.box = 'my draft'; page.steal = 'Better text';
+  await expect(send({ id: 'c1', title: 'T' }, 'Better text', { replace: 'my draft' })).rejects.toThrow('compose box lost the focus');
+  expect(page.blind).toEqual([]);
 });

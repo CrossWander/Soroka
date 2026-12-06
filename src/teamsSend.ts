@@ -47,8 +47,8 @@ async function ensureBoxFocus() {
   await focusBox();
   return boxFocused();
 }
-// Leaves nothing half-typed in the user's chat when sending is aborted.
-const clearBox = async () => { if (await ensureBoxFocus()) { await press('a', CTRL); await press('Delete'); } };
+// Leaves nothing half-typed in the user's chat when sending is aborted. false: the box has no focus, nothing was pressed.
+const clearBox = async () => { if (!(await ensureBoxFocus())) return false; await press('a', CTRL); await press('Delete'); return true; };
 // What the user has typed but not sent in the open chat ("Improve my text" reads it), without a quoted message's card.
 export const boxText = (): Promise<string> => run(b => {
   const box = document.querySelector(b) as HTMLElement | null;
@@ -126,7 +126,7 @@ export async function send(c: ChatRef, text: string, { replace, quote }: { repla
 }
 // the user's text as "Improve my text" read it, typed back plain, line by line (a new line is Shift+Enter, never Enter)
 async function putBack(text: string) {
-  await clearBox();
+  if (!(await clearBox())) return; // the focus elsewhere (a dialog of Teams): the keys would land there
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) { if (i) await press('Enter', SHIFT); if (lines[i]) await insertText(lines[i]); }
 }
