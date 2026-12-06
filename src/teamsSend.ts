@@ -24,14 +24,15 @@ async function typeLine(line: string) {
     const [code, id] = emoji;
     for (const ch of `:${code}`) await typeChar(ch);
     const offered = await waitFor(([s, id]) => [...document.querySelectorAll(s)].some(o => (o.querySelector('img')?.getAttribute('src') || '').includes(`/emoticons/${id}/`)), [SUGGESTION, id], 6000);
-    // the list can close between that look and the pick (seen 2026-12-03): then as when it never came
+    // the list can close between that look and the pick (seen 2026-12-03), at the index or at the click: then as when it
+    // never came. A click, never Enter: Enter without the list would send a half-typed message.
     const at = offered ? await suggestionIndex(id) : -1;
-    if (at < 0) {
+    const picked = at >= 0 && await click(SUGGESTION, at).then(() => true, (e: { status?: number }) => { if (e.status === 404) return false; throw e; });
+    if (!picked) {
       for (let i = 0; i <= code.length; i++) await press('Backspace'); // Teams no longer offers its picture: the plain emoji instead
       await insertText(part);
       continue;
     }
-    await click(SUGGESTION, at); // a click, never Enter: Enter without the list would send a half-typed message
     // the list stays ~0.9 s after the click, and while it is there Teams drops an Enter: the message would not go
     await waitFor(s => !document.querySelector(s), '#autocomplete-picker-list', 3000);
     await run(b => (document.querySelector(b) as HTMLElement | null)?.focus(), BOX);

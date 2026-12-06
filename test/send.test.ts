@@ -8,12 +8,12 @@ import { send } from '../src/teamsSend';
 
 const SUGGESTION = '#autocomplete-picker-list [role="option"]', HEADER = '[id^="chat-header-"]';
 const EMOJI: Record<string, string> = { robot: 'smilerobot', smile: 'smile' };
-let page: { box: string; selected: boolean; list: string[]; vanish: boolean; looks: number; garble: boolean; attached: boolean; sent: string[] };
+let page: { box: string; selected: boolean; list: string[]; vanishAt: number; looks: number; garble: boolean; attached: boolean; sent: string[] };
 
 const el = (x: number, extra: object = {}) => ({ scrollIntoView() {}, getBoundingClientRect: () => ({ x, y: 0, width: 0, height: 0 }), ...extra });
 const box = () => el(1000, { get innerText() { return page.box; }, focus() {}, querySelector: () => null, querySelectorAll: () => [] });
 const options = () => {
-  if (page.vanish && page.looks++ > 0) page.list = []; // shown to the first look only: gone by the time Soroka picks it
+  if (page.vanishAt && ++page.looks >= page.vanishAt) page.list = []; // gone from that look on (Soroka looks, finds, then clicks)
   return page.list.map((id, i) => el(i, { querySelector: () => ({ getAttribute: () => `https://x/emoticons/${id}/default/20_f.png` }) }));
 };
 const doc = {
@@ -43,10 +43,10 @@ async function command(method: string, p: any) {
 attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: async (code: string) => (0, eval)(code),
   debugger: { isAttached: () => true, attach() {}, sendCommand: command } } as never);
 Object.assign(globalThis, { document: doc });
-beforeEach(() => { page = { box: '', selected: false, list: [], vanish: false, looks: 0, garble: false, attached: false, sent: [] }; });
+beforeEach(() => { page = { box: '', selected: false, list: [], vanishAt: 0, looks: 0, garble: false, attached: false, sent: [] }; });
 
 test('the emoji list gone before the click: the emoji goes in plain and the message is sent', async () => {
-  page.box = 'my draft'; page.vanish = true;
+  page.box = 'my draft'; page.vanishAt = 2;
   await send({ id: 'c1', title: 'T' }, 'Готово 🤖', { replace: 'my draft' });
   expect(page.sent).toEqual(['Готово 🤖']);
 });
@@ -63,4 +63,10 @@ test('a refusal says which check stopped it, and the box is never touched', asyn
   page.box = 'my draft'; page.attached = true;
   await expect(send({ id: 'c1', title: 'T' }, 'Better text', { replace: 'my draft' })).rejects.toThrow('the compose box has a picture or a file, not sent');
   expect([page.box, page.sent]).toEqual(['my draft', []]);
+});
+
+test('the emoji list gone just before the click: the emoji goes in plain too', async () => {
+  page.box = 'my draft'; page.vanishAt = 3; // seen by the wait and the index, gone for the click's own look
+  await send({ id: 'c1', title: 'T' }, 'Готово 🤖', { replace: 'my draft' });
+  expect(page.sent).toEqual(['Готово 🤖']);
 });
