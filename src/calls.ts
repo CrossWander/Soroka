@@ -145,7 +145,7 @@ async function popOutCall(what: string) {
     if (netDone || netBusy || !settings.poorNetVideo) return;
     netBusy = true;
     try {
-      if (!(await teamsCalls.callNetBad(page).catch(() => false))) return;
+      if (!(await teamsCalls.callNetBad(page).catch(() => false)) || ended || win.isDestroyed()) return; // closed meanwhile
       if (!teamsCalls.handsOff({ now: Date.now(), inputAt: Math.max(keyAt, clickAt), focused: win.isFocused(), minimized: win.isMinimized() })) return;
       const r = await teamsCalls.setIncomingVideo(page, 'off').catch(e => `failed: ${errorText(e)}`);
       if (r === 'busy') return;
