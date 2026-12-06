@@ -248,7 +248,7 @@ export function login(id: string) {
   if (!p?.login || !exe) return;
   const line = [exe, ...p.login].map(a => `"${a}"`).join(' ');
   if (win) spawn('cmd.exe', ['/c', `start "${p.name}" cmd /k "${line}"`], { windowsVerbatimArguments: true, detached: true, stdio: 'ignore' }).unref();
-  else if (process.platform === 'darwin') spawn('osascript', ['-e', `tell application "Terminal" to do script "${line.replace(/"/g, '\\"')}"`], { detached: true, stdio: 'ignore' }).unref();
+  else if (process.platform === 'darwin') spawn('osascript', ['-e', `tell application "Terminal" to do script "${line.replace(/[\\"]/g, '\\$&')}"`], { detached: true, stdio: 'ignore' }).unref();
   else spawn('x-terminal-emulator', ['-e', exe, ...p.login], { detached: true, stdio: 'ignore' }).unref();
 }
 export const installPage = (id: string) => byId(id)?.install;
