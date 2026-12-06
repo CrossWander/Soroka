@@ -118,9 +118,11 @@ async function popOutCall(what: string) {
   // the page goes on in the chats window, with the chat, the text typed, its scroll, instead of closing with this window.
   // A click in the last 10 s before the end may be the hang-up itself: the one before it counts.
   // Taken out first, its call-window rules off once there: in the chats window, with no frame, Electron takes its drag areas again.
-  let keyAt = 0, clickAt = 0, clickBefore = 0, kept = false, ended = false;
+  let keyAt = 0, clickAt = 0, clickBefore = 0, pointerAt = 0, kept = false, ended = false; // pointerAt: moved or scrolled over it
   page.on('before-input-event', (_e, i) => { if (i.type === 'keyDown') keyAt = Date.now(); });
-  page.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseDown') { clickBefore = clickAt; clickAt = Date.now(); } });
+  page.on('before-mouse-event', (_e, m) => {
+    if (m.type === 'mouseDown') { clickBefore = clickAt; clickAt = Date.now(); } else if (m.type === 'mouseMove' || m.type === 'mouseWheel') pointerAt = Date.now();
+  });
   endCall = async () => {
     if (ended || win.isDestroyed()) return;
     ended = true;
@@ -139,14 +141,14 @@ async function popOutCall(what: string) {
   });
   // A weak connection (settings.poorNetVideo): the first time Teams marks it Bad in this call, others' video goes off and
   // a card says so, with a way back; once a call, whatever came of it, so video the user turned back on stays on.
-  // 'busy' (a menu open) and the user's hands on the window (handsOff) wait for the next look.
+  // 'busy' (a menu open) and the user's hands on the window (handsOff: a key, a click, the pointer) wait for the next look.
   let netDone = false, netBusy = false;
   const net = setInterval(async () => {
     if (netDone || netBusy || !settings.poorNetVideo) return;
     netBusy = true;
     try {
       if (!(await teamsCalls.callNetBad(page).catch(() => false)) || ended || win.isDestroyed()) return; // closed meanwhile
-      if (!teamsCalls.handsOff({ now: Date.now(), inputAt: Math.max(keyAt, clickAt), focused: win.isFocused(), minimized: win.isMinimized() })) return;
+      if (!teamsCalls.handsOff({ now: Date.now(), inputAt: Math.max(keyAt, clickAt, pointerAt), focused: win.isFocused(), minimized: win.isMinimized() })) return;
       const r = await teamsCalls.setIncomingVideo(page, 'off').catch(e => `failed: ${errorText(e)}`);
       if (r === 'busy') return;
       netDone = true;
