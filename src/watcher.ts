@@ -100,11 +100,15 @@ const mine = lastIsMine;
 function trackQuestions(chats: teams.Chat[]) {
   const today = /^\d{1,2}:\d{2}$/, before = JSON.stringify(state.asked);
   for (const c of chats) {
-    const q = (c.type === 'direct' || c.type === 'group') && !named(c, settings.muteFrom) ? askedText(c) : '';
+    const asks = (c.type === 'direct' || c.type === 'group') && !named(c, settings.muteFrom), q = asks ? askedText(c) : '';
+    // the drawn list's preview, cut ("…") before the "?" of the user's question still the last word: as it was
+    if (!q && asks && state.asked[c.id] && c.lastText === undefined && mine(c) && c.preview.endsWith('…')) continue;
     if (!q) { delete state.asked[c.id]; continue; } // answered, or the user's last word asks nothing
-    if (state.asked[c.id]?.text === q || !today.test(c.time)) continue;
-    const [h, m] = c.time.split(':').map(Number);
-    state.asked[c.id] = { title: c.title, text: q, at: new Date().setHours(h, m, 0, 0) };
+    const had = state.asked[c.id];
+    if (had?.text === q || !today.test(c.time)) continue;
+    const [h, m] = c.time.split(':').map(Number), at = new Date().setHours(h, m, 0, 0);
+    // the same question as the other source has it (the data's whole text, the list's cut one): its reminder stays done
+    state.asked[c.id] = { title: c.title, text: q, at, ...(had?.at === at && had.told ? { told: true } : {}) };
   }
   for (const [id, a] of Object.entries(state.asked)) if (Date.now() - a.at > 7 * 86_400_000) delete state.asked[id]; // a chat gone from the list
   if (JSON.stringify(state.asked) !== before) saveState();
