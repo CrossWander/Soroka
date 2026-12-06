@@ -161,7 +161,7 @@ async function sendDraft(n: string, text: string, quote = false) {
   } catch (e) {
     // the user's own words wait in this app's Teams window, not the Teams app they look at: the window opens on them
     const taken = !!(e as { boxTaken?: boolean }).boxTaken, err = taken ? new Error(t('err.boxTaken')) : e;
-    if (taken) openInTeams(d.chatId);
+    if (taken) { log('send refused:', errorText(e)); openInTeams(d.chatId); } // which check: the shown text covers them all
     d.error = errorText(err); d.failed = true;
     toast({ title: t('toast.notSent'), message: `${d.title}: ${d.error}`, tone: 'error', long: true, click: () => showDrafts(true) });
     throw err;
