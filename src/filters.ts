@@ -1,6 +1,6 @@
 // Which chats Soroka tells the user about (personal, @mentions, keywords, "Never from", "Only from"), what it keeps
 // from the AI ("Not to AI"), the quiet hours and the apps over the whole screen.
-import { settings, log, type Draft } from './base';
+import { settings, state, log, type Draft } from './base';
 import { t } from './i18n';
 import { inRange } from './schedule';
 import type * as teams from './teams';
@@ -20,9 +20,10 @@ export const notToAi = (title: string) => { if (aiSkipped(title)) throw Object.a
 export const forAi = (msgs: teams.Message[]) => msgs.filter(m => m.mine || !skippedAuthor(m.author))
   .map(m => (m.replyTo && skippedAuthor(m.replyTo) ? { ...m, replyTo: undefined, quote: undefined } : m));
 export const hhmm = () => new Date().toTimeString().slice(0, 5);
-// Quiet hours may cross midnight (22:00–08:00); "Do not disturb" in Teams counts too when the setting says so.
+// Quiet hours may cross midnight (22:00–08:00); "Do not disturb" in Teams counts too when the setting says so, and the hour
+// from the tray (state.quietUntil).
 let teamsDnd = false; // read from the page on every look at the chat list
-export const quiet = () => (settings.quietDnd && teamsDnd) || inRange(settings.quietFrom, settings.quietTo, hhmm());
+export const quiet = () => (settings.quietDnd && teamsDnd) || Date.now() < state.quietUntil || inRange(settings.quietFrom, settings.quietTo, hhmm());
 // ponytail: "Do not disturb" (and presenting) by the words of a ru/uk/en Teams; another UI language never reads as busy
 export const setDnd = (status: string) => { teamsDnd = /не беспокоить|не турбувати|do not disturb|презент|presenting/i.test(status); };
 // A game, a video or a presentation over the whole screen, by Windows' own test for holding its notifications

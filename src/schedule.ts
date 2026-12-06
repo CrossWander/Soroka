@@ -1,6 +1,6 @@
 // The status schedule's arithmetic (settings statusWindows; presence.ts sets the status): which window piece is in force
-// now, and whether Teams' own label shows a status Teams set by itself. Type imports only: the tests and the main process
-// share it.
+// now, and whether Teams' own label shows a status Teams set by itself; and until when Soroka is quiet, for the tray. Type
+// imports only: the tests and the main process share it.
 import type { StatusCategory, StatusWindow } from './shared/settings';
 export type { StatusCategory } from './shared/settings';
 
@@ -13,9 +13,18 @@ export type Piece = { status: StatusCategory; start: Date; end: Date; key: strin
 export const inRange = (a: string, b: string, now: string): boolean =>
   !!a && !!b && a !== b && (a < b ? now >= a && now < b : now >= a || now < b);
 
-const hhmm = (d: Date) => d.toTimeString().slice(0, 5);
+export const hhmm = (d: Date) => d.toTimeString().slice(0, 5);
 const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const atTime = (d: Date, t: string, plusDays = 0) => { const [h, m] = t.split(':').map(Number); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + plusDays, h, m); };
+
+// Until when Soroka is quiet, for the tray: the tray's hour (until, ms; it runs while until > now) and the quiet hours
+// from–to (as inRange; once past `to` they end tomorrow); the later end when both run, null when neither. Teams' "Do not
+// disturb" is not here: it has no end.
+export function quietState(now: Date, until: number, from: string, to: string): { till: Date | null; hour: boolean } {
+  const t = hhmm(now), hour = until > now.getTime();
+  const ends = [...(hour ? [until] : []), ...(inRange(from, to, t) ? [atTime(now, to, t >= to ? 1 : 0).getTime()] : [])];
+  return { till: ends.length ? new Date(Math.max(...ends)) : null, hour };
+}
 
 function piece({ days, from, to, status }: StatusWindow, now: Date): Piece | null {
   if (!status || !from || !to) return null;

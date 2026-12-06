@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { inRange, statusWindow, autoStatus, due, holdNudge } from '../src/schedule';
+import { inRange, statusWindow, autoStatus, due, holdNudge, quietState } from '../src/schedule';
 import type { StatusWindow } from '../src/shared/settings';
 
 const W = (days: number[], from: string, to: string, status: StatusWindow['status']): StatusWindow => ({ days, from, to, status });
@@ -85,4 +85,19 @@ test('holdNudge: Soroka keeps the user available except inside a piece it has se
   expect(holdNudge(null, [])).toBe(false);
   expect(holdNudge(lunch, [])).toBe(false); // not set yet, or never to be (08:40, a meeting): still available
   expect(holdNudge(lunch, [lunch.key])).toBe(true);
+});
+test('quietState: the hour, the quiet hours, the later end; the hour running out inside the quiet hours', () => {
+  const ms = (h: number, m = 0, d = 4) => at(h, m, d).getTime();
+  const end = (now: Date, until: number, from = '', to = '') => quietState(now, until, from, to).till?.getTime() ?? null;
+  expect(end(at(15), ms(16))).toBe(ms(16)); // the hour only
+  expect(end(at(15), ms(14))).toBeNull(); // an hour over, no quiet hours
+  expect(end(at(12, 30), 0, '12:00', '13:00')).toBe(ms(13));
+  expect(end(at(23), 0, '19:00', '09:00')).toBe(ms(9, 0, 5)); // past midnight: the next morning
+  expect(end(at(8), 0, '19:00', '09:00')).toBe(ms(9));
+  expect(end(at(22, 40), ms(23, 30), '22:00', '09:00')).toBe(ms(9, 0, 5)); // both: the later
+  expect(end(at(8, 40), ms(9, 30), '22:00', '09:00')).toBe(ms(9, 30));
+  expect(end(at(15), 0, '19:00', '09:00')).toBeNull();
+  // the hour ends at 23:30 inside 22:00–09:00: the tooltip's end stays, the item turns back at 23:30 itself
+  expect(quietState(at(23, 29), ms(23, 30), '22:00', '09:00')).toEqual({ till: at(9, 0, 5), hour: true });
+  expect(quietState(at(23, 30), ms(23, 30), '22:00', '09:00')).toEqual({ till: at(9, 0, 5), hour: false });
 });

@@ -23,7 +23,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 
 **Notifications**
 - Cards for personal messages, @mentions and keywords, also in group chats; "Every message in group chats" brings all of a group's. Mentions in channels come from Teams' Activity feed.
-- Filters: «Only from», «Never from» and quiet hours. Messages that arrive in quiet hours are announced when the quiet hours end.
+- Filters: «Only from», «Never from», quiet hours and «Quiet for an hour» in the tray menu. Messages that arrive while it is quiet are announced when the quiet ends; calls always come.
 - Reminders. A message that is still unanswered comes back after a set time, and a question of yours that got no reply can be followed up in one click.
 - Optionally, the AI sorts incoming messages. What needs you comes at once; the rest comes as one card an hour.
 

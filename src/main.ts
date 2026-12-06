@@ -27,6 +27,7 @@ import { models, usable, modelFor, aiInfo, aiReady, mode, refreshAi, explainAi, 
 import { showSummary, summaryRuns, windowSummary, NONE, windowRequest, askFrom } from './summary';
 import { quickReplies, suggestHere, improveHere } from './drafts';
 import { tick, startTimer, activityNow } from './watcher';
+import { quietState, hhmm } from './schedule';
 import './update';
 import './guide';
 import './agentuse';
@@ -108,6 +109,28 @@ export let status: 'starting' | 'login' | 'ready' | 'call' = 'starting'; // call
 export let quitting = false;
 
 let lastTray = '';
+// Soroka's quiet in the tray: the tooltip says till when (the later end of the hour and the quiet hours); the item is
+// «Тиша на годину», or «Закінчити годину тиші (до …)» while the hour runs. Each label has its own action: the menu is
+// redrawn at most once a minute, and a stale «Закінчити» clicked after the hour ran out ends nothing.
+let lastQuiet = '';
+function quietLook() {
+  const { till, hour } = quietState(new Date(), state.quietUntil, settings.quietFrom, settings.quietTo);
+  return { tip: till ? t('tray.quietTill', { time: hhmm(till) }) : '', hour };
+}
+function startQuietHour() {
+  state.quietUntil = Date.now() + 60 * 60_000;
+  saveState();
+  log('quiet hour: till', hhmm(new Date(state.quietUntil)));
+  refreshTray();
+}
+// What waited comes now, in one card (watcher.ts remind) — unless the quiet hours still run: then at their end
+function endQuietHour() {
+  state.quietUntil = 0;
+  saveState();
+  log('quiet hour: off');
+  refreshTray();
+  void tick();
+}
 export function refreshTray() {
   if (!tray) return;
   const count = pending().length;
@@ -116,7 +139,8 @@ export function refreshTray() {
   // like Teams: a red badge with the number of messages waiting for an answer; "!" when sign-in is needed
   const look = { grey: status === 'starting' || status === 'login', badge: status === 'login' || signInAsked ? '!' : count ? (count > 9 ? '9+' : String(count)) : undefined };
   if (JSON.stringify(look) !== lastTray) { lastTray = JSON.stringify(look); tray.setImage(image(16, look)); }
-  tray.setToolTip(`Soroka · ${head}${count ? t('tray.waiting', { n: count }) : ''}`);
+  const hush = quietLook(); lastQuiet = JSON.stringify(hush);
+  tray.setToolTip(`Soroka · ${head}${count ? t('tray.waiting', { n: count }) : ''}${hush.tip}`);
   tray.setContextMenu(Menu.buildFromTemplate([
     ...(signInAsked ? [{ label: t('tray.signIn'), click: () => signIn() }, { type: 'separator' as const }] : []),
     { label: t('tray.open'), click: showTeams },
@@ -125,6 +149,7 @@ export function refreshTray() {
     { label: t('tray.recent'), submenu: recent.length // a toast missed is still here
       ? recent.map(r => ({ label: `${new Date(r.at).toTimeString().slice(0, 5)}  ${r.title}`.slice(0, 80), click: r.click, enabled: !!r.click }))
       : [{ label: t('tray.none'), enabled: false }] },
+    hush.hour ? { label: t('tray.quietOff', { time: hhmm(new Date(state.quietUntil)) }), click: endQuietHour } : { label: t('tray.quietHour'), click: startQuietHour },
     { label: t('tray.settings'), click: () => showSettings() },
     { label: t('tray.guide'), click: () => showSettings('guide') },
     { label: t('tray.reload'), click: () => ACTIONS.refresh() }, // F5 in the window; "Soroka ▾" had it before
@@ -755,6 +780,7 @@ app.whenReady().then(async () => {
   await serial(() => connect(true));
   if (firstRun) showSettings('guide'); // after the sign-in: over the Teams page they would hide its sign-in form
   startTimer();
+  setInterval(() => { if (JSON.stringify(quietLook()) !== lastQuiet) refreshTray(); }, 60_000); // the hour's end, the quiet hours' start and end
   const count = pending().length;
   if (count) toast({ title: t('toast.waiting', { n: count }), message: t('toast.leftOver'), long: true, click: () => showDrafts(true) });
 }).catch(e => log('start:', e.stack));
