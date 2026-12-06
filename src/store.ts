@@ -32,17 +32,22 @@ export const chats = (): Promise<teams.Chat[] | null> => call(async () => toChat
 
 // The chats every reader works from: Teams' local data, all of them (not only the 25 the list draws), a chat it disagrees on
 // with the drawn list (unread, a mention) as drawn; no data: the drawn list. The two update a moment apart, either first: a
-// new disagreement is logged and told to onDiffer (one more look soon); the same one again is only counted (self-check
-// line), so a chat that stays apart (seen 2026-12-04: one group, 6 hours) no longer brings a look every 2 s.
-let disagree = 0, lastDispute = '';
+// new disagreement is logged once; the watcher (onDiffer: one more look soon) gets LOOKS of them while it lasts, whoever read
+// it first, and then only the count goes on (self-check line), so a chat that stays apart (seen 2026-12-04: one group,
+// 6 hours) no longer brings a look every 2 s.
+const LOOKS = 3;
+let disagree = 0, logged = '', looked = '', looks = 0;
 export const disagreements = () => disagree;
 export async function readChats(onDiffer?: () => void): Promise<teams.Chat[]> {
   const screen = await teams.chatList(), data = await chats();
-  const key = data ? disputeKey(screen, data) : '', again = key === lastDispute;
-  lastDispute = key;
-  if (!key) return data ?? screen;
+  const key = data ? disputeKey(screen, data) : '';
+  if (!key) { logged = looked = ''; return data ?? screen; }
   disagree++;
-  if (!again) { log(`store disagrees: ${compareChats(screen, data!).join(', ')}`); onDiffer?.(); }
+  if (key !== logged) { logged = key; log(`store disagrees: ${compareChats(screen, data!).join(', ')}`); }
+  if (onDiffer) {
+    if (key !== looked) { looked = key; looks = 0; }
+    if (looks++ < LOOKS) onDiffer();
+  }
   return mergeChats(screen, data!);
 }
 
