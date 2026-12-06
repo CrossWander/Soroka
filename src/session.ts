@@ -94,9 +94,14 @@ export const flushSession = () => { const ses = session.fromPartition('persist:t
 const MICROSOFT = /^https:\/\/([\w-]+\.)*(microsoft\.com|microsoft365\.com|office\.com|office365\.com|sharepoint\.com|live\.com|cloud\.microsoft)\//;
 export const PLAIN: Electron.BrowserWindowConstructorOptions = { frame: true, transparent: false, alwaysOnTop: false, skipTaskbar: false, fullscreen: false,
   kiosk: false, titleBarStyle: 'default', icon: APP_ICON, autoHideMenuBar: true };
+const refusedLinks = new Set<string>();
 function openWindow({ url }: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse {
   if (/^https:\/\/login\.(microsoftonline|live)\.com\//.test(url)) return { action: 'allow', overrideBrowserWindowOptions: PLAIN };
-  if (!/^https?:\/\//.test(url)) { log(`link refused: ${url.split(':')[0]}:`); return { action: 'deny' }; }
+  if (!/^https?:\/\//.test(url)) {
+    const scheme = url.split(':')[0]; // once a run each, 20 at most: a page may try one in a loop, or make new ones up
+    if (refusedLinks.size < 20 && !refusedLinks.has(scheme)) { refusedLinks.add(scheme); log(`link refused: ${scheme}:`); }
+    return { action: 'deny' };
+  }
   // Teams' own windows (a meeting's content, an app, its pages) stay in the app with its session, as in the Teams app
   if (settings.links === 'browser' && !TEAMS_PAGE.test(url) && !(MICROSOFT.test(url) && /[?&]login_hint=/.test(url))) { void shell.openExternal(url); return { action: 'deny' }; }
   return { action: 'allow', overrideBrowserWindowOptions: { ...PLAIN, width: 1200, height: 820 } };
