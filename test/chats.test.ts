@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { recentChats, mergeChats, disputeKey, compareChats, askedText, lastIsMine } from '../src/storeMap';
+import { recentChats, mergeChats, disputeKey, compareChats, askedText, lastIsMine, toChats } from '../src/storeMap';
 import type { Chat } from '../src/teams';
 
 const DAY = 86_400_000, now = Date.UTC(2026, 11, 3, 12);
@@ -49,4 +49,13 @@ test('a question of the user: whole from the data, the preview only from the dra
   expect(askedText({ ...chat(1), preview: 'Вы: идём?' })).toBe('идём?');
   expect(askedText({ ...chat(1), unread: true, preview: 'Вы: идём?' })).toBe(''); // anyone can be named "Вы"; the user's own leaves it read
   expect([lastIsMine({ ...chat(1), lastMine: true, preview: 'Ви: так' }), lastIsMine({ ...chat(1), preview: 'Ви: так' }), lastIsMine({ ...chat(1), preview: 'так' })]).toEqual([true, true, false]);
+});
+
+// Teams keeps no preview for some chats (loaded by its startup jobs): the list is built from the message, and a group's
+// then names its author as the drawn list does ("Name: …"), so the "Not to AI" people are known by it (filters.authorOf)
+test("a group chat with no stored preview names the last message's author", () => {
+  const sc = { id: '19:g@thread.v2', type: 'Chat', title: 'Команда', preview: '', memberIds: [], lastId: '5', lastAt: now, lastFrom: '8:orgid:b',
+    lastFromName: 'Іван Петренко', lastText: 'секретний текст', lastKind: 'RichText/Html', horizon: 9, mentionsMe: false };
+  const [group, direct] = toChats({ me: '8:orgid:a', chats: [sc, { ...sc, id: '8:orgid:a_8:orgid:b@unq.gbl.spaces', title: 'Іван Петренко' }] }, now);
+  expect([group.preview, direct.preview]).toEqual(['Іван Петренко: секретний текст', 'секретний текст']);
 });
