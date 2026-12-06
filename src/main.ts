@@ -438,7 +438,7 @@ export const inChat = async <T>(chatId: string | undefined, fn: (before?: string
   return serial(async () => {
     const before = await teams.currentChatId().catch(() => undefined);
     const covered = !!before && !(await teams.leftOff().catch(() => ({ id: before }))); // leftOff: none under the cover
-    try { return await fn(before); } finally {
+    try { return await teams.keepLeft(() => fn(before)); } finally { // the chat it opens is not where the user was (calls)
       if (before && before !== chatId) await teams.openChat({ id: before, title: before }).catch(e => log('restore chat:', errorText(e)));
       if (covered && !windowInUse()) await teamsUi.pickHint(onWatch()).catch(() => {});
     }

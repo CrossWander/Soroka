@@ -435,17 +435,29 @@ export async function openAt(c: ChatRef, mid?: string) {
 // newest messages, where Teams opens a chat itself). None under Soroka's "select a chat" (teamsUi.pickHint).
 export type LeftOff = { id: string; spot?: { mid: string; at: number } };
 // The last one found stands in for a while (leftBefore): a call takes the page to its stage before the call window asks.
-let lastLeft: { left: LeftOff; at: number } | undefined;
-export const leftBefore = (now: number) => (lastLeft && now - lastLeft.at < 120_000 ? lastLeft.left : undefined);
+// Under the cover there is none to stand in; while Soroka works in a chat of its own (keepLeft: main.ts inChat) the user's
+// stays, however long the work takes.
+let lastLeft: { left: LeftOff; at: number } | undefined, kept = 0;
+export const leftBefore = (now: number) => (lastLeft && (kept || now - lastLeft.at < 120_000) ? lastLeft.left : undefined);
+export async function keepLeft<T>(fn: () => Promise<T>): Promise<T> {
+  kept++;
+  try { return await fn(); } finally { kept--; }
+}
+// 'covered' is said in so many words: a page's undefined may come back as null
 export const leftOff = (): Promise<LeftOff | undefined> => run(h => {
-  const id = !document.documentElement.hasAttribute('data-soroka-pick') && document.querySelector(h)?.id.replace('chat-header-', '');
+  if (document.documentElement.hasAttribute('data-soroka-pick')) return 'covered';
+  const id = document.querySelector(h)?.id.replace('chat-header-', '');
   if (!id) return undefined;
   const v = document.querySelector('[data-tid="message-pane-list-viewport"]');
   if (!v || v.scrollHeight - v.scrollTop - v.clientHeight < 50) return { id };
   const top = v.getBoundingClientRect().top;
   const m = [...v.querySelectorAll<HTMLElement>('[data-tid="chat-pane-message"][data-mid]')].find(e => e.getBoundingClientRect().top >= top);
   return { id, spot: m && { mid: m.dataset.mid, at: Math.round(m.getBoundingClientRect().top - top) } };
-}, HEADER).then((l: LeftOff | undefined) => { if (l) lastLeft = { left: l, at: Date.now() }; return l; });
+}, HEADER).then((l: LeftOff | 'covered' | null | undefined) => {
+  if (l === 'covered') { if (!kept) lastLeft = undefined; return undefined; }
+  if (l && !kept) lastLeft = { left: l, at: Date.now() };
+  return l ?? undefined;
+});
 // Back there: Teams opens a chat at its newest messages and loads older ones as the view nears the top, so it goes up
 // until the message is there (a few loads), then puts it where it was. stop: the user went on (a click or key of theirs),
 // then theirs stays and it says false.
