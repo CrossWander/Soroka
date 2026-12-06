@@ -65,7 +65,8 @@ function remind() {
   const hushed = waiting().filter(([, d]) => d.hushed);
   for (const [, d] of hushed) { delete d.hushed; d.at = Date.now(); } // "still waiting for your answer" counts from now, not from the night
   if (hushed.length === 1) announce(hushed[0][0]);
-  else if (hushed.length) toast({ title: t('toast.hushed', { n: hushed.length }), message: [...new Set(hushed.map(([, d]) => d.title))].join(', '), tone: 'accent', long: true, click: () => showDrafts(true) });
+  else if (hushed.length) toast({ title: t('toast.hushed', { n: hushed.length }), message: [...new Set(hushed.map(([, d]) => d.title))].join(', '), tone: 'accent', long: true,
+    actions: [{ label: `📝 ${t('act.summary')}`, run: () => showSummary('!') }], click: () => showDrafts(true) });
   if (hushed.length) saveState();
   for (const [n, d] of waiting()) {
     if (d.remindAt && d.remindAt <= Date.now()) { delete d.remindAt; d.reminded = d.back = true; draftsChanged(); announce(n, t('toast.snoozed')); continue; } // not "awaiting" right after
