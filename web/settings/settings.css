@@ -18,10 +18,10 @@ nav button { border: 0; background: transparent; text-align: left; padding: 7px 
 nav button:hover { background: var(--hover); }
 nav button[aria-current="true"] { background: var(--sel); font-weight: 600; }
 nav button[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--accent); }
-/* the right: one scroll area as wide as the column, its bar by the settings; the wheel over the rest of the window scrolls it too */
-.pane { flex: 0 1 auto; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
-.filler { flex: 1; }
-.inner { width: 700px; max-width: 100%; box-sizing: border-box; padding: 16px 22px 12px; flex: 1; }
+/* the right: one scroll area to the window's edge, its bar's room kept (a section taller than the window moves nothing
+   sideways); the column by the menu, as wide as the window lets it, up to 1000 px */
+.pane { flex: 1; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; display: flex; flex-direction: column; }
+.inner { max-width: 1000px; box-sizing: border-box; padding: 16px 22px 12px; flex: 1; }
 header { display: flex; align-items: center; margin-bottom: 10px; }
 h2 { font-size: 20px; font-weight: 600; margin: 0; }
 .intro { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
@@ -60,12 +60,10 @@ section > h3.sec { font-size: 15px; font-weight: 600; margin: 18px 0 2px; }
 input.wide { width: 260px; }
 textarea[name="quickReplies"] { height: 112px; } /* all five phrases in sight */
 label.row { cursor: pointer; }
-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 12px; padding: 8px 22px 14px; width: 700px; max-width: 100%; box-sizing: border-box; }
+footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 12px; padding: 8px 22px 14px; max-width: 1000px; box-sizing: border-box; }
 /* a narrow window: the sections above, the controls under their names */
 @media (max-width: 640px) {
   .shell { flex-direction: column; }
-  .pane { flex: 1; }
-  .filler { display: none; }
   nav { width: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
   nav h1 { display: none; }
   #find { flex: 1 0 100%; margin: 0 0 4px; } /* the search a line of its own over the sections */

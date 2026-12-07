@@ -89,6 +89,5 @@ setInterval(refresh, 3000);
       </div>
       <footer><span><span id="about">{{ about }}</span> · <button class="link" id="diagCopy" @click="copy">{{ t('set.diagCopy') }}</button></span><span id="status">{{ state.footer }}</span></footer>
     </div>
-    <div class="filler" @wheel.passive="e => pane?.scrollBy(0, e.deltaY)"></div>
   </div>
 </template>

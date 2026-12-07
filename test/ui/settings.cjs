@@ -2,7 +2,7 @@
 // (lib.cjs), the built page by default. Fields by [name], everything else by its visible text.
 const { run } = require('./lib.cjs');
 
-run('dist/ui/settings/index.html', `document.documentElement.classList.contains('ready')`, ({ T, sleep, js, load, shown, calls, key, check, typeIn }) => {
+run('dist/ui/settings/index.html', `document.documentElement.classList.contains('ready')`, ({ T, sleep, js, load, shown, calls, key, check, typeIn, size }) => {
 const sets = async () => (await calls()).filter(c => c[0] === 'settings:set').map(c => c[1]);
 const type = (name, text) => typeIn(`[name="${name}"]`, text);
 const unfold = async name => { await js(`__find(${JSON.stringify(T(name))}).click()`); await sleep(150); }; // a folded row (Fold.vue) opened by its name
@@ -43,13 +43,20 @@ return {
     check('esc: Esc closes', (await calls()).some(c => c[0] === 'settings:close'));
   },
   async column() {
+    // the scroll area's right edge and inner width, the column's left edge and width
+    const box = () => js(`(p => { const i = document.querySelector('.inner').getBoundingClientRect(); return [p.getBoundingClientRect().right, p.clientWidth, i.left, i.width]; })(document.querySelector('.pane'))`);
     await load();
-    const [right, inner] = await js(`[document.querySelector('.pane').getBoundingClientRect().right, document.querySelector('.inner').getBoundingClientRect().right]`);
-    check('column: the scroll area ends by the column, not at the window edge', right - inner <= 20 && right < 980, `${right} ${inner}`);
+    const short = await box();
+    check('column: the scroll area reaches the window edge, the column by the menu', short[0] === 1000 && short[2] === 220, JSON.stringify(short));
     await load('status', { settings: { statusWindows: Array.from({ length: 10 }, () => ({ days: [1], from: '10:00', to: '11:00', status: '' })) } }); // taller than the window
     await unfold('set.statusSchedule');
-    await js(`document.querySelector('.filler').dispatchEvent(new WheelEvent('wheel', { deltaY: 200, bubbles: true }))`); await sleep(200);
-    check('column: the wheel over the empty part scrolls it', (await js(`document.querySelector('.pane').scrollTop`)) > 0);
+    const tall = await box();
+    check('column: a section taller than the window moves nothing sideways', JSON.stringify(tall) === JSON.stringify(short), `${JSON.stringify(short)} ${JSON.stringify(tall)}`);
+    await size(1400, 900);
+    await load();
+    const wide = await box();
+    await size(1000, 1000);
+    check('column: a wide window widens the column to 1000 px, by the menu', wide[0] === 1400 && wide[2] === 220 && wide[3] === 1000, JSON.stringify(wide));
     check('column: no ✕', !(await js(`!!document.querySelector('[title=${JSON.stringify(T('toast.close'))}]')`)));
   },
   async at() {
@@ -252,7 +259,10 @@ return {
     const vis = sel => js(`(e => !!e && e.checkVisibility())(document.querySelector(${JSON.stringify(sel)}))`);
     await load('status');
     check('folds: the schedule opens folded, its summary «вимкнено»', !(await vis('[name="statusWindows.0.from"]')) && await shown(T('set.off')));
+    const head = () => js(`[...document.querySelector('[data-sec="status"] .fold-head').querySelectorAll('*')].map(e => JSON.stringify(e.getBoundingClientRect())).join()`);
+    const folded = await head();
     await unfold('set.statusSchedule');
+    check('folds: opening leaves its head as it was, the short note in it', folded === await head() && await shown(T('set.statusScheduleShort')));
     const open = await vis('[name="statusWindows.0.from"]');
     await sleep(3500); // a status refresh: a show round
     const kept = await vis('[name="statusWindows.0.from"]');

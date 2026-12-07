@@ -32,6 +32,7 @@ function run(page, ready, make) {
     emit: (event, payload) => js(`__stub.emit(${JSON.stringify(event)}, ${JSON.stringify(payload ?? null)})`),
     // a real edit: focus, select, insertText (change fires on blur)
     typeIn: async (selector, text) => { await js(`(e => { e.focus(); e.select?.(); })(document.querySelector(${JSON.stringify(selector)}))`); await win.webContents.insertText(text); },
+    size: async (width, height) => { win.setContentSize(width, height); await sleep(200); }, // the window's; 1000×1000 to start
     key: async (keyCode, modifiers = []) => { win.webContents.focus(); for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode, modifiers }); await sleep(200); },
     check: (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` ${detail}`}`); if (!ok) failed++; },
   };
