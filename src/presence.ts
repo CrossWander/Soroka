@@ -3,16 +3,16 @@
 // while the computer is in use, the way Teams desktop goes ('', the default), or always ('always'). A status the user set
 // in Teams by hand wins over both: Teams keeps it until it expires. Only on the weekdays ticked (settings.presenceDays): on
 // the others Soroka leaves the status to Teams.
-// The status schedule (settings statusWindows, each on its own days; schedule.ts): at a window's start Soroka sets its status through Teams'
-// Duration panel until the window's end, which Teams' server keeps. Once per window piece (state.statusSet); only while Teams
-// shows a status of its own (Available, Away: a meeting, a call, Busy or the user's own stays); never under the user's hands;
-// a piece found over 30 minutes late only once the computer is left (switched on at 08:40 in 19:00–09:00, the day does not
-// start Offline). Inside a piece set (or given up on) no nudge: if setting failed, Teams' own Away rather than a fake Available.
+// The status schedule (settings statusWindows, each on its own calendar days; schedule.ts): the window piece in force by the
+// computer's clock, however late, is set through Teams' Duration panel until its end at the nearest half hour, which Teams'
+// server keeps. Once per window piece (state.statusSet); only while Teams shows a status of its own (Available, Away: a
+// meeting, a call, Busy or the user's own stays); never under the user's hands. Inside a piece set (or given up on) no
+// nudge: if setting failed, Teams' own Away rather than a fake Available.
 import { app, powerMonitor } from 'electron';
 import { settings, state, saveState, serial, log, errorText } from './base';
 import { status, windowInUse, teamsWin } from './main';
 import { nudgePresence, myStatus, setStatusUntil } from './teams';
-import { statusWindow, autoStatus, statusWord, due, holdNudge, type Piece } from './schedule';
+import { statusWindow, autoStatus, statusWord, due, holdNudge, slotEnd, hhmm, type Piece } from './schedule';
 import { quiet } from './filters';
 import { toast } from './toast';
 import { t } from './i18n';
@@ -33,8 +33,9 @@ async function scheduled(p: Piece) {
       if (!autoStatus(await myStatus())) return; // the next minute looks again, to the piece's end
       state.statusSet = [...state.statusSet, p.key].slice(-6); // marked before the clicks, as the digest is
       saveState();
-      await setStatusUntil(p.status, p.end);
-      log(`status: ${p.status} until ${p.end.toTimeString().slice(0, 5)}`);
+      const end = slotEnd(p.end);
+      await setStatusUntil(p.status, end);
+      log(`status: ${p.status} until ${hhmm(end)}`);
     });
   } catch (e) {
     const n = (tries.get(p.key) ?? 0) + 1, step = (e as { step?: string }).step;
@@ -61,7 +62,7 @@ setInterval(() => {
   const now = new Date(), piece = statusWindow(settings.statusWindows, now);
   if (status === 'ready') void myStatus().then(statusWord).then(w => { if (w !== shown) { shown = w; log(`teams status: ${w || '?'}`); } }, () => {});
   if (piece) void scheduled(piece);
-  if (!settings.presenceDays.includes(now.getDay()) || holdNudge(piece, state.statusSet) || status !== 'ready'
+  if (!settings.presenceDays.includes(now.getDay()) || holdNudge(piece, state.statusSet, now.getTime()) || status !== 'ready'
     || (settings.presence !== 'always' && powerMonitor.getSystemIdleState(60) !== 'active')) return;
   nudgePresence().catch(() => {}); // reloading: the next minute tries again
 }, 60_000);

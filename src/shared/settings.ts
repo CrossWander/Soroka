@@ -8,7 +8,7 @@ type Choice<V extends string> = { value: V; key?: string; label?: string }; // k
 type Ai = 'ready' | 'on'; // hidden without a ready AI (data-ai), or while "Do not use AI" is on (data-ai-on)
 // Teams' status categories the schedule may set (schedule.ts, teams.ts STATUS_AT), as its Duration panel names them
 export type StatusCategory = 'BeRightBack' | 'Away' | 'Offline' | 'DoNotDisturb';
-// A window of the status schedule: the weekdays it starts on (JavaScript's: 0 Sunday … 6 Saturday), its times (HH:MM or
+// A window of the status schedule: the weekdays it applies on (JavaScript's: 0 Sunday … 6 Saturday), its times (HH:MM or
 // '': off) and the status ('': off)
 export type StatusWindow = { days: number[]; from: string; to: string; status: '' | StatusCategory };
 export const WINDOWS_MAX = 10;
