@@ -48,13 +48,16 @@ setInterval(refresh, 3000);
     <div class="pane" id="pane" ref="pane">
       <div class="inner">
         <header><h2 id="secTitle">{{ title }}</h2><button id="close" :title="t('toast.close')" @click="close">✕</button></header>
-        <section v-for="s in SECTIONS" :key="s.id" :hidden="s.id !== current">
+        <section v-for="s in SECTIONS" :key="s.id" :data-sec="s.id" :hidden="s.id !== current">
           <p v-if="s.intro" class="intro">{{ t(s.intro) }}</p>
-          <div class="group">
-            <template v-for="r in s.rows" :key="typeof r === 'string' ? r : r.custom">
-              <SettingRow v-if="typeof r === 'string'" :k="r" />
-              <component v-else :is="CUSTOM[r.custom]" :hidden="hiddenFor(r.ai ?? (SCHEMA as Record<string, Entry>)[r.custom]?.ai)" />
-            </template>
+          <div v-for="(g, i) in s.groups" :key="i" class="block">
+            <h3 v-if="g.title">{{ t(g.title) }}</h3>
+            <div class="group">
+              <template v-for="r in g.rows" :key="typeof r === 'string' ? r : r.custom">
+                <SettingRow v-if="typeof r === 'string'" :k="r" />
+                <component v-else :is="CUSTOM[r.custom]" :hidden="hiddenFor(r.ai ?? (SCHEMA as Record<string, Entry>)[r.custom]?.ai)" />
+              </template>
+            </div>
           </div>
         </section>
       </div>

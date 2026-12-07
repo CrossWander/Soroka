@@ -59,6 +59,32 @@ return {
     await sleep(200);
     check('nav: a section on the left opens on the right', (await js(`document.querySelector('h2')?.textContent`)) === T('set.sec.teams') && await shown(T('set.diag')));
   },
+  async sections() {
+    await load();
+    const nav = await js(`[...document.querySelectorAll('nav button')].map(b => b.textContent.trim())`);
+    check('sections: eight, in order', JSON.stringify(nav) === JSON.stringify(['general', 'status', 'notify', 'calls', 'replies', 'summary', 'ai', 'teams'].map(s => T(`set.sec.${s}`))), JSON.stringify(nav));
+    await load('notify');
+    check('sections: the reminders are under «Сповіщення»', !!(await js(`!!document.querySelector('section[data-sec="notify"] [name="remindAfter"]')`)));
+    await load('status');
+    check('sections: «Статус» has the presence and the schedule', !!(await js(`!!document.querySelector('section[data-sec="status"] [name="presence"]') && !!document.querySelector('section[data-sec="status"] [data-days="statusWindows.0"]')`)));
+    await load('calls');
+    check('sections: «Дзвінки» has the weak-connection switch', await js(`document.querySelector('section[data-sec="calls"] [name="poorNetVideo"]')?.checked === true`));
+  },
+  async groups() {
+    const heads = () => js(`[...document.querySelectorAll('section:not([hidden]) .block')].filter(b => b.checkVisibility()).map(b => b.querySelector('h3')?.textContent ?? '')`);
+    await load('notify');
+    const all = await heads();
+    check('groups: «Сповіщення» in its groups', JSON.stringify(all) === JSON.stringify(['', T('set.grp.from'), T('set.grp.when'), T('set.sec.remind'), T('set.sec.ai')]), JSON.stringify(all));
+    await load('notify', { status: { ready: false } });
+    check('groups: no ready AI hides the «ШІ» group with its heading', !(await heads()).includes(T('set.sec.ai')), JSON.stringify(await heads()));
+    await load('ai', { settings: { aiOff: true } });
+    const off = await heads();
+    check('groups: «Не використовувати ШІ» hides the group left empty («Агент»)', !off.includes(T('set.agent')) && off.includes(T('set.models')), JSON.stringify(off));
+  },
+  async modelNames() {
+    await load('ai');
+    check('modelNames: the two models by their use', await shown(T('set.modelReplies')) && await shown(T('set.modelSummary')));
+  },
   async aiReady() {
     await load('notify');
     const on = await shown(T('set.triage'));
@@ -161,11 +187,11 @@ return {
     check('fullScreen: the full-screen row shows its value', (await js(`document.querySelector('[name="fullScreen"]').value`)) === 'urgent' && await shown(T('set.fullScreen')));
   },
   async statusSchedule() {
-    await load();
+    await load('status');
     const row = await js(`[0, 1].flatMap(i => ['from', 'to'].map(f => document.querySelector('input[type="time"][name="statusWindows.' + i + '.' + f + '"]')?.value)
       .concat(document.querySelector('select[name="statusWindows.' + i + '.status"]')?.options.length,
         [...document.querySelectorAll('[data-days="statusWindows.' + i + '"] [data-day]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.day).join('')))`);
-    check('statusSchedule: two windows with their times, five statuses and Mon–Fri each, in General',
+    check('statusSchedule: two windows with their times, five statuses and Mon–Fri each, in Status',
       JSON.stringify(row) === JSON.stringify(['13:00', '14:00', 5, '12345', '19:00', '09:00', 5, '12345']) && await shown(T('set.statusSchedule')), JSON.stringify(row));
     await js(`(e => { e.value = 'Away'; e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="statusWindows.0.status"]'))`);
     await sleep(300);
@@ -179,16 +205,16 @@ return {
     check('statusSchedule: «✕» removes it, saved', (await sets()).at(-1)?.statusWindows?.length === 2, JSON.stringify((await sets()).at(-1)));
   },
   async statusDays() {
-    await load();
+    await load('status');
     await js(`document.querySelector('[data-days="statusWindows.0"] [data-day="0"]').click()`);
     await sleep(300);
     check('statusDays: Sunday ticked on a window saves 0 with the rest', JSON.stringify((await sets()).at(-1)?.statusWindows?.[0].days) === '[0,1,2,3,4,5]', JSON.stringify(await sets()));
     const ten = Array.from({ length: 10 }, () => ({ days: [1], from: '10:00', to: '11:00', status: '' }));
-    await load(undefined, { settings: { statusWindows: ten } });
+    await load('status', { settings: { statusWindows: ten } });
     check('statusDays: at 10 windows no «+ window»', !(await shown(T('set.windowAdd'))) && (await js(`!!document.querySelector('[name="statusWindows.9.from"]')`)));
   },
   async statusAllDay() {
-    await load();
+    await load('status');
     const look = () => js(`(i => [document.querySelector('[name="statusWindows.' + i + '.allDay"]')?.getAttribute('aria-pressed'),
       getComputedStyle(document.querySelector('[name="statusWindows.' + i + '.from"]')).visibility])(1)`);
     check('statusAllDay: a window of hours: «All day» not pressed, its times shown', JSON.stringify(await look()) === '["false","visible"]', JSON.stringify(await look()));
@@ -206,18 +232,18 @@ return {
     await sleep(300);
     const off = (await sets()).at(-1)?.statusWindows?.[1];
     check('statusAllDay: pressed again, its hours come back, saved', off?.from === '19:00' && off?.to === '09:00' && JSON.stringify(await look()) === '["false","visible"]', JSON.stringify(off));
-    await load(undefined, { settings: { statusWindows: [{ days: [0, 6], from: '00:00', to: '00:00', status: 'Offline' }] } });
+    await load('status', { settings: { statusWindows: [{ days: [0, 6], from: '00:00', to: '00:00', status: 'Offline' }] } });
     check('statusAllDay: a saved 00:00–00:00 opens as «All day»', (await js(`document.querySelector('[name="statusWindows.0.allDay"]')?.getAttribute('aria-pressed')`)) === 'true');
   },
   async statusRefused() {
-    await load(undefined, { fail: ['settings:set'] });
+    await load('status', { fail: ['settings:set'] });
     await js(`(e => { e.value = '13:13'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="statusWindows.0.from"]'))`);
     await sleep(3800); // the refusal, then a status refresh
     const [value, invalid] = await js(`(e => [e.value, e.getAttribute('aria-invalid')])(document.querySelector('[name="statusWindows.0.from"]'))`);
     check('statusRefused: a refused list stays as typed, marked', value === '13:13' && invalid === 'true', `${value} ${invalid}`);
   },
   async presenceDays() {
-    await load();
+    await load('status');
     const [choice, days] = await js(`[document.querySelector('select[name="presence"]')?.value,
       [...document.querySelectorAll('[data-days="presenceDays"] [data-day]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.day).join('')]`);
     check('presenceDays: the presence row has its choice and Mon–Fri', choice === '' && days === '12345', `${choice} ${days}`);
@@ -226,10 +252,9 @@ return {
     check('presenceDays: Saturday ticked is saved', JSON.stringify((await sets()).at(-1)?.presenceDays) === '[1,2,3,4,5,6]', JSON.stringify(await sets()));
   },
   async poorNetVideo() {
-    await load();
-    const [on, after] = await js(`(e => [e?.checked, !!e && !!document.querySelector('[name="statusWindows.1.status"]')
-      && !!(document.querySelector('[name="statusWindows.1.status"]').compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)])(document.querySelector('[name="poorNetVideo"]'))`);
-    check('poorNetVideo: the weak-connection switch is on, after the status schedule', on === true && after && await shown(T('set.poorNetVideo')), `${on} ${after}`);
+    await load('calls');
+    const on = await js(`document.querySelector('[name="poorNetVideo"]')?.checked`);
+    check('poorNetVideo: the weak-connection switch is on, in Calls', on === true && await shown(T('set.poorNetVideo')), String(on));
   },
 };
 });

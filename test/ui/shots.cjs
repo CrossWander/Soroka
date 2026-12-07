@@ -12,7 +12,7 @@ const magpie = require(path.join(__dirname, '..', '..', 'dist', 'icon.js')).magp
 const PANEL = `!!document.querySelector('[role="tablist"]')`;
 const PAGES = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
-    states: Object.fromEntries(['general', 'notify', 'remind', 'replies', 'summary', 'ai', 'teams'].map(at => [at, { query: { at } }])) },
+    states: Object.fromEntries(['general', 'status', 'notify', 'calls', 'replies', 'summary', 'ai', 'teams'].map(at => [at, { query: { at } }])) },
   drafts: { widths: [360], height: 1100, ready: PANEL, states: {
     list: {}, empty: { over: { drafts: [] }, query: { magpie } }, dot: { over: { badge: { red: 0, dot: true } } },
     framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` }, aiOff: { over: { status: { aiOff: true, quick: ['Дякую!', 'Гляну пізніше'] } } } } },

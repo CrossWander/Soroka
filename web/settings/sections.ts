@@ -1,20 +1,32 @@
-// The sections, listed on the left, and their rows in order: a setting of the schema (SettingRow), or a row of its own
-// (rows/*.vue) — for what is not one setting, or does more than show it. ai: as in the schema (hidden without a ready AI, or
-// while "Do not use AI" is on); a row of its own for one setting is named after it and takes its ai from the schema.
+// The sections, listed on the left, and their rows in groups (a card each, under a heading but the first): a setting of the
+// schema (SettingRow), or a row of its own (rows/*.vue) — for what is not one setting, or does more than show it. ai: as in
+// the schema (hidden without a ready AI, or while "Do not use AI" is on); a row of its own for one setting is named after
+// it and takes its ai from the schema. A group whose rows are all hidden hides with its heading (settings.css).
 import type { ScalarKey } from '../../src/shared/settings';
 
 // rows of several elements: an attribute given to them is dropped, so they cannot be hidden (ai)
 type Multi = 'aiPrograms' | 'selfCheck' | 'keys';
 export type Custom = Multi | 'jiraToken' | 'notifyTest' | 'quietHours' | 'style' | 'modelsCheck' | 'agent' | 'projectDir' | 'teamsState' | 'statusSchedule' | 'presence';
 export type SectionRow = ScalarKey | { custom: Exclude<Custom, Multi>; ai?: 'ready' | 'on' } | { custom: Multi; ai?: never };
-export const SECTIONS: { id: string; title: string; intro?: string; rows: SectionRow[] }[] = [
-  { id: 'general', title: 'set.sec.general', rows: ['language', 'theme', 'autostart', 'links', 'officeMenu', { custom: 'presence' }, { custom: 'statusSchedule' }, 'poorNetVideo', 'jiraUrl', { custom: 'jiraToken' }, { custom: 'notifyTest' }] },
-  { id: 'notify', title: 'set.sec.notify', intro: 'set.notifyNote',
-    rows: ['onlyFrom', 'keywords', 'groups', 'muteFrom', { custom: 'quietHours' }, 'quietDnd', 'fullScreen', 'activity', 'triage'] },
-  { id: 'remind', title: 'set.sec.remind', rows: ['remindAfter', 'followUpAfter'] },
-  { id: 'replies', title: 'set.sec.replies', rows: ['quickReplies', 'wakeMode', 'draftModel', { custom: 'style' }, 'tones', 'label'] },
-  { id: 'summary', title: 'set.sec.summary', rows: ['digestAt', 'summaryBackground', 'summaryModel'] },
-  { id: 'ai', title: 'set.sec.ai', rows: ['aiOff', { custom: 'aiPrograms' }, { custom: 'modelsCheck', ai: 'on' }, 'webChat', { custom: 'agent' },
-    { custom: 'projectDir' }, 'projectAsk', 'handoffKeep', 'aiSkip'] },
-  { id: 'teams', title: 'set.sec.teams', rows: [{ custom: 'teamsState' }, { custom: 'selfCheck' }, { custom: 'keys' }] },
+export type Group = { title?: string; rows: SectionRow[] };
+export const SECTIONS: { id: string; title: string; intro?: string; groups: Group[] }[] = [
+  { id: 'general', title: 'set.sec.general', groups: [{ rows: ['language', 'theme', 'autostart'] }, { title: 'set.jira', rows: ['jiraUrl', { custom: 'jiraToken' }] }] },
+  { id: 'status', title: 'set.sec.status', groups: [{ rows: [{ custom: 'presence' }, { custom: 'statusSchedule' }] }] },
+  { id: 'notify', title: 'set.sec.notify', intro: 'set.notifyNote', groups: [
+    { rows: [{ custom: 'notifyTest' }] },
+    { title: 'set.grp.from', rows: ['onlyFrom', 'muteFrom', 'groups', 'activity', 'keywords'] },
+    { title: 'set.grp.when', rows: [{ custom: 'quietHours' }, 'quietDnd', 'fullScreen'] },
+    { title: 'set.sec.remind', rows: ['remindAfter', 'followUpAfter'] },
+    { title: 'set.sec.ai', rows: ['triage'] }] },
+  { id: 'calls', title: 'set.sec.calls', groups: [{ rows: ['poorNetVideo'] }] },
+  { id: 'replies', title: 'set.sec.replies', groups: [{ rows: ['wakeMode', 'quickReplies'] }, { title: 'set.grp.writes', rows: [{ custom: 'style' }, 'tones', 'label'] }] },
+  { id: 'summary', title: 'set.sec.summary', groups: [{ rows: ['digestAt', 'summaryBackground'] }] },
+  { id: 'ai', title: 'set.sec.ai', groups: [
+    { rows: ['aiOff', { custom: 'aiPrograms' }] },
+    { title: 'set.models', rows: ['draftModel', 'summaryModel', { custom: 'modelsCheck', ai: 'on' }] },
+    { title: 'set.agent', rows: [{ custom: 'agent' }, { custom: 'projectDir' }, 'projectAsk', 'handoffKeep'] },
+    { title: 'set.grp.other', rows: ['webChat', 'aiSkip'] }] },
+  { id: 'teams', title: 'set.sec.teams', groups: [
+    { title: 'set.grp.teams', rows: [{ custom: 'teamsState' }, { custom: 'selfCheck' }, 'officeMenu', 'links'] },
+    { title: 'set.grp.keys', rows: [{ custom: 'keys' }] }] },
 ];

@@ -26,7 +26,7 @@ const on = (d: boolean, text: Text, ai?: Ai) => ({ kind: 'switch' as const, defa
 const text = (max: number, text: Text, o: { long?: true; pattern?: RegExp; ai?: Ai } = {}) => ({ kind: 'text' as const, default: '', max, text, ...o });
 const time = (text: Text, d = '') => ({ kind: 'time' as const, default: d, text });
 const choice = <const V extends string>(choices: readonly Choice<V>[], d: NoInfer<V> | '', text: Text, ai?: Ai) => ({ kind: 'choice' as const, default: d, choices, text, ai });
-const model = (d: string) => ({ kind: 'model' as const, default: d, text: { name: 'set.model' }, ai: 'ready' as const });
+const model = (d: string, name: string) => ({ kind: 'model' as const, default: d, text: { name }, ai: 'ready' as const });
 const keys = <const V extends string>(prefix: string, values: readonly V[]) => values.map(value => ({ value, key: `${prefix}${value}` }));
 const REMIND = [{ value: '', key: 'set.remindNever' }, ...keys('set.remind', ['60', '240', '1440'] as const)];
 // the status schedule's windows (schedule.ts, presence.ts): Teams' status categories; '' leaves the window off
@@ -37,8 +37,8 @@ const WEEKDAYS = [1, 2, 3, 4, 5];
 export const SCHEMA = {
   // what the AI does with a new message; the notification itself always comes
   wakeMode: choice(keys('set.wake.', ['notify', 'drafts', 'monitor'] as const), 'notify', { name: 'set.action', note: 'set.note.{value}' }, 'ready'),
-  draftModel: model('claude:claude-haiku-5-5'),
-  summaryModel: model('claude:claude-opus-5-5'),
+  draftModel: model('claude:claude-haiku-5-5', 'set.modelReplies'),
+  summaryModel: model('claude:claude-opus-5-5', 'set.modelSummary'),
   label: on(true, { name: 'set.label' }, 'ready'),
   autostart: on(false, { name: 'set.autostart' }),
   summaryBackground: on(true, { name: 'set.summaryBackground' }),
