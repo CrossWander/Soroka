@@ -57,4 +57,6 @@ export const holdNudge = (p: Piece | null, done: readonly string[]) => !!p && do
 
 // ponytail: Available or Away, the statuses Teams sets by itself, by the last words of its avatar label in a ru/uk/en Teams
 // ("Ваш профиль, состояние Доступен "); another UI language never reads as one, so the schedule waits. "Недоступен" is not.
+// the status part of that label, for the log: what comes before its last comma (a profile, a name) stays out
+export const statusWord = (label: string): string => label.split(',').at(-1)!.trim();
 export const autoStatus = (label: string): boolean => /(?:^|[\s,])(доступен|доступний|available|нет на месте|немає на місці|away)$/i.test(label.trim());

@@ -12,7 +12,7 @@ import { app, powerMonitor } from 'electron';
 import { settings, state, saveState, serial, log, errorText } from './base';
 import { status, windowInUse, teamsWin } from './main';
 import { nudgePresence, myStatus, setStatusUntil } from './teams';
-import { statusWindow, autoStatus, due, holdNudge, type Piece } from './schedule';
+import { statusWindow, autoStatus, statusWord, due, holdNudge, type Piece } from './schedule';
 import { quiet } from './filters';
 import { toast } from './toast';
 import { t } from './i18n';
@@ -50,8 +50,16 @@ async function scheduled(p: Piece) {
   } finally { busy = false; }
 }
 
+// What Teams shows, in the log at the start and at every change, and the computer's sleep: who set a status, and when
+// Soroka could not have (a status nobody remembers setting, seen 2026-12-07)
+let shown = '';
+void app.whenReady().then(() => { // powerMonitor only once the app is ready
+  powerMonitor.on('suspend', () => log('computer: asleep'));
+  powerMonitor.on('resume', () => log('computer: awake'));
+});
 setInterval(() => {
   const now = new Date(), piece = statusWindow(settings.statusWindows, now);
+  if (status === 'ready') void myStatus().then(statusWord).then(w => { if (w !== shown) { shown = w; log(`teams status: ${w || '?'}`); } }, () => {});
   if (piece) void scheduled(piece);
   if (!settings.presenceDays.includes(now.getDay()) || holdNudge(piece, state.statusSet) || status !== 'ready'
     || (settings.presence !== 'always' && powerMonitor.getSystemIdleState(60) !== 'active')) return;

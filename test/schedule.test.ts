@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { inRange, statusWindow, autoStatus, due, holdNudge, quietState } from '../src/schedule';
+import { inRange, statusWindow, autoStatus, statusWord, due, holdNudge, quietState } from '../src/schedule';
 import type { StatusWindow } from '../src/shared/settings';
 
 const W = (days: number[], from: string, to: string, status: StatusWindow['status']): StatusWindow => ({ days, from, to, status });
@@ -56,6 +56,12 @@ test('key: by the window, not its place', () => {
   expect(statusWindow([W(WEEK, '12:00', '12:30', 'Away'), LIST[1]], at(20))!.key).toBe(k);
   expect(statusWindow([W(WEEK, '19:00', '10:00', 'Offline')], at(20))!.key).not.toBe(k);
   expect(k).toBe('19:00-09:00 Offline|2026-12-04 19:00');
+});
+
+test('statusWord: the status part of the avatar label only, never what comes before it', () => {
+  expect(statusWord('Ваш профиль, состояние Доступен ')).toBe('состояние Доступен');
+  expect(statusWord('Іван Петренко, Не в мережі')).toBe('Не в мережі');
+  expect(statusWord('')).toBe('');
 });
 
 test('autoStatus: Available or Away only, the label as Teams writes it', () => {
