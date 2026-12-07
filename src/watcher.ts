@@ -201,13 +201,14 @@ async function scan(openId?: string) {
     if (!old) { found.push(addDraft({ chatId: c.id, title: c.title, note, last, text: '', context, kind: fyi ? 'fyi' : 'incoming', urgent, opened, msgs: [{ ...msg, me: c.type !== 'direct' && !fyi }] })); continue; }
     // A newer message joins what the card answers, and wakes a snoozed one. A direct chat's card gathers all the user has not
     // read, and so does a group's of every message; a group's starts again from the message that called it, unless its card
-    // is still up (then that one keeps its why). Text the user typed for it stays. Still unread since its @mention card
-    // (quietly): the message joins it, no second card.
+    // is still up (then that one keeps its why). Text the user typed for it stays; variants made for it stay in sight until
+    // new ones, with this message, take their place (tick). Still unread since its @mention card (quietly): the message joins
+    // it, no second card.
     const d = state.drafts[old], up = carded(old), quietly = !up && stillMentioned.has(c.id);
     const msgs = c.type === 'direct' || fyi || up || quietly ? [...(d.msgs ?? []), msg].slice(-30) : [{ ...msg, me: true }];
     // the card is an incoming one now, a request's or a nudge's too (an answer that came while the reminder was being written)
     const kind: Draft['kind'] = (up || quietly ? d.kind === 'fyi' : fyi) ? 'fyi' : 'incoming';
-    Object.assign(d, { last, context, variants: undefined, text: d.kept ? d.text : '', kind, msgs, opened: d.opened || opened,
+    Object.assign(d, { last, context, variants: quietly ? undefined : d.variants, text: d.kept ? d.text : '', kind, msgs, opened: d.opened || opened,
       ...(up || quietly ? {} : { note, urgent }), ...(quietly ? {} : { at: Date.now(), remindAt: undefined, reminded: false, held: undefined,
         back: undefined, from: undefined, ready: undefined }) }); // an incoming card now: no red, no dot (src/badge.ts)
     draftsChanged();
@@ -240,9 +241,10 @@ export async function tick() {
     await Promise.all(found.map(async n => {
       if (await held(n)) return; // waits for nothing from the user: in the hourly round-up
       const d = state.drafts[n], auto = mode() === 'drafts' && !skipDraft(d) && !carded(n) && d.kind !== 'fyi'; // a card up already: its ✨ makes them on demand
+      const again = !auto && !!d.variants?.length; // variants made before this message joined the card (scan): made again with it
       if (quiet() || screenBusy(d.urgent)) { d.hushed = true; saveState(); }
-      else announce(n, auto ? t('toast.replyBusy') : undefined);
-      if (auto) void suggest(n, { auto: true }).then(() => variantsReady(n)); // not awaited: the next look does not wait for the AI
+      else announce(n, auto || again ? t('toast.replyBusy') : undefined);
+      if (auto || again) void suggest(n, { auto }).then(() => variantsReady(n)); // not awaited: the next look does not wait for the AI
     }));
     await checkActivity();
     if (!windowInUse() && Date.now() - trimmedAt > 10 * 60_000) trimRam(); // what the work since brought back
