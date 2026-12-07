@@ -273,6 +273,37 @@ return {
     await js(`__find(${JSON.stringify(T('set.sec.replies'))}).click()`); await sleep(150);
     check('folds: a section opens with its folds folded', !(await vis('[name="quickReplies"]')));
   },
+  async search() {
+    const found = () => js(`[...document.querySelectorAll('.group > *')].filter(c => c.checkVisibility()).length`);
+    await load();
+    await type('find', 'Jira'); await sleep(200);
+    const n = await found();
+    check('search: matches from every section (names and notes), counted in the title', n >= 3 && await shown(T('set.jira')) && await shown(T('set.links'))
+      && !(await shown(T('set.language'))) && (await js(`document.querySelector('h2')?.textContent`)) === T('set.found', { n }), String(n));
+    await sleep(3500); // a status refresh re-renders rows
+    check('search: a refresh keeps the filter', (await found()) === n && !(await shown(T('set.language'))));
+    await type('find', 'щщщ'); await sleep(200);
+    check('search: nothing found says so', await shown(T('set.notFound')) && (await found()) === 0);
+    await js(`__find(${JSON.stringify(T('set.sec.teams'))}).click()`); await sleep(200);
+    check('search: a section clicked clears it', (await js(`document.querySelector('[name="find"]').value`)) === '' && (await js(`document.querySelector('h2')?.textContent`)) === T('set.sec.teams'));
+    await load('notify', { status: { ready: false } });
+    await type('find', T('set.triage').slice(0, 6)); await sleep(200);
+    check('search: a row hidden for AI stays hidden', !(await shown(T('set.triage'))));
+  },
+  async searchKeys() {
+    await load();
+    await key('F', ['control']);
+    check('searchKeys: Ctrl+F puts the cursor in the search', await js(`document.activeElement?.name === 'find'`));
+    await type('find', 'Jira'); await sleep(150);
+    await key('Escape');
+    const cleared = await js(`document.querySelector('[name="find"]').value === ''`);
+    check('searchKeys: Esc with text clears it, the settings stay', cleared && !(await calls()).some(c => c[0] === 'settings:close'));
+    await key('Escape');
+    check('searchKeys: Esc again closes', (await calls()).some(c => c[0] === 'settings:close'));
+    await load();
+    await type('jiraUrl', 'x'); await key('Escape');
+    check('searchKeys: Esc in another field closes', (await calls()).some(c => c[0] === 'settings:close'));
+  },
   async presenceDays() {
     await load('status');
     const [choice, days] = await js(`[document.querySelector('select[name="presence"]')?.value,

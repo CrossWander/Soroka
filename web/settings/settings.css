@@ -33,7 +33,11 @@ h2 { font-size: 20px; font-weight: 600; margin: 0; }
 .group { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 /* the rows in groups, a heading over each but the first; a group with no row left in sight (no AI) hides with its heading */
 .block > h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 16px 0 6px 2px; }
-.block:not(:has(> .group > :not([hidden], .note))) { display: none; }
+.block:not(:has(> .group > :not([hidden], [data-miss], .note))) { display: none; }
+/* the search (App.vue): the field at the top of the menu; what it leaves out is marked, and hidden; the sections by name */
+#find { margin: 0 2px 8px; padding: 6px 10px; border-radius: 5px; }
+[data-miss] { display: none !important; }
+section > h3.sec { font-size: 15px; font-weight: 600; margin: 18px 0 2px; }
 /* a folded row (Fold.vue): its head a row that opens the editor under it */
 .fold-head { width: 100%; border: 0; border-radius: 0; background: transparent; text-align: left; white-space: normal; } /* a row, not a button's look */
 .fold-head:hover:not(:disabled) { background: transparent; }
@@ -66,6 +70,7 @@ footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4p
   .shell { flex-direction: column; }
   nav { width: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
   nav h1 { display: none; }
+  #find { flex: 1 0 100%; margin: 0 0 4px; } /* the search a line of its own over the sections */
   nav button[aria-current="true"]::before { display: none; }
   .row { flex-wrap: wrap; }
   .ctl { max-width: none; }
