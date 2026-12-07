@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The settings, as Teams' and Windows 11's own: the sections on the left, one of them on the right; a layer over the Teams
-// page (src/main.ts showSettings). Esc and ✕ close it; ?at=<section> opens that one (the guide's "how to connect" → ai); the
-// search at the top of the menu looks through them all.
+// page under the title bar (src/main.ts showSettings), whose ⚙ closes it, as Esc does; ?at=<section> opens that one (the
+// guide's "how to connect" → ai); the search at the top of the menu looks through them all.
 import { computed, nextTick, ref, watch, type Component } from 'vue';
 import { SCHEMA, type Entry } from '../../src/shared/settings';
 import { invoke } from '../shared/bridge';
@@ -71,7 +71,7 @@ setInterval(refresh, 3000);
       <button v-for="s in SECTIONS" :key="s.id" :aria-current="s.id === current && !searching" @click="open(s.id)">{{ t(s.title) }}</button></nav>
     <div class="pane" id="pane" ref="pane">
       <div class="inner">
-        <header><h2 id="secTitle">{{ title }}</h2><button id="close" :title="t('toast.close')" @click="close">✕</button></header>
+        <header><h2 id="secTitle">{{ title }}</h2></header>
         <p v-if="searching && !found" class="intro">{{ t('set.notFound') }}</p>
         <section v-for="s in SECTIONS" :key="s.id" :data-sec="s.id" :hidden="!searching && s.id !== current">
           <h3 v-if="searching" class="sec">{{ t(s.title) }}</h3>
@@ -89,5 +89,6 @@ setInterval(refresh, 3000);
       </div>
       <footer><span><span id="about">{{ about }}</span> · <button class="link" id="diagCopy" @click="copy">{{ t('set.diagCopy') }}</button></span><span id="status">{{ state.footer }}</span></footer>
     </div>
+    <div class="filler" @wheel.passive="e => pane?.scrollBy(0, e.deltaY)"></div>
   </div>
 </template>

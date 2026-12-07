@@ -252,6 +252,7 @@ const ACTIONS: Record<string, () => void> = {
   // while Teams does not load, F5 loads it again at once; one reload waiting in the queue is enough
   refresh: () => { if (connecting) reloadNow = true; else void serial(() => connect(false)); },
   settings: () => (settingsView ? closeSettings() : showSettings()), // ⚙ in the title bar, like ▤
+  closeSettings: () => closeSettings(), // a press elsewhere in Teams' header while they are open
 };
 const HOTKEYS: Record<string, string> = { 'Ctrl+Shift+KeyS': 'summary', 'Ctrl+Shift+KeyR': 'suggest', 'Ctrl+Shift+KeyI': 'improve', F5: 'refresh' }; // Ctrl+Shift+E is Teams' screen sharing
 // by physical key (code), so the hotkeys work in any keyboard layout
@@ -302,7 +303,7 @@ const layout = () => {
   const r = below(top());
   teamsView.setBounds(panelView && panelView !== arriving ? { ...r, width: r.width - PANEL } : r);
   if (panelView !== arriving) panelView?.setBounds({ ...r, x: r.width - PANEL, width: PANEL });
-  settingsView?.setBounds(r);
+  settingsView?.setBounds(settingsPage === 'settings' ? below(raised?.height ?? STRIP) : r); // the settings under the title bar, the guide over all
   caption();
 };
 // The panel sliding in or out, stepped here: Electron's own (setBounds' animate) drew it mirrored on Windows, in off the
@@ -693,10 +694,11 @@ export function showDrafts(show = false) {
   openPanel('drafts').send('drafts');
 }
 
-// The settings cover the Teams window; the page lays its sections out in as many columns as fit.
-// Its view is transparent: the page fades in over Teams from its first frame and out before it goes (web/settings);
-// Windows' buttons take its colours halfway through.
-// The first-run guide (web/guide) is the same layer with its own page. at: the guide's step, or the settings' section.
+// The settings cover the Teams page under the title bar, whose ⚙ closes them again (as ▤ the panel); a press elsewhere in
+// Teams' header closes them too (teamsUi: its search or menus would open under them). Their view is transparent: the page
+// fades in over Teams from its first frame and out before it goes (web/settings).
+// The first-run guide (web/guide) is the same layer with its own page, over the whole window: Windows' buttons take its
+// colours halfway through. at: the guide's step, or the settings' section.
 export let settingsPage: 'settings' | 'guide' = 'settings';
 export function showSettings(page: 'settings' | 'guide' = 'settings', at?: number | string) {
   showTeams(); // closes one open already: it comes back fresh, at the top
@@ -708,7 +710,7 @@ export function showSettings(page: 'settings' | 'guide' = 'settings', at?: numbe
   layout(); // its bounds
   view.webContents.focus();
   pushStrip(); // ⚙ shows pressed
-  setTimeout(() => { if (settingsView === view) { settingsCover = true; caption(); } }, 80);
+  if (page === 'guide') setTimeout(() => { if (settingsView === view) { settingsCover = true; caption(); } }, 80);
 }
 export function closeSettings() {
   const view = settingsView;

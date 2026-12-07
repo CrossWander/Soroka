@@ -10,8 +10,9 @@ import { run, bind, BOX } from './teams';
 // And one title bar: Teams' own header ([data-tid="title-bar"], 48 px, seen live 2026-11-23: a flex row; "···" and the avatar
 // in its titlebar-end-slot) moves the window, Soroka's ▤ and ⚙ stand before its "···", Soroka's icon at its left end,
 // and Windows' — ☐ ✕ are drawn over its right end (a padding keeps Teams' own buttons clear of them).
-export type UiAct = 'suggest' | 'improve' | 'summary' | 'drafts' | 'settings';
-const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'settings'] satisfies UiAct[];
+// closeSettings: a press in the header but on ⚙ while the settings are open (they sit under the header, src/main.ts)
+export type UiAct = 'suggest' | 'improve' | 'summary' | 'drafts' | 'settings' | 'closeSettings';
+const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'settings', 'closeSettings'] satisfies UiAct[];
 // labels: "✨ Suggest reply" — the first word is the icon; ai: the AI ones are shown; running: a spinner, clicks wait
 export type Chips = { suggest: string; improve: string; summary: string; tips: Record<'suggest' | 'improve' | 'summary', string>; empty: string; ai: boolean; running: UiAct[] };
 // badge: the mark on ▤ (src/badge.ts); busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
@@ -92,6 +93,15 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
     w.__tbUiWatch?.disconnect();
     clearTimeout(w.__tbBarLost);
     w.__tbBarSent = undefined; // a new watcher: the app hears where things are again
+    // the settings open under the header: a press anywhere in it but on ⚙ (which toggles them itself) closes them first, or
+    // Teams' search and menus would open under them; once a page
+    if (!w.__tbHeadPress) {
+      w.__tbHeadPress = true;
+      document.addEventListener('pointerdown', e => {
+        const el = e.target as Element | null;
+        if (w.__tbUi?.bar.settings && el?.closest?.('[data-tb-bar]') && !el.closest('[data-tb-act="settings"]')) w[name]?.('closeSettings');
+      }, true);
+    }
     // a header back within its second cancels the loss: the next one counts its own second
     const tell = (geo: string) => { clearTimeout(w.__tbBarLost); w.__tbBarLost = 0; if (geo !== w.__tbBarSent) { w.__tbBarSent = geo; w[barName]?.(geo); } };
     const hex = (c: string) => '#' + (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(n => Math.round(Number(n)).toString(16).padStart(2, '0')).join('');

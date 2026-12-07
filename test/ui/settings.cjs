@@ -42,11 +42,15 @@ return {
     await key('Escape');
     check('esc: Esc closes', (await calls()).some(c => c[0] === 'settings:close'));
   },
-  async close() {
+  async column() {
     await load();
-    await js(`document.querySelector('[title="${T('toast.close')}"]').click()`);
-    await sleep(200);
-    check('close: ✕ closes', (await calls()).some(c => c[0] === 'settings:close'));
+    const [right, inner] = await js(`[document.querySelector('.pane').getBoundingClientRect().right, document.querySelector('.inner').getBoundingClientRect().right]`);
+    check('column: the scroll area ends by the column, not at the window edge', right - inner <= 20 && right < 980, `${right} ${inner}`);
+    await load('status', { settings: { statusWindows: Array.from({ length: 10 }, () => ({ days: [1], from: '10:00', to: '11:00', status: '' })) } }); // taller than the window
+    await unfold('set.statusSchedule');
+    await js(`document.querySelector('.filler').dispatchEvent(new WheelEvent('wheel', { deltaY: 200, bubbles: true }))`); await sleep(200);
+    check('column: the wheel over the empty part scrolls it', (await js(`document.querySelector('.pane').scrollTop`)) > 0);
+    check('column: no ✕', !(await js(`!!document.querySelector('[title=${JSON.stringify(T('toast.close'))}]')`)));
   },
   async at() {
     await load('ai');
@@ -138,13 +142,6 @@ return {
     await js(`__find(${JSON.stringify(full)}).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
     await sleep(100);
     check('note: a short note opens its full text on click and closes on Enter', opened && await shown(short));
-  },
-  async frame() {
-    await load();
-    await js(`__stub.emit('frame', { top: 48, right: 138 })`);
-    await sleep(100);
-    const [framed, top, right] = await js(`[document.documentElement.classList.contains('framed'), document.documentElement.style.getPropertyValue('--frame-top'), document.documentElement.style.getPropertyValue('--frame-right')]`);
-    check('frame: the window-top band follows main', framed && top === '48px' && right === '138px', `${framed} ${top} ${right}`);
   },
   async customAi() {
     await load('replies');
