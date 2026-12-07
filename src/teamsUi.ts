@@ -25,6 +25,10 @@ export type Bar = { height: number; bg: string; fg: string };
 export const UI_CSS = `
 [data-tb-chips] { display: flex !important; align-items: center !important; gap: 6px !important; padding: 0 0 6px 2px !important; }
 [data-tb-chips] > img { width: 16px !important; height: 16px !important; margin-right: 2px !important; }
+/* Teams moves its "typing…" holder 26 px down out of its gutter, onto the box's top edge; over the row, it took the
+   chips' clicks (seen live 2026-12-07): it is still drawn, the clicks go through to the chips */
+[data-tid="chat-pane-gutter-box"]:has(+ [data-tb-chips]) > :first-child,
+[data-tid="chat-pane-gutter-box"]:has(+ [data-tb-chips]) > :first-child * { pointer-events: none !important; }
 .tb-chip { appearance: none !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; height: 28px !important; padding: 0 12px !important; margin: 0 !important;
   border-radius: 14px !important; box-sizing: border-box !important; cursor: pointer !important; border: 1px solid var(--colorBrandStroke2, #c5cbfa) !important;
   background: transparent !important; color: var(--colorBrandForeground1, #5b5fc7) !important; font: inherit !important; font-size: 12px !important; white-space: nowrap !important; }
