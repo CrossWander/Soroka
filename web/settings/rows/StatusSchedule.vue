@@ -2,9 +2,9 @@
 // The status schedule: the user's windows, each its weekdays, its times and the status Soroka sets in Teams for them; up to
 // WINDOWS_MAX. The list is one setting: any change saves it whole. Refilled from the settings on every show round, except
 // while focus is in it, or after the app refused it (then it stays as typed, marked, until a save goes through).
-import { ref, watch } from 'vue';
-import { t } from '../../shared/i18n';
-import Row from '../../shared/Row.vue';
+import { computed, ref, watch } from 'vue';
+import { t, plural } from '../../shared/i18n';
+import Fold from '../Fold.vue';
 import Days from './Days.vue';
 import { SCHEMA, STATUS, WINDOWS_MAX, type StatusWindow } from '../../../src/shared/settings';
 import { state, save } from '../store';
@@ -18,6 +18,8 @@ watch(() => state.shown, () => {
   if (refused.value || box.value?.contains(document.activeElement)) return;
   list.value = copy();
 });
+// folded: the windows that set a status
+const summary = computed(() => { const n = list.value.filter(w => w.status).length; return n ? plural(n, 'win') : t('set.off'); });
 const commit = async () => { refused.value = !(await save({ statusWindows: JSON.parse(JSON.stringify(list.value)) })); };
 const setDays = (w: StatusWindow, days: number[]) => { w.days = days; void commit(); };
 const add = () => { list.value.push({ days: [1, 2, 3, 4, 5], from: '', to: '', status: '' }); void commit(); };
@@ -34,7 +36,7 @@ const setAllDay = (w: StatusWindow, i: number) => {
 </script>
 
 <template>
-  <Row :name="t(text.name)" :note="t(text.short!)" :full="t(text.note!)" tall>
+  <Fold :name="t(text.name)" :note="t(text.short!)" :full="t(text.note!)" :summary="summary">
     <div ref="box" class="windows">
       <div v-for="(w, i) in list" :key="i" class="window">
         <Days :model-value="w.days" :label="t('set.presenceDays')" :name="`statusWindows.${i}`" @update:model-value="d => setDays(w, d)" />
@@ -53,7 +55,7 @@ const setAllDay = (w: StatusWindow, i: number) => {
       </div>
       <button v-if="list.length < WINDOWS_MAX" type="button" @click="add">{{ t('set.windowAdd') }}</button>
     </div>
-  </Row>
+  </Fold>
 </template>
 
 <style scoped>

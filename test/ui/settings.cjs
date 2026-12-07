@@ -5,6 +5,7 @@ const { run } = require('./lib.cjs');
 run('dist/ui/settings/index.html', `document.documentElement.classList.contains('ready')`, ({ T, sleep, js, load, shown, calls, key, check, typeIn }) => {
 const sets = async () => (await calls()).filter(c => c[0] === 'settings:set').map(c => c[1]);
 const type = (name, text) => typeIn(`[name="${name}"]`, text);
+const unfold = async name => { await js(`__find(${JSON.stringify(T(name))}).click()`); await sleep(150); }; // a folded row (Fold.vue) opened by its name
 
 return {
   async save() {
@@ -109,6 +110,7 @@ return {
   },
   async styleLearn() {
     await load('replies');
+    await unfold('set.styleNote');
     await js(`__find(${JSON.stringify(T('set.styleLearn'))}).click()`);
     await sleep(150);
     const busy = await shown(T('set.styleReading'));
@@ -188,6 +190,7 @@ return {
   },
   async statusSchedule() {
     await load('status');
+    await unfold('set.statusSchedule');
     const row = await js(`[0, 1].flatMap(i => ['from', 'to'].map(f => document.querySelector('input[type="time"][name="statusWindows.' + i + '.' + f + '"]')?.value)
       .concat(document.querySelector('select[name="statusWindows.' + i + '.status"]')?.options.length,
         [...document.querySelectorAll('[data-days="statusWindows.' + i + '"] [data-day]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.day).join('')))`);
@@ -206,15 +209,18 @@ return {
   },
   async statusDays() {
     await load('status');
+    await unfold('set.statusSchedule');
     await js(`document.querySelector('[data-days="statusWindows.0"] [data-day="0"]').click()`);
     await sleep(300);
     check('statusDays: Sunday ticked on a window saves 0 with the rest', JSON.stringify((await sets()).at(-1)?.statusWindows?.[0].days) === '[0,1,2,3,4,5]', JSON.stringify(await sets()));
     const ten = Array.from({ length: 10 }, () => ({ days: [1], from: '10:00', to: '11:00', status: '' }));
     await load('status', { settings: { statusWindows: ten } });
+    await unfold('set.statusSchedule');
     check('statusDays: at 10 windows no «+ window»', !(await shown(T('set.windowAdd'))) && (await js(`!!document.querySelector('[name="statusWindows.9.from"]')`)));
   },
   async statusAllDay() {
     await load('status');
+    await unfold('set.statusSchedule');
     const look = () => js(`(i => [document.querySelector('[name="statusWindows.' + i + '.allDay"]')?.getAttribute('aria-pressed'),
       getComputedStyle(document.querySelector('[name="statusWindows.' + i + '.from"]')).visibility])(1)`);
     check('statusAllDay: a window of hours: «All day» not pressed, its times shown', JSON.stringify(await look()) === '["false","visible"]', JSON.stringify(await look()));
@@ -233,14 +239,39 @@ return {
     const off = (await sets()).at(-1)?.statusWindows?.[1];
     check('statusAllDay: pressed again, its hours come back, saved', off?.from === '19:00' && off?.to === '09:00' && JSON.stringify(await look()) === '["false","visible"]', JSON.stringify(off));
     await load('status', { settings: { statusWindows: [{ days: [0, 6], from: '00:00', to: '00:00', status: 'Offline' }] } });
+    await unfold('set.statusSchedule');
     check('statusAllDay: a saved 00:00–00:00 opens as «All day»', (await js(`document.querySelector('[name="statusWindows.0.allDay"]')?.getAttribute('aria-pressed')`)) === 'true');
   },
   async statusRefused() {
     await load('status', { fail: ['settings:set'] });
+    await unfold('set.statusSchedule');
     await js(`(e => { e.value = '13:13'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="statusWindows.0.from"]'))`);
     await sleep(3800); // the refusal, then a status refresh
     const [value, invalid] = await js(`(e => [e.value, e.getAttribute('aria-invalid')])(document.querySelector('[name="statusWindows.0.from"]'))`);
     check('statusRefused: a refused list stays as typed, marked', value === '13:13' && invalid === 'true', `${value} ${invalid}`);
+    check('statusRefused: its fold stays open', await js(`document.querySelector('[name="statusWindows.0.from"]').checkVisibility()`));
+  },
+  async folds() {
+    const vis = sel => js(`(e => !!e && e.checkVisibility())(document.querySelector(${JSON.stringify(sel)}))`);
+    await load('status');
+    check('folds: the schedule opens folded, its summary «вимкнено»', !(await vis('[name="statusWindows.0.from"]')) && await shown(T('set.off')));
+    await unfold('set.statusSchedule');
+    const open = await vis('[name="statusWindows.0.from"]');
+    await sleep(3500); // a status refresh: a show round
+    const kept = await vis('[name="statusWindows.0.from"]');
+    await unfold('set.statusSchedule');
+    check('folds: a click opens it, a refresh keeps it open, a click folds it', open && kept && !(await vis('[name="statusWindows.0.from"]')), JSON.stringify({ open, kept }));
+    await load('status', { settings: { statusWindows: [{ days: [1], from: '12:00', to: '13:00', status: 'Away' }, { days: [1], from: '18:00', to: '09:00', status: 'Offline' }, { days: [1], from: '', to: '', status: '' }] } });
+    check('folds: the summary counts the windows with a status', await shown(`2 ${T('win.few')}`));
+    await load('replies');
+    const empty = [await shown(T('set.quickDefault')), await shown(T('set.notSet'))];
+    await load('replies', { settings: { quickReplies: 'Так\nНі\n\nДякую', tones: 'Олег: коротко', style: 'Коротко.' } });
+    const full = [await shown(`3 ${T('phrase.few')}`), await shown(`1 ${T('person.one')}`), await shown(T('set.described'))];
+    check('folds: replies, tones and style sum up their text', [...empty, ...full].every(Boolean), JSON.stringify({ empty, full }));
+    await unfold('set.quick');
+    await js(`__find(${JSON.stringify(T('set.sec.general'))}).click()`); await sleep(150);
+    await js(`__find(${JSON.stringify(T('set.sec.replies'))}).click()`); await sleep(150);
+    check('folds: a section opens with its folds folded', !(await vis('[name="quickReplies"]')));
   },
   async presenceDays() {
     await load('status');

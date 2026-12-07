@@ -26,10 +26,11 @@ const CUSTOM: Record<Custom, Component> = { jiraToken: JiraToken, notifyTest: No
   modelsCheck: ModelsCheck, agent: Agent, projectDir: ProjectDir, teamsState: TeamsState, selfCheck: SelfCheck, keys: Keys, statusSchedule: StatusSchedule, presence: Presence };
 
 const at = new URLSearchParams(location.search).get('at');
-const current = ref(SECTIONS.some(s => s.id === at) ? at! : 'general');
+state.section = SECTIONS.some(s => s.id === at) ? at! : 'general';
+const current = computed(() => state.section);
 const title = computed(() => t(SECTIONS.find(s => s.id === current.value)!.title));
 const pane = ref<HTMLElement>();
-const open = (id: string) => { current.value = id; pane.value!.scrollTop = 0; };
+const open = (id: string) => { state.section = id; pane.value!.scrollTop = 0; };
 const close = () => invoke('settings:close');
 addEventListener('keydown', e => { if (e.key === 'Escape') void close(); }); // as Teams' own dialogs
 const about = computed(() => `Soroka${state.status ? ` ${state.status.version}` : ''} · created by Pavlo Dykalo`);

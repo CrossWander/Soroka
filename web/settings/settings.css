@@ -34,6 +34,14 @@ h2 { font-size: 20px; font-weight: 600; margin: 0; }
 /* the rows in groups, a heading over each but the first; a group with no row left in sight (no AI) hides with its heading */
 .block > h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 16px 0 6px 2px; }
 .block:not(:has(> .group > :not([hidden], .note))) { display: none; }
+/* a folded row (Fold.vue): its head a row that opens the editor under it */
+.fold-head { width: 100%; border: 0; border-radius: 0; background: transparent; text-align: left; white-space: normal; } /* a row, not a button's look */
+.fold-head:hover:not(:disabled) { background: transparent; }
+.sum, .chev { flex: none; color: var(--muted); }
+.fold-head[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.fold-body { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 12px; }
+.fold-body > .note { margin: 0; }
+.fold-body > .link { align-self: flex-end; }
 .group > * + *, #aiRows > * { border-top: 1px solid var(--line); }
 .group > #aiRows { border-top: 0; }
 .row { display: flex; align-items: center; gap: 16px; padding: 9px 14px; min-height: 42px; box-sizing: border-box; }

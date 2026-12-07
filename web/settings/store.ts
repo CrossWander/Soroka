@@ -14,6 +14,7 @@ export const state = reactive({
   status: null as Status | null,
   models: {} as Record<string, string>, // "provider:model" → 'ok', why not, or '' (not checked)
   footer: '',
+  section: '', // the section open (App.vue); its folds start folded (Fold.vue)
 });
 export function show(s: Settings, keep: Element | null = null) { state.settings = s; state.keep = keep; state.shown++; }
 // false: refused — the footer says why, the settings come again, the field stays as typed

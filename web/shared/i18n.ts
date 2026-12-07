@@ -11,5 +11,6 @@ export const ready = invoke('i18n:get').then(r => {
   document.documentElement.lang = lang;
 });
 export const t = (key: string, vars: Record<string, string | number> = {}) => (strings[key] ?? key).replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
-export const plural = (n: number) => `${n} ${strings[`msg.${rules.select(n)}`] ?? strings['msg.other']}`;
+// noun: the key prefix of its forms (`msg.one`, `msg.few`…), as the language's plural rules pick them
+export const plural = (n: number, noun = 'msg') => `${n} ${strings[`${noun}.${rules.select(n)}`] ?? strings[`${noun}.other`]}`;
 export const locale = () => localeTag;
