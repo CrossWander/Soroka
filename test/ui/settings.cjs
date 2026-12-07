@@ -187,6 +187,28 @@ return {
     await load(undefined, { settings: { statusWindows: ten } });
     check('statusDays: at 10 windows no «+ window»', !(await shown(T('set.windowAdd'))) && (await js(`!!document.querySelector('[name="statusWindows.9.from"]')`)));
   },
+  async statusAllDay() {
+    await load();
+    const look = () => js(`(i => [document.querySelector('[name="statusWindows.' + i + '.allDay"]')?.getAttribute('aria-pressed'),
+      getComputedStyle(document.querySelector('[name="statusWindows.' + i + '.from"]')).visibility])(1)`);
+    check('statusAllDay: a window of hours: «All day» not pressed, its times shown', JSON.stringify(await look()) === '["false","visible"]', JSON.stringify(await look()));
+    // a table: the days over the times, «All day» over the status and as wide, on every line alike
+    const cols = await js(`[0, 1].map(i => ['[data-days="statusWindows.' + i + '"]', '[name="statusWindows.' + i + '.allDay"]', '[name="statusWindows.' + i + '.status"]']
+      .map(s => (r => [Math.round(r.left), Math.round(r.width)])(document.querySelector(s).getBoundingClientRect())))`);
+    check('statusAllDay: «All day» over the status, as wide; the lines alike', JSON.stringify(cols[0][1]) === JSON.stringify(cols[0][2])
+      && JSON.stringify(cols[0]) === JSON.stringify(cols[1]), JSON.stringify(cols));
+    await js(`document.querySelector('[name="statusWindows.1.allDay"]').click()`);
+    await sleep(300);
+    const on = (await sets()).at(-1)?.statusWindows?.[1];
+    check('statusAllDay: pressed, the window is 00:00–00:00, saved; the times give way to «all day»',
+      on?.from === '00:00' && on?.to === '00:00' && JSON.stringify(await look()) === '["true","hidden"]' && await shown(T('set.allDay').toLowerCase()), JSON.stringify([on, await look()]));
+    await js(`document.querySelector('[name="statusWindows.1.allDay"]').click()`);
+    await sleep(300);
+    const off = (await sets()).at(-1)?.statusWindows?.[1];
+    check('statusAllDay: pressed again, its hours come back, saved', off?.from === '19:00' && off?.to === '09:00' && JSON.stringify(await look()) === '["false","visible"]', JSON.stringify(off));
+    await load(undefined, { settings: { statusWindows: [{ days: [0, 6], from: '00:00', to: '00:00', status: 'Offline' }] } });
+    check('statusAllDay: a saved 00:00–00:00 opens as «All day»', (await js(`document.querySelector('[name="statusWindows.0.allDay"]')?.getAttribute('aria-pressed')`)) === 'true');
+  },
   async statusRefused() {
     await load(undefined, { fail: ['settings:set'] });
     await js(`(e => { e.value = '13:13'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="statusWindows.0.from"]'))`);
