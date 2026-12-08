@@ -703,6 +703,7 @@ export let settingsPage: 'settings' | 'guide' = 'settings';
 export function showSettings(page: 'settings' | 'guide' = 'settings', at?: number | string) {
   showTeams(); // closes one open already: it comes back fresh, at the top
   settingsPage = page;
+  if (page === 'settings') settingsCover = false; // straight from the guide (its last step, "how to connect"): the header's colours
   const view = settingsView = new WebContentsView({ webPreferences: { preload } });
   view.setBackgroundColor('#00000000');
   view.webContents.loadFile(built(page), { query: { ...(at === undefined ? {} : { at: String(at) }), ...(page === 'guide' ? { icon: APP_ICON_URL } : {}) } });
