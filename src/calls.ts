@@ -157,8 +157,15 @@ async function popOutCall(what: string) {
         run: () => { if (callPage === page) void teamsCalls.setIncomingVideo(page, 'on').then(r => log('call: video back:', r), e => log('call: video back:', errorText(e))); } }] });
     } finally { netBusy = false; }
   }, 5000);
+  // Where the page is, logged when it changes: on the call or away in a chat, and how it came back (teamsCalls.callPlace)
+  let away: boolean | undefined;
+  const place = setInterval(() => void teamsCalls.callPlace(page).then(p => {
+    if (p.away === away || ended) return;
+    log(`call: page ${p.away ? 'away from the call' : 'on the call'}: at ${p.at}, history ${p.hist}, pip ${p.pip}, hang-up in ${p.hangup || 'none'}; parts ${p.tids || 'none'}; last press ${p.press || 'none'}`);
+    away = p.away;
+  }, () => {}), 2000);
   win.on('closed', () => {
-    clearInterval(net);
+    clearInterval(net); clearInterval(place);
     if (callWin === win) { callWin = null; callPage = null; log('call: window closed'); }
     miniWin?.close();
     void chatsBack().catch(e => log('call: chats page:', errorText(e))); // what came during the call comes now

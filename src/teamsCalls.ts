@@ -154,6 +154,18 @@ export const callPress = (page: WebContents, what: 'mic' | 'video' | 'hand' | 'r
 }, [what, CALL_SEL]);
 // A weak connection as Teams marks it, and Teams' switch for others' video (netPage.ts; calls.ts popOutCall acts on them)
 export const callNetBad = (page: WebContents): Promise<boolean> => runOn(page, netBad, null);
+// Where the call window's page is: on the call, or away in a chat (a Teams toast clicked there took it, the call shrank into
+// a small plate: 2026-12-08). For the log, to learn Teams' way back before Soroka takes it: what holds the hang-up button,
+// Teams' parts named like a call's, the address without its query, and what the user last pressed (data-tid or id, up 6).
+export type CallPlace = { away: boolean; at: string; hist: number; pip: boolean; hangup: string; tids: string; press: string };
+export const callPlace = (page: WebContents): Promise<CallPlace> => runOn(page, hangup => {
+  const w = window as any, tag = (e: Element) => e.getAttribute('data-tid') || e.id;
+  const chain = (from: Element | null, n: number) => { const a: string[] = []; for (let e = from; e && a.length < n; e = e.parentElement) if (tag(e)) a.push(tag(e)); return a.join(' < '); };
+  if (w.__tbPress === undefined) { w.__tbPress = ''; document.addEventListener('pointerdown', e => { w.__tbPress = chain(e.target as Element, 6); }, true); }
+  const tids = new Set([...document.querySelectorAll('[data-tid]')].map(e => e.getAttribute('data-tid')!).filter(t => /monitor|pip|stage|return|resume|calling|meeting/i.test(t)));
+  return { away: !!document.querySelector('[id^="chat-header-"]'), at: location.pathname + (location.hash.includes('=') ? '#…' : location.hash.split('?')[0]),
+    hist: history.length, pip: !!w.documentPictureInPicture?.window, hangup: chain(document.querySelector(hangup), 8), tids: [...tids].slice(0, 40).join(' '), press: w.__tbPress };
+}, HANGUP);
 // The switch opens Teams' "More" and "View" menus in the call window: only with the user's hands off it — the window not in
 // focus or minimized, and no key or click in it for 15 s
 export const handsOff = ({ now, inputAt, focused, minimized }: { now: number; inputAt: number; focused: boolean; minimized: boolean }) =>
