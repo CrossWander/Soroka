@@ -68,13 +68,20 @@ async function ringAction(i: number) {
 export let callWin: BaseWindow | null = null;
 export let callPage: Electron.WebContents | null = null;
 export function onCall(on: string) { // either page may report: the main one a call starting, the call window's one its end
-  if (on && !callWin) void popOutCall(on).catch(e => log('call:', errorText(e)));
-  // looked at again a few seconds on: between the join screen and the call itself neither may be in the page for a moment
-  // (a page that does not answer in 5 s counts as ended)
-  else if (!on && callWin) setTimeout(() => void Promise.race([callPage?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`),
-    new Promise(r => setTimeout(() => r(false), 5000))]).then(still => { if (!still) void endCall(); }, () => void endCall()), 3000);
+  // a start only from the chats window's page: the call window's, in its last second after closing, took that page to a
+  // second call window and closed the one with the call (2026-12-08)
+  if (on && !callWin) void teamsCalls.inCall().catch(() => false)
+    .then(main => (main ? (callWin ? undefined : popOutCall(on)) : log(`call: ${on} not in the chats window's page: left`))).catch(e => log('call:', errorText(e)));
+  // looked at again 10 s on: between the join screen and the call itself neither may be in the page for a moment, and Teams
+  // took its call screen out of the page for 3.6 s right after a call was taken (2026-12-08: the window closed, the call with
+  // it). A page playing sound is in a call; one that does not answer in 5 s counts as ended.
+  else if (!on && callWin) {
+    const goneAt = Date.now();
+    setTimeout(() => void Promise.race([callPage?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`).then(ui => ui || callPage?.isCurrentlyAudible()),
+      new Promise(r => setTimeout(() => r(false), 5000))]).then(still => { if (!still) void endCall(goneAt); }, () => void endCall(goneAt)), 10_000);
+  }
 }
-let endCall = async () => { callWin?.close(); }; // the call window's own, set by popOutCall
+let endCall = async (_goneAt: number) => { callWin?.close(); }; // the call window's own, set by popOutCall
 async function popOutCall(what: string) {
   log(`call: to its own window (${what})`);
   callSince = Date.now();
@@ -116,17 +123,17 @@ async function popOutCall(what: string) {
   void page.executeJavaScript(`document.documentElement.removeAttribute('data-soroka-pick')`).catch(() => {}); // the call under "select a chat" (pickHint)
   // The call over and the user at work in a chat here (a click or key in the last 2 minutes, none since in the chats window):
   // the page goes on in the chats window, with the chat, the text typed, its scroll, instead of closing with this window.
-  // A click in the last 10 s before the end may be the hang-up itself: the one before it counts.
+  // A click in the last 10 s before Teams' call screen went (or after) may be the hang-up itself: the one before it counts.
   // Taken out first, its call-window rules off once there: in the chats window, with no frame, Electron takes its drag areas again.
   let keyAt = 0, clickAt = 0, clickBefore = 0, pointerAt = 0, kept = false, ended = false; // pointerAt: moved or scrolled over it
   page.on('before-input-event', (_e, i) => { if (i.type === 'keyDown') keyAt = Date.now(); });
   page.on('before-mouse-event', (_e, m) => {
     if (m.type === 'mouseDown') { clickBefore = clickAt; clickAt = Date.now(); } else if (m.type === 'mouseMove' || m.type === 'mouseWheel') pointerAt = Date.now();
   });
-  endCall = async () => {
+  endCall = async (goneAt: number) => {
     if (ended || win.isDestroyed()) return;
     ended = true;
-    const now = Date.now(), usedAt = Math.max(keyAt, now - clickAt > 10_000 ? clickAt : clickBefore);
+    const now = Date.now(), usedAt = Math.max(keyAt, goneAt - clickAt > 10_000 ? clickAt : clickBefore);
     const chat = now - usedAt < 120_000 && await page.executeJavaScript(`!!document.querySelector('[id^="chat-header-"]')`).catch(() => false);
     kept = !!chat && takeBack(view, usedAt, () => { win.off('resize', fit); win.contentView.removeChildView(view); });
     if (kept) await page.removeInsertedCSS(css).catch(() => {});
