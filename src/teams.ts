@@ -231,15 +231,16 @@ export const MSG = '[data-tid="chat-pane-message"]';
 export const OUT = `:not(${MSG} *)`;
 export const BOX = `[id^="new-message-"]${OUT}`;
 
-// Teams' own toasts in this page, of any kind, reported once each — only logged for now, to learn what Teams shows here.
+// Teams' own toasts in this page, of any kind, reported once each: logged, and a channel's brings Soroka's card (watcher fromTeamsToast).
 // Each sits in a notification-wrapper; its content's data-testid is the kind (normal-notification for a message,
 // calling-notification, meeting-notification, calling-notification-compact-layout). title: the content's first text line.
-export type TeamsToast = { kind: string; title: string; outline: string };
+// lines: its text lines outside its buttons (the first is the title), 4 at most
+export type TeamsToast = { kind: string; title: string; outline: string; lines: string[] };
 const TOASTS = 'tbToasts';
 export async function watchToasts(onToast: (toast: TeamsToast) => void) {
   await bind(TOASTS, payload => {
     const x = JSON.parse(payload);
-    onToast({ kind: String(x.kind ?? ''), title: String(x.title ?? ''), outline: String(x.outline ?? '') });
+    onToast({ kind: String(x.kind ?? ''), title: String(x.title ?? ''), outline: String(x.outline ?? ''), lines: Array.isArray(x.lines) ? x.lines.map(String) : [] });
   });
   await run(([name, sel]) => {
     const w = window as any;
@@ -252,10 +253,10 @@ export async function watchToasts(onToast: (toast: TeamsToast) => void) {
         if (seen.has(e) || !e.getClientRects().length) continue;
         seen.add(e);
         const content = e.querySelector('[data-testid$="-notification"], [data-testid$="-compact-layout"]') ?? e;
-        let title = '';
+        const lines: string[] = [];
         const walk = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
-        for (let n = walk.nextNode(); n && !title; n = walk.nextNode()) if (!n.parentElement?.closest('button')) title = n.textContent!.trim();
-        w[name]?.(JSON.stringify({ kind: content.getAttribute('data-testid') || '', title: title.slice(0, 80),
+        for (let n = walk.nextNode(); n && lines.length < 4; n = walk.nextNode()) if (!n.parentElement?.closest('button') && n.textContent!.trim()) lines.push(n.textContent!.trim().slice(0, 300));
+        w[name]?.(JSON.stringify({ kind: content.getAttribute('data-testid') || '', title: (lines[0] ?? '').slice(0, 80), lines,
           outline: [...e.querySelectorAll('[data-testid]')].map(x => x.getAttribute('data-testid')).join(' ').slice(0, 300) }));
       }
     };

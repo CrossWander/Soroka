@@ -7,13 +7,13 @@ import { marksOf } from './handoff';
 import { t } from './i18n';
 import { file, log, errorText, state, saveState, waiting, settings, type Draft, type Msg } from './base';
 import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft } from './filters';
-import { toast, toastWin, toastDraft, carded, toastQueue, intoCard } from './toast';
+import { toast, toastWin, toastDraft, carded, toastQueue, intoCard, ding } from './toast';
 import { trimRam, trimmedAt } from './memory';
 import { aiReady, mode, line, askAi } from './aiuse';
 import { showSummary } from './summary';
 import { pickAgent, toAgent } from './agentuse';
 import { quickReplies, addDraft, draftsChanged, suggest, suggestThenShow } from './drafts';
-import { status, teamsWin, windowInUse, tellHidden, inChat, reloadIfNeeded, openInTeams, openActivity, showDrafts } from './main';
+import { status, teamsWin, windowInUse, tellHidden, inChat, reloadIfNeeded, openInTeams, openActivity, showDrafts, showTeams } from './main';
 
 // "AI sorts": a personal message that waits for nothing from the user (for their information, or nothing to do) gets no
 // toast of its own; it stays in "Replies" and comes in the hourly round-up (remind). @mentions and keyword hits always come
@@ -243,7 +243,7 @@ export async function tick() {
       const d = state.drafts[n], auto = mode() === 'drafts' && !skipDraft(d) && !carded(n) && d.kind !== 'fyi'; // a card up already: its ✨ makes them on demand
       const again = !auto && !!d.variants?.length; // variants made before this message joined the card (scan): made again with it
       if (quiet() || screenBusy(d.urgent)) { d.hushed = true; saveState(); }
-      else announce(n, auto || again ? t('toast.replyBusy') : undefined);
+      else { ding(); announce(n, auto || again ? t('toast.replyBusy') : undefined); }
       if (auto || again) void suggest(n, { auto }).then(() => variantsReady(n)); // not awaited: the next look does not wait for the AI
     }));
     await checkActivity();
@@ -271,10 +271,11 @@ async function checkActivity() {
     if (state.activitySeen.includes(a.id)) continue;
     state.activitySeen.unshift(a.id);
     // the chat filters of the settings apply; who did it ("Ім'я згадав вас") counts as the author
-    const like = { title: a.where, preview: `${a.title}: ${a.text}`, type: 'group' } as teams.Chat;
-    if (first || !listed(like) || !(ANNOUNCED.includes(a.kind) || keywordHit(like))) continue;
+    const like = { title: a.where, preview: `${a.title}: ${a.text}`, type: 'group' } as teams.Chat, told = byToast(a);
+    if (first || !listed(like) || !(told || ANNOUNCED.includes(a.kind) || keywordHit(like))) continue;
     if (chatTitles.has(a.where)) continue; // a mention in a chat: its own card came from the chat list already
     log(`activity: ${a.kind} in ${a.where}`);
+    ding();
     // One card per channel: a mention while its card is up or waits its turn goes into it; the card opens the latest one
     const key = `chan:${a.where}`, msg: Msg = { who: a.title, text: a.text, time: hhmm(), me: ANNOUNCED.includes(a.kind) };
     const c = channelCards.get(key);
@@ -290,8 +291,31 @@ async function checkActivity() {
   state.activitySeen.splice(200);
   saveState();
 }
-// a mention Teams' toast told of (main.ts watch): Activity read now, not at its next turn
-export function activityNow() { activityAt = 0; void checkActivity().catch(e => log('activity:', errorText(e))); }
+// Teams' own toasts are hidden (teamsUi UI_CSS); it shows them for the channels: a mention (of the user, everyone, a group)
+// or a post in a channel the user follows, which the Activity check alone found 5 s to 10 min later. Soroka's card comes at
+// once instead: from Teams' local data, read each second for 15 s (on screen: once, after 5 s), the item by its author, of
+// any kind; Teams' data without it by then, from the toast's own lines, opening Teams.
+const toasted: { title: string; at: number }[] = [];
+const byToast = (a: { title: string }) => { // the toast this item came with: taken, so its fallback card does not come
+  const i = toasted.findIndex(x => Date.now() - x.at < 60_000 && !!a.title && x.title.includes(a.title));
+  return i >= 0 && !!toasted.splice(i, 1).length;
+};
+export async function fromTeamsToast(x: teams.TeamsToast) {
+  if (!settings.activity || !x.title) return;
+  const told = { title: x.title, at: Date.now() };
+  toasted.push(told);
+  const look = async () => { activityAt = 0; await checkActivity().catch(e => log('activity:', errorText(e))); };
+  if (store.state() === 'ok') for (let i = 0; i < 15 && toasted.includes(told); i++) { await new Promise(r => setTimeout(r, 1000)); await look(); }
+  else { await new Promise(r => setTimeout(r, 5000)); await look(); }
+  const i = toasted.indexOf(told);
+  if (i < 0) return;
+  toasted.splice(i, 1);
+  if (quiet() || screenBusy(true)) return;
+  log('activity: from Teams\' toast');
+  ding();
+  toast({ title: x.lines[0] ?? x.title, message: x.lines.slice(1).join('\n'), tone: 'accent', long: true, click: showTeams,
+    actions: [{ label: t('act.openTeams'), run: showTeams }] });
+}
 
 export function startTimer() {
   clearInterval(timer);

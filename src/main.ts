@@ -26,7 +26,7 @@ import { pageMB, trimRam, memoryBack } from './memory';
 import { models, usable, modelFor, aiInfo, aiReady, mode, refreshAi, explainAi, handoff, checkModels, learnStyle } from './aiuse';
 import { showSummary, summaryRuns, windowSummary, NONE, windowRequest, askFrom } from './summary';
 import { quickReplies, suggestHere, improveHere } from './drafts';
-import { tick, startTimer, activityNow } from './watcher';
+import { tick, startTimer, fromTeamsToast } from './watcher';
 import { quietState, hhmm } from './schedule';
 import './update';
 import './guide';
@@ -375,9 +375,8 @@ const watch = () => Promise.all([
   teamsCalls.watchRings(onRing),
   teams.watchToasts(x => { // what Teams shows in this page, to learn from
     log(`teams toast: ${x.kind} · ${x.title} · ${x.outline}`);
-    // a mention (of the user, everyone, a group): Teams' toast came 5–10 min before the Activity check found it (log 11-25..12-01),
-    // so it reads Activity now; a few seconds for the feed to have it
-    if (/\b(mention|everyone|channel)-badge-icon/.test(x.outline)) setTimeout(() => { if (status === 'ready') activityNow(); }, 5000);
+    // Teams shows them for the channels (a mention, a post in a followed channel), hidden now: Soroka's card stands for it
+    if (x.kind === 'normal-notification' && status === 'ready') void fromTeamsToast(x);
   }),
   teamsCalls.watchCall(onCall),
   teams.watchSignIn(onSignIn),

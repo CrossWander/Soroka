@@ -58,9 +58,12 @@ export async function watchRings(onChange: (ring: Ring | null) => void) {
   }, [RING, TOAST]);
 }
 // A button of the ringing toast, by its number in Ring.buttons: a real click, so the veil of a summary reading goes first.
+// Teams' toasts are hidden (teamsUi UI_CSS): shown for the press, and left shown if it fails, for the user's own click.
 export async function ringClick(i: number) {
   await dropVeil();
+  await run(() => document.documentElement.setAttribute('data-tb-press', ''));
   await click(`[data-tb-ring="${i}"]${OUT}`); // a message could carry one too
+  await run(() => document.documentElement.removeAttribute('data-tb-press'));
 }
 
 // "Join" after Teams' own meeting toast is gone: the meeting chat named in the toast, and its Join button.

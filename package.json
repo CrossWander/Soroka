@@ -34,6 +34,12 @@
       "LICENSE",
       "NOTICE"
     ],
+    "extraResources": [
+      {
+        "from": "build/card.wav",
+        "to": "card.wav"
+      }
+    ],
     "directories": {
       "output": "release"
     },

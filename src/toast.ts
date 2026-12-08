@@ -1,6 +1,7 @@
 // Toasts: a card in the corner above the clock (as in AgentVitals), never takes focus
-import { BrowserWindow, screen } from 'electron';
-import { built, handle, APP_ICON, APP_ICON_URL, preload, type Msg } from './base';
+import { app, BrowserWindow, screen } from 'electron';
+import path from 'node:path';
+import { built, handle, log, errorText, APP_ICON, APP_ICON_URL, preload, type Msg } from './base';
 import type { ToastView } from './shared/windows';
 import { t } from './i18n';
 import { signInCard } from './signin';
@@ -55,6 +56,18 @@ function nextToast() {
   if (next) toast(next, true);
 }
 export const recent: { at: number; title: string; click?: () => void }[] = []; // the last 10 toasts, for the tray menu
+// A message or a mention came and its card shows: Soroka's own sound (tools/card-sound.py: three soft wooden notes), at the
+// volume of Windows' system sounds, as Teams' sound was, its toasts now hidden (teamsUi UI_CSS). Not where no card comes
+// (quiet hours, over a full-screen app). A file outside the app's archive: Windows plays it by its path.
+const CARD_SOUND = app.isPackaged ? path.join(process.resourcesPath, 'card.wav') : path.join(app.getAppPath(), 'build', 'card.wav');
+let playSound: ((name: string, module: null, flags: number) => number) | null | undefined;
+export function ding() {
+  if (process.platform !== 'win32' || playSound === null) return;
+  try {
+    playSound ??= (require('koffi') as typeof import('koffi')).load('winmm.dll').func('int __stdcall PlaySoundW(str16 name, void *module, uint32_t flags)');
+    playSound(CARD_SOUND, null, 0x00020000 | 0x00200000 | 0x0002 | 0x0001); // SND_FILENAME | SND_SYSTEM | SND_NODEFAULT | SND_ASYNC
+  } catch (e) { playSound = null; log('sound:', errorText(e)); }
+}
 export function toast(item: Toast, fromQueue = false) {
   if (quitting) return; // a card now would open a new window, the quit would wait for it: closing the old card showed the next queued one
   if (!fromQueue) { // a queued one was recorded when it came
