@@ -291,6 +291,10 @@ return {
     check('search: a refresh keeps the filter', (await found()) === n && !(await shown(T('set.language'))));
     await type('find', 'щщщ'); await sleep(200);
     check('search: nothing found says so', await shown(T('set.notFound')) && (await found()) === 0);
+    await type('find', T('set.models')); await sleep(200);
+    const models = await shown(T('set.modelReplies')) && await shown(T('set.modelSummary'));
+    await type('find', T('set.sec.remind')); await sleep(200);
+    check('search: a group\'s heading finds its rows (Моделі, Нагадування)', models && (await found()) >= 2, String(models));
     await js(`__find(${JSON.stringify(T('set.sec.teams'))}).click()`); await sleep(200);
     check('search: a section clicked clears it', (await js(`document.querySelector('[name="find"]').value`)) === '' && (await js(`document.querySelector('h2')?.textContent`)) === T('set.sec.teams'));
     await load('notify', { status: { ready: false } });

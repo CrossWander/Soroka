@@ -31,17 +31,19 @@ state.section = SECTIONS.some(s => s.id === at) ? at! : 'general';
 const current = computed(() => state.section);
 const pane = ref<HTMLElement>();
 const close = () => invoke('settings:close');
-// The search, at the top of the menu: every section at once, the rows whose name or note has the text; the others marked
-// data-miss (settings.css hides them, and a group left empty), a section left empty too. Marked again after a refresh or a
-// save, which may draw rows anew; a section opened clears it.
+// The search, at the top of the menu: every section at once, the rows whose name, note or group heading has the text
+// («Моделі» finds both model choices); the others marked data-miss (settings.css hides them, and a group left empty), a
+// section left empty too. Marked again after a refresh or a save, which may draw rows anew; a section opened clears it.
 const query = ref('');
 const searching = computed(() => !!query.value.trim());
 const find = ref<HTMLInputElement>();
 const found = ref(0);
 function mark() {
   const q = query.value.trim().toLowerCase();
-  for (const c of document.querySelectorAll('.group > *'))
-    c.toggleAttribute('data-miss', !!q && (c.matches('.note') || !(c.querySelector('.text') ?? c).textContent!.toLowerCase().includes(q)));
+  for (const c of document.querySelectorAll('.group > *')) {
+    const text = `${c.closest('.block')?.querySelector(':scope > h3')?.textContent ?? ''}\n${(c.querySelector('.text') ?? c).textContent}`;
+    c.toggleAttribute('data-miss', !!q && (c.matches('.note') || !text.toLowerCase().includes(q)));
+  }
   for (const s of document.querySelectorAll('section[data-sec]')) s.toggleAttribute('data-miss', !!q && !s.querySelector('.group > :not([hidden], [data-miss], .note)'));
   found.value = [...document.querySelectorAll('.group > *')].filter(c => c.checkVisibility()).length;
 }
