@@ -18,3 +18,7 @@ export const settled = (n: Net, now: number) => n.online && now - n.since >= SET
 export const catchUp = (n: Net, now: number) => settled(n, now) && (n.woke || n.lostFor > LONG);
 
 export const caughtUp = (n: Net): Net => ({ ...n, woke: false, lostFor: 0 });
+
+// Windows' connectivity hint (NLA, what its tray's network icon shows): 1 none, 2 local only (no Teams there either: a
+// network that wants a sign-in page first), 3 internet, 4 constrained; unknown (0) and hidden (5) say nothing
+export const fromHint = (level: number): boolean | undefined => (level >= 1 && level <= 4 ? level >= 3 : undefined);

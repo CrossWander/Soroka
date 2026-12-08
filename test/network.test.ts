@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { start, observe, wake, settled, catchUp, caughtUp } from '../src/netState';
+import { start, observe, wake, settled, catchUp, caughtUp, fromHint } from '../src/netState';
 
 // The network as Soroka sees it (network.ts): offline, settling for 30 s after it comes back or a wake, then settled;
 // a catch-up after a wake or an outage over 2 min, once.
@@ -52,6 +52,11 @@ test('a start offline catches up once the network has settled, as a wake does', 
 test('a start online is settled at once, with nothing to catch up', () => {
   expect(settled(start(true, 1_000_000), 1_000_000)).toBe(true);
   expect(catchUp(start(true, 1_000_000), 1_000_000)).toBe(false);
+});
+
+// Windows' connectivity hint (NLA): 0 unknown, 1 none, 2 local only, 3 internet, 4 constrained internet, 5 hidden
+test('Windows says whether there is internet; unknown and hidden say nothing', () => {
+  expect([0, 1, 2, 3, 4, 5].map(fromHint)).toEqual([undefined, false, false, true, true, undefined]);
 });
 
 test('observe without a change keeps the state', () => {
