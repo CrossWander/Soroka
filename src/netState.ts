@@ -3,7 +3,7 @@
 // outage over 2 min, once; Teams catches up shorter blinks by itself. Pure, for test/network.test.ts.
 export type Net = { online: boolean; since: number; lostFor: number; woke: boolean };
 
-export const SETTLE = 30_000, LONG = 120_000;
+export const SETTLE = 30_000, LONG = 120_000, SHOW = 10_000;
 
 // started online: settled already; started offline: its first network is like one after a wake, caught up once it settles
 export const start = (online: boolean, now: number): Net => ({ online, since: online ? now - SETTLE : now, lostFor: 0, woke: !online });
@@ -18,6 +18,12 @@ export const settled = (n: Net, now: number) => n.online && now - n.since >= SET
 export const catchUp = (n: Net, now: number) => settled(n, now) && (n.woke || n.lostFor > LONG);
 
 export const caughtUp = (n: Net): Net => ({ ...n, woke: false, lostFor: 0 });
+
+// What the header, the strip and the tray say (main.ts netView): 'off' after 10 s without network, not for a Wi-Fi blink;
+// 'back' while it settles before a catch-up (Soroka waits, then loads Teams again); '' otherwise: back from a shorter outage,
+// Teams catches up by itself and Soroka does nothing to wait for (a pill for 30 s of nothing puzzled, 2026-12-08)
+export const shown = (n: Net, now: number): 'off' | 'back' | '' =>
+  !n.online ? (now - n.since >= SHOW ? 'off' : '') : !settled(n, now) && (n.woke || n.lostFor > LONG) ? 'back' : '';
 
 // Windows' connectivity hint (NLA, what its tray's network icon shows): 1 none, 2 local only (no Teams there either: a
 // network that wants a sign-in page first), 3 internet, 4 constrained; unknown (0) and hidden (5) say nothing

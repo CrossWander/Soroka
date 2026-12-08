@@ -1,5 +1,6 @@
 // Soroka's own look inside Teams' page: its buttons over the compose box and in Teams' header, the guide's bubbles, the "nothing open" cover.
 import { run, bind, BOX } from './teams';
+import type { NetView } from './shared/windows';
 
 // ---------- Soroka's own buttons in the Teams page ----------
 // Above the compose box of an open chat: "Suggest a reply", "Improve my text", "Chat summary" — a click runs the same as the
@@ -17,7 +18,7 @@ const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'settings'
 export type Chips = { suggest: string; improve: string; summary: string; tips: Record<'suggest' | 'improve' | 'summary', string>; empty: string; ai: boolean; running: UiAct[] };
 // badge: the mark on ▤ (src/badge.ts); busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
 // controls: the width Windows' buttons take over the window's right end, window: the window's width, in px
-export type BarUi = { badge: { red: number; dot: boolean }; busy: string; offline: string; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; settings: string } };
+export type BarUi = { badge: { red: number; dot: boolean }; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; settings: string } };
 export type PageUi = { chips: Chips; bar: BarUi };
 // Teams' header as found: its height and colours (#rrggbb) for the window's caption buttons
 export type Bar = { height: number; bg: string; fg: string };
@@ -62,9 +63,15 @@ html:not([data-tb-press]) [data-testid="notification-wrapper"] { visibility: hid
 .tb-btn:hover, .tb-btn[aria-pressed="true"] { background: var(--colorBrandBackground2Hover, rgba(0,0,0,.07)) !important; }
 .tb-btn .tb-badge { position: absolute !important; top: 0 !important; right: -3px !important; background: #c4314b !important; color: #fff !important; border-radius: 9px !important;
   font-size: 10px !important; font-weight: 600 !important; line-height: 14px !important; padding: 0 5px !important; }
-.tb-btn .tb-dot, .tb-btn .tb-off { position: absolute !important; top: 3px !important; right: 3px !important; width: 8px !important; height: 8px !important; border-radius: 50% !important;
+.tb-btn .tb-dot { position: absolute !important; top: 3px !important; right: 3px !important; width: 8px !important; height: 8px !important; border-radius: 50% !important;
   background: var(--colorBrandForeground1, #5b5fc7) !important; }
-.tb-btn .tb-off { background: #8a8886 !important; }
+/* no network, or connecting again (main.ts netView): a pill on the header before Soroka's ▤ ⚙; not a drag area, so its tip shows */
+.tb-net { display: inline-flex !important; align-items: center !important; gap: 6px !important; height: 24px !important; padding: 0 10px !important; margin-right: 8px !important;
+  border-radius: 12px !important; app-region: no-drag !important; box-sizing: border-box !important; font-size: 12px !important; white-space: nowrap !important; cursor: default !important;
+  background: color-mix(in srgb, var(--colorNeutralForeground1, #242424) 12%, transparent) !important; color: var(--colorNeutralForeground1, #242424) !important; }
+.tb-net.tb-back { background: var(--colorBrandBackground2Hover, #dce0fa) !important; color: var(--colorBrandForeground1, #4f52b2) !important; }
+[data-tb-bar] .tb-net * { app-region: no-drag !important; }
+.tb-net svg { width: 14px !important; height: 14px !important; flex: none !important; fill: none !important; stroke: currentColor !important; stroke-width: 1.4 !important; stroke-linecap: round !important; }
 .tb-btn .tb-spin { position: absolute !important; top: 2px !important; right: 2px !important; width: 9px !important; height: 9px !important; }
 [data-tb-bubble] { position: fixed !important; z-index: 2147483647 !important; width: 340px !important; max-width: calc(100vw - 16px) !important; box-sizing: border-box !important;
   padding: 14px 16px 12px !important; border-radius: 10px !important; border: 1px solid var(--colorNeutralStroke1, #e0e0e0) !important; app-region: no-drag !important;
@@ -125,6 +132,7 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
       for (const e of document.querySelectorAll('[data-tb-bar]')) if (!ok || e !== head) e.removeAttribute('data-tb-bar');
       for (const e of document.querySelectorAll('[data-tb-logo]')) if (!ok || e.parentElement !== start) e.remove();
       for (const e of document.querySelectorAll('[data-tb-group]')) if (!ok || e.nextElementSibling !== more) e.remove();
+      for (const e of document.querySelectorAll('[data-tb-net]')) if (!ok || !e.nextElementSibling?.hasAttribute('data-tb-group')) e.remove();
       if (!ok) { // gone for a second, not for a frame of Teams' re-render: then Soroka's own strip comes back
         if (w.__tbBarSent && !w.__tbBarLost) w.__tbBarLost = window.setTimeout(() => { w.__tbBarLost = 0; if (!document.querySelector('[data-tb-bar]')) tell(''); }, 1000);
         return;
@@ -155,12 +163,32 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
           e.append(glyph, ...marks);
           return e;
         };
-        // red wins; then the grey dot of no network; then the spinner while Soroka works; then the dot of a result asked for
+        // red wins; then the spinner while Soroka works; then the dot of a result asked for
         const mark = document.createElement('span');
         if (b.badge.red) { mark.className = 'tb-badge'; mark.textContent = b.badge.red > 9 ? '9+' : String(b.badge.red); }
-        else mark.className = b.offline ? 'tb-off' : b.busy ? 'tb-spin' : 'tb-dot';
-        group.replaceChildren(button('drafts', '▤', b.offline || b.busy || b.tips.drafts, b.panel, ...(b.badge.red || b.offline || b.busy || b.badge.dot ? [mark] : [])),
+        else mark.className = b.busy ? 'tb-spin' : 'tb-dot';
+        group.replaceChildren(button('drafts', '▤', b.busy || b.tips.drafts, b.panel, ...(b.badge.red || b.busy || b.badge.dot ? [mark] : [])),
           button('settings', '⚙', b.tips.settings, b.settings));
+      }
+      // no network: Wi-Fi struck through and its minutes; connecting again: a spinner (main.ts netView). On the header itself,
+      // before Soroka's ▤ ⚙, not among them (seen inside their group 2026-12-08: it read as one of them)
+      let pill = group.previousElementSibling as HTMLElement | null;
+      if (!pill?.hasAttribute('data-tb-net')) pill = null;
+      const net = ui.bar.net, netKey = JSON.stringify(net);
+      if (!net) pill?.remove();
+      else if ((pill as any)?.__tbKey !== netKey) {
+        const p = document.createElement('span'), ns = 'http://www.w3.org/2000/svg';
+        p.setAttribute('data-tb-net', ''); (p as any).__tbKey = netKey;
+        p.className = net.back ? 'tb-net tb-back' : 'tb-net'; p.title = net.tip;
+        if (net.back) { const s = document.createElement('span'); s.className = 'tb-spin'; p.append(s); }
+        else {
+          const svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+          svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('aria-hidden', 'true');
+          path.setAttribute('d', 'M1.5 6.2a9.5 9.5 0 0 1 13 0M3.8 8.6a6.3 6.3 0 0 1 8.4 0M6 11a3 3 0 0 1 4 0M2 2l12 12');
+          svg.append(path); p.append(svg);
+        }
+        p.append(net.text);
+        if (pill) pill.replaceWith(p); else group.before(p);
       }
       const bg = bgOf(head!), [r, g, bl] = (bg.match(/[\d.]+/g) ?? []).map(Number);
       tell(JSON.stringify({ height: Math.round(head!.getBoundingClientRect().height), bg: hex(bg), fg: r + g + bl < 384 ? '#ffffff' : '#242424' }));

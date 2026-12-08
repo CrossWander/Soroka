@@ -126,8 +126,8 @@ const label = (s: string, cx: number, cy: number, cell: number): Shape => {
   };
 };
 
-/** RGBA pixels of a size×size icon; `badge` is "1".."9", "9+" or "!"; `grey` while not connected. */
-export function draw(size: number, { badge, grey }: { badge?: string; grey?: boolean } = {}) {
+/** RGBA pixels of a size×size icon; `badge` is "1".."9", "9+" or "!"; `grey` while not connected; `offline`: no network. */
+export function draw(size: number, { badge, grey, offline }: { badge?: string; grey?: boolean; offline?: boolean } = {}) {
   const k = size / 32;
   // a light rim parts the black magpie from a dark taskbar (lost on a light one): the picture's, but at least 1 px outside the
   // bird; its inner half is under the magpie's own opaque layers
@@ -138,7 +138,17 @@ export function draw(size: number, { badge, grey }: { badge?: string; grey?: boo
     [rim, hex('#dfe2ec', 0.75)],
     ...MAGPIE.filter(l => size >= 48 || !DETAIL.has(l)), // it faces left, so a badge in the bottom right corner covers its tail
   ];
-  if (badge) { // like Teams: a pill in the bottom right corner, cut out of the tile; the digits on whole pixels stay sharp
+  if (offline) { // no network: where the badge goes, a grey disc with Wi-Fi struck through, cut out of the tile as the badge is
+    const c = Math.max(1, Math.floor(size / 16)), d = 9 * c, g = c / k, r = d / 2 / k, cx = 32 - r, cy = 32 - r, s = r / 7.2;
+    const p = (x: number, y: number): Pt => [cx + (x - 8) * s, cy + (y - 8.6) * s]; // the 16-unit icon box onto the disc
+    const arc = (half: number, R: number, y: number): Pt[] => { // an arc over the chord at y, as Wi-Fi's waves
+      const oy = y + Math.sqrt(R * R - half * half), a0 = Math.asin(half / R);
+      return Array.from({ length: 9 }, (_, i) => { const a = -a0 + (2 * a0 * i) / 8; return p(8 + R * Math.sin(a), oy - R * Math.cos(a)); });
+    };
+    const wave = stroke([arc(6.2, 8.6, 6.6), arc(2.6, 3.6, 11), [p(2.4, 2.4), p(13.6, 13.6)]], Math.max(2 * s, 1 / k));
+    layers.push([circle(cx, cy, r + g), null], [circle(cx, cy, r), hex('#6e6e6e')], [wave, WHITE]);
+  }
+  else if (badge) { // like Teams: a pill in the bottom right corner, cut out of the tile; the digits on whole pixels stay sharp
     const c = Math.max(1, Math.floor(size / 16)), h = 9 * c, w = Math.max(h, (badge.length * 4 - 1) * c + 4 * c);
     const x0 = (size - w) / k, y0 = (size - h) / k, g = c / k;
     layers.push([rrect(x0 - g, y0 - g, 32 + g, 32 + g, h / 2 / k + g), null], [rrect(x0, y0, 32, 32, h / 2 / k), RED],

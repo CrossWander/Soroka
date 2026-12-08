@@ -5,5 +5,5 @@ import { ref } from 'vue';
 import { on } from '../shared/bridge';
 import type { StripState } from '../../src/shared/windows';
 
-export const strip = ref<StripState>({ badge: { red: 0, dot: false }, busy: '', note: '', active: true, panel: false, settings: false, covered: false });
+export const strip = ref<StripState>({ badge: { red: 0, dot: false }, busy: '', note: '', net: null, active: true, panel: false, settings: false, covered: false });
 on('strip', s => { strip.value = s; });

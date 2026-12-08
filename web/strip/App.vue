@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The strip over Teams: the window's title bar while Teams' own header is not there. The app's name, what it is doing (or
-// the note about Teams), ▤ with its mark (src/badge.ts: red with the count of cards waiting on the user's click, a dot for
+// the note about Teams; no network in a pill of its own), ▤ with its mark (src/badge.ts: red with the count of cards waiting on the user's click, a dot for
 // a result they asked for) and ⚙. What it shows comes from the app (state.ts); its texts are text only.
 import { computed, watch } from 'vue';
 import { invoke } from '../shared/bridge';
@@ -8,7 +8,7 @@ import { t } from '../shared/i18n';
 import { strip } from './state';
 
 const icon = new URLSearchParams(location.search).get('icon') ?? undefined;
-const line = computed(() => strip.value.busy || strip.value.note);
+const line = computed(() => strip.value.busy || (strip.value.net ? '' : strip.value.note)); // no network says it in its own pill
 const count = computed(() => (strip.value.badge.red > 9 ? '9+' : strip.value.badge.red || ''));
 
 // Teams' header is the title bar now: once this page is drawn without its drag area, the Teams page may cover it (src/main.ts onBar)
@@ -32,6 +32,11 @@ if (wco) { wco.addEventListener('geometrychange', measure); addEventListener('re
     <img id="logo" alt="" :src="icon">
     <span id="name">{{ t('strip.menu') }}</span>
     <span class="grow"></span>
+    <span v-if="strip.net" id="net" :class="{ back: strip.net.back }" :title="strip.net.tip">
+      <span v-if="strip.net.back" class="spin"></span>
+      <svg v-else viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6.2a9.5 9.5 0 0 1 13 0M3.8 8.6a6.3 6.3 0 0 1 8.4 0M6 11a3 3 0 0 1 4 0M2 2l12 12" /></svg>
+      {{ strip.net.text }}
+    </span>
     <span id="status" :class="{ busy: strip.busy }" :title="line">{{ line }}</span>
     <button id="drafts" class="icon" :title="t('strip.draftsTip')" :aria-label="t('strip.draftsTip')" :aria-pressed="strip.panel" @click="invoke('strip:act', 'drafts')">▤<span v-if="strip.badge.red || strip.badge.dot" class="badge" :class="{ dot: !strip.badge.red }">{{ count }}</span></button>
     <button id="settings" class="icon" :title="t('strip.settingsTip')" :aria-label="t('strip.settingsTip')" :aria-pressed="strip.settings" @click="invoke('strip:act', 'settings')">⚙</button>

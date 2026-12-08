@@ -27,7 +27,8 @@ import { models, usable, modelFor, aiInfo, aiReady, mode, refreshAi, explainAi, 
 import { showSummary, summaryRuns, windowSummary, NONE, windowRequest, askFrom } from './summary';
 import { quickReplies, suggestHere, improveHere } from './drafts';
 import { tick, startTimer, fromTeamsToast } from './watcher';
-import { online, startNetwork, onNetChange, onCatchUp } from './network';
+import { online, startNetwork, onNetChange, onCatchUp, netShown } from './network';
+import type { NetView } from './shared/windows';
 import { quietState, hhmm } from './schedule';
 import './update';
 import './guide';
@@ -135,10 +136,10 @@ function endQuietHour() {
 export function refreshTray() {
   if (!tray) return;
   const count = pending().length;
-  const head = !online() ? t('net.off') : signInAsked ? t('signin.title') : t(`teams.${status}`);
+  const head = netShown().kind === 'off' ? t('net.off') : signInAsked ? t('signin.title') : t(`teams.${status}`);
   const doing = t(aiReady() ? `mode.${settings.wakeMode}` : 'mode.noAi');
   // like Teams: a red badge with the number of messages waiting for an answer; "!" when sign-in is needed
-  const look = { grey: status === 'starting' || status === 'login' || !online(), badge: status === 'login' || signInAsked ? '!' : count ? (count > 9 ? '9+' : String(count)) : undefined };
+  const look = { grey: status === 'starting' || status === 'login', offline: netShown().kind === 'off', badge: status === 'login' || signInAsked ? '!' : count ? (count > 9 ? '9+' : String(count)) : undefined };
   if (JSON.stringify(look) !== lastTray) { lastTray = JSON.stringify(look); tray.setImage(image(16, look)); }
   const hush = quietLook(); lastQuiet = JSON.stringify(hush);
   tray.setToolTip(`Soroka · ${head}${count ? t('tray.waiting', { n: count }) : ''}${hush.tip}`);
@@ -218,8 +219,16 @@ let panelSeenAt = Date.now();
 const badgeNow = () => badge(pending(), panelTab === 'drafts' ? Infinity : panelSeenAt);
 // covered: Teams' header is the title bar — the strip, under the Teams page, must not keep its drag area: Windows asks the
 // window's own page too, and its header took every click on Teams' header for a drag (seen live 2026-11-23)
-const stripState = () => ({ badge: badgeNow(), busy: activity.at(-1) ?? '', note: !online() ? t('net.off') : status === 'ready' ? '' : t(`teams.${status}`),
+const stripState = () => ({ badge: badgeNow(), busy: activity.at(-1) ?? '', note: status === 'ready' ? '' : t(`teams.${status}`), net: netView(),
   active: teamsWin?.isFocused() ?? true, panel: !!panelTab, settings: !!settingsView, covered: !!bar });
+// the network where the strip and Teams' header show it (network.ts netShown): after 10 s without it, with its minutes
+function netView(): NetView {
+  const { kind, since } = netShown();
+  if (kind === 'back') return { text: t('net.back'), tip: t('net.backTip'), back: true };
+  if (kind !== 'off') return null;
+  const min = Math.floor((Date.now() - since) / 60_000);
+  return { text: min ? t('net.offFor', { n: min }) : t('net.off'), tip: t('net.offTip', { time: hhmm(new Date(since)) }), back: false };
+}
 const pushStrip = () => { if (teamsWin && !teamsWin.isDestroyed()) teamsWin.webContents.send('strip', stripState()); pushPage(); };
 // Soroka's buttons in the Teams page (teamsUi.watchUi): their state goes in whenever it changes
 const running = new Set<teamsUi.UiAct>(); // the buttons' actions going on: a second click (or hotkey) starts nothing
@@ -231,7 +240,7 @@ function once(name: teamsUi.UiAct, fn: () => Promise<unknown>) {
 const pageUi = (): teamsUi.PageUi => ({ chips: { suggest: t('strip.suggest'), improve: t('strip.improve'), summary: t('strip.summary'),
   tips: { suggest: t('strip.suggestTip'), improve: t('strip.improveTip'), summary: t('strip.summaryTip') }, empty: t('strip.improveEmpty'),
   ai: !settings.aiOff && aiReady(), running: [...running] }, // no AI (turned off, or none ready): only the summary, without AI
-  bar: { badge: badgeNow(), busy: activity.at(-1) ?? '', offline: online() ? '' : t('net.off'), panel: !!panelTab, settings: !!settingsView,
+  bar: { badge: badgeNow(), busy: activity.at(-1) ?? '', net: netView(), panel: !!panelTab, settings: !!settingsView,
     controls, window: teamsWin.getContentSize()[0], // the page works out what of its header is under Windows' buttons
     tips: { drafts: t('strip.draftsTip'), settings: t('strip.settingsTip') } } });
 let lastUi = ''; // what the page has: '' after a load, when its watcher is new
@@ -516,7 +525,7 @@ export async function connect(openForLogin: boolean) {
     await teamsPage.loadURL(teams.TEAMS_URL).catch(e => { failed = (e as { code?: string }).code !== 'ERR_ABORTED'; });
     await teams.emulateFocus().catch(() => {});
   };
-  const offline = () => failed || !net.isOnline();
+  const offline = () => failed || !online(); // network.ts: Windows' own verdict
   connecting = true;
   try {
     await load();

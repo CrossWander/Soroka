@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { start, observe, wake, settled, catchUp, caughtUp, fromHint } from '../src/netState';
+import { start, observe, wake, settled, catchUp, caughtUp, fromHint, shown } from '../src/netState';
 
 // The network as Soroka sees it (network.ts): offline, settling for 30 s after it comes back or a wake, then settled;
 // a catch-up after a wake or an outage over 2 min, once.
@@ -52,6 +52,35 @@ test('a start offline catches up once the network has settled, as a wake does', 
 test('a start online is settled at once, with nothing to catch up', () => {
   expect(settled(start(true, 1_000_000), 1_000_000)).toBe(true);
   expect(catchUp(start(true, 1_000_000), 1_000_000)).toBe(false);
+});
+
+// What the header, the strip and the tray say: nothing for a blink under 10 s; "no connection" after it; "connecting" while
+// the network settles before a catch-up (an outage over 2 min, or a wake: Teams loads again then); nothing otherwise
+test('no connection is shown after 10 s offline, not for a blink', () => {
+  const off = observe(start(true, 0), false, 1000);
+  expect(shown(off, 10_999)).toBe('');
+  expect(shown(off, 11_000)).toBe('off');
+  const blink = observe(off, true, 6000);
+  expect(shown(blink, 7000)).toBe('');
+});
+
+test('connecting is shown while the network settles before a catch-up, then nothing', () => {
+  const back = observe(observe(start(true, 0), false, 0), true, 150_000);
+  expect(shown(back, 150_000)).toBe('back');
+  expect(shown(back, 179_999)).toBe('back');
+  expect(shown(back, 180_000)).toBe('');
+});
+
+test('an outage under 2 min shows nothing once the network is back: Teams catches up by itself', () => {
+  const back = observe(observe(start(true, 0), false, 0), true, 80_000);
+  expect(shown(back, 80_000)).toBe('');
+});
+
+test('a wake shows connecting while it settles, and a blink after a caught-up outage does not', () => {
+  expect(shown(wake(start(true, 0), 100), 200)).toBe('back');
+  let n = caughtUp(observe(observe(start(true, 0), false, 0), true, 150_000));
+  n = observe(observe(n, false, 200_000), true, 203_000);
+  expect(shown(n, 204_000)).toBe('');
 });
 
 // Windows' connectivity hint (NLA): 0 unknown, 1 none, 2 local only, 3 internet, 4 constrained internet, 5 hidden

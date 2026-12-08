@@ -11,6 +11,8 @@ const call = (fns: Array<() => void>) => fns.forEach(fn => { try { fn(); } catch
 
 export const online = () => state.online;
 export const settledNow = () => ns.settled(state, Date.now());
+// what to show (netState.shown) and since when; onNetChange hooks hear it change, and each minute of an outage shown
+export const netShown = () => ({ kind: ns.shown(state, Date.now()), since: state.since });
 export const onNetChange = (fn: () => void) => { changed.push(fn); };
 export const onCatchUp = (fn: () => void) => { catchUps.push(fn); };
 
@@ -33,13 +35,14 @@ function connected() {
 
 function look() {
   const now = Date.now(), next = ns.observe(state, connected(), now);
-  if (next !== state) {
-    log(next.online ? `network: on after ${Math.round((now - state.since) / 1000)} s` : 'network: off');
-    state = next;
-    call(changed);
-  }
+  const flipped = next !== state;
+  if (flipped) log(next.online ? `network: on after ${Math.round((now - state.since) / 1000)} s` : 'network: off');
+  state = next;
   if (ns.catchUp(state, now)) { state = ns.caughtUp(state); call(catchUps); }
+  const kind = ns.shown(state, now), seen = kind === 'off' ? `off ${Math.floor((now - state.since) / 60_000)}` : kind;
+  if (flipped || seen !== lastSeen) { lastSeen = seen; call(changed); }
 }
+let lastSeen = '';
 
 export function startNetwork() {
   state = ns.start(connected(), Date.now());
