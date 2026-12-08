@@ -20,8 +20,8 @@ import { signInAsked, onSignIn, signIn } from './signin';
 import { jiraLinks } from './jira';
 import { startApi } from './api';
 import { toast, toastWin, recent } from './toast';
-import { ring, onRing, onCall, callWindowsAsDesktop } from './calls';
-import { teamsSession, flushSession, teamsWindows } from './session';
+import { ring, onRing, onCall } from './calls';
+import { teamsSession, flushSession } from './session';
 import { pageMB, trimRam, memoryBack } from './memory';
 import { models, usable, modelFor, aiInfo, aiReady, mode, refreshAi, explainAi, handoff, checkModels, learnStyle } from './aiuse';
 import { showSummary, summaryRuns, windowSummary, NONE, windowRequest, askFrom } from './summary';
@@ -366,7 +366,6 @@ export function newTeamsPage() {
     if (main()) { officeMenuKey = undefined; void applyOfficeMenu(); void page.insertCSS(teamsUi.UI_CSS, { cssOrigin: 'user' }); } // a new document has none of the old rules
     if (main() && status === 'ready' && !windowInUse()) tellHidden(true, 'dom-ready'); // Teams reloading itself while hidden: its new document starts visible
   });
-  callWindowsAsDesktop(page);
   teams.attach(page);
 }
 // Teams reports a change of the unread chats: look at once instead of waiting for the timer
@@ -419,7 +418,7 @@ function comeBack() {
   }).catch(e => log('show:', errorText(e)));
 }
 // A call rings or goes on: reloading the page would drop it.
-const calling = async () => !!ring || teamsWindows.size > 0 || teamsPage.isCurrentlyAudible() || await teamsCalls.inCall().catch(() => false);
+const calling = async () => !!ring || teamsPage.isCurrentlyAudible() || await teamsCalls.inCall().catch(() => false);
 // loadedMB: the Teams page's size a minute after its load, what a low-memory Soroka measures its growth from
 let loadedAt = 0, loadedMB = 0;
 // A card's chat opened at its message, as Teams' own notifications open it (teams.openAt). The message is found among the

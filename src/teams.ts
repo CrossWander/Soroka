@@ -187,7 +187,7 @@ export async function chatList(): Promise<Chat[]> {
 // a MutationObserver in the page notices and calls a DevTools binding. Install again after every page load.
 // Page → app calls go through DevTools bindings; one listener serves them all.
 // Only Teams' own page may call them: a binding stays in the page across navigations, to a sign-in page or wherever a link leads.
-// Once a page, by the page: another listener of its own (calls.ts callWindowsAsDesktop) made a count of them skip this one, and
+// Once a page, by the page: another listener on its debugger (a call windows experiment's, gone since) made a count of them skip this one, and
 // every binding went unheard (2026-12-08: the header's buttons, the chats and calls watchers).
 const bindings = new Map<string, (payload: string) => void>();
 const heard = new WeakSet<WebContents>();

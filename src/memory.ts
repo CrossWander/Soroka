@@ -3,7 +3,6 @@ import { app, BrowserWindow } from 'electron';
 import { log, errorText, lowMemory } from './base';
 import { ring, callWin, callPage } from './calls';
 import { teamsPage } from './main';
-import { teamsWindows } from './session';
 
 // the Teams page's private bytes, MB: what a trim leaves, and what grows over a day
 export const pageMB = () => Math.round((app.getAppMetrics().find(m => m.pid === teamsPage.getOSProcessId())?.memory.privateBytes ?? 0) / 1024);
@@ -39,7 +38,7 @@ export function trimRam() {
   const shown = new Set(BrowserWindow.getAllWindows().filter(w => w.isVisible()).map(w => w.webContents.getOSProcessId()));
   if (callPage && !callPage.isDestroyed()) shown.add(callPage.getOSProcessId());
   // in a call its sound, video and GPU processes stay too: paged out, they would stutter
-  for (const m of app.getAppMetrics()) if (!shown.has(m.pid) && (!callWin && !teamsWindows.size || m.type === 'Tab')) lowMemory ? k?.lowPriority(m.pid, true) : k?.empty(m.pid);
+  for (const m of app.getAppMetrics()) if (!shown.has(m.pid) && (!callWin || m.type === 'Tab')) lowMemory ? k?.lowPriority(m.pid, true) : k?.empty(m.pid);
   trimmedAt = Date.now();
   // a complaint about memory can be traced; the Teams page's private bytes, which a trim leaves, show whether it grows
   log(lowMemory ? `trim: memory priority low, RAM ${before} MB, Teams page ${pageMB()} MB private` : `trim: RAM ${before} → ${ram()} MB, Teams page ${pageMB()} MB private`);
