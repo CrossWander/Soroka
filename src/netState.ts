@@ -1,0 +1,20 @@
+// The network as Soroka sees it (network.ts polls it): offline while Windows says so, settling for 30 s after it comes back
+// or after a wake, then settled. A catch-up (the page loaded again, or the open chat opened again) after a wake or an
+// outage over 2 min, once; Teams catches up shorter blinks by itself. Pure, for test/network.test.ts.
+export type Net = { online: boolean; since: number; lostFor: number; woke: boolean };
+
+export const SETTLE = 30_000, LONG = 120_000;
+
+// started online: settled already; started offline: its first network is like one after a wake, caught up once it settles
+export const start = (online: boolean, now: number): Net => ({ online, since: online ? now - SETTLE : now, lostFor: 0, woke: !online });
+
+export const observe = (n: Net, online: boolean, now: number): Net =>
+  online === n.online ? n : { ...n, online, since: now, lostFor: online ? Math.max(n.lostFor, now - n.since) : n.lostFor }; // the longest outage not yet caught up
+
+export const wake = (n: Net, now: number): Net => ({ ...n, since: now, woke: true });
+
+export const settled = (n: Net, now: number) => n.online && now - n.since >= SETTLE;
+
+export const catchUp = (n: Net, now: number) => settled(n, now) && (n.woke || n.lostFor > LONG);
+
+export const caughtUp = (n: Net): Net => ({ ...n, woke: false, lostFor: 0 });
