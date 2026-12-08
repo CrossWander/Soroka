@@ -7,6 +7,7 @@ import * as teamsCalls from './teamsCalls';
 import { built, handle, logged, log, errorText, serial, state, saveState, settings, APP_ICON, preload } from './base';
 import { t } from './i18n';
 import { cardWindow, setRingCard, toast } from './toast';
+import { settledNow } from './network';
 import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack } from './main';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
@@ -75,8 +76,15 @@ export function onCall(on: string) { // either page may report: the main one a c
   // looked at again 10 s on: between the join screen and the call itself neither may be in the page for a moment, and Teams
   // took its call screen out of the page for 3.6 s right after a call was taken (2026-12-08: the window closed, the call with
   // it). A page playing sound is in a call; one that does not answer in 5 s counts as ended.
-  else if (!on && callWin) setTimeout(() => void Promise.race([callPage?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`).then(ui => ui || callPage?.isCurrentlyAudible()),
-    new Promise(r => setTimeout(() => r(false), 5000))]).then(still => { if (!still) endCall(); }, () => endCall()), 10_000);
+  else if (!on && callWin) setTimeout(endIfOver, 10_000);
+}
+// No network, or just back: Teams' call screen may go while the call reconnects; looked at again once it has settled
+// (network.ts, 30 s for Teams to join again)
+function endIfOver() {
+  if (!callWin) return;
+  if (!settledNow()) { setTimeout(endIfOver, 10_000); return; }
+  void Promise.race([callPage?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`).then(ui => ui || callPage?.isCurrentlyAudible()),
+    new Promise(r => setTimeout(() => r(false), 5000))]).then(still => { if (!still) endCall(); }, () => endCall());
 }
 let endCall = () => { callWin?.close(); }; // the call window's own, set by popOutCall
 async function popOutCall(what: string) {

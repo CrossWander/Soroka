@@ -14,6 +14,7 @@ import { showSummary } from './summary';
 import { pickAgent, toAgent } from './agentuse';
 import { quickReplies, addDraft, draftsChanged, suggest, suggestThenShow } from './drafts';
 import { status, teamsWin, windowInUse, tellHidden, inChat, reloadIfNeeded, openInTeams, openActivity, showDrafts, showTeams } from './main';
+import { settledNow } from './network';
 
 // "AI sorts": a personal message that waits for nothing from the user (for their information, or nothing to do) gets no
 // toast of its own; it stays in "Replies" and comes in the hourly round-up (remind). @mentions and keyword hits always come
@@ -222,7 +223,7 @@ let timer: NodeJS.Timeout | undefined;
 let ticking = false, again = false;
 export async function tick() {
   if (ticking) { again = true; return; }
-  if (status !== 'ready') return;
+  if (status !== 'ready' || !settledNow()) return; // no network, or just back: the page is left alone (network.ts)
   ticking = true;
   try {
     if (await reloadIfNeeded()) return; // connected again or reloaded (main.ts): the next look is on the new page

@@ -27,6 +27,7 @@ import { models, usable, modelFor, aiInfo, aiReady, mode, refreshAi, explainAi, 
 import { showSummary, summaryRuns, windowSummary, NONE, windowRequest, askFrom } from './summary';
 import { quickReplies, suggestHere, improveHere } from './drafts';
 import { tick, startTimer, fromTeamsToast } from './watcher';
+import { online, startNetwork, onNetChange, onCatchUp } from './network';
 import { quietState, hhmm } from './schedule';
 import './update';
 import './guide';
@@ -450,6 +451,7 @@ async function firstFrame() {
 // after it, the window hidden or not (hidden, Teams leaves new messages there unread: pageHidden), and the launch's "on watch"
 // over it, till the user picks a chat (its own click took it away). A failure coming back is only logged: the work is done.
 export const inChat = async <T>(chatId: string | undefined, fn: (before?: string) => Promise<T>) => {
+  if (!online()) throw new Error(t('net.off')); // nothing queued: the card says so, as for other failures
   await chatsBack(); // a card sent during a call
   return serial(async () => {
     const before = await teams.currentChatId().catch(() => undefined);
@@ -555,7 +557,7 @@ export async function connect(openForLogin: boolean) {
   }
   store.reset(); // a new page: its local data is tried afresh
   status = 'ready'; refreshTray();
-  loadedAt = Date.now(); loadedMB = 0;
+  loadedAt = Date.now(); loadedMB = 0; stale = false;
   log('connected');
   setTimeout(() => void checkTeams(true), 10_000); // once the chat list has drawn
 }
@@ -567,11 +569,30 @@ export async function reloadIfNeeded() {
   const mb = lowMemory ? pageMB() : 0;
   if (lowMemory && !loadedMB && Date.now() - loadedAt > 60_000) loadedMB = mb; // settled after the load
   const grown = loadedMB > 0 && mb > loadedMB + 300;
-  if (!windowInUse() && (Date.now() - loadedAt > 3 * 3600_000 || grown) && !(await calling())) { // fresh page every 3 h
+  if (!windowInUse() && (Date.now() - loadedAt > 3 * 3600_000 || grown || stale) && !(await calling())) { // fresh page every 3 h
     if (grown) log(`reload: Teams page ${mb} MB (${loadedMB} after the load)`);
+    else if (stale) log('reload: the network came back while it was in sight');
     await serial(() => connect(false)); return true;
   }
   return false;
+}
+
+// Back after a wake or an outage over 2 min (network.ts): a page loaded while the network came back may never have set up
+// its live connection (2026-12-08: the open chat got no new messages). Hidden, it loads again. In sight or in a call it is
+// left to load again once hidden (stale, reloadIfNeeded); in sight the open chat is opened again meanwhile, so Teams draws
+// it afresh, not under the user's hands (a key or click in 30 s). Loading (started offline): the load goes again at once.
+let stale = false;
+async function catchUp() {
+  if (connecting) { reloadNow = true; return; }
+  await serial(async () => { // what is open and who touched it: as it stands once Soroka's own work in a chat is done
+    if (status !== 'ready') return; // signing in, or a call with the chats page away: it loads afresh after
+    const call = await calling();
+    if (!windowInUse() && !call) { log('network: catching up, the page loads again'); await connect(false); return; }
+    stale = true;
+    const id = !call && Date.now() - touchedAt > 30_000 ? await teams.currentChatId().catch(() => undefined) : undefined;
+    log(`network: catching up${id ? ', the open chat again' : ''}; the page loads again once hidden`);
+    if (id) await teams.openAt({ id, title: id });
+  });
 }
 
 // ---------- self-check: did a Teams update move what the app relies on ----------
@@ -771,6 +792,9 @@ app.whenReady().then(async () => {
         actions: [{ label: t('act.renew'), run: () => ai.login('claude') }] });
   });
   if (firstRun) showTeams(); // Teams' own loading screen at once, not ~5 s of nothing till Microsoft's sign-in page shows
+  startNetwork(); // before the load: started offline, it loads at once when the network comes (reloadNow), not 5 min on
+  onNetChange(() => { if (online() && connecting) reloadNow = true; });
+  onCatchUp(() => void catchUp().catch(e => log('network: catching up:', errorText(e))));
   await serial(() => connect(true));
   if (firstRun) showSettings('guide'); // after the sign-in: over the Teams page they would hide its sign-in form
   startTimer();
