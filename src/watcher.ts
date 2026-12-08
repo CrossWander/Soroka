@@ -243,7 +243,7 @@ export async function tick() {
       const d = state.drafts[n], auto = mode() === 'drafts' && !skipDraft(d) && !carded(n) && d.kind !== 'fyi'; // a card up already: its ✨ makes them on demand
       const again = !auto && !!d.variants?.length; // variants made before this message joined the card (scan): made again with it
       if (quiet() || screenBusy(d.urgent)) { d.hushed = true; saveState(); }
-      else { ding(); announce(n, auto || again ? t('toast.replyBusy') : undefined); }
+      else { ding(d.kind !== 'fyi'); announce(n, auto || again ? t('toast.replyBusy') : undefined); } // fyi: a group's every message
       if (auto || again) void suggest(n, { auto }).then(() => variantsReady(n)); // not awaited: the next look does not wait for the AI
     }));
     await checkActivity();
@@ -275,7 +275,7 @@ async function checkActivity() {
     if (first || !listed(like) || !(told || ANNOUNCED.includes(a.kind) || keywordHit(like))) continue;
     if (chatTitles.has(a.where)) continue; // a mention in a chat: its own card came from the chat list already
     log(`activity: ${a.kind} in ${a.where}`);
-    ding();
+    ding(a.kind === 'iconsMention'); // the user mentioned; everyone or a group of theirs: not important
     // One card per channel: a mention while its card is up or waits its turn goes into it; the card opens the latest one
     const key = `chan:${a.where}`, msg: Msg = { who: a.title, text: a.text, time: hhmm(), me: ANNOUNCED.includes(a.kind) };
     const c = channelCards.get(key);
@@ -312,7 +312,7 @@ export async function fromTeamsToast(x: teams.TeamsToast) {
   toasted.splice(i, 1);
   if (quiet() || screenBusy(true)) return;
   log('activity: from Teams\' toast');
-  ding();
+  ding(false); // a channel's: whose, its text does not say for sure
   toast({ title: x.lines[0] ?? x.title, message: x.lines.slice(1).join('\n'), tone: 'accent', long: true, click: showTeams,
     actions: [{ label: t('act.openTeams'), run: showTeams }] });
 }

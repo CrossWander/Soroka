@@ -1,7 +1,7 @@
 // Toasts: a card in the corner above the clock (as in AgentVitals), never takes focus
 import { app, BrowserWindow, screen } from 'electron';
 import path from 'node:path';
-import { built, handle, log, errorText, APP_ICON, APP_ICON_URL, preload, type Msg } from './base';
+import { built, handle, log, errorText, settings, APP_ICON, APP_ICON_URL, preload, type Msg } from './base';
 import type { ToastView } from './shared/windows';
 import { t } from './i18n';
 import { signInCard } from './signin';
@@ -56,13 +56,17 @@ function nextToast() {
   if (next) toast(next, true);
 }
 export const recent: { at: number; title: string; click?: () => void }[] = []; // the last 10 toasts, for the tray menu
-// A message or a mention came and its card shows: Soroka's own sound (tools/card-sound.py: three soft wooden notes), at the
-// volume of Windows' system sounds, as Teams' sound was, its toasts now hidden (teamsUi UI_CSS). Not where no card comes
-// (quiet hours, over a full-screen app). A file outside the app's archive: Windows plays it by its path.
+// A message came and its card shows: Soroka's own sound (tools/card-sound.py: one soft wooden tap), at the volume of Windows'
+// system sounds, as Teams' sound was, its toasts now hidden (teamsUi UI_CSS). By the setting: only for what is the user's
+// own (important: a personal message, a mention of them — a group's every message, everyone's mention, a channel's post
+// silent), for all, or none; once a minute at most: a sound heard often grates (the guides, 2026-12-08). Not where no card
+// comes (quiet hours, over a full-screen app). A file outside the app's archive: Windows plays it by its path.
 const CARD_SOUND = app.isPackaged ? path.join(process.resourcesPath, 'card.wav') : path.join(app.getAppPath(), 'build', 'card.wav');
-let playSound: ((name: string, module: null, flags: number) => number) | null | undefined;
-export function ding() {
-  if (process.platform !== 'win32' || playSound === null) return;
+let playSound: ((name: string, module: null, flags: number) => number) | null | undefined, dingAt = 0;
+export function ding(important: boolean) {
+  if (process.platform !== 'win32' || playSound === null || Date.now() - dingAt < 60_000
+    || settings.cardSound === 'off' || (settings.cardSound !== 'all' && !important)) return;
+  dingAt = Date.now();
   try {
     playSound ??= (require('koffi') as typeof import('koffi')).load('winmm.dll').func('int __stdcall PlaySoundW(str16 name, void *module, uint32_t flags)');
     playSound(CARD_SOUND, null, 0x00020000 | 0x00200000 | 0x0002 | 0x0001); // SND_FILENAME | SND_SYSTEM | SND_NODEFAULT | SND_ASYNC

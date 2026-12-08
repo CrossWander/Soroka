@@ -13,7 +13,7 @@ export const SECTIONS: { id: string; title: string; intro?: string; groups: Grou
   { id: 'general', title: 'set.sec.general', groups: [{ rows: ['language', 'theme', 'autostart'] }, { title: 'set.jira', rows: ['jiraUrl', { custom: 'jiraToken' }] }] },
   { id: 'status', title: 'set.sec.status', groups: [{ rows: [{ custom: 'presence' }, { custom: 'statusSchedule' }] }] },
   { id: 'notify', title: 'set.sec.notify', intro: 'set.notifyNote', groups: [
-    { rows: [{ custom: 'notifyTest' }] },
+    { rows: [{ custom: 'notifyTest' }, 'cardSound'] },
     { title: 'set.grp.from', rows: ['onlyFrom', 'muteFrom', 'groups', 'activity', 'keywords'] },
     { title: 'set.grp.when', rows: [{ custom: 'quietHours' }, 'quietDnd', 'fullScreen'] },
     { title: 'set.sec.remind', rows: ['remindAfter', 'followUpAfter'] },

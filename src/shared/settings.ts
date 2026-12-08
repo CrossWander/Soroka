@@ -66,6 +66,8 @@ export const SCHEMA = {
   // the button of Teams' Office menu (the dotted grid top left); false hides it
   officeMenu: on(true, { name: 'set.officeMenu', note: 'set.officeMenuNote' }),
   activity: on(true, { name: 'set.activity' }), // mentions in channels, from Teams' Activity
+  // the sound of a card (toast.ts ding): for the user's own (a personal message, a mention of them), for every card, or none
+  cardSound: choice(keys('set.sound.', ['important', 'all', 'off'] as const), 'important', { name: 'set.cardSound', note: 'set.cardSoundNote' }),
   // '' = the system's
   theme: choice([{ value: '', key: 'set.themeSystem' }, { value: 'light', key: 'set.themeLight' }, { value: 'dark', key: 'set.themeDark' }] as const, '', { name: 'set.theme', note: 'set.themeNote' }),
   aiSkip: text(1000, { name: 'set.aiSkip', short: 'set.aiSkipShort', note: 'set.aiSkipNote', ph: 'set.aiSkipPh' }, { ai: 'ready' }),
