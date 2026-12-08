@@ -137,7 +137,11 @@ export async function click(sel: string, index = 0, stop?: () => boolean) {
   if (!at) throw fail(404, `not found: ${sel}`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     const press = type === 'mousePressed';
-    if (press) { if (stop?.()) throw fail(409, 'the user went on'); ownPresses++; }
+    if (press) {
+      if (stop?.()) throw fail(409, 'the user went on');
+      await run(() => { (globalThis as any).__tbOwnPress = Date.now(); }); // the page's header listener lets it by (teamsUi watchUi)
+      ownPresses++;
+    }
     try { await cdp('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 }); }
     finally { if (press) ownPresses = 0; } // reported by now; one never reported must not take the user's next click
   }
