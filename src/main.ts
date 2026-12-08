@@ -353,6 +353,11 @@ export function newTeamsPage() {
   });
   // a sign-in step that did not load leaves Chromium's error page, blank in Electron: what failed, by host
   page.on('did-fail-load', (_e, code, text, url, mainFrame) => { if (mainFrame && code !== -3) log(`teams page: ${URL.parse(url)?.host || url.split(':')[0]} did not load: ${text} (${code})`); });
+  // its process gone or stuck: a blank window left nothing in the log otherwise (2026-12-08, black after a card's "go to it")
+  const which = () => (main() ? 'teams page' : 'call page');
+  page.on('render-process-gone', (_e, d) => log(`${which()}: process gone: ${d.reason} (${d.exitCode})`));
+  page.on('unresponsive', () => log(`${which()}: unresponsive`));
+  page.on('responsive', () => log(`${which()}: responsive again`));
   // Nothing in the Teams page drags the window but the header watchUi found ([data-tb-bar] in teamsUi.UI_CSS: its empty space).
   // No rule for the rest: Teams sets no app-region of its own (none in its style sheets, checked live 2026-11-23), and an
   // explicit no-drag on every box — the rule here before — cut the drag area under the header wherever a box ran under it
@@ -455,7 +460,14 @@ export const windowInUse = () => teamsWin.isVisible() && !teamsWin.isMinimized()
 // Teams' page told the window is hidden or back (teams.pageHidden); a failure logged, never thrown at the window's events.
 // why: what told it, logged when it changes the page's state (a page left visible while hidden reads the open chat unseen)
 export const tellHidden = (hidden: boolean, why: string) => void teams.pageHidden(hidden)
-  .then(changed => { if (changed) log(`page ${hidden ? 'hidden' : 'shown'} (${why})`); }, e => log(`page ${hidden ? 'hidden' : 'shown'} (${why}):`, errorText(e)));
+  .then(changed => { if (changed) { log(`page ${hidden ? 'hidden' : 'shown'} (${why})`); if (!hidden) void firstFrame(); } }, e => log(`page ${hidden ? 'hidden' : 'shown'} (${why}):`, errorText(e)));
+// shown: how long its first frame took, when it was slow (a page read back from the page file, a stuck compositor: 2026-12-08)
+async function firstFrame() {
+  const t0 = Date.now(), page = teamsPage;
+  const frame = page.executeJavaScript('new Promise(r => requestAnimationFrame(() => r(0)))').then(() => Date.now() - t0, () => -1);
+  const ms = await Promise.race([frame, new Promise<number>(r => setTimeout(() => r(10_000), 10_000))]);
+  if (ms >= 10_000) log('page shown: no frame in 10 s'); else if (ms > 1500) log(`page shown: its first frame after ${ms} ms`);
+}
 // Work in a chat the app opens itself (sending, a reaction, reading; undefined: in several): the chat open before comes back
 // after it, the window hidden or not (hidden, Teams leaves new messages there unread: pageHidden), and the launch's "on watch"
 // over it, till the user picks a chat (its own click took it away). A failure coming back is only logged: the work is done.
@@ -759,6 +771,7 @@ handle('summary:last', (_e, chatId: string) => state.summaries[String(chatId)]);
 
 // ---------- start ----------
 app.on('second-instance', showTeams);
+app.on('child-process-gone', (_e, d) => log(`process gone: ${d.type}${d.name ? ` ${d.name}` : ''}: ${d.reason} (${d.exitCode})`)); // the GPU's too
 app.on('window-all-closed', () => { /* keep running in the tray */ });
 // whatever still holds the quit back after 3 s (twice it was a window: a sign-in popup, a toast opened while closing), it ends anyway
 app.on('before-quit', () => { quitting = true; flushSession(); setTimeout(() => { log('quit held up: exiting'); app.exit(0); }, 3000); });
