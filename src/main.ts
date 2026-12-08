@@ -135,10 +135,10 @@ function endQuietHour() {
 export function refreshTray() {
   if (!tray) return;
   const count = pending().length;
-  const head = signInAsked ? t('signin.title') : t(`teams.${status}`);
+  const head = !online() ? t('net.off') : signInAsked ? t('signin.title') : t(`teams.${status}`);
   const doing = t(aiReady() ? `mode.${settings.wakeMode}` : 'mode.noAi');
   // like Teams: a red badge with the number of messages waiting for an answer; "!" when sign-in is needed
-  const look = { grey: status === 'starting' || status === 'login', badge: status === 'login' || signInAsked ? '!' : count ? (count > 9 ? '9+' : String(count)) : undefined };
+  const look = { grey: status === 'starting' || status === 'login' || !online(), badge: status === 'login' || signInAsked ? '!' : count ? (count > 9 ? '9+' : String(count)) : undefined };
   if (JSON.stringify(look) !== lastTray) { lastTray = JSON.stringify(look); tray.setImage(image(16, look)); }
   const hush = quietLook(); lastQuiet = JSON.stringify(hush);
   tray.setToolTip(`Soroka · ${head}${count ? t('tray.waiting', { n: count }) : ''}${hush.tip}`);
@@ -218,7 +218,7 @@ let panelSeenAt = Date.now();
 const badgeNow = () => badge(pending(), panelTab === 'drafts' ? Infinity : panelSeenAt);
 // covered: Teams' header is the title bar — the strip, under the Teams page, must not keep its drag area: Windows asks the
 // window's own page too, and its header took every click on Teams' header for a drag (seen live 2026-11-23)
-const stripState = () => ({ badge: badgeNow(), busy: activity.at(-1) ?? '', note: status === 'ready' ? '' : t(`teams.${status}`),
+const stripState = () => ({ badge: badgeNow(), busy: activity.at(-1) ?? '', note: !online() ? t('net.off') : status === 'ready' ? '' : t(`teams.${status}`),
   active: teamsWin?.isFocused() ?? true, panel: !!panelTab, settings: !!settingsView, covered: !!bar });
 const pushStrip = () => { if (teamsWin && !teamsWin.isDestroyed()) teamsWin.webContents.send('strip', stripState()); pushPage(); };
 // Soroka's buttons in the Teams page (teamsUi.watchUi): their state goes in whenever it changes
@@ -231,7 +231,7 @@ function once(name: teamsUi.UiAct, fn: () => Promise<unknown>) {
 const pageUi = (): teamsUi.PageUi => ({ chips: { suggest: t('strip.suggest'), improve: t('strip.improve'), summary: t('strip.summary'),
   tips: { suggest: t('strip.suggestTip'), improve: t('strip.improveTip'), summary: t('strip.summaryTip') }, empty: t('strip.improveEmpty'),
   ai: !settings.aiOff && aiReady(), running: [...running] }, // no AI (turned off, or none ready): only the summary, without AI
-  bar: { badge: badgeNow(), busy: activity.at(-1) ?? '', panel: !!panelTab, settings: !!settingsView,
+  bar: { badge: badgeNow(), busy: activity.at(-1) ?? '', offline: online() ? '' : t('net.off'), panel: !!panelTab, settings: !!settingsView,
     controls, window: teamsWin.getContentSize()[0], // the page works out what of its header is under Windows' buttons
     tips: { drafts: t('strip.draftsTip'), settings: t('strip.settingsTip') } } });
 let lastUi = ''; // what the page has: '' after a load, when its watcher is new
@@ -503,8 +503,9 @@ async function summaryHere() {
 // Loads Teams. Without a session it waits for sign-in: at start it opens the window for it, later it only asks with a toast.
 // Teams stuck on its own pages (an error page, a load that never ends) is loaded again, up to 3 times; another site is a
 // sign-in (Microsoft's or the company's own), and waits for the user. A reload keeps the chat the user was in.
-// No network (the page failed to load, or Windows says offline): said once, and loaded again every 5 minutes for as long
-// as it lasts. F5 loads it at once, and does not count.
+// No network (the page failed to load, or Windows says offline): loaded again every 5 minutes for as long as it lasts, and
+// at once when Windows says it is back (network.ts; the tray and the header say it meanwhile). F5 loads it at once, and
+// does not count.
 let connecting = false, reloadNow = false;
 export async function connect(openForLogin: boolean) {
   const keep = status === 'ready' && windowInUse() ? await teams.currentChatId().catch(() => undefined) : undefined, since = Date.now();
@@ -519,12 +520,11 @@ export async function connect(openForLogin: boolean) {
   connecting = true;
   try {
     await load();
-    let opened = false, reloads = 0, told = false;
+    let opened = false, reloads = 0;
     for (let end = Date.now() + 90_000; !(await teams.ready(2000));) {
       const url = teamsPage.getURL(), late = Date.now() > end, own = TEAMS_PAGE.test(url) || !/^https?:/.test(url);
       if (own && (reloadNow || (late && (reloads < 3 || offline())))) {
         if (reloadNow) reloadNow = false; else reloads++;
-        if (reloads >= 3 && offline() && !told) { told = true; toast({ title: t('toast.teamsOffline'), message: t('toast.teamsOfflineText'), tone: 'error', long: true }); }
         log(`teams did not load: loading again (${reloads})`); await load(); end = Date.now() + (reloads >= 3 && offline() ? 5 * 60_000 : 90_000); continue;
       }
       if (!own) reloadNow = false; // F5 on a sign-in page: no reload right after the sign-in
@@ -793,7 +793,7 @@ app.whenReady().then(async () => {
   });
   if (firstRun) showTeams(); // Teams' own loading screen at once, not ~5 s of nothing till Microsoft's sign-in page shows
   startNetwork(); // before the load: started offline, it loads at once when the network comes (reloadNow), not 5 min on
-  onNetChange(() => { if (online() && connecting) reloadNow = true; });
+  onNetChange(() => { if (online() && connecting) reloadNow = true; refreshTray(); pushStrip(); });
   onCatchUp(() => void catchUp().catch(e => log('network: catching up:', errorText(e))));
   await serial(() => connect(true));
   if (firstRun) showSettings('guide'); // after the sign-in: over the Teams page they would hide its sign-in form

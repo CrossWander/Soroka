@@ -17,7 +17,7 @@ const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'settings'
 export type Chips = { suggest: string; improve: string; summary: string; tips: Record<'suggest' | 'improve' | 'summary', string>; empty: string; ai: boolean; running: UiAct[] };
 // badge: the mark on ▤ (src/badge.ts); busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
 // controls: the width Windows' buttons take over the window's right end, window: the window's width, in px
-export type BarUi = { badge: { red: number; dot: boolean }; busy: string; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; settings: string } };
+export type BarUi = { badge: { red: number; dot: boolean }; busy: string; offline: string; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; settings: string } };
 export type PageUi = { chips: Chips; bar: BarUi };
 // Teams' header as found: its height and colours (#rrggbb) for the window's caption buttons
 export type Bar = { height: number; bg: string; fg: string };
@@ -62,8 +62,9 @@ html:not([data-tb-press]) [data-testid="notification-wrapper"] { visibility: hid
 .tb-btn:hover, .tb-btn[aria-pressed="true"] { background: var(--colorBrandBackground2Hover, rgba(0,0,0,.07)) !important; }
 .tb-btn .tb-badge { position: absolute !important; top: 0 !important; right: -3px !important; background: #c4314b !important; color: #fff !important; border-radius: 9px !important;
   font-size: 10px !important; font-weight: 600 !important; line-height: 14px !important; padding: 0 5px !important; }
-.tb-btn .tb-dot { position: absolute !important; top: 3px !important; right: 3px !important; width: 8px !important; height: 8px !important; border-radius: 50% !important;
+.tb-btn .tb-dot, .tb-btn .tb-off { position: absolute !important; top: 3px !important; right: 3px !important; width: 8px !important; height: 8px !important; border-radius: 50% !important;
   background: var(--colorBrandForeground1, #5b5fc7) !important; }
+.tb-btn .tb-off { background: #8a8886 !important; }
 .tb-btn .tb-spin { position: absolute !important; top: 2px !important; right: 2px !important; width: 9px !important; height: 9px !important; }
 [data-tb-bubble] { position: fixed !important; z-index: 2147483647 !important; width: 340px !important; max-width: calc(100vw - 16px) !important; box-sizing: border-box !important;
   padding: 14px 16px 12px !important; border-radius: 10px !important; border: 1px solid var(--colorNeutralStroke1, #e0e0e0) !important; app-region: no-drag !important;
@@ -154,11 +155,11 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
           e.append(glyph, ...marks);
           return e;
         };
-        // red wins; then the spinner while Soroka works; then the dot of a result asked for
+        // red wins; then the grey dot of no network; then the spinner while Soroka works; then the dot of a result asked for
         const mark = document.createElement('span');
         if (b.badge.red) { mark.className = 'tb-badge'; mark.textContent = b.badge.red > 9 ? '9+' : String(b.badge.red); }
-        else mark.className = b.busy ? 'tb-spin' : 'tb-dot';
-        group.replaceChildren(button('drafts', '▤', b.busy || b.tips.drafts, b.panel, ...(b.badge.red || b.busy || b.badge.dot ? [mark] : [])),
+        else mark.className = b.offline ? 'tb-off' : b.busy ? 'tb-spin' : 'tb-dot';
+        group.replaceChildren(button('drafts', '▤', b.offline || b.busy || b.tips.drafts, b.panel, ...(b.badge.red || b.offline || b.busy || b.badge.dot ? [mark] : [])),
           button('settings', '⚙', b.tips.settings, b.settings));
       }
       const bg = bgOf(head!), [r, g, bl] = (bg.match(/[\d.]+/g) ?? []).map(Number);
