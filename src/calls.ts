@@ -179,6 +179,40 @@ async function popOutCall(what: string) {
   newTeamsPage();
   chatsAway(left);
 }
+// ---------- an experiment: the call in a window Teams opens itself, as Teams desktop (settings.callWindowTeams) ----------
+// Teams desktop draws its call window from the main page: a blank child window (window.open about:blank, then React into
+// it), one app and one heap, where moving the page here costs a second Teams for the chats (~0.7 GB). Teams' web build has
+// the same code, kept in one window by its config (config-prod-….js: simplifiedCallingWindowingMode SingleWindowExperience
+// for platforms 1454 and Web, 1415): this page gets the file with that line taken out, and session.ts lets the blank window
+// open. Teams' service worker serves the file from its cache, out of the page's network: bypassed for this page.
+// ponytail: an inner line of Teams' config, matched as it is; not found, the log says so and calls go as before (popOutCall)
+const ONE_WINDOW = '{platform:[1454,1415],value:"SingleWindowExperience"},';
+export function callWindowsAsDesktop(page: Electron.WebContents) {
+  if (!settings.callWindowTeams) return;
+  const d = page.debugger;
+  try { d.attach('1.3'); } catch (e) { return log('call windows: no debugger:', errorText(e)); }
+  let seen = false;
+  d.on('message', (_e, method, p) => {
+    if (method !== 'Fetch.requestPaused') return;
+    void (async () => {
+      try {
+        const { body, base64Encoded } = await d.sendCommand('Fetch.getResponseBody', { requestId: p.requestId });
+        const text = base64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body;
+        seen = true;
+        log(`call windows: ${text.includes(ONE_WINDOW) ? 'Teams set to open calls in windows of their own' : 'its config line not found'}`);
+        const headers = (p.responseHeaders ?? []).filter((h: { name: string }) => !/^content-(length|encoding)$/i.test(h.name));
+        await d.sendCommand('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.responseStatusCode ?? 200, responseHeaders: headers,
+          body: Buffer.from(text.replace(ONE_WINDOW, '')).toString('base64') });
+      } catch (e) {
+        log('call windows:', errorText(e));
+        await d.sendCommand('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {});
+      }
+    })();
+  });
+  page.on('did-finish-load', () => setTimeout(() => { if (!seen && !page.isDestroyed()) log('call windows: Teams\' config not seen in this load'); }, 60_000));
+  void Promise.all([d.sendCommand('Network.setBypassServiceWorker', { bypass: true }),
+    d.sendCommand('Fetch.enable', { patterns: [{ urlPattern: '*config-prod-*.js', requestStage: 'Response' }] })]).catch(e => log('call windows:', errorText(e)));
+}
 const CALL_DOT = (() => { // Teams' red (#c4314b) in BGRA, its edge smoothed
   const s = 16, px = Buffer.alloc(s * s * 4);
   for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {

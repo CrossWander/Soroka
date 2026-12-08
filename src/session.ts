@@ -109,8 +109,11 @@ const MICROSOFT = /^https:\/\/([\w-]+\.)*(microsoft\.com|microsoft365\.com|offic
 export const PLAIN: Electron.BrowserWindowConstructorOptions = { frame: true, transparent: false, alwaysOnTop: false, skipTaskbar: false, fullscreen: false,
   kiosk: false, titleBarStyle: 'default', icon: APP_ICON, autoHideMenuBar: true };
 const refusedLinks = new Set<string>();
-function openWindow({ url }: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse {
+// The windows Teams opens blank and draws a call in from its own page (settings.callWindowTeams, calls.ts callWindowsAsDesktop)
+export const teamsWindows = new Set<BrowserWindow>();
+function openWindow({ url }: Electron.HandlerDetails, from: Electron.WebContents): Electron.WindowOpenHandlerResponse {
   if (/^https:\/\/login\.(microsoftonline|live)\.com\//.test(url)) return { action: 'allow', overrideBrowserWindowOptions: PLAIN };
+  if (url === 'about:blank' && settings.callWindowTeams && TEAMS_PAGE.test(from.getURL())) return { action: 'allow', overrideBrowserWindowOptions: PLAIN };
   if (!/^https?:\/\//.test(url)) {
     const scheme = url.split(':')[0]; // once a run each, 20 at most: a page may try one in a loop, or make new ones up
     if (refusedLinks.size < 20 && !refusedLinks.has(scheme)) { refusedLinks.add(scheme); log(`link refused: ${scheme}:`); }
@@ -143,7 +146,13 @@ function editMenu(wc: Electron.WebContents, p: Electron.ContextMenuParams) {
   ]).popup({ window: BrowserWindow.fromWebContents(wc) ?? teamsWin }); // a view (Teams, the panel, the settings): the Teams window
 }
 app.on('web-contents-created', (_e, wc) => {
-  wc.setWindowOpenHandler(openWindow);
+  wc.setWindowOpenHandler(d => openWindow(d, wc));
+  wc.on('did-create-window', (win, d) => {
+    if (d.url !== 'about:blank' || !TEAMS_PAGE.test(wc.getURL())) return;
+    teamsWindows.add(win);
+    log(`teams window: opened (${d.frameName || 'no name'}, ${win.getSize().join('×')})`);
+    win.once('closed', () => { teamsWindows.delete(win); log('teams window: closed'); });
+  });
   wc.on('context-menu', (_e, p) => editMenu(wc, p));
   wc.on('will-prevent-unload', e => e.preventDefault());
   wc.on('will-navigate', (e, url) => {

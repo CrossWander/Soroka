@@ -18,7 +18,7 @@ describe('settings schema', () => {
       agent: '', projectDir: '', projectAsk: false, handoffKeep: '24', fullScreen: 'urgent', presence: '',
       presenceDays: [1, 2, 3, 4, 5],
       statusWindows: [{ days: [1, 2, 3, 4, 5], from: '13:00', to: '14:00', status: '' }, { days: [1, 2, 3, 4, 5], from: '19:00', to: '09:00', status: '' }],
-      poorNetVideo: true,
+      poorNetVideo: true, callWindowTeams: false,
     });
   });
 
