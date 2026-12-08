@@ -7,7 +7,7 @@ import * as teamsCalls from './teamsCalls';
 import { built, handle, logged, log, errorText, serial, state, saveState, settings, APP_ICON, preload } from './base';
 import { t } from './i18n';
 import { cardWindow, setRingCard, toast } from './toast';
-import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack, takeBack } from './main';
+import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack } from './main';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -75,13 +75,10 @@ export function onCall(on: string) { // either page may report: the main one a c
   // looked at again 10 s on: between the join screen and the call itself neither may be in the page for a moment, and Teams
   // took its call screen out of the page for 3.6 s right after a call was taken (2026-12-08: the window closed, the call with
   // it). A page playing sound is in a call; one that does not answer in 5 s counts as ended.
-  else if (!on && callWin) {
-    const goneAt = Date.now();
-    setTimeout(() => void Promise.race([callPage?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`).then(ui => ui || callPage?.isCurrentlyAudible()),
-      new Promise(r => setTimeout(() => r(false), 5000))]).then(still => { if (!still) void endCall(goneAt); }, () => void endCall(goneAt)), 10_000);
-  }
+  else if (!on && callWin) setTimeout(() => void Promise.race([callPage?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`).then(ui => ui || callPage?.isCurrentlyAudible()),
+    new Promise(r => setTimeout(() => r(false), 5000))]).then(still => { if (!still) endCall(); }, () => endCall()), 10_000);
 }
-let endCall = async (_goneAt: number) => { callWin?.close(); }; // the call window's own, set by popOutCall
+let endCall = () => { callWin?.close(); }; // the call window's own, set by popOutCall
 async function popOutCall(what: string) {
   log(`call: to its own window (${what})`);
   callSince = Date.now();
@@ -106,10 +103,8 @@ async function popOutCall(what: string) {
   // page's news of them (WebContents::DraggableRegionsChanged, has_frame) yet still keeps the mouse from the page where the
   // old ones were. The main window's header (Soroka's data-tb-bar, 48 px) went on taking it there: Teams' "Leave" and
   // "Share" answered only at their bottom edge (2026-11-26). One frame brings the page's news to Electron, a hidden window too.
-  let css = '';
   await Promise.all([
-    page.insertCSS('[data-tid="app-layout-area--nav"],[data-tid="title-bar"]{display:none!important}*{app-region:none!important}', { cssOrigin: 'user' })
-      .then(key => { css = key; }),
+    page.insertCSS('[data-tid="app-layout-area--nav"],[data-tid="title-bar"]{display:none!important}*{app-region:none!important}', { cssOrigin: 'user' }),
     teamsUi.stopUi(), // still this page's: newTeamsPage attaches the next one
   ]).catch(() => {});
   await Promise.race([page.executeJavaScript('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'),
@@ -121,29 +116,23 @@ async function popOutCall(what: string) {
   fit();
   win.on('resize', fit);
   void page.executeJavaScript(`document.documentElement.removeAttribute('data-soroka-pick')`).catch(() => {}); // the call under "select a chat" (pickHint)
-  // The call over and the user at work in a chat here (a click or key in the last 2 minutes, none since in the chats window):
-  // the page goes on in the chats window, with the chat, the text typed, its scroll, instead of closing with this window.
-  // A click in the last 10 s before Teams' call screen went (or after) may be the hang-up itself: the one before it counts.
-  // Taken out first, its call-window rules off once there: in the chats window, with no frame, Electron takes its drag areas again.
-  let keyAt = 0, clickAt = 0, clickBefore = 0, pointerAt = 0, kept = false, ended = false; // pointerAt: moved or scrolled over it
+  // The call over, the window goes with its page: the chats window is left as the user had it (the page that went on there
+  // instead, as up to 0.34.2, came over the user's own chat in it, the window blinking).
+  let keyAt = 0, clickAt = 0, pointerAt = 0, ended = false; // pointerAt: moved or scrolled over it
   page.on('before-input-event', (_e, i) => { if (i.type === 'keyDown') keyAt = Date.now(); });
   page.on('before-mouse-event', (_e, m) => {
-    if (m.type === 'mouseDown') { clickBefore = clickAt; clickAt = Date.now(); } else if (m.type === 'mouseMove' || m.type === 'mouseWheel') pointerAt = Date.now();
+    if (m.type === 'mouseDown') clickAt = Date.now(); else if (m.type === 'mouseMove' || m.type === 'mouseWheel') pointerAt = Date.now();
   });
-  endCall = async (goneAt: number) => {
+  endCall = () => {
     if (ended || win.isDestroyed()) return;
     ended = true;
-    const now = Date.now(), usedAt = Math.max(keyAt, goneAt - clickAt > 10_000 ? clickAt : clickBefore);
-    const chat = now - usedAt < 120_000 && await page.executeJavaScript(`!!document.querySelector('[id^="chat-header-"]')`).catch(() => false);
-    kept = !!chat && takeBack(view, usedAt, () => { win.off('resize', fit); win.contentView.removeChildView(view); });
-    if (kept) await page.removeInsertedCSS(css).catch(() => {});
-    log(`call: ended, ${kept ? 'the page goes on in the chats window' : chat ? 'the chats window was used since: closed' : 'no chat at work there: closed'}`);
+    log('call: ended');
     win.close();
   };
   // leaving: Teams' own hang-up first, so the others see it at once, then the page goes and its memory with it
   win.on('close', () => {
     state.callBounds = win.getNormalBounds(); saveState();
-    if (!kept) void page.executeJavaScript(`document.querySelector(${JSON.stringify(teamsCalls.LEAVE)})?.click()`).catch(() => {}) // "Leave", seen in a live call
+    void page.executeJavaScript(`document.querySelector(${JSON.stringify(teamsCalls.LEAVE)})?.click()`).catch(() => {}) // "Leave", seen in a live call
       .finally(() => setTimeout(() => page.close(), 1000));
   });
   // A weak connection (settings.poorNetVideo): the first time Teams marks it Bad in this call, others' video goes off and

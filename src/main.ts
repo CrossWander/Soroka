@@ -368,27 +368,6 @@ export function newTeamsPage() {
   });
   teams.attach(page);
 }
-// The call window's page goes on here: the user was at work in a chat there when the call ended (calls.ts endCall). This
-// window's own page, loaded for the call's time or still waiting unloaded, goes; the handlers newTeamsPage gave the page
-// coming back wake up again (main()). Not when the user clicked or typed here since, or this page loads or waits to (a load
-// asked before would run on the page coming back and reload it).
-export function takeBack(view: WebContentsView, usedAt: number, detach: () => void) {
-  if (usedAt < touchedAt || connecting || chatsComing) return false;
-  detach();
-  const old = teamsView;
-  teamsWin.contentView.removeChildView(old);
-  old.webContents.close();
-  teamsView = view; teamsPage = view.webContents;
-  teamsWin.contentView.addChildView(view, 0);
-  layout();
-  teams.attach(teamsPage);
-  leftChat = opening = undefined; // the user's own chat is in sight: nothing to go back to
-  officeMenuKey = undefined; void applyOfficeMenu();
-  if (status === 'call') { status = 'ready'; refreshTray(); }
-  void watch();
-  showTeams();
-  return true;
-}
 // Teams reports a change of the unread chats: look at once instead of waiting for the timer
 const watch = () => Promise.all([
   teams.watchChats(() => { log('unread chats changed'); void tick(); }), // the timer still checks if this fails
