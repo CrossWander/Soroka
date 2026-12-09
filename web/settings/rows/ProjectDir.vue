@@ -16,6 +16,6 @@ async function pick() {
 
 <template>
   <Row :name="t(e.text.name)">
-    <input ref="el" class="wide" name="projectDir" :maxlength="e.max" v-model="value" :aria-invalid="invalid ? 'true' : undefined" @change="changed"><button id="projectPick" @click="pick">{{ t('set.projectPick') }}</button>
+    <input ref="el" class="wide" name="projectDir" :maxlength="e.max" spellcheck="false" v-model="value" :aria-invalid="invalid ? 'true' : undefined" @change="changed"><button id="projectPick" @click="pick">{{ t('set.projectPick') }}</button>
   </Row>
 </template>

@@ -43,8 +43,9 @@ const summary = computed(() => {
   <Fold v-else-if="e.kind === 'text' && e.long" :name="t(e.text.name)" :note="note" :full="full" :summary="summary" :hidden="hidden">
     <textarea ref="el" :name="k" :maxlength="max" :placeholder="ph" v-model="text" :aria-invalid="bad" @change="changed"></textarea>
   </Fold>
+  <!-- a one-line field holds names, words or an address: no red underlines under them; the long ones (prose) keep them -->
   <Row v-else :name="t(e.text.name)" :note="note" :full="full" :hidden="hidden">
-    <input v-if="e.kind === 'text'" ref="el" class="wide" :name="k" :maxlength="max" :placeholder="ph" v-model="text" :aria-invalid="bad" @change="changed">
+    <input v-if="e.kind === 'text'" ref="el" class="wide" :name="k" :maxlength="max" :placeholder="ph" spellcheck="false" v-model="text" :aria-invalid="bad" @change="changed">
     <input v-else-if="e.kind === 'time'" ref="el" type="time" :name="k" v-model="text" :aria-invalid="bad" @change="changed">
     <select v-else-if="e.kind === 'choice'" ref="el" :name="k" v-model="text" :aria-invalid="bad" @change="changed">
       <option v-for="c in e.choices" :key="c.value" :value="c.value">{{ c.label ?? t(c.key ?? '') }}</option>
