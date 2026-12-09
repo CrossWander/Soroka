@@ -329,5 +329,10 @@ return {
     const on = await js(`document.querySelector('[name="poorNetVideo"]')?.checked`);
     check('poorNetVideo: the weak-connection switch is on, in Calls', on === true && await shown(T('set.poorNetVideo')), String(on));
   },
+  async meetingCard() {
+    await load('calls');
+    const [on, after] = await js(`(e => [e?.checked, !!e && !!(document.querySelector('[name="poorNetVideo"]').compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)])(document.querySelector('section[data-sec="calls"] [name="meetingCard"]'))`);
+    check('meetingCard: the meeting card switch is on, in Calls after the weak-connection one', on === true && after && await shown(T('set.meetingCard')), `${on} ${after}`);
+  },
 };
 });

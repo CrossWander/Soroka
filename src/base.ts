@@ -11,6 +11,7 @@ import * as icon from './icon';
 import { migrate } from './shared/settings';
 import type { Channel, Invoke } from './shared/ipc';
 import type { Draft, Summary } from './shared/drafts';
+import type { CallRecord } from './callTimes';
 
 // Until 0.9.1 the app was called TeamsBridge: its data (Teams sign-in, settings, token) moves to the new name once.
 // While the old app still runs and holds the folder, this run keeps using it and the move is tried at the next start.
@@ -80,6 +81,7 @@ export const state = readJson('state.json', { nextDraft: 1, drafts: {} as Record
   callBounds: null as Electron.Rectangle | null, // callBounds: where the user left the call window
   miniAt: null as { x: number; y: number } | null, // miniAt: where the user left the call's compact view
   miniMode: '', // miniMode: 'bar' when the user folded the compact view to its buttons
+  calls: [] as CallRecord[], // calls: the call window's start, end and the call's name, 60 days (calls.ts popOutCall, GET /calls)
   lastDir: '' }); // lastDir: the project folder last picked for an agent, where the next pick starts
 state.models = Object.fromEntries(Object.entries(state.models).map(([m, s]) => [m.includes(':') ? m : `claude:${m}`, s])); // before 0.10: Claude's only
 ai.setup(data);
@@ -98,6 +100,7 @@ for (const d of Object.values(state.drafts) as (Draft & Partial<Record<'incoming
 // the state stays small: handled cards a week, the last message seen of the 300 latest chats
 for (const [n, d] of Object.entries(state.drafts)) if (d.status !== 'pending' && Date.now() - d.at > 7 * 86_400_000) delete state.drafts[n];
 state.seen = Object.fromEntries(Object.entries(state.seen).slice(-300));
+state.calls = state.calls.filter(c => Date.now() - c.start < 60 * 86_400_000); // a whole past month stays
 export const saveState = () => writeJson('state.json', state);
 export const waiting = () => Object.entries(state.drafts).filter(([, d]) => d.status === 'pending'); // snoozed ones too
 // The cards in the answers window: a snoozed one stays out until its time

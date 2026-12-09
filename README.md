@@ -43,6 +43,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 
 **Calls**
 - An incoming call or a started meeting shows a card at the bottom right, above the other cards, with Teams' own buttons.
+- A minute before a recurring meeting you joined from Soroka in the last 4 weeks, a card with «Join» (Settings → Calls): Teams itself says nothing when a scheduled meeting starts.
 - A call opens in its own window, as in the Teams app. Screen sharing has a picker of screens and windows.
 - Minimize the call window and a small one stays on top, as Teams' compact view: microphone, camera, hand, people and leave, who is speaking and how many are in. Like Teams, both windows stay out of screenshots.
 
@@ -86,7 +87,7 @@ Without any AI, Soroka still notifies, lets you reply by hand and makes the extr
 - **Where your chats go.** The text of a chat goes only to the AI whose model you chose, under your plan's terms. Ollama keeps it on your computer. Free plans may train on what they get, so use a work plan for work chats.
 - **«Not to AI».** Chats and people on this list never reach the AI. Their messages are also cut out of other chats' transcripts.
 - **No tools for background AI.** What Soroka asks the AI on its own (reply variants made ahead for new messages, AI sorting, the daily digest) goes only to an AI without tools: Claude, Codex with its tools switched off, or Ollama when you picked it. A message in a chat cannot make the AI run commands, read files or open sites. Gemini, Antigravity, Copilot and Cursor have tools of their own: they answer only on your click, and see chats only after you allow it once.
-- **Your data stays local.** Your Teams session, settings and the local API token live in `%APPDATA%\Soroka`. Soroka has no server of its own and sends no telemetry; Microsoft's telemetry from the Teams page is blocked and its in-app surveys are not loaded. Once a day it asks GitHub whether a newer version is out; that request carries nothing about you.
+- **Your data stays local.** Your Teams session, settings and the local API token live in `%APPDATA%\Soroka`. Soroka keeps the times and names of your calls there for 60 days (`state.json`); AI sessions on your computer read them through the local API. Soroka has no server of its own and sends no telemetry; Microsoft's telemetry from the Teams page is blocked and its in-app surveys are not loaded. Once a day it asks GitHub whether a newer version is out; that request carries nothing about you.
 - **The local API is local only.** It listens on `127.0.0.1` and needs the token. It turns away requests from browser pages.
 
 ## Requirements
@@ -129,6 +130,7 @@ node tb.mjs draft "<chat>" "<text>"       # a card for you to approve
 node tb.mjs send "<chat>" "<text>"        # sent after you click «Send» in a card
 node tb.mjs gifs "<query>"                # find GIFs, sends nothing
 node tb.mjs notify "<title>" "<text>"     # a card with a message for you
+node tb.mjs calls [YYYY-MM-DD]            # calls held in Soroka that day: start, end, minutes
 ```
 
 ## How it works

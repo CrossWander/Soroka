@@ -13,6 +13,8 @@ let last: { suffix: string; me: string; chats: StoreChat[]; places: Record<strin
 export const state = () => st;
 export const reason = () => why;
 export function reset() { st = 'unknown'; why = ''; last = null; }
+// the meeting chats of the last read, with their series (calls.ts meeting card); none while the store is off
+export const meetings = (): StoreChat[] => (st === 'ok' && last ? last.chats.filter(c => c.meeting) : []);
 
 async function call<T>(fn: () => Promise<T>): Promise<T | null> {
   if (st === 'off') return null;

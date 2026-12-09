@@ -10,8 +10,9 @@ export type SignInState = '' | 'ask' | 'wait' | 'done'; // '': no card
 // the network's state where the strip and Teams' header show it (main.ts netView): no connection, or connecting again
 export type NetView = { text: string; tip: string; back: boolean } | null;
 export type StripState = { badge: Badge; busy: string; note: string; net: NetView; active: boolean; panel: boolean; settings: boolean; covered: boolean };
-// Teams' ringing toast as the call card shows it: the caller (or meeting) and Teams' own buttons, by their index there
-export type RingView = { kind: 'call' | 'meeting'; title: string; message: string; live: boolean; buttons: { label: string; reject: boolean }[] };
+// Teams' ringing toast as the call card shows it: the caller (or meeting) and Teams' own buttons, by their index there.
+// at: Soroka's card of a meeting about to start, its time (HH:MM)
+export type RingView = { kind: 'call' | 'meeting'; title: string; message: string; live: boolean; buttons: { label: string; reject: boolean }[]; at?: string };
 // the call as the compact window shows it, each second; mic/video/hand null: not known
 export type MiniView = { mic: boolean | null; video: boolean | null; hand: boolean | null; count: number; speaker: string; people: string[];
   title: string; since: number; folded: boolean };

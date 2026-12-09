@@ -9,7 +9,10 @@ export type StoreChat = {
   id: string; type: string; title: string; preview: string; memberIds: string[];
   lastId: string; lastAt: number; lastFrom: string; lastFromName: string; lastText: string; lastKind: string; // lastKind: Teams' messagetype
   horizon: number; mentionsMe: boolean;
+  meeting?: StoreMeeting; // a meeting chat's series, picked (calls.ts meeting card)
 };
+// what a meeting chat's series is read by (callTimes.ts meetingOn): no join link, no people leave the page
+export type StoreMeeting = { startTime?: string; endTime?: string; isCancelled?: boolean; eventType?: string; endDate?: string; patternType?: string; interval?: number; days?: string[] };
 export type StoreMessage = { id: string; at: number; author: string; from: string; mine: boolean; text: string; replyTo?: string; quote?: string; images: string[] };
 export type StoreActivity = { id: string; type: string; subtype: string; at: number; thread: string; author: string; text: string };
 export type StoreArg =
@@ -52,6 +55,15 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
   const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
   const text = (html: string) => flat(decode((html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d|tr|pre)>/gi, ' ')
     .replace(/<img\b[^>]*>/gi, '').replace(/<[^>]+>/g, '')));
+  // a meeting chat's threadProperties.meeting (a JSON string of Teams' whole record): its series' fields only
+  const meetingOf = (json: unknown): { meeting?: StoreMeeting } => {
+    let m: any;
+    try { m = typeof json === 'string' ? JSON.parse(json) : null; } catch { return {}; }
+    if (!m || typeof m !== 'object') return {};
+    const p = m.eventRecurrencePattern ?? {};
+    return { meeting: { startTime: m.startTime, endTime: m.endTime, isCancelled: m.isCancelled, eventType: m.eventType, endDate: m.eventRecurrenceRange?.endDate,
+      patternType: p.patternType, interval: p.weekly?.interval, days: p.weekly?.daysOfTheWeek } };
+  };
   const QUOTE = /<blockquote\b[^>]*itemtype="[^"]*schema\.skype\.com\/Reply"[^>]*>([\s\S]*?)<\/blockquote>/i;
   const pictures = (html: string) => [...(html || '').matchAll(/<img\b[^>]*>/gi)].map(([tag]) => ({ tag, src: decode(/\bsrc="([^"]+)"/i.exec(tag)?.[1] ?? '') }))
     .filter(p => p.src && !/\/emoticons\//.test(p.src) && !/itemtype="[^"]*Emoji/i.test(p.tag)).map(p => p.src);
@@ -84,6 +96,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
         lastFrom: String(lm.fromUserId ?? ''), lastFromName: String(lm.imdisplayname ?? ''),
         lastText: SYSTEM.test(lm.messagetype ?? '') ? '' : text(String(lm.content ?? '').replace(QUOTE, '')), lastKind: String(lm.messagetype ?? ''),
         horizon: Number(String(c.properties?.consumptionhorizon ?? '').split(';')[0]) || 0, mentionsMe,
+        ...(c.type === 'Meeting' ? meetingOf(tp.meeting) : {}),
       };
     });
     // where an Activity item in a channel happened, as the feed writes it: "Team · Channel". A channel (Topic) names its team

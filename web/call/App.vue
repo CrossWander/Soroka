@@ -18,7 +18,7 @@ const avatar = computed(() => (call.value ? initials(ring.value?.title ?? '') : 
 const kind = computed(() => {
   const r = ring.value;
   if (!r) return '';
-  const what = t(call.value ? 'call.incoming' : r.live ? 'call.meeting' : 'call.meetingGone');
+  const what = r.at ? t('call.soon', { at: r.at }) : t(call.value ? 'call.incoming' : r.live ? 'call.meeting' : 'call.meetingGone');
   return r.message ? `${what} · ${r.message}` : what;
 });
 const line = computed(() => error.value || kind.value); // a click that did not reach Teams says so where the kind was

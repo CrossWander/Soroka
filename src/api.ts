@@ -11,6 +11,7 @@ import { status, inChat, readHistory, showDrafts, chatsBack } from './main';
 import { withLabel, addDraft } from './drafts';
 import { windowAnswer } from './summary';
 import { toast, confirmSend } from './toast';
+import { callsOn, dayOf } from './callTimes';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
 // tb.mjs signs each request (method, path, time, a one-time nonce) with HMAC-SHA256 under the token; Soroka signs its
@@ -54,10 +55,17 @@ export function startApi() {
       if (!nonce) return json(res, 401, { error: 'not signed with token.txt' });
       answering.set(res, nonce);
       if (settings.aiOff) return json(res, 403, { error: t('toast.aiOff') }); // "Do not use AI": AI sessions get nothing from Teams either
-      await chatsBack().catch(() => {}); // during a call the chats load for the session
-      if (status !== 'ready') return json(res, 503, { error: `teams is not ready: ${status}` });
       const url = new URL(req.url ?? '/', 'http://x');
       const route = `${req.method} ${url.pathname}`;
+      // the call window's times (calls.ts): Soroka's own, so neither Teams nor the chats page during a call is woken for
+      // them; a call on the "Not to AI" list keeps its times, not its name
+      if (route === 'GET /calls') {
+        const day = url.searchParams.get('day') ?? dayOf(Date.now());
+        need(/^\d{4}-\d{2}-\d{2}$/.test(day), 'day as YYYY-MM-DD');
+        return json(res, 200, callsOn(state.calls, day).map(c => (aiSkipped(c.title) ? { ...c, title: '' } : c)));
+      }
+      await chatsBack().catch(() => {}); // during a call the chats load for the session
+      if (status !== 'ready') return json(res, 503, { error: `teams is not ready: ${status}` });
       // a Claude session is AI too: the chats on the "Not to AI" list come without their messages
       // the chats on the "Not to AI" list, and the messages of the people on it, come without their text
       const hide = (c: teams.Chat) => (aiSkipped(c.title) || skippedAuthor(authorOf(c)) ? { ...c, preview: '', lastText: '' } : c);

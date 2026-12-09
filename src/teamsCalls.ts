@@ -1,6 +1,6 @@
 // Calls in Teams' page: the ringing toast and its buttons, joining a meeting, a call going on, the call window's compact view.
 import type { WebContents } from 'electron';
-import { run, bind, click, exists, within, chatList, openChat, OUT, MSG, dropVeil } from './teams';
+import { run, bind, click, exists, within, chatList, openChat, openAt, OUT, MSG, dropVeil } from './teams';
 import { netBad, incomingVideo } from './netPage';
 
 // ---------- calls: an incoming call, or a meeting that started, as Teams shows it in its page ----------
@@ -73,6 +73,14 @@ export async function joinMeeting(text: string) {
   if (!c) return false;
   await openChat(c);
   const join = `[data-tid="chat-join-button"]${OUT}`; // the chat header's, not a button-like thing in a message
+  if (!(await exists(join, 3000))) return false;
+  await click(join);
+  return true;
+}
+// The meeting card's Join (calls.ts): the meeting's chat by its id, any chat, not only the drawn ones, then its Join
+export async function joinById(id: string) {
+  await openAt({ id, title: id });
+  const join = `[data-tid="chat-join-button"]${OUT}`;
   if (!(await exists(join, 3000))) return false;
   await click(join);
   return true;

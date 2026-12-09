@@ -1,6 +1,7 @@
 // CLI for the Soroka app's local API (for Claude sessions):
 //   node tb.mjs chats | unread | drafts | read "<chat>" [n] | summary "<chat>" [n] [plain] | send "<chat>" "<text>"
 //             | draft "<chat>" "<text>" [note] | notify "<title>" ["<message>"] | gifs "<query>" [n] | gif "<chat>" "<query>" [src] [text]
+//             | calls [YYYY-MM-DD]
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -69,7 +70,11 @@ if (cmd === 'chats') {
   console.log('waiting for the user to confirm it in Soroka…');
   const r = await post('/send-gif', { chat: a, query: b, src: c || undefined, text: process.argv[6] }); // text goes in the same message
   console.log(`sent «${s(r.gif)}» to «${s(r.chat)}»`);
+} else if (cmd === 'calls') { // the calls held in Soroka that day (default today): start, end, minutes and the call's name
+  const r = await call(`/calls${a ? `?day=${encodeURIComponent(a)}` : ''}`), total = r.reduce((n, x) => n + Number(x.minutes), 0);
+  fence(r.map(x => `${s(x.start)}–${s(x.end)} · ${Number(x.minutes)} min · ${s(x.title)}`));
+  console.log(`total ${Math.floor(total / 60)}h ${total % 60}m in ${r.length} calls`);
 } else {
-  console.error('usage: node tb.mjs chats | unread | drafts | read "<chat>" [n] | summary "<chat>" [n] [plain] | send "<chat>" "<text>" | draft "<chat>" "<text>" [note] | notify "<title>" ["<message>"] | gifs "<query>" [n] | gif "<chat>" "<query>" [src] [text]');
+  console.error('usage: node tb.mjs chats | unread | drafts | read "<chat>" [n] | summary "<chat>" [n] [plain] | send "<chat>" "<text>" | draft "<chat>" "<text>" [note] | notify "<title>" ["<message>"] | gifs "<query>" [n] | gif "<chat>" "<query>" [src] [text] | calls [YYYY-MM-DD]');
   process.exit(2);
 }

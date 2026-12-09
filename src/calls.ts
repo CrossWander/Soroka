@@ -8,15 +8,21 @@ import { built, handle, logged, log, errorText, serial, state, saveState, settin
 import { t } from './i18n';
 import { cardWindow, setRingCard, toast } from './toast';
 import { settledNow } from './network';
-import { showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack } from './main';
+import { callName, meetingOn, joinedLately } from './callTimes';
+import * as store from './store';
+import { status, showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack } from './main';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
 // 5 minutes, and "Join" then goes through the meeting chat. Accepting or joining shows the Teams window with the call.
-export let ring: (teamsCalls.Ring & { live: boolean }) | null = null; // live: Teams still shows its toast
+// live: Teams still shows its toast. at, chatId: Soroka's own meeting card (meetingLook). ponytail: calling() (main.ts) and
+// trimRam (memory.ts) take the card for a ring too, so a reload or a trim waits until it goes (10 minutes after the start
+// at most); ring && !ring.chatId there if that matters
+export let ring: (teamsCalls.Ring & { live: boolean; at?: string; chatId?: string }) | null = null;
 let ringWin: BrowserWindow | null = null;
 let ringTimer: NodeJS.Timeout | undefined;
 let ringHidden = ''; // the caller whose toast the user hid with its cross: not shown again while that call rings
+let took = { title: '', at: 0 }; // the call or meeting the user took on the ring card (ringAction): its name for state.calls
 export function onRing(r: teamsCalls.Ring | null) {
   if (r) {
     if (r.title === ringHidden) return;
@@ -33,7 +39,7 @@ export function onRing(r: teamsCalls.Ring | null) {
   showRing();
   ringTimer = setTimeout(closeRing, 5 * 60_000);
 }
-const ringView = () => ring && { kind: ring.kind, title: ring.title, message: ring.message, live: ring.live, buttons: ring.buttons };
+const ringView = () => ring && { kind: ring.kind, title: ring.title, message: ring.message, live: ring.live, buttons: ring.buttons, at: ring.at };
 function showRing() {
   if (ringWin) return ringWin.webContents.send('ring', ringView());
   const win = ringWin = cardWindow({ title: t('call.window') });
@@ -52,8 +58,12 @@ async function ringAction(i: number) {
   const r = ring;
   const b = r?.buttons[i];
   if (!r || !b) return closeRing();
+  if (!b.reject) took = { title: r.title, at: Date.now() };
   try {
     if (r.live) await teamsCalls.ringClick(i); // not through serial(): a call cannot wait for a summary that reads history
+    // the meeting card: its chat opened by id and Teams' Join pressed there; keepLeft: that chat is not where the user was,
+    // so the chats window does not come back to it after the call
+    else if (r.chatId) { if (!b.reject) { log('meeting card: join'); await serial(() => teams.keepLeft(() => teamsCalls.joinById(r.chatId!))); } }
     else if (!b.reject) await serial(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
   } catch (e) { showTeams(); throw e; } // the card stays and says why; Teams' own buttons are in its window
 
@@ -61,6 +71,30 @@ async function ringAction(i: number) {
   if (!b.reject) setTimeout(() => { if (!callWin) showTeams(); }, 5000);
   closeRing();
 }
+
+// ---------- the meeting card: a minute before a recurring meeting the user goes to ----------
+// Teams says nothing of a scheduled meeting's start (only of one started in a group chat: 2026-12-09). In the call card's
+// window (showRing), with Join; not during a call or over a ring; in quiet hours and over a full-screen app too, as a call.
+// Gone 10 minutes after the start, with ✕, or when the call window opens.
+// ponytail: once per occurrence in memory; a restart in that minute shows it again
+const meetingsShown = new Set<string>();
+function meetingLook() {
+  if (!settings.meetingCard || status !== 'ready' || callWin || ring) return;
+  const now = Date.now();
+  for (const c of store.meetings()) {
+    const o = meetingOn(c.meeting!, new Date(now)), key = `${c.id}|${o?.start}`;
+    if (!o || now < o.start - 60_000 || now >= o.start || meetingsShown.has(key) || !joinedLately(c.meeting!, c.title, state.calls, now)) continue;
+    meetingsShown.add(key);
+    log('meeting card: shown');
+    ring = { kind: 'meeting', title: c.title, message: '', buttons: [{ label: t('call.join'), reject: false }], outline: '', live: false,
+      at: new Date(o.start).toTimeString().slice(0, 5), chatId: c.id };
+    showRing();
+    ringTimer = setTimeout(closeRing, o.start + 10 * 60_000 - now);
+    return;
+  }
+}
+// no store read of its own: the chats' last read. A throw in a main-process timer would be Electron's error dialog.
+setInterval(() => { try { meetingLook(); } catch (e) { log('meeting card:', errorText(e)); } }, 30_000);
 
 // ---------- a call in a window of its own, as in the Teams app ----------
 // The call lives in the Teams page, so the whole page moves to the call window, and the main window gets a fresh page
@@ -90,7 +124,8 @@ function endIfOver() {
 let endCall = () => { callWin?.close(); }; // the call window's own, set by popOutCall
 async function popOutCall(what: string) {
   log(`call: to its own window (${what})`);
-  callSince = Date.now();
+  if (ring?.chatId) closeRing(); // the meeting card: its call came
+  const since = callSince = Date.now();
   const view = teamsView;
   // where the user left it, if that is still on a screen; the first time in the middle, as Teams' own. Never smaller than
   // Teams' join screen needs without scrolling (the camera, the microphone and camera settings, Join): 820 × 560 was not (2026-11-24)
@@ -128,6 +163,17 @@ async function popOutCall(what: string) {
   // The call over, the window goes with its page: the chats window is left as the user had it (the page that went on there
   // instead, as up to 0.34.2, came over the user's own chat in it, the window blinking).
   let keyAt = 0, clickAt = 0, pointerAt = 0, ended = false; // pointerAt: moved or scrolled over it
+  // the call's name for state.calls: the ring card's when the user took it there (30 s at most before), else the page's
+  // title while the call goes on — Teams' route's, which may still name a chat read before the call; "Microsoft Teams"
+  // alone never replaces a name (callName '')
+  const card = Date.now() - took.at < 30_000 ? took.title : '';
+  let title = card || callName(page.getTitle()), recorded = false;
+  const named = (_e: Electron.Event, text: string) => { if (!ended && !card) title = callName(text) || title; };
+  page.on('page-title-updated', named);
+  // once per call window, open a minute at least (a join screen opened and left: none). Windows signing out or shutting
+  // down sends the window session-end, not close.
+  const record = () => { if (recorded || Date.now() - since < 60_000) return; recorded = true; state.calls.push({ start: since, end: Date.now(), title, ...(card ? { card: true } : {}) }); };
+  win.on('session-end', () => { record(); saveState(); });
   page.on('before-input-event', (_e, i) => { if (i.type === 'keyDown') keyAt = Date.now(); });
   page.on('before-mouse-event', (_e, m) => {
     if (m.type === 'mouseDown') clickAt = Date.now(); else if (m.type === 'mouseMove' || m.type === 'mouseWheel') pointerAt = Date.now();
@@ -140,7 +186,7 @@ async function popOutCall(what: string) {
   };
   // leaving: Teams' own hang-up first, so the others see it at once, then the page goes and its memory with it
   win.on('close', () => {
-    state.callBounds = win.getNormalBounds(); saveState();
+    state.callBounds = win.getNormalBounds(); page.off('page-title-updated', named); record(); saveState();
     void page.executeJavaScript(`document.querySelector(${JSON.stringify(teamsCalls.LEAVE)})?.click()`).catch(() => {}) // "Leave", seen in a live call
       .finally(() => setTimeout(() => page.close(), 1000));
   });
