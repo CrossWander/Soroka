@@ -26,6 +26,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - Filters: «Only from», «Never from», quiet hours and «Quiet for an hour» in the tray menu. Messages that arrive while it is quiet are announced when the quiet ends; calls always come.
 - Reminders. A message that is still unanswered comes back after a set time, and a question of yours that got no reply can be followed up in one click.
 - Optionally, the AI sorts incoming messages. What needs you comes at once; the rest comes as one card an hour.
+- Soroka's cards stand in for Teams' own pop-ups, for calls and meetings too. Important cards (a personal message, a mention of you) come with one soft tap, at most once a minute; Settings → Notifications → «Card sound»: important only, every card or none.
 
 **Replying from a card**
 - Reply right in the card. Quick phrases and Teams' quick reactions 👍 ❤️ 😆 are on the card; the full Teams reaction set is in its ⋯ menu.
@@ -53,6 +54,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - Interface in Ukrainian, English and Russian. When you pick Soroka's language or theme, Teams switches to it too, once; a later change in Teams itself stays.
 - Hotkeys in the Teams window: Ctrl+Shift+R suggest a reply, Ctrl+Shift+S summary, Ctrl+Shift+I improve my text, F5 reload Teams (also in the tray menu).
 - When hidden, Soroka gives its memory back to Windows (about 250 MB instead of 1.5 GB).
+- No network: after 10 s Teams' header shows «No connection · 3 min» (its tip says since when and what still works) and the tray icon a grey Wi-Fi struck through; short Wi-Fi blinks show nothing. Soroka leaves Teams alone till the network has been back for 30 s, and after an outage of over 2 minutes or a sleep it loads Teams afresh. Windows' own verdict counts, as its network icon shows it.
 - During a call the main window's chats load only when needed (you open the window, send from a card, or the call ends): one copy of Teams instead of two, about 0.9 GB instead of 2 GB.
 - A new version comes as a card: «Install» downloads it from the Releases page, checks the author's signature and Soroka restarts as the new one.
 
