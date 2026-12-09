@@ -485,9 +485,10 @@ export async function readHistory(c: Pick<teams.Chat, 'id' | 'title'>, n: number
   const screen = () => teams.history(c, n, { ...opts, veil, signal });
   return { msgs: await (held ? screen() : inChat(c.id, screen)) };
 }
-// A call takes the Teams page to its own window (calls.ts popOutCall). The main window's new page waits unloaded: a second
-// Teams is ~0.7 GB more for the whole call (2.1 GB with both, seen 2026-11-24). It loads when the window opens, when a card or
-// a Claude session needs the chats, or when the call ends; messages that came meanwhile are still unread there, and come then.
+// A call takes the Teams page to its own window (calls.ts popOutCall). The main window's new page loads 10 s on (calls.ts),
+// not left blank till the user opens it; on 8 GB (lowMemory) it waits unloaded, a second Teams being ~0.7 GB more for the
+// whole call (2.1 GB with both, seen 2026-11-24). Then it loads when the window opens, when a card or a Claude session needs
+// the chats, or when the call ends; messages that came meanwhile are still unread there, and come then.
 // left: the chat the call came over, read in the page before it went; the new page goes back to it (connect), as Teams'
 // own window stays on it — unless the window kept one already (hidden: its 'hide')
 export function chatsAway(left: Promise<teams.LeftOff | undefined>) {
@@ -550,14 +551,14 @@ export async function connect(openForLogin: boolean) {
   } finally { connecting = false; reloadNow = false; }
   await watch();
   const theirs = () => touchedAt > since; // the user picked a chat or typed while it loaded: that stays
+  if (!keep && !windowInUse()) tellHidden(true, 'load'); // a new page starts visible: hidden, it is told so (new messages unread)
   if (keep) await teams.openChat({ id: keep, title: keep }, theirs).catch(() => {});
-  else if (leftChat && windowInUse()) { // a call's end, in sight
+  else if (leftChat) { // a call's chats page: on the chat the call came over, in sight or not
     const l = leftChat; leftChat = undefined;
     const back = await teams.backTo(l, theirs).catch(e => errorText(e));
     log(`back after the load: ${back === true ? 'on the chat left' : back === false ? 'not, the user went on first' : back}`);
   }
   else if (!windowInUse()) {
-    tellHidden(true, 'load'); // a new page starts visible: hidden, it is told so (new messages unread)
     // launched: as Teams' app starts with no chat open, the self-chat (nothing new comes there) under "on watch" till the
     // user picks a chat; Teams' web page would open its last chat. Not if the window comes up meanwhile.
     if (!loadedAt) await teams.showChats(windowInUse).then(async () => {

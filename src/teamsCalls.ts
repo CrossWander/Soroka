@@ -169,6 +169,13 @@ export const callPlace = (page: WebContents): Promise<CallPlace> => runOn(page, 
   return { away: !!document.querySelector('[id^="chat-header-"]'), at: location.pathname + (location.hash.includes('=') ? '#…' : location.hash.split('?')[0]),
     hist: history.length, pip: !!w.documentPictureInPicture?.window, hangup: chain(document.querySelector(hangup), 8), tids: [...tids].slice(0, 40).join(' '), press: w.__tbPress };
 }, HANGUP);
+// A meeting joined from its chat stays on the chat, the call shrunk into Teams' small plate over it (2026-12-09, "Join" on
+// the card after Teams' toast was gone): the plate's own button to the call's screen, the one the user pressed then
+export const callBack = (page: WebContents): Promise<boolean> => runOn(page, sel => {
+  const b = [...document.querySelectorAll(sel)].find(e => e.getClientRects().length) as HTMLElement | undefined;
+  b?.click();
+  return !!b;
+}, `[data-tid="call-monitor-navigate-cw-button"]${OUT}`);
 // The switch opens Teams' "More" and "View" menus in the call window: only with the user's hands off it — the window not in
 // focus or minimized, and no key or click in it for 15 s
 export const handsOff = ({ now, inputAt, focused, minimized }: { now: number; inputAt: number; focused: boolean; minimized: boolean }) =>

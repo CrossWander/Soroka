@@ -4,7 +4,7 @@ import * as teams from './teams';
 import { TEAMS_PAGE } from './teams';
 import * as teamsUi from './teamsUi';
 import * as teamsCalls from './teamsCalls';
-import { built, handle, logged, log, errorText, serial, state, saveState, settings, APP_ICON, preload } from './base';
+import { built, handle, logged, log, errorText, serial, state, saveState, settings, lowMemory, APP_ICON, preload } from './base';
 import { t } from './i18n';
 import { cardWindow, setRingCard, toast } from './toast';
 import { settledNow } from './network';
@@ -64,7 +64,7 @@ async function ringAction(i: number) {
 
 // ---------- a call in a window of its own, as in the Teams app ----------
 // The call lives in the Teams page, so the whole page moves to the call window, and the main window gets a fresh page
-// for the chats, loaded only once needed (main.ts chatsAway). It moves already at a meeting's join screen, as Teams' own
+// for the chats, loaded 10 s on (main.ts chatsAway). It moves already at a meeting's join screen, as Teams' own
 // app opens its meeting window there. The window closes when the call ends, closing it leaves the call.
 export let callWin: BaseWindow | null = null;
 export let callPage: Electron.WebContents | null = null;
@@ -187,6 +187,18 @@ async function popOutCall(what: string) {
   win.show();
   newTeamsPage();
   chatsAway(left);
+  // the chats page loads 10 s on, once the call has its sound and picture, and the network has settled; not on 8 GB
+  const chats = () => {
+    if (callWin !== win) return; // ended: its 'closed' loads it
+    if (!settledNow()) { setTimeout(chats, 10_000); return; }
+    void chatsBack().catch(e => log('call: chats page:', errorText(e)));
+  };
+  if (!lowMemory) setTimeout(chats, 10_000);
+  // the call on its own screen, not as Teams' small plate over a chat: looked for in the first 10 s, till the user's own click
+  for (let i = 0; i < 10 && !ended && !keyAt && !clickAt; i++) {
+    if (await teamsCalls.callBack(page).catch(() => false)) { log('call: from the plate over a chat to the call'); break; }
+    await new Promise(r => setTimeout(r, 1000));
+  }
 }
 const CALL_DOT = (() => { // Teams' red (#c4314b) in BGRA, its edge smoothed
   const s = 16, px = Buffer.alloc(s * s * 4);

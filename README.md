@@ -55,7 +55,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - Hotkeys in the Teams window: Ctrl+Shift+R suggest a reply, Ctrl+Shift+S summary, Ctrl+Shift+I improve my text, F5 reload Teams (also in the tray menu).
 - When hidden, Soroka gives its memory back to Windows (about 250 MB instead of 1.5 GB).
 - No network: after 10 s Teams' header shows «No connection · 3 min» (its tip says since when and what still works) and the tray icon a grey Wi-Fi struck through; short Wi-Fi blinks show nothing. Soroka leaves Teams alone till the network has been back for 30 s, and after an outage of over 2 minutes or a sleep it loads Teams afresh. Windows' own verdict counts, as its network icon shows it.
-- During a call the main window's chats load only when needed (you open the window, send from a card, or the call ends): one copy of Teams instead of two, about 0.9 GB instead of 2 GB.
+- During a call the main window's chats load on their own 10 seconds after it starts, on the chat you had open, so the window is ready when you switch to it; when the call ends only the call window closes. On 8 GB of RAM or less they load only when needed (you open the window, send from a card, or the call ends): one copy of Teams instead of two, about 0.9 GB instead of 2 GB.
 - A new version comes as a card: «Install» downloads it from the Releases page, checks the author's signature and Soroka restarts as the new one.
 
 ## AI: your own plan, no API keys

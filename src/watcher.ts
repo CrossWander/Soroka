@@ -174,6 +174,9 @@ async function scan(openId?: string) {
   for (const c of chats.filter(c => (wanted(c) || onCard(c) || readBehind(c)) && !sameMessage(state.seen[c.id], c)).slice(0, 5)) {
     const seen = () => { delete state.seen[c.id]; state.seen[c.id] = seenKey(c); saveState(); }; // the newest last: the state keeps the latest
     if (!listed(c)) { seen(); continue; }
+    // the chat open in the window the user is in: no card, even while Teams' data still has it unread (2026-12-09: messages
+    // that came while the window was minimized left it so after the user came back, and the next ones came as a card)
+    if (c.id === openId && windowInUse() && teamsWin.isFocused()) { log(`no card: the ${c.type} chat open in the active window`); seen(); continue; }
     let context: string[] | undefined, last = c.preview; // the preview is cut by Teams; the opened chat gives the whole message
     const who = authorOf(c);
     let msg: Msg = { who: who || undefined, text: who ? c.preview.slice(who.length + 2) : c.preview, time: c.time };
