@@ -44,7 +44,8 @@ export const statusPage = async ({ index, endMs }: StatusArg): Promise<'set' | {
   if (!after || !(await pick(after, list => list.querySelector<HTMLElement>('[data-tid="me-control-set-availability-menu-item-custom"]')))) return { missing: 'reset list' };
   const slots = await find<HTMLSelectElement>('select[data-tid="custom-expiry-time-picker"]');
   if (!slots) return { missing: 'time slot' };
-  // the first half hour at or after the end; an end past today's last slot (midnight, 23:45): "Today", to midnight
+  // the first half hour at or after the end (ends come rounded to half hours: schedule.ts); one past today's last slot,
+  // midnight: "Today", to midnight
   const slot = [...slots.options].find(o => !o.disabled && Number(o.value) >= endMs);
   if (slot) { slots.value = slot.value; slots.dispatchEvent(new Event('change', { bubbles: true })); }
   else if (!(await pick(after, list => list.querySelectorAll<HTMLElement>('[role="option"]')[3]))) return { missing: 'reset list' };
