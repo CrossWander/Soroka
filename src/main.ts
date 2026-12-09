@@ -350,7 +350,10 @@ export function newTeamsPage() {
   layout();
   const main = () => page === teamsPage; // the page gone to a call window keeps these handlers: they must not act for it
   page.on('before-input-event', (e, i) => { if (main()) { if (i.type === 'keyDown') touchedAt = Date.now(); hotkey(e, i); } });
-  page.on('before-mouse-event', (_e, m) => { if (main() && m.type === 'mouseDown' && !teams.ownPress()) touchedAt = Date.now(); });
+  page.on('before-mouse-event', (_e, m) => {
+    if (main() && m.type === 'mouseDown' && !teams.ownPress()) touchedAt = Date.now();
+    else if (main() && m.type === 'mouseWheel') wheelAt = Date.now();
+  });
   // its window.open: session.ts openWindow, set for every page (web-contents-created)
   // a page load drops the watcher: our loads go through connect(), this covers Teams reloading itself
   page.on('did-finish-load', () => { if (status === 'ready' && main()) void watch(); });
@@ -398,7 +401,7 @@ const onWatch = () => ({ picture: pickPicture(), title: t('teams.pickTitle'), li
 let leftChat: teams.LeftOff | undefined, opening: (() => Promise<unknown>) | undefined;
 // The user's last click or key in the Teams page, and when they last brought the window back: a chat they picked or a text
 // they started since then stays, Soroka's way back waits in the queue and comes too late for it.
-let touchedAt = 0, cameAt = 0;
+let touchedAt = 0, cameAt = 0, wheelAt = 0; // wheelAt: a scroll in the page, for the network's catch-up (catchUp)
 // One click on the tray icon: the Teams window, as in the Teams app.
 export function showTeams() {
   cameAt = Date.now();
@@ -570,9 +573,12 @@ export async function connect(openForLogin: boolean) {
   log('connected');
   setTimeout(() => void checkTeams(true), 10_000); // once the chat list has drawn
 }
+// A load in the queue, unless the page loaded meanwhile: the 3-hour refresh and a network's catch-up came due together after
+// a night's sleep, and Teams loaded twice while hidden
+const loadOnce = (at = loadedAt) => serial(async () => { if (loadedAt === at) await connect(false); });
 // The page's own checks before a look at the chats (watcher.ts tick): true when it connected again or reloaded.
 export async function reloadIfNeeded() {
-  if (!(await teams.ready(10_000)) && !(await calling())) { log('session lost, reconnecting'); await serial(() => connect(false)); return true; } // a moment of redrawing is no lost session
+  if (!(await teams.ready(10_000)) && !(await calling())) { log('session lost, reconnecting'); await loadOnce(); return true; } // a moment of redrawing is no lost session
   // low on memory: also when it grew 300 MB past its size after the load (700 → 1100 MB over a day and calls, in the log);
   // measured from its own size, as that differs by computer and account
   const mb = lowMemory ? pageMB() : 0;
@@ -581,7 +587,7 @@ export async function reloadIfNeeded() {
   if (!windowInUse() && (Date.now() - loadedAt > 3 * 3600_000 || grown || stale) && !(await calling())) { // fresh page every 3 h
     if (grown) log(`reload: Teams page ${mb} MB (${loadedMB} after the load)`);
     else if (stale) log('reload: the network came back while it was in sight');
-    await serial(() => connect(false)); return true;
+    await loadOnce(); return true;
   }
   return false;
 }
@@ -593,12 +599,14 @@ export async function reloadIfNeeded() {
 let stale = false;
 async function catchUp() {
   if (connecting) { reloadNow = true; return; }
+  const at = loadedAt;
   await serial(async () => { // what is open and who touched it: as it stands once Soroka's own work in a chat is done
-    if (status !== 'ready') return; // signing in, or a call with the chats page away: it loads afresh after
+    if (status !== 'ready' || loadedAt !== at) return; // signing in, a call with the chats page away, or loaded meanwhile
     const call = await calling();
     if (!windowInUse() && !call) { log('network: catching up, the page loads again'); await connect(false); return; }
     stale = true;
-    const id = !call && Date.now() - touchedAt > 30_000 ? await teams.currentChatId().catch(() => undefined) : undefined;
+    // hands: a key or a click, or a scroll through the open chat, in the last 30 s
+    const id = !call && Date.now() - Math.max(touchedAt, wheelAt) > 30_000 ? await teams.currentChatId().catch(() => undefined) : undefined;
     log(`network: catching up${id ? ', the open chat again' : ''}; the page loads again once hidden`);
     if (id) await teams.openAt({ id, title: id });
   });
