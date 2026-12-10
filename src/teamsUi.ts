@@ -27,8 +27,10 @@ export type Bar = { height: number; bg: string; fg: string };
 export const UI_CSS = `
 /* Teams' own toasts in its page (messages, mentions, calls, meetings) stay out of sight: Soroka's cards stand for them, with
    the Windows sound (toast.ts ding); Teams' came first, then Soroka's (2026-12-08). Still read (teams.ts watchToasts,
-   teamsCalls.ts watchRings) and shown for the moment Soroka presses a call's button in one (ringClick) */
-html:not([data-tb-press]) [data-testid="notification-wrapper"] { visibility: hidden !important; }
+   teamsCalls.ts watchRings) and shown for the moment Soroka presses a call's button in one (ringClick). Transparent and
+   out of the mouse's way too: a part of it with Teams' own "visibility: visible" showed through hidden (a call's caller
+   photo over Soroka's card, 2026-12-10) */
+html:not([data-tb-press]) [data-testid="notification-wrapper"] { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
 [data-tb-chips] { display: flex !important; align-items: center !important; gap: 6px !important; padding: 0 0 6px 2px !important; }
 [data-tb-chips] > img { width: 16px !important; height: 16px !important; margin-right: 2px !important; }
 /* Teams moves its "typing…" holder 26 px down out of its gutter, onto the box's top edge; over the row, it took the
