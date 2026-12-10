@@ -1,4 +1,4 @@
-/* The window's title bar while Teams' own header is not there (src/main.ts: the sign-in page, Teams loading, an error), 32 px
+/* The window's title bar while Teams' own header is not there (src/teamsWindow.ts: the sign-in page, Teams loading, an error), 32 px
    as Windows' own; with it, the Teams page covers this one. Its empty space moves the window, a double click maximizes it,
    a right click opens the system menu; Windows draws — ☐ ✕ over the right end, and env() keeps the buttons clear of them. */
 :root { color-scheme: light dark; --bg: #ebebeb; --fg: #242424; --muted: #616161; --hover: rgba(0, 0, 0, .07); --dot: #5b5fc7; }

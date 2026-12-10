@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { data, ownPage, log, errorText, settings, APP_ICON } from './base';
 import { TEAMS_PAGE, DESKTOP_LINK } from './teams';
 import { pickShare } from './calls';
-import { teamsPage, teamsWin } from './main';
+import { teamsPage, teamsWin } from './teamsWindow';
 import { t } from './i18n';
 
 export function teamsSession() {

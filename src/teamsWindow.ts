@@ -1,0 +1,225 @@
+// The Teams window and its Teams page: the window's events, the page's (a new one after a call took the old), showing it,
+// and the way back to a chat — the one a call or a load left, the one a card opens, and around Soroka's own work in a chat.
+import { BrowserWindow, WebContentsView, nativeTheme, session } from 'electron';
+import * as teams from './teams';
+import * as teamsUi from './teamsUi';
+import * as store from './store';
+import { pickPicture } from './icon';
+import { t } from './i18n';
+import { built, log, errorText, serial, settings, preload, APP_ICON, APP_ICON_URL, type Msg } from './base';
+import { toast } from './toast';
+import { teamsSession, flushSession } from './session';
+import { trimRam, memoryBack } from './memory';
+import { showSummary } from './summary';
+import { online } from './network';
+import { overlay, caption, onBar, pushStrip, pushPage, hotkey } from './titleBar';
+import { layout, panelBg, closeSettings } from './panel';
+import { status, watch, chatsBack } from './pageLoad';
+import { quitting } from './main';
+
+export let teamsWin: BrowserWindow; // its own page is the strip; Teams is the view below it
+export let teamsPage: Electron.WebContents;
+
+export const TEAMS_PAGE = teams.TEAMS_PAGE;
+// a sign-in page (not Teams' own) in the dark theme: darkened (teams.darkenSignIn)
+const darkSignIn = () => {
+  const url = teamsPage.getURL();
+  void teams.darkenSignIn(nativeTheme.shouldUseDarkColors && /^https:/.test(url) && !TEAMS_PAGE.test(url)).catch(e => log('dark sign-in:', errorText(e)));
+};
+export function createTeamsWindow() {
+  teamsSession();
+  teamsWin = new BrowserWindow({ show: false, width: 1400, height: 900, title: 'Soroka', icon: APP_ICON, titleBarStyle: 'hidden', titleBarOverlay: overlay(),
+    webPreferences: { preload } });
+  teamsWin.removeMenu();
+  teamsWin.loadFile(built('strip'), { query: { icon: APP_ICON_URL } });
+  nativeTheme.on('updated', caption);
+  nativeTheme.on('updated', darkSignIn); // the theme switched with a sign-in page up
+  teamsWin.on('focus', pushStrip);
+  teamsWin.on('blur', pushStrip); // the title bar fades
+  teamsWin.on('resize', () => { layout(); pushPage(); }); // the header's room for Windows' buttons goes by the window's width
+  teamsWin.webContents.on('before-input-event', hotkey);
+  teamsWin.on('close', e => { if (!quitting) { e.preventDefault(); teamsWin.hide(); } }); // like Teams: closing keeps it in the tray
+  teamsWin.on('session-end', flushSession); // Windows signs out or shuts down: no before-quit comes
+  // hidden or minimized, the page is told so at once, as Teams' own app tells its page: new messages in the user's chat stay
+  // unread there, and the chat stays open for their return
+  teamsWin.on('hide', () => {
+    closeSettings();
+    tellHidden(true, 'hide');
+    if (status === 'ready') serial(async () => { await teams.trimMemory(); trimRam(); }).catch(e => log('hide:', errorText(e))); // trimMemory: ~35 MB of a fresh page
+  });
+  teamsWin.on('minimize', () => tellHidden(true, 'minimize'));
+  // back by any way (the taskbar too, which showTeams does not see): the page told, the chats if a call left them unloaded
+  teamsWin.on('restore', () => { cameAt = Date.now(); if (windowInUse()) tellHidden(false, 'restore'); });
+  teamsWin.on('focus', () => { if (windowInUse()) tellHidden(false, 'focus'); void chatsBack().catch(e => log('chats:', errorText(e))); comeBack(); memoryBack(); });
+  newTeamsPage();
+}
+export let teamsView: WebContentsView;
+// The setting hides the button of Teams' Office menu in the main Teams page; the key takes the rule back.
+let officeMenuKey: string | undefined;
+export async function applyOfficeMenu() {
+  if (officeMenuKey) { await teamsPage.removeInsertedCSS(officeMenuKey).catch(() => {}); officeMenuKey = undefined; }
+  if (!settings.officeMenu) officeMenuKey = await teamsPage.insertCSS('[data-tid="waffle-open-button"]{display:none!important}', { cssOrigin: 'user' });
+}
+// The Teams page of the main window. A call takes it to a window of its own (popOutCall), and a new one comes here.
+export function newTeamsPage() {
+  const view = teamsView = new WebContentsView({ webPreferences: { session: session.fromPartition('persist:teams'), backgroundThrottling: false } }); // keeps timers running and the page "visible" while hidden
+  view.setBackgroundColor(panelBg()); // not white until Teams draws: it may wait unloaded during a call (chatsAway)
+  teamsWin.contentView.addChildView(view, 0); // under the settings, if they are open
+  const page = teamsPage = view.webContents;
+  layout();
+  const main = () => page === teamsPage; // the page gone to a call window keeps these handlers: they must not act for it
+  page.on('before-input-event', (e, i) => { if (main()) { if (i.type === 'keyDown') touchedAt = Date.now(); hotkey(e, i); } });
+  page.on('before-mouse-event', (_e, m) => {
+    if (main() && m.type === 'mouseDown' && !teams.ownPress()) touchedAt = Date.now();
+    else if (main() && m.type === 'mouseWheel') wheelAt = Date.now();
+  });
+  // its window.open: session.ts openWindow, set for every page (web-contents-created)
+  // a page load drops the watcher: our loads go through connect(), this covers Teams reloading itself
+  page.on('did-finish-load', () => { if (status === 'ready' && main()) void watch(); });
+  // a new document (a load, F5, the sign-in page) has no header until its watcher finds one: Soroka's strip meanwhile.
+  // On its commit, not its start: a navigation that never commits (a download, a stopped load) leaves the page as it was.
+  page.on('did-navigate', (_e, url) => {
+    if (!main()) return;
+    onBar(null); darkSignIn();
+    if (/^https:/.test(url) && !TEAMS_PAGE.test(url)) log('teams page: at', new URL(url).host); // where a first sign-in stops: the host only, its address carries tokens
+  });
+  // a sign-in step that did not load leaves Chromium's error page, blank in Electron: what failed, by host
+  page.on('did-fail-load', (_e, code, text, url, mainFrame) => { if (mainFrame && code !== -3) log(`teams page: ${URL.parse(url)?.host || url.split(':')[0]} did not load: ${text} (${code})`); });
+  // its process gone or stuck: a blank window left nothing in the log otherwise (2026-12-08, black after a card's "go to it")
+  const which = () => (main() ? 'teams page' : 'call page');
+  page.on('render-process-gone', (_e, d) => log(`${which()}: process gone: ${d.reason} (${d.exitCode})`));
+  page.on('unresponsive', () => log(`${which()}: unresponsive`));
+  page.on('responsive', () => log(`${which()}: responsive again`));
+  // Nothing in the Teams page drags the window but the header watchUi found ([data-tb-bar] in teamsUi.UI_CSS: its empty space).
+  // No rule for the rest: Teams sets no app-region of its own (none in its style sheets, checked live 2026-11-23), and an
+  // explicit no-drag on every box — the rule here before — cut the drag area under the header wherever a box ran under it
+  // (the message list scrolled up does; any value but drag is no-drag, "none" too).
+  page.on('dom-ready', () => {
+    if (main()) { officeMenuKey = undefined; void applyOfficeMenu(); void page.insertCSS(teamsUi.UI_CSS, { cssOrigin: 'user' }); } // a new document has none of the old rules
+    if (main() && status === 'ready' && !windowInUse()) tellHidden(true, 'dom-ready'); // Teams reloading itself while hidden: its new document starts visible
+  });
+  teams.attach(page);
+}
+const onWatch = () => ({ picture: pickPicture(), title: t('teams.pickTitle'), line: t('teams.pickLine') });
+// The chat in the user's sight when a call took the page, and where in it; what a card opens with the window instead.
+let leftChat: teams.LeftOff | undefined, opening: (() => Promise<unknown>) | undefined;
+// The user's last click or key in the Teams page, and when they last brought the window back: a chat they picked or a text
+// they started since then stays, Soroka's way back waits in the queue and comes too late for it.
+export let touchedAt = 0, cameAt = 0, wheelAt = 0; // wheelAt: a scroll in the page, for the network's catch-up (catchUp)
+// One click on the tray icon: the Teams window, as in the Teams app.
+export function showTeams() {
+  cameAt = Date.now();
+  tellHidden(false, 'show'); // before it shows: Teams reads the open chat as the user sees it
+  void chatsBack().catch(e => log('chats:', errorText(e))); // waited unloaded during a call
+  closeSettings(); // every way here (the tray, a toast, a sign-in, "Open" in the settings) wants the Teams page itself
+  if (teamsWin.isMinimized()) teamsWin.restore();
+  teamsWin.show();
+  teamsWin.focus();
+  teamsPage.focus();
+  comeBack(); // also when the focus did not come (a card's click may not give it)
+}
+// No reload here: the user waited for Teams to load each time they opened it; a long-lived page is refreshed while hidden (reloadIfNeeded).
+// What a card opens, or back to the chat a call took the page from; otherwise the user's chat is still open, as in Teams.
+// In the queue, after a load asked before; a second call is a no-op.
+function comeBack() {
+  serial(async () => {
+    if (!leftChat && !opening) return;
+    const left = leftChat, open = opening, came = cameAt, theirs = () => touchedAt > came;
+    leftChat = opening = undefined;
+    if (open) { await teamsUi.pickHint(null); await open(); }
+    else if (left) {
+      const back = !theirs() && await teams.backTo(left, theirs);
+      log(`back: ${back ? 'on the chat left' : 'not, the user went on first'}, ${Date.now() - came} ms after the window came`);
+      await teamsUi.pickHint(null); // a cover from before (a call under "select a chat") goes
+    }
+  }).catch(e => log('show:', errorText(e)));
+}
+// A card's chat opened at its message, as Teams' own notifications open it (teams.openAt). The message is found among the
+// chat's latest in Teams' local data by its text: a card holds its words, or their beginning where Teams' preview cut them,
+// in a group after the author's name ("Name: text").
+export const openInTeams = (chatId: string, m?: Msg) => {
+  opening = async () => teams.openAt({ id: chatId, title: chatId }, m && await messageIn(chatId, m.text));
+  showTeams();
+};
+export const openActivity = (id: string) => { opening = () => teams.openActivity(id); showTeams(); };
+async function messageIn(chatId: string, text: string) {
+  const heads = [text, text.replace(/^[^:\n]{1,80}: /, '')].map(x => teams.plain(x.replace(/…$/, ''))).filter(Boolean);
+  if (!heads.length) return undefined;
+  return (await store.history({ id: chatId }, 200))?.msgs.findLast(x => heads.some(h => teams.plain(x.text).startsWith(h)))?.id;
+}
+export const windowInUse = () => teamsWin.isVisible() && !teamsWin.isMinimized();
+// Teams' page told the window is hidden or back (teams.pageHidden); a failure logged, never thrown at the window's events.
+// why: what told it, logged when it changes the page's state (a page left visible while hidden reads the open chat unseen)
+export const tellHidden = (hidden: boolean, why: string) => void teams.pageHidden(hidden)
+  .then(changed => { if (changed) { log(`page ${hidden ? 'hidden' : 'shown'} (${why})`); if (!hidden) void firstFrame(); } }, e => log(`page ${hidden ? 'hidden' : 'shown'} (${why}):`, errorText(e)));
+// shown: how long its first frame took, when it was slow (a page read back from the page file, a stuck compositor: 2026-12-08)
+async function firstFrame() {
+  const t0 = Date.now(), page = teamsPage;
+  const frame = page.executeJavaScript('new Promise(r => requestAnimationFrame(() => r(0)))').then(() => Date.now() - t0, () => -1);
+  const ms = await Promise.race([frame, new Promise<number>(r => setTimeout(() => r(10_000), 10_000))]);
+  if (ms >= 10_000) log('page shown: no frame in 10 s'); else if (ms > 1500) log(`page shown: its first frame after ${ms} ms`);
+}
+// Work in a chat the app opens itself (sending, a reaction, reading; undefined: in several): the chat open before comes back
+// after it, the window hidden or not (hidden, Teams leaves new messages there unread: pageHidden), and the launch's "on watch"
+// over it, till the user picks a chat (its own click took it away). A failure coming back is only logged: the work is done.
+export const inChat = async <T>(chatId: string | undefined, fn: (before?: string) => Promise<T>) => {
+  if (!online()) throw new Error(t('net.off')); // nothing queued: the card says so, as for other failures
+  await chatsBack(); // a card sent during a call
+  return serial(async () => {
+    const before = await teams.currentChatId().catch(() => undefined);
+    const covered = !!before && !(await teams.leftOff().catch(() => ({ id: before }))); // leftOff: none under the cover
+    try { return await teams.keepLeft(() => fn(before)); } finally { // the chat it opens is not where the user was (calls)
+      if (before && before !== chatId) await teams.openChat({ id: before, title: before }).catch(e => log('restore chat:', errorText(e)));
+      if (covered && !windowInUse()) await teamsUi.pickHint(onWatch()).catch(() => {});
+    }
+  });
+};
+// A chat's history from Teams' local data (store.ts): no chat opened, so none marked read and the user's view stays; Teams
+// gives its pictures only to an open chat, so each says it is there in the text. The screen as before when the store is off.
+// cacheFrom: fewer than asked, and Teams keeps nothing older here. held: the caller holds the page already (inside inChat)
+type HistoryOpts = { since?: number; afterMine?: boolean; veil?: string; signal?: AbortSignal; held?: boolean };
+export async function readHistory(c: Pick<teams.Chat, 'id' | 'title'>, n: number, { veil, signal, held, ...opts }: HistoryOpts = {}): Promise<{ msgs: teams.Message[]; cacheFrom?: number }> {
+  if (!held) await chatsBack(); // a call took the page: it loads again, as for reading on screen
+  const got = await store.history(c, n, opts);
+  if (got) return { ...got, msgs: got.msgs.map(({ images, ...m }) => (images?.length ? { ...m, text: [m.text, ...images.map(() => t('img.marker'))].filter(Boolean).join(' ') } : m)) };
+  const screen = () => teams.history(c, n, { ...opts, veil, signal });
+  return { msgs: await (held ? screen() : inChat(c.id, screen)) };
+}
+// The chat a call came over (pageLoad.ts chatsAway), unless the window kept one already (hidden: its 'hide')
+export const rememberLeft = (l: teams.LeftOff | undefined) => { leftChat ??= l; };
+// After a load (pageLoad.ts connect), with what it took when it started: keep, the chat in sight then; since, its start.
+// first: the launch's load
+export async function backAfterLoad(keep: string | undefined, since: number, first: boolean) {
+  const theirs = () => touchedAt > since; // the user picked a chat or typed while it loaded: that stays
+  if (!keep && !windowInUse()) tellHidden(true, 'load'); // a new page starts visible: hidden, it is told so (new messages unread)
+  if (keep) await teams.openChat({ id: keep, title: keep }, theirs).catch(() => {});
+  else if (leftChat) { // a call's chats page: on the chat the call came over, in sight or not
+    const l = leftChat; leftChat = undefined;
+    const back = await teams.backTo(l, theirs).catch(e => errorText(e));
+    log(`back after the load: ${back === true ? 'on the chat left' : back === false ? 'not, the user went on first' : back}`);
+  }
+  else if (!windowInUse()) {
+    // launched: as Teams' app starts with no chat open, the self-chat (nothing new comes there) under "on watch" till the
+    // user picks a chat; Teams' web page would open its last chat. Not if the window comes up meanwhile.
+    if (first) await teams.showChats(windowInUse).then(async () => {
+      // known from Teams' local data even past the 25 chats the list draws, and opened as Teams' own notifications open one
+      const self = (await store.chats())?.find(c => c.type === 'self') ?? await teams.selfChat();
+      if (!windowInUse()) await teams.openAt(self);
+      if (!windowInUse()) await teamsUi.pickHint(onWatch());
+    }).catch(e => { if (!windowInUse()) log('on watch:', errorText(e)); });
+  }
+}
+
+// The chat open in the Teams window, if any, and what else the action reads there: in one turn of the queue, so the app's
+// own work cannot switch the chat in between.
+export const currentChat = <T = undefined>(more?: () => Promise<T>) => serial(async () => {
+  const id = await teams.currentChatId();
+  if (!id) return undefined;
+  const c = (await store.readChats()).find(x => x.id === id) ?? { id, title: id };
+  return { ...c, more: await more?.() as T };
+});
+export async function summaryHere() {
+  const c = await currentChat();
+  if (!c) return toast({ title: t('toast.openChat'), message: t('toast.summaryHere') });
+  showSummary(c.id);
+}

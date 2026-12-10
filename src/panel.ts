@@ -6,7 +6,7 @@ import { badge } from './badge';
 import { magpiePicture } from './icon';
 import { summaryRuns } from './summary';
 import { STRIP, raised, top, below, caption, pushStrip, hotkey } from './titleBar';
-import { teamsWin, teamsPage, teamsView, showTeams } from './main';
+import { teamsWin, teamsPage, teamsView, showTeams } from './teamsWindow';
 
 // the panel on the right of the Teams page: its tabs' pages (web/drafts, web/summary), one on screen at a time
 export type Tab = 'drafts' | 'summary';

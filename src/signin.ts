@@ -1,7 +1,7 @@
 // Teams asking to sign in again
 import { BrowserWindow, session } from 'electron';
 import { log, errorText, handle, built } from './base';
-import { teamsPage } from './main';
+import { teamsPage } from './teamsWindow';
 import { refreshTray } from './tray';
 import { cardWindow, corner, placeRing } from './toast';
 import { PLAIN } from './session';

@@ -52,7 +52,7 @@ test('under the "on watch" cover there is nothing to go back to', async () => {
   covered = false;
 });
 
-// A chat Soroka opens for its own work (reading, sending: main.ts inChat) is not where the user was
+// A chat Soroka opens for its own work (reading, sending: teamsWindow.ts inChat) is not where the user was
 test("a chat Soroka opens for its own work is not taken for the user's", async () => {
   header = 'chat-header-19:a@thread.v2';
   await leftOff();

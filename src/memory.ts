@@ -2,7 +2,7 @@
 import { app, BrowserWindow } from 'electron';
 import { log, errorText, lowMemory } from './base';
 import { ring, callWin, callPage } from './calls';
-import { teamsPage } from './main';
+import { teamsPage } from './teamsWindow';
 
 // the Teams page's private bytes, MB: what a trim leaves, and what grows over a day
 export const pageMB = () => Math.round((app.getAppMetrics().find(m => m.pid === teamsPage.getOSProcessId())?.memory.privateBytes ?? 0) / 1024);

@@ -10,7 +10,7 @@ import { jiraBrief } from './jira';
 import { toast, toastDraft, keepCard } from './toast';
 import { line, variantsRequest, handoff, askAi, withContext, variants } from './aiuse';
 import { showSummary, asked } from './summary';
-import { inChat, readHistory, openInTeams, currentChat, windowInUse } from './main';
+import { inChat, readHistory, openInTeams, currentChat, windowInUse } from './teamsWindow';
 import { showDrafts, toPanel } from './panel';
 import { working } from './titleBar';
 import { refreshTray } from './tray';

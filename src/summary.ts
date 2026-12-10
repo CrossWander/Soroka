@@ -9,7 +9,7 @@ import { aiSkipped, skippedAuthor, authorOf, forAi, notToAi, hhmm, quiet, screen
 import { askAi, modelFor, aiReady, line, when, type Request } from './aiuse';
 import { toast } from './toast';
 import { jiraBrief } from './jira';
-import { showTeams, teamsWin, inChat, readHistory, windowInUse } from './main';
+import { showTeams, teamsWin, inChat, readHistory, windowInUse } from './teamsWindow';
 import { status } from './pageLoad';
 import { openPanel, panelTab } from './panel';
 import { working } from './titleBar';

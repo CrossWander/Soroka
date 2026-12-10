@@ -10,7 +10,7 @@
 // nudge: if setting failed, Teams' own Away rather than a fake Available.
 import { app, powerMonitor } from 'electron';
 import { settings, state, saveState, serial, log, errorText } from './base';
-import { windowInUse, teamsWin } from './main';
+import { windowInUse, teamsWin } from './teamsWindow';
 import { status } from './pageLoad';
 import { nudgePresence, myStatus, setStatusUntil } from './teams';
 import { statusWindow, autoStatus, statusWord, due, holdNudge, slotEnd, hhmm, type Piece } from './schedule';

@@ -13,7 +13,7 @@ import { skippedAuthor, notToAi, forAi } from './filters';
 import { toastDraft, keepCard } from './toast';
 import { when } from './aiuse';
 import { askFrom, range } from './summary';
-import { teamsWin, inChat } from './main';
+import { teamsWin, inChat } from './teamsWindow';
 import { working } from './titleBar';
 
 // The files handed over to an agent go once their time is up: at start and every hour.

@@ -10,7 +10,7 @@ import { cardWindow, setRingCard, toast } from './toast';
 import { settledNow } from './network';
 import { callName, meetingOn, joinedLately, callStarted } from './callTimes';
 import * as store from './store';
-import { showTeams, teamsView, teamsWin, newTeamsPage } from './main';
+import { showTeams, teamsView, teamsWin, newTeamsPage } from './teamsWindow';
 import { status, chatsAway, chatsBack } from './pageLoad';
 import { closeSettings } from './panel';
 

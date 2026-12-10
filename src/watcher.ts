@@ -13,7 +13,7 @@ import { aiReady, mode, line, askAi } from './aiuse';
 import { showSummary } from './summary';
 import { pickAgent, toAgent } from './agentuse';
 import { quickReplies, addDraft, draftsChanged, suggest, suggestThenShow } from './drafts';
-import { teamsWin, windowInUse, tellHidden, inChat, openInTeams, openActivity, showTeams } from './main';
+import { teamsWin, windowInUse, tellHidden, inChat, openInTeams, openActivity, showTeams } from './teamsWindow';
 import { status, reloadIfNeeded } from './pageLoad';
 import { showDrafts } from './panel';
 import { settledNow } from './network';

@@ -48,7 +48,7 @@ export const emulateFocus = () => cdp('Emulation.setFocusEmulationEnabled', { en
 // The window hidden or back, told to Teams' page as Teams' own app tells it (it reports its window's visibility and focus):
 // hidden, Teams leaves new messages in the open chat unread, as a hidden Teams does, so the user's chat can stay open.
 // Only what the page's scripts see changes (visibilityState, hidden, hasFocus and their events): the focus emulation stays, so
-// Soroka's keys still reach a hidden page. A new document starts visible: told again on its dom-ready (main.ts).
+// Soroka's keys still reach a hidden page. A new document starts visible: told again on its dom-ready (teamsWindow.ts).
 const HIDE = (hidden: boolean) => {
   const w = window as any;
   if (!w.__tbVis) {
@@ -443,7 +443,7 @@ export async function openAt(c: ChatRef, mid?: string) {
 // newest messages, where Teams opens a chat itself). None under Soroka's "select a chat" (teamsUi.pickHint).
 export type LeftOff = { id: string; spot?: { mid: string; at: number } };
 // The last one found stands in for a while (leftBefore): a call takes the page to its stage before the call window asks.
-// Under the cover there is none to stand in; while Soroka works in a chat of its own (keepLeft: main.ts inChat) the user's
+// Under the cover there is none to stand in; while Soroka works in a chat of its own (keepLeft: teamsWindow.ts inChat) the user's
 // stays, however long the work takes.
 let lastLeft: { left: LeftOff; at: number } | undefined, kept = 0;
 export const leftBefore = (now: number) => (lastLeft && (kept || now - lastLeft.at < 120_000) ? lastLeft.left : undefined);

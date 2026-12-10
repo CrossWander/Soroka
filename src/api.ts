@@ -7,7 +7,7 @@ import * as store from './store';
 import { TOKEN, log, errorText, serial, settings, state, type Draft } from './base';
 import { aiSkipped, skippedAuthor, authorOf, skipDraft, wanted, notToAi, forAi } from './filters';
 import { t } from './i18n';
-import { inChat, readHistory } from './main';
+import { inChat, readHistory } from './teamsWindow';
 import { status, chatsBack } from './pageLoad';
 import { showDrafts } from './panel';
 import { withLabel, addDraft } from './drafts';
