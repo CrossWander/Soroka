@@ -10,7 +10,8 @@ import { jiraBrief } from './jira';
 import { toast, toastDraft, keepCard } from './toast';
 import { line, variantsRequest, handoff, askAi, withContext, variants } from './aiuse';
 import { showSummary, asked } from './summary';
-import { working, showDrafts, toPanel, refreshTray, inChat, readHistory, openInTeams, currentChat, windowInUse } from './main';
+import { working, showDrafts, toPanel, inChat, readHistory, openInTeams, currentChat, windowInUse } from './main';
+import { refreshTray } from './tray';
 
 // Quick replies: a click puts one into the reply field, the user sends it. None set: the built-in ones of the app's language.
 export const quickReplies = () => (settings.quickReplies.trim() || t('quick.default')).split('\n').map(s => s.trim()).filter(Boolean).slice(0, 5);

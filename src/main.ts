@@ -1,7 +1,7 @@
 // Soroka: tray app that keeps Teams web in a hidden window, tells the user about personal messages and @mentions,
 // suggests replies and chat summaries with the AI of the user's own subscription (Claude Code, Codex, Gemini… on this
 // computer), and sends only what the user approves.
-import { app, BrowserWindow, Menu, Tray, WebContentsView, clipboard, nativeTheme, net, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, WebContentsView, clipboard, nativeTheme, net, session, shell, systemPreferences } from 'electron';
 import os from 'node:os';
 import * as teams from './teams';
 import * as teamsUi from './teamsUi';
@@ -14,12 +14,12 @@ import * as ai from './ai';
 import * as agents from './agents';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { built, log, writeJson, errorText, handle, logged, firstRun, state, saveState, pending, serial, settings, lowMemory, preload, image, APP_ICON, APP_ICON_URL, type Settings, type Msg } from './base';
+import { built, log, writeJson, errorText, handle, logged, firstRun, state, saveState, pending, serial, settings, lowMemory, preload, APP_ICON, APP_ICON_URL, type Settings, type Msg } from './base';
 import { badge } from './badge';
-import { signInAsked, onSignIn, signIn } from './signin';
+import { onSignIn } from './signin';
 import { jiraLinks } from './jira';
 import { startApi } from './api';
-import { toast, toastWin, recent } from './toast';
+import { toast, toastWin } from './toast';
 import { ring, onRing, onCall } from './calls';
 import { teamsSession, flushSession } from './session';
 import { pageMB, trimRam, memoryBack } from './memory';
@@ -29,7 +29,8 @@ import { quickReplies, suggestHere, improveHere } from './drafts';
 import { tick, startTimer, fromTeamsToast } from './watcher';
 import { online, startNetwork, onNetChange, onCatchUp, netShown } from './network';
 import type { NetView } from './shared/windows';
-import { quietState, hhmm } from './schedule';
+import { hhmm } from './schedule';
+import { refreshTray, startTray, watchQuiet } from './tray';
 import './update';
 import './guide';
 import './agentuse';
@@ -106,61 +107,9 @@ let panelView: WebContentsView | null = null; // the tab's page on screen: it co
 let panelGoing: WebContentsView | null = null; // the closed panel's page while it slides off
 export let settingsView: WebContentsView | null = null; // the settings: a layer over the Teams page, as in Teams
 let settingsCover = false; // the settings, faded in, are under Windows' buttons: these take their colours
-let tray: Tray;
 export let status: 'starting' | 'login' | 'ready' | 'call' = 'starting'; // call: the chats page waits unloaded (chatsAway)
 export let quitting = false;
 
-let lastTray = '';
-// Soroka's quiet in the tray: the tooltip says till when (the later end of the hour and the quiet hours); the item is
-// «Тиша на годину», or «Закінчити годину тиші (до …)» while the hour runs. Each label has its own action: the menu is
-// redrawn at most once a minute, and a stale «Закінчити» clicked after the hour ran out ends nothing.
-let lastQuiet = '';
-function quietLook() {
-  const { till, hour } = quietState(new Date(), state.quietUntil, settings.quietFrom, settings.quietTo);
-  return { tip: till ? t('tray.quietTill', { time: hhmm(till) }) : '', hour };
-}
-function startQuietHour() {
-  state.quietUntil = Date.now() + 60 * 60_000;
-  saveState();
-  log('quiet hour: till', hhmm(new Date(state.quietUntil)));
-  refreshTray();
-}
-// What waited comes now, in one card (watcher.ts remind) — unless the quiet hours still run: then at their end
-function endQuietHour() {
-  state.quietUntil = 0;
-  saveState();
-  log('quiet hour: off');
-  refreshTray();
-  void tick();
-}
-export function refreshTray() {
-  if (!tray) return;
-  const count = pending().length;
-  const head = netShown().kind === 'off' ? t('net.off') : signInAsked ? t('signin.title') : t(`teams.${status}`);
-  const doing = t(aiReady() ? `mode.${settings.wakeMode}` : 'mode.noAi');
-  // like Teams: a red badge with the number of messages waiting for an answer; "!" when sign-in is needed
-  const look = { grey: status === 'starting' || status === 'login', offline: netShown().kind === 'off', badge: status === 'login' || signInAsked ? '!' : count ? (count > 9 ? '9+' : String(count)) : undefined };
-  if (JSON.stringify(look) !== lastTray) { lastTray = JSON.stringify(look); tray.setImage(image(16, look)); }
-  const hush = quietLook(); lastQuiet = JSON.stringify(hush);
-  tray.setToolTip(`Soroka · ${head}${count ? t('tray.waiting', { n: count }) : ''}${hush.tip}`);
-  tray.setContextMenu(Menu.buildFromTemplate([
-    ...(signInAsked ? [{ label: t('tray.signIn'), click: () => signIn() }, { type: 'separator' as const }] : []),
-    { label: t('tray.open'), click: showTeams },
-    { label: t('tray.drafts', { n: count }), enabled: count > 0, click: () => showDrafts(true) },
-    { label: t('tray.summary'), enabled: status === 'ready', click: () => void (windowInUse() ? currentChat() : Promise.resolve(undefined)).then(c => showSummary(c?.id)) },
-    { label: t('tray.recent'), submenu: recent.length // a toast missed is still here
-      ? recent.map(r => ({ label: `${new Date(r.at).toTimeString().slice(0, 5)}  ${r.title}`.slice(0, 80), click: r.click, enabled: !!r.click }))
-      : [{ label: t('tray.none'), enabled: false }] },
-    hush.hour ? { label: t('tray.quietOff', { time: hhmm(new Date(state.quietUntil)) }), click: endQuietHour } : { label: t('tray.quietHour'), click: startQuietHour },
-    { label: t('tray.settings'), click: () => showSettings() },
-    { label: t('tray.guide'), click: () => showSettings('guide') },
-    { label: t('tray.reload'), click: () => ACTIONS.refresh() }, // F5 in the window; "Soroka ▾" had it before
-    { type: 'separator' },
-    { label: t('tray.state', { head, mode: doing }), enabled: false },
-    { label: t('tray.quit'), click: () => app.quit() },
-  ]));
-  pushStrip();
-}
 
 // ---------- the title bar: Teams' own header with Soroka's ▤ ⚙ in it (teamsUi.watchUi), or Soroka's strip (web/strip/) ----------
 // One bar: once Teams' header is found (bar), it is the window's title bar — the Teams page, the panel and the settings start at
@@ -229,7 +178,7 @@ function netView(): NetView {
   const min = Math.floor((Date.now() - since) / 60_000);
   return { text: min ? t('net.offFor', { n: min }) : t('net.off'), tip: t('net.offTip', { time: hhmm(new Date(since)) }), back: false };
 }
-const pushStrip = () => { if (teamsWin && !teamsWin.isDestroyed()) teamsWin.webContents.send('strip', stripState()); pushPage(); };
+export const pushStrip = () => { if (teamsWin && !teamsWin.isDestroyed()) teamsWin.webContents.send('strip', stripState()); pushPage(); };
 // Soroka's buttons in the Teams page (teamsUi.watchUi): their state goes in whenever it changes
 const running = new Set<teamsUi.UiAct>(); // the buttons' actions going on: a second click (or hotkey) starts nothing
 function once(name: teamsUi.UiAct, fn: () => Promise<unknown>) {
@@ -254,7 +203,7 @@ export async function working<T>(what: string, fn: () => Promise<T>) {
   activity.push(what); pushStrip();
   try { return await fn(); } finally { activity.splice(activity.indexOf(what), 1); pushStrip(); }
 }
-const ACTIONS: Record<string, () => void> = {
+export const ACTIONS: Record<string, () => void> = {
   suggest: () => (aiReady() ? once('suggest', suggestHere) : explainAi()), // the hotkey works even when the button is hidden
   summary: () => once('summary', summaryHere),
   improve: () => (aiReady() ? once('improve', improveHere) : explainAi()),
@@ -797,8 +746,7 @@ app.whenReady().then(async () => {
   if (!settings.language) settings.language = i18n.systemLang(app.getSystemLocale()); // saved with the next settings change
   i18n.setLang(settings.language as i18n.Lang);
   if (lowMemory) log(`low memory mode: RAM ${(os.totalmem() / 2 ** 30).toFixed(1)} GB`);
-  tray = new Tray(image(16, { grey: true }));
-  tray.on('click', showTeams);
+  startTray();
   createTeamsWindow();
   refreshTray();
   startApi();
@@ -816,7 +764,7 @@ app.whenReady().then(async () => {
   await serial(() => connect(true));
   if (firstRun) showSettings('guide'); // after the sign-in: over the Teams page they would hide its sign-in form
   startTimer();
-  setInterval(() => { if (JSON.stringify(quietLook()) !== lastQuiet) refreshTray(); }, 60_000); // the hour's end, the quiet hours' start and end
+  watchQuiet();
   const count = pending().length;
   if (count) toast({ title: t('toast.waiting', { n: count }), message: t('toast.leftOver'), long: true, click: () => showDrafts(true) });
 }).catch(e => log('start:', e.stack));

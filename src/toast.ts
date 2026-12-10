@@ -6,7 +6,8 @@ import type { ToastView } from './shared/windows';
 import { t } from './i18n';
 import { signInCard } from './signin';
 import { marksOf } from './handoff';
-import { quitting, refreshTray, showDrafts } from './main';
+import { quitting, showDrafts } from './main';
+import { refreshTray } from './tray';
 
 // reply: a message card (its draft n): reply in the card, quick reactions, the actions go to its "⋯" menu
 // stay: no timeout, the card waits for the user's answer; gone: it closed without one of its actions

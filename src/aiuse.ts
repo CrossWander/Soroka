@@ -7,7 +7,8 @@ import * as i18n from './i18n';
 import { log, errorText, state, saveState, settings, serial, type Draft } from './base';
 import { aiSkipped, notToAi, forAi } from './filters';
 import { toast } from './toast';
-import { teamsWin, refreshTray, toPanel, showSettings, updateSettings, inChat, readHistory } from './main';
+import { teamsWin, toPanel, showSettings, updateSettings, inChat, readHistory } from './main';
+import { refreshTray } from './tray';
 import * as store from './store';
 
 // Until "Refresh" asks Claude Code: the models a plan includes as of 2026-11 (Fable 5.1 needs paid usage credits).
