@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { callsOn, callName, dayOf, meetingOn, joinedLately } from '../src/callTimes';
+import { callsOn, callName, dayOf, meetingOn, joinedLately, callStarted } from '../src/callTimes';
 import type { StoreMeeting } from '../src/storePage';
 
 process.env.TZ = 'Europe/Kyiv'; // summer time is real here whatever the computer's zone
@@ -68,4 +68,14 @@ test('a call named on the card counts only for its own meeting', () => {
 test("a call named by Teams' page counts by its time: the page may still name a chat read before it", () => {
   const now = new Date(2026, 11, 8, 9, 29).getTime(), at931 = new Date(2026, 11, 7, 9, 31).getTime();
   expect(joinedLately(series(), 'Щоденна нарада', [{ start: at931, end: at931 + 15 * 60_000, title: 'Чат | POS team' }], now)).toBe(true);
+});
+
+// A meeting's call goes on from its first "started" event in the meeting chat (someone joined) till an "ended" one
+// (storePage op calls: Teams' Event/Call messages, oldest first)
+test('a meeting call goes on from its start till its end', () => {
+  const start = { at: 1000, ended: false }, end = { at: 5000, ended: true }, again = { at: 9000, ended: false };
+  expect(callStarted([])).toBeUndefined();
+  expect(callStarted([start])).toBe(1000);
+  expect(callStarted([start, end])).toBeUndefined();
+  expect(callStarted([start, end, again])).toBe(9000);
 });

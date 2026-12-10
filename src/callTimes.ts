@@ -1,5 +1,5 @@
 // A call's times and name (calls.ts keeps them in state.calls; api.ts GET /calls gives a day of them). Pure: no Electron, no state.
-import type { StoreMeeting } from './storePage';
+import type { StoreMeeting, StoreCallEvent } from './storePage';
 // epoch ms; title: the call's name (callName), '' when none; card: named on Soroka's ring card, not by Teams' page title
 export type CallRecord = { start: number; end: number; title: string; card?: boolean };
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -43,3 +43,5 @@ export function joinedLately(m: StoreMeeting, title: string, calls: readonly Cal
   }
   return false;
 }
+// A meeting's call going on: when it started, if the last of its events in the meeting chat (oldest first) is a start
+export const callStarted = (events: readonly StoreCallEvent[]) => { const e = events.at(-1); return e && !e.ended ? e.at : undefined; };

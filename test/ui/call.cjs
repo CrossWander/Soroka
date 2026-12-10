@@ -52,11 +52,11 @@ return {
     const empty = await js(`document.querySelector('.title').textContent`); // no name: the line says what it is
     check('initials: two words\' first letters, one word one letter, none: 📞; no name: «Incoming call»', eq(got, names.map(n => n[1])) && empty === T('call.incoming'), JSON.stringify({ got, empty }));
   },
-  async soon() {
+  async started() {
     await load(undefined, at({ kind: 'meeting', title: 'Щоденна нарада', message: '', live: false, at: '09:30', buttons: [{ label: 'Приєднатися', reject: false }] }));
     const c = await card();
-    check('soon: the meeting card: 📅, «Starts at 09:30», the meeting, Join only, no pulse',
-      c.avatar === '📅' && !c.live && c.kind === T('call.soon', { at: '09:30' }) && c.title === 'Щоденна нарада' && eq(c.buttons.map(b => b.slice(0, 2)), [['yes', T('call.join')]]), JSON.stringify(c));
+    check('started: the meeting card: 📅, «Started at 09:30», the meeting, Join only, no pulse',
+      c.avatar === '📅' && !c.live && c.kind === T('call.started', { at: '09:30' }) && c.title === 'Щоденна нарада' && eq(c.buttons.map(b => b.slice(0, 2)), [['yes', T('call.join')]]), JSON.stringify(c));
   },
   async nameless() {
     await load(undefined, at({ ...meeting, title: '' }));

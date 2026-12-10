@@ -4,7 +4,7 @@
 import * as teams from './teams';
 import { log, errorText } from './base';
 import { toChats, toMessages, toActivity, compareChats, disputeKey, mergeChats } from './storeMap';
-import type { StoreChat, StoreMessage, StoreActivity } from './storePage';
+import type { StoreChat, StoreMessage, StoreActivity, StoreCallEvent } from './storePage';
 
 export type StoreState = 'unknown' | 'ok' | 'off';
 let st: StoreState = 'unknown', why = '';
@@ -71,6 +71,12 @@ export const activity = (): Promise<teams.Activity[] | null> => call(async () =>
   const items = await teams.storeRun({ op: 'activity', suffix: conv.suffix, max: 20 }) as StoreActivity[];
   const titles = new Map(toChats(conv, Date.now()).map(c => [c.id, c.title]));
   return toActivity(items, t => conv.places[t] ?? titles.get(t) ?? '');
+});
+
+// a chat's call events since a time, oldest first (calls.ts meeting card)
+export const callsIn = (id: string, since: number) => call(async () => {
+  const { suffix } = last ?? await conversations();
+  return await teams.storeRun({ op: 'calls', suffix, id, since }) as StoreCallEvent[];
 });
 
 // for the self-check: the store answers and has chats

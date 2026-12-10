@@ -8,7 +8,7 @@ import { built, handle, logged, log, errorText, serial, state, saveState, settin
 import { t } from './i18n';
 import { cardWindow, setRingCard, toast } from './toast';
 import { settledNow } from './network';
-import { callName, meetingOn, joinedLately } from './callTimes';
+import { callName, meetingOn, joinedLately, callStarted } from './callTimes';
 import * as store from './store';
 import { status, showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack } from './main';
 
@@ -16,7 +16,7 @@ import { status, showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, ch
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
 // 5 minutes, and "Join" then goes through the meeting chat. Accepting or joining shows the Teams window with the call.
 // live: Teams still shows its toast. at, chatId: Soroka's own meeting card (meetingLook). ponytail: calling() (main.ts) and
-// trimRam (memory.ts) take the card for a ring too, so a reload or a trim waits until it goes (10 minutes after the start
+// trimRam (memory.ts) take the card for a ring too, so a reload or a trim waits until it goes (10 minutes after it came
 // at most); ring && !ring.chatId there if that matters
 export let ring: (teamsCalls.Ring & { live: boolean; at?: string; chatId?: string }) | null = null;
 let ringWin: BrowserWindow | null = null;
@@ -72,29 +72,34 @@ async function ringAction(i: number) {
   closeRing();
 }
 
-// ---------- the meeting card: a minute before a recurring meeting the user goes to ----------
-// Teams says nothing of a scheduled meeting's start (only of one started in a group chat: 2026-12-09). In the call card's
+// ---------- the meeting card: when someone joins a recurring meeting the user goes to ----------
+// Teams says nothing of a scheduled meeting's start (only of one started in a group chat: 2026-12-09); its chat gets an
+// Event/Call message when the first one joins (2026-12-10: 09:29:48, the user's own join 35 s later). Looked for from 15
+// minutes before the start till its scheduled end, in the chats of the series the user joined lately. In the call card's
 // window (showRing), with Join; not during a call or over a ring; in quiet hours and over a full-screen app too, as a call.
-// Gone 10 minutes after the start, with ✕, or when the call window opens.
-// ponytail: once per occurrence in memory; a restart in that minute shows it again
+// Gone 10 minutes on, with ✕, or when the call window opens.
+// ponytail: once per occurrence in memory; a restart while the meeting goes on shows it again
 const meetingsShown = new Set<string>();
-function meetingLook() {
+async function meetingLook() {
   if (!settings.meetingCard || status !== 'ready' || callWin || ring) return;
   const now = Date.now();
   for (const c of store.meetings()) {
     const o = meetingOn(c.meeting!, new Date(now)), key = `${c.id}|${o?.start}`;
-    if (!o || now < o.start - 60_000 || now >= o.start || meetingsShown.has(key) || !joinedLately(c.meeting!, c.title, state.calls, now)) continue;
+    if (!o || now < o.start - 15 * 60_000 || now >= o.end || meetingsShown.has(key) || !joinedLately(c.meeting!, c.title, state.calls, now)) continue;
+    const started = callStarted(await store.callsIn(c.id, o.start - 15 * 60_000) ?? []);
+    if (started === undefined || callWin || ring) continue; // not yet, or a call came meanwhile
     meetingsShown.add(key);
-    log('meeting card: shown');
-    ring = { kind: 'meeting', title: c.title, message: '', buttons: [{ label: t('call.join'), reject: false }], outline: '', live: false,
-      at: new Date(o.start).toTimeString().slice(0, 5), chatId: c.id };
+    const at = new Date(started).toTimeString().slice(0, 5);
+    log(`meeting card: shown, started ${at}`);
+    ring = { kind: 'meeting', title: c.title, message: '', buttons: [{ label: t('call.join'), reject: false }], outline: '', live: false, at, chatId: c.id };
     showRing();
-    ringTimer = setTimeout(closeRing, o.start + 10 * 60_000 - now);
+    ringTimer = setTimeout(closeRing, 10 * 60_000);
     return;
   }
 }
-// no store read of its own: the chats' last read. A throw in a main-process timer would be Electron's error dialog.
-setInterval(() => { try { meetingLook(); } catch (e) { log('meeting card:', errorText(e)); } }, 30_000);
+// the meeting chats of the chats' last read; a meeting's call events from Teams' data only in its window. A throw in a
+// main-process timer would be Electron's error dialog.
+setInterval(() => void meetingLook().catch(e => log('meeting card:', errorText(e))), 15_000);
 
 // ---------- a call in a window of its own, as in the Teams app ----------
 // The call lives in the Teams page, so the whole page moves to the call window, and the main window gets a fresh page

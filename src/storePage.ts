@@ -18,9 +18,12 @@ export type StoreActivity = { id: string; type: string; subtype: string; at: num
 export type StoreArg =
   | { op: 'conversations'; manager?: string }
   | { op: 'messages'; suffix: string; id: string; since: number; max: number }
-  | { op: 'activity'; suffix: string; max: number };
+  | { op: 'activity'; suffix: string; max: number }
+  | { op: 'calls'; suffix: string; id: string; since: number };
+// a call in a chat as Teams writes it there: started (someone joined) or ended; no one's name leaves the page
+export type StoreCallEvent = { at: number; ended: boolean };
 export type StoreResult = { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string> } | { msgs: StoreMessage[]; oldest: number | null }
-  | StoreActivity[];
+  | StoreActivity[] | StoreCallEvent[];
 
 export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
   const names = (await indexedDB.databases()).map(d => d.name ?? '');
@@ -110,10 +113,15 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
     return { suffix: best.suffix, me, chats, places };
   }
 
-  if (arg.op === 'messages') {
+  if (arg.op === 'messages' || arg.op === 'calls') {
     const chains = await read<any>(dbOf('replychain-manager', arg.suffix), 'replychains-2', 'latestDeliveryTimeByConversationId',
       IDBKeyRange.bound([arg.id, arg.since], [arg.id, Infinity]));
     const all = chains.flatMap(ch => Object.values(ch.messageMap ?? {}) as any[]);
+    // Event/Call: "<partlist …>" when the first one joins, "<ended/><partlist …>" when it is over (2026-12-10); a chain newer
+    // than since may hold older messages too
+    if (arg.op === 'calls') return all.filter(m => m.messageType === 'Event/Call' && !m.deletionInfo)
+      .map((m): StoreCallEvent => ({ at: Number(m.originalArrivalTime) || Number(m.id) || 0, ended: /^\s*<ended\b/.test(String(m.content ?? '')) }))
+      .filter(e => e.at >= arg.since).sort((a, b) => a.at - b.at);
     const times = all.map(m => Number(m.originalArrivalTime) || Number(m.id) || 0).filter(Boolean);
     const msgs = all.filter(m => !SYSTEM.test(m.messageType ?? '') && !m.deletionInfo && (m.content ?? '') !== '')
       .map((m): StoreMessage => {

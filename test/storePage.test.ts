@@ -38,3 +38,14 @@ test("storePage conversations: a meeting chat's series is picked; a chat or brok
   expect('meeting' in by('c1')).toBe(false);
   expect('meeting' in by('m2')).toBe(false);
 });
+
+// A meeting's call in its chat, as Teams writes it (2026-12-10, the daily): an Event/Call message when the first one joins
+// ("<partlist …>"), and one beginning "<ended/>" when it is over. Only the times and whether it ended leave the page.
+test('storePage calls: the call events of a chat since a time, oldest first, nothing else', async () => {
+  const m = (id: string, at: number, messageType: string, content: string) => ({ id, originalArrivalTime: at, messageType, content, imDisplayName: 'Хтось' });
+  Object.assign(globalThis, { IDBKeyRange: { bound: () => null }, indexedDB: fakeIdb({ 'Teams:replychain-manager:s': { 'replychains-2': [
+    { messageMap: { a: m('a', 500, 'Event/Call', '<partlist alt ="">yesterday</partlist>'), b: m('b', 3000, 'Event/Call', '<ended/><partlist count="14"></partlist>') } },
+    { messageMap: { c: m('c', 1000, 'Event/Call', '<partlist alt =""></partlist><meetingDetails>…</meetingDetails>'), d: m('d', 2000, 'RichText/Html', '<p>привіт</p>') } },
+  ] } }) });
+  expect(await storePage({ op: 'calls', suffix: 's', id: 'm1', since: 800 })).toEqual([{ at: 1000, ended: false }, { at: 3000, ended: true }]);
+});
