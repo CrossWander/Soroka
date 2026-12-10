@@ -115,13 +115,13 @@ export function onCall(on: string) { // either page may report: the main one a c
   // looked at again 10 s on in a call's first minute: between the join screen and the call itself neither may be in the page
   // for a moment, and Teams took its call screen out of the page for 3.6 s right after a call was taken (2026-12-08: the
   // window closed, the call with it). Later 3 s on, and at once when Teams has gone to the chat, as after every call's end:
-  // the call window else stood as a second chats window (8 s, 2026-12-09). A page playing sound is in a call; one that
-  // does not answer in 5 s counts as ended.
+  // the call window else stood as a second chats window (8 s, 2026-12-09). Sound alone is looked at again (teamsCalls.endLook):
+  // Teams' end-of-call tone plays a moment after the call. A page that does not answer in 5 s counts as ended.
   else if (!on && callWin) {
     const late = Date.now() - callSince > 60_000, page = callPage;
     clearTimeout(endTimer); endTimer = setTimeout(endIfOver, late ? 3_000 : 10_000); // one look at a time
     if (late && page && settledNow()) void teamsCalls.afterCall(page).then(chat => {
-      if (chat && callPage === page && !page.isCurrentlyAudible()) { log('call: over, Teams went to the chat'); endCall(); }
+      if (chat && callPage === page) { log('call: over, Teams went to the chat'); endCall(); }
     }, () => {});
   }
 }
@@ -131,8 +131,12 @@ let endTimer: NodeJS.Timeout | undefined;
 function endIfOver() {
   if (!callWin) return;
   if (!settledNow()) { endTimer = setTimeout(endIfOver, 10_000); return; }
-  void Promise.race([callPage?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`).then(ui => ui || callPage?.isCurrentlyAudible()),
-    new Promise(r => setTimeout(() => r(false), 5000))]).then(still => { if (!still) endCall(); }, () => endCall());
+  const page = callPage;
+  void Promise.race([page?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`).then(ui => teamsCalls.endLook(!!ui, !!page?.isCurrentlyAudible())),
+    new Promise<'over'>(r => setTimeout(() => r('over'), 5000))]).then(look => {
+    if (look === 'again') { if (callPage === page) endTimer = setTimeout(endIfOver, 5_000); }
+    else if (look !== 'on') endCall(); // over, or no page to look at
+  }, () => endCall());
 }
 let endCall = () => { callWin?.close(); }; // the call window's own, set by popOutCall
 async function popOutCall(what: string) {
