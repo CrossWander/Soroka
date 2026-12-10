@@ -46,6 +46,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - When someone joins a recurring meeting you joined from Soroka in the last 4 weeks, a card with «Join» (Settings → Calls): Teams itself says nothing when a scheduled meeting starts.
 - A call opens in its own window, as in the Teams app. Screen sharing has a picker of screens and windows.
 - Minimize the call window and a small one stays on top, as Teams' compact view: microphone, camera, hand, people and leave, who is speaking and how many are in. Like Teams, both windows stay out of screenshots.
+- During a call Win+Alt+K turns your microphone on or off from any program; when the call window is behind others, its compact view shows for 3 seconds.
 
 **Jira** (Server / Data Center)
 - Ticket keys and links in chats and cards show the ticket's status and name.

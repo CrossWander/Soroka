@@ -10,5 +10,6 @@ import { aiReady } from '../store';
   <Row :name="t('set.keyReply')" :hidden="!aiReady"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>R</kbd></Row>
   <Row :name="t('set.keyImprove')" :hidden="!aiReady"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>I</kbd></Row>
   <Row :name="t('set.keyRefresh')"><kbd>F5</kbd></Row>
+  <Row :name="t('set.keyMic')"><kbd>Win</kbd><kbd>Alt</kbd><kbd>K</kbd></Row>
   <div class="note">{{ t('set.keysNote') }}</div>
 </template>

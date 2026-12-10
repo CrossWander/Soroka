@@ -334,5 +334,11 @@ return {
     const [on, after] = await js(`(e => [e?.checked, !!e && !!(document.querySelector('[name="poorNetVideo"]').compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)])(document.querySelector('section[data-sec="calls"] [name="meetingCard"]'))`);
     check('meetingCard: the meeting card switch is on, in Calls after the weak-connection one', on === true && after && await shown(T('set.meetingCard')), `${on} ${after}`);
   },
+  async micKey() {
+    await load('teams');
+    const keys = await js(`[...document.querySelectorAll('.row')].filter(r => r.querySelector('.text')?.textContent.trim() === ${JSON.stringify(T('set.keyMic'))})
+      .map(r => [...r.querySelectorAll('kbd')].map(k => k.textContent))`);
+    check('micKey: the microphone key row shows Win Alt K, and the note says it is for calls', JSON.stringify(keys) === '[["Win","Alt","K"]]' && await shown(T('set.keysNote')), JSON.stringify(keys));
+  },
 };
 });

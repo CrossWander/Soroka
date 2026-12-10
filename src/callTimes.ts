@@ -45,3 +45,9 @@ export function joinedLately(m: StoreMeeting, title: string, calls: readonly Cal
 }
 // A meeting's call going on: when it started, if the last of its events in the meeting chat (oldest first) is a start
 export const callStarted = (events: readonly StoreCallEvent[]) => { const e = events.at(-1); return e && !e.ended ? e.at : undefined; };
+// A key's presses from its events: the first is one; an event within gap ms of the one before (a press, or a held key's
+// repeat) is none, and pushes the gap on.
+export function keyGate(gap: number): (at: number) => boolean {
+  let last = -Infinity;
+  return at => { const press = at - last > gap; last = at; return press; };
+}

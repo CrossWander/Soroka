@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { callsOn, callName, dayOf, meetingOn, joinedLately, callStarted } from '../src/callTimes';
+import { callsOn, callName, dayOf, meetingOn, joinedLately, callStarted, keyGate } from '../src/callTimes';
 import type { StoreMeeting } from '../src/storePage';
 
 process.env.TZ = 'Europe/Kyiv'; // summer time is real here whatever the computer's zone
@@ -78,4 +78,9 @@ test('a meeting call goes on from its start till its end', () => {
   expect(callStarted([start])).toBe(1000);
   expect(callStarted([start, end])).toBeUndefined();
   expect(callStarted([start, end, again])).toBe(9000);
+});
+
+test('a held key presses once', () => { // a press, a second held with Windows repeating every 33 ms from 500 ms, a new press
+  const press = keyGate(700);
+  expect([0, ...Array.from({ length: 30 }, (_, i) => 500 + 33 * i), 3000].map(press)).toEqual([true, ...Array(30).fill(false), true]);
 });

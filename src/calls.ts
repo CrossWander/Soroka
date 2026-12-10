@@ -1,5 +1,5 @@
 // Calls and meetings: the ring card, the call in a window of its own, its compact view, sharing a screen
-import { BaseWindow, BrowserWindow, desktopCapturer, nativeImage, screen } from 'electron';
+import { BaseWindow, BrowserWindow, desktopCapturer, globalShortcut, nativeImage, screen } from 'electron';
 import * as teams from './teams';
 import { TEAMS_PAGE } from './teams';
 import * as teamsUi from './teamsUi';
@@ -8,7 +8,7 @@ import { built, handle, logged, log, errorText, serial, state, saveState, settin
 import { t } from './i18n';
 import { cardWindow, setRingCard, toast } from './toast';
 import { settledNow } from './network';
-import { callName, meetingOn, joinedLately, callStarted } from './callTimes';
+import { callName, meetingOn, joinedLately, callStarted, keyGate } from './callTimes';
 import * as store from './store';
 import { showTeams, teamsView, teamsWin, newTeamsPage } from './teamsWindow';
 import { status, chatsAway, chatsBack } from './pageLoad';
@@ -247,11 +247,13 @@ async function popOutCall(what: string, early = false) { // early: from the card
   win.on('closed', () => {
     clearInterval(net); clearInterval(place);
     if (callWin === win) { callWin = null; callPage = null; log('call: window closed'); }
+    globalShortcut.unregister(MIC_KEY); clearTimeout(micShown);
     miniWin?.close();
     void chatsBack().catch(e => log('call: chats page:', errorText(e))); // what came during the call comes now
   });
   // as Teams' own: out of screenshots and of a shared screen, a red dot on the taskbar button, the compact view while minimized
   win.setContentProtection(true);
+  if (!globalShortcut.register(MIC_KEY, () => void micKey())) log('mic key: taken by another program');
   win.setOverlayIcon(CALL_DOT, t('call.on'));
   win.on('minimize', showMini);
   win.on('restore', () => miniWin?.close());
@@ -314,6 +316,27 @@ function showMini() {
   const timer = setInterval(look, 1000);
   win.on('moved', () => { const [x, y] = win.getPosition(); state.miniAt = { x, y }; saveState(); });
   win.on('closed', () => { clearInterval(timer); if (miniWin === win) miniWin = null; });
+}
+
+// ---------- the microphone from any program during a call: Win+Alt+K ----------
+// Held while the call window is open (popOutCall), so other programs have it the rest of the time. Teams' own button is
+// clicked in the page: the focus stays with the user. Under other windows the compact view shows the change for 3 s.
+// ponytail: Chromium registers the key without MOD_NOREPEAT: a held key repeats every ~33 ms after Windows' repeat delay
+// (250–1000 ms), so events less than 700 ms apart are one press. With the delay set past 700 ms a held key toggles twice;
+// a longer gap, or the key's release (a keyboard hook), if that matters.
+const MIC_KEY = 'Super+Alt+K';
+const micPress = keyGate(700);
+let micShown: NodeJS.Timeout | undefined;
+async function micKey() {
+  const win = callWin, page = callPage;
+  if (!micPress(Date.now()) || !win || !page) return; // the gate first: every repeat of a held key pushes it on
+  try {
+    if (!(await teamsCalls.callPress(page, 'mic'))) return log('mic key: no microphone button');
+    if (win.isFocused() || win.isMinimized()) return; // Teams' button in sight, or the compact view up already
+    showMini();
+    clearTimeout(micShown);
+    micShown = setTimeout(() => { if (!callWin?.isMinimized()) miniWin?.close(); }, 3000);
+  } catch (e) { log('mic key:', errorText(e)); }
 }
 // The page's width: where the user left it, its right edge kept; the first time at the top right of the call's screen
 handle('mini:size', (e, width: number, height: number) => {
