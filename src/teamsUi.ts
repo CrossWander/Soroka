@@ -11,7 +11,7 @@ import type { NetView } from './shared/windows';
 // And one title bar: Teams' own header ([data-tid="title-bar"], 48 px, seen live 2026-11-23: a flex row; "···" and the avatar
 // in its titlebar-end-slot) moves the window, Soroka's ▤ and ⚙ stand before its "···", Soroka's icon at its left end,
 // and Windows' — ☐ ✕ are drawn over its right end (a padding keeps Teams' own buttons clear of them).
-// closeSettings: a press in the header but on ⚙ while the settings are open (they sit under the header, src/main.ts)
+// closeSettings: a press in the header but on ⚙ while the settings are open (they sit under the header, src/panel.ts)
 export type UiAct = 'suggest' | 'improve' | 'summary' | 'drafts' | 'settings' | 'closeSettings';
 const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'settings', 'closeSettings'] satisfies UiAct[];
 // labels: "✨ Suggest reply" — the first word is the icon; ai: the AI ones are shown; running: a spinner, clicks wait

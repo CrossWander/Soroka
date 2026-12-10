@@ -6,7 +6,8 @@ import type { ToastView } from './shared/windows';
 import { t } from './i18n';
 import { signInCard } from './signin';
 import { marksOf } from './handoff';
-import { quitting, showDrafts } from './main';
+import { quitting } from './main';
+import { showDrafts } from './panel';
 import { refreshTray } from './tray';
 
 // reply: a message card (its draft n): reply in the card, quick reactions, the actions go to its "⋯" menu

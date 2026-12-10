@@ -10,7 +10,8 @@ import { cardWindow, setRingCard, toast } from './toast';
 import { settledNow } from './network';
 import { callName, meetingOn, joinedLately, callStarted } from './callTimes';
 import * as store from './store';
-import { status, showTeams, teamsView, teamsWin, closeSettings, newTeamsPage, chatsAway, chatsBack } from './main';
+import { status, showTeams, teamsView, teamsWin, newTeamsPage, chatsAway, chatsBack } from './main';
+import { closeSettings } from './panel';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it

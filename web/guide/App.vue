@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The first-run guide: what Soroka adds to Teams, step by step, with its switches; a card over the dimmed Teams page, in the
-// settings' layer (src/main.ts showSettings). ?at=<step> starts at that step; ✕, «Skip» and Esc close it (src/guide.ts).
+// settings' layer (src/panel.ts showSettings). ?at=<step> starts at that step; ✕, «Skip» and Esc close it (src/guide.ts).
 import { nextTick, reactive, ref } from 'vue';
 import type { GuideState } from '../../src/shared/windows';
 import type { Settings } from '../../src/shared/settings';

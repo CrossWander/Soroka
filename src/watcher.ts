@@ -13,7 +13,8 @@ import { aiReady, mode, line, askAi } from './aiuse';
 import { showSummary } from './summary';
 import { pickAgent, toAgent } from './agentuse';
 import { quickReplies, addDraft, draftsChanged, suggest, suggestThenShow } from './drafts';
-import { status, teamsWin, windowInUse, tellHidden, inChat, reloadIfNeeded, openInTeams, openActivity, showDrafts, showTeams } from './main';
+import { status, teamsWin, windowInUse, tellHidden, inChat, reloadIfNeeded, openInTeams, openActivity, showTeams } from './main';
+import { showDrafts } from './panel';
 import { settledNow } from './network';
 
 // "AI sorts": a personal message that waits for nothing from the user (for their information, or nothing to do) gets no

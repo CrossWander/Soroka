@@ -7,14 +7,14 @@ import { aiInfo, aiReady } from './aiuse';
 import * as teams from './teams';
 import * as teamsUi from './teamsUi';
 import { t } from './i18n';
-import { showSettings, closeSettings } from './main';
+import { showSettings, closeSettings } from './panel';
 
 handle('guide:get', () => ({
   ai: { ready: aiReady(), name: aiInfo.find(i => i.ready)?.name ?? '' }, aiOff: settings.aiOff, jiraUrl: settings.jiraUrl,
   quietFrom: settings.quietFrom, quietTo: settings.quietTo, remindAfter: settings.remindAfter, digestAt: settings.digestAt,
 }));
 // to: the settings in its place («Налаштування» on the last step; 'ai' — "how to connect" on the AI row).
-// Either way closeSettings remembers the guide was closed (main.ts).
+// Either way closeSettings remembers the guide was closed (panel.ts).
 handle('guide:close', (_e, to?: unknown) => {
   if (to === 'settings' || to === 'ai') showSettings('settings', to === 'ai' ? 'ai' : undefined); else closeSettings();
 });

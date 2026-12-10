@@ -9,8 +9,8 @@ import { suggestHere, improveHere } from './drafts';
 import { netShown } from './network';
 import { hhmm } from './schedule';
 import type { NetView } from './shared/windows';
-import { teamsWin, teamsPage, status, panelPages, panelTab, panelView, panelGoing, settingsView, settingsCover, layout, badgeNow,
-  summaryHere, closePanel, showDrafts, showSettings, closeSettings, refresh } from './main';
+import { teamsWin, teamsPage, status, summaryHere, refresh } from './main';
+import { panelPages, panelTab, panelView, panelGoing, settingsView, settingsCover, layout, badgeNow, closePanel, showDrafts, showSettings, closeSettings } from './panel';
 
 // One bar: once Teams' header is found (bar), it is the window's title bar — the Teams page, the panel and the settings start at
 // the top, and Windows draws — ☐ ✕ over its right end in its colours. Without it (the sign-in page, Teams loading, an error,

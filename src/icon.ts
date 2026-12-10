@@ -260,7 +260,7 @@ export const pickPicture = () => pickSvg ||= 'data:image/svg+xml;base64,' + Buff
   ${BIRD}
 </svg>`).toString('base64');
 
-// The magpie alone on its branch, no bubbles, cropped to it: the empty "Replies" and "nothing missed" (main.ts openPanel)
+// The magpie alone on its branch, no bubbles, cropped to it: the empty "Replies" and "nothing missed" (panel.ts openPanel)
 let magpieSvg = '';
 export const magpiePicture = () => magpieSvg ||= 'data:image/svg+xml;base64,' + Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="214" height="118" viewBox="38 44 214 118">
   ${DEFS}

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The settings, as Teams' and Windows 11's own: the sections on the left, one of them on the right; a layer over the Teams
-// page under the title bar (src/main.ts showSettings), whose ⚙ closes it, as Esc does; ?at=<section> opens that one (the
+// page under the title bar (src/panel.ts showSettings), whose ⚙ closes it, as Esc does; ?at=<section> opens that one (the
 // guide's "how to connect" → ai); the search at the top of the menu looks through them all.
 import { computed, nextTick, ref, watch, type Component } from 'vue';
 import { SCHEMA, type Entry } from '../../src/shared/settings';

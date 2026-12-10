@@ -7,7 +7,8 @@ import * as i18n from './i18n';
 import { log, errorText, state, saveState, settings, serial, type Draft } from './base';
 import { aiSkipped, notToAi, forAi } from './filters';
 import { toast } from './toast';
-import { teamsWin, toPanel, showSettings, updateSettings, inChat, readHistory } from './main';
+import { teamsWin, updateSettings, inChat, readHistory } from './main';
+import { toPanel, showSettings } from './panel';
 import { refreshTray } from './tray';
 import * as store from './store';
 

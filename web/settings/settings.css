@@ -3,7 +3,7 @@
    below wins a tie — imported from script by two pages, Vite put them in a file of their own linked after this one. */
 @import '../shared/styles.css';
 html, body { height: 100%; }
-/* over the Teams page in a transparent view (src/main.ts showSettings): fades in once filled (html.ready), out on closing.
+/* over the Teams page in a transparent view (src/panel.ts showSettings): fades in once filled (html.ready), out on closing.
    The background is a layer of the page, not the body's: a body's goes to the canvas, which the fade does not touch */
 html { opacity: 0; }
 html.ready { opacity: 1; transition: opacity .15s ease-out; }

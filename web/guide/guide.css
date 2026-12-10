@@ -1,5 +1,5 @@
 /* The guide's own look: the settings' (web/shared/styles.css has the colours and the controls) on a card over the dimmed
-   Teams page, in the same layer (src/main.ts showSettings). Imported here so its rules come first (see settings.css). */
+   Teams page, in the same layer (src/panel.ts showSettings). Imported here so its rules come first (see settings.css). */
 @import '../shared/styles.css';
 :root { --text: #3b3b38; --dot: #d6d6d2; --dim: rgba(20,20,20,.34); }
 @media (prefers-color-scheme: dark) { :root { --text: #d6d6d2; --dot: #4a4a47; --dim: rgba(0,0,0,.5); } }
