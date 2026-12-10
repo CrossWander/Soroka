@@ -67,8 +67,11 @@ async function ringAction(i: number) {
     else if (!b.reject) await serial(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
   } catch (e) { showTeams(); throw e; } // the card stays and says why; Teams' own buttons are in its window
 
-  // an accepted call, or a meeting's join screen, comes up in its own window (onCall): if it never does, show where it is
-  if (!b.reject) setTimeout(() => { if (!callWin) showTeams(); }, 5000);
+  // Taken or joined here: the call window at once, Teams joining in it, not when its call screen shows (a meeting started in
+  // a group chat came ~10 s on as Teams' plate over the chat, the chats window shown meanwhile: 2026-12-10). Another button
+  // (a reply by message): Teams' window, if no call window came in 5 s.
+  if (!b.reject && !callWin && (r.chatId || teamsCalls.joins(b.label))) void popOutCall(`card: ${r.kind}`, true).catch(e => log('call:', errorText(e)));
+  else if (!b.reject) setTimeout(() => { if (!callWin) showTeams(); }, 5000);
   closeRing();
 }
 
@@ -139,7 +142,7 @@ function endIfOver() {
   }, () => endCall());
 }
 let endCall = () => { callWin?.close(); }; // the call window's own, set by popOutCall
-async function popOutCall(what: string) {
+async function popOutCall(what: string, early = false) { // early: from the card, before Teams has the call (ringAction)
   log(`call: to its own window (${what})`);
   if (ring?.chatId) closeRing(); // the meeting card: its call came
   const since = callSince = Date.now();
@@ -260,10 +263,18 @@ async function popOutCall(what: string) {
     void chatsBack().catch(e => log('call: chats page:', errorText(e)));
   };
   if (!lowMemory) setTimeout(chats, 10_000);
-  // the call on its own screen, not as Teams' small plate over a chat: looked for in the first 10 s, till the user's own click
-  for (let i = 0; i < 10 && !ended && !keyAt && !clickAt; i++) {
+  // opened early: no call in 30 s, none came (taken on another device, or the join failed): the window goes
+  if (early) setTimeout(() => {
+    if (callWin !== win || ended) return;
+    void page.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`).then(ui => {
+      if (teamsCalls.endLook(!!ui, page.isCurrentlyAudible()) === 'over') { log('call: none came in 30 s'); endCall(); }
+    }, () => {});
+  }, 30_000);
+  // the call on its own screen, not as Teams' small plate over a chat: looked for every 0.3 s in the first 30 s (a meeting's
+  // join takes ~10 s), till the user's own key or click
+  for (let i = 0; i < 100 && !ended && !keyAt && !clickAt; i++) {
     if (await teamsCalls.callBack(page).catch(() => false)) { log('call: from the plate over a chat to the call'); break; }
-    await new Promise(r => setTimeout(r, 1000));
+    await new Promise(r => setTimeout(r, 300));
   }
 }
 const CALL_DOT = (() => { // Teams' red (#c4314b) in BGRA, its edge smoothed

@@ -11,6 +11,8 @@ import { netBad, incomingVideo } from './netPage';
 // The buttons are taken as they are, with Teams' own labels, and numbered for ringClick.
 // title/message: the toast's text lines that are not button labels (the caller first). outline: its data-testid ids, for the log.
 export type Ring = { kind: 'call' | 'meeting'; title: string; message: string; buttons: { label: string; reject: boolean }[]; outline: string };
+// a button of the card that takes the call or joins the meeting (Teams' own labels, uk/ru/en): its window opens at once
+export const joins = (label: string) => /^(прийняти|приєднатися|принять|присоединиться|accept|join)/i.test(label.trim());
 const RING = 'tbRing';
 const TOAST = ['calling-notification', 'calling-notification-compact-layout', 'meeting-notification'].map(id => `[data-testid="${id}"]${OUT}`).join(', ');
 export async function watchRings(onChange: (ring: Ring | null) => void) {

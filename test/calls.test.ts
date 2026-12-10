@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { handsOff, leftByHangup, endLook } from '../src/teamsCalls';
+import { handsOff, leftByHangup, endLook, joins } from '../src/teamsCalls';
 
 // The weak-connection switch opens Teams' "More" and "View" menus in the call window: never while the user is at it there
 // (the window in focus and shown, or a key or click in it within 15 s); minimized or behind other programs it may.
@@ -29,4 +29,10 @@ test('the end of a call: the call screen, sound only, nothing', () => {
   expect(endLook(true, false)).toBe('on');
   expect(endLook(false, true)).toBe('again');
   expect(endLook(false, false)).toBe('over');
+});
+
+// The card's buttons that take the call or join the meeting open the call window at once; a reply by message does not
+test('the card\'s buttons that join', () => {
+  for (const label of ['Прийняти', 'Прийняти з відео', 'Приєднатися', 'Принять', 'Присоединиться', 'Accept', 'Accept with video', 'Join']) expect(joins(label)).toBe(true);
+  for (const label of ['Повідомлення', 'Відхилити', 'Закрити', 'Ответить сообщением', '']) expect(joins(label)).toBe(false);
 });
