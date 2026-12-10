@@ -167,16 +167,24 @@ export const callPress = (page: WebContents, what: 'mic' | 'video' | 'hand' | 'r
 export const callNetBad = (page: WebContents): Promise<boolean> => runOn(page, netBad, null);
 // Where the call window's page is: on the call, or away in a chat (a Teams toast clicked there took it, the call shrank into
 // a small plate: 2026-12-08). For the log, to learn Teams' way back before Soroka takes it: what holds the hang-up button,
-// Teams' parts named like a call's, the address without its query, and what the user last pressed (data-tid or id, up 6).
-export type CallPlace = { away: boolean; at: string; hist: number; pip: boolean; hangup: string; tids: string; press: string };
-export const callPlace = (page: WebContents): Promise<CallPlace> => runOn(page, hangup => {
+// Teams' parts named like a call's, the address without its query, what the user last pressed (data-tid or id, up 6), and
+// what of the call's screen is still in the page (CALL_UI: what keeps the call window open once its call is over).
+export type CallPlace = { away: boolean; at: string; hist: number; pip: boolean; hangup: string; tids: string; press: string; ui: string };
+export const callPlace = (page: WebContents): Promise<CallPlace> => runOn(page, ([hangup, ui]) => {
   const w = window as any, tag = (e: Element) => e.getAttribute('data-tid') || e.id;
   const chain = (from: Element | null, n: number) => { const a: string[] = []; for (let e = from; e && a.length < n; e = e.parentElement) if (tag(e)) a.push(tag(e)); return a.join(' < '); };
   if (w.__tbPress === undefined) { w.__tbPress = ''; document.addEventListener('pointerdown', e => { w.__tbPress = chain(e.target as Element, 6); }, true); }
   const tids = new Set([...document.querySelectorAll('[data-tid]')].map(e => e.getAttribute('data-tid')!).filter(t => /monitor|pip|stage|return|resume|calling|meeting/i.test(t)));
   return { away: !!document.querySelector('[id^="chat-header-"]'), at: location.pathname + (location.hash.includes('=') ? '#…' : location.hash.split('?')[0]),
-    hist: history.length, pip: !!w.documentPictureInPicture?.window, hangup: chain(document.querySelector(hangup), 8), tids: [...tids].slice(0, 40).join(' '), press: w.__tbPress };
-}, HANGUP);
+    hist: history.length, pip: !!w.documentPictureInPicture?.window, hangup: chain(document.querySelector(hangup), 8), tids: [...tids].slice(0, 40).join(' '), press: w.__tbPress,
+    ui: chain(document.querySelector(ui), 3) };
+}, [HANGUP, CALL_UI]);
+// The user's own "Leave" in Teams' call bar, and Teams on the chat after it: the call is over for them, whatever Teams still
+// keeps in the page (2026-12-10: the daily left by the user, the last one in it, the call window stood over its chat)
+export const leftByHangup = (p: CallPlace) => p.away && p.press.startsWith('hangup-button');
+// The call window's page after its call: Teams shows the chat there, its header and no call screen (each call ended so,
+// 2026-12-08 and 2026-12-09); a call still on keeps its screen, or its plate over a chat (callBack)
+export const afterCall = (page: WebContents): Promise<boolean> => runOn(page, ui => !document.querySelector(ui) && !!document.querySelector('[id^="chat-header-"]'), CALL_UI);
 // A meeting joined from its chat stays on the chat, the call shrunk into Teams' small plate over it (2026-12-09, "Join" on
 // the card after Teams' toast was gone): the plate's own button to the call's screen, the one the user pressed then
 export const callBack = (page: WebContents): Promise<boolean> => runOn(page, sel => {

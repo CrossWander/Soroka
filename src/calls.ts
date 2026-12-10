@@ -107,10 +107,18 @@ export function onCall(on: string) { // either page may report: the main one a c
   // second call window and closed the one with the call (2026-12-08)
   if (on && !callWin) void teamsCalls.inCall().catch(() => false)
     .then(main => (main ? (callWin ? undefined : popOutCall(on)) : log(`call: ${on} not in the chats window's page: left`))).catch(e => log('call:', errorText(e)));
-  // looked at again 10 s on: between the join screen and the call itself neither may be in the page for a moment, and Teams
-  // took its call screen out of the page for 3.6 s right after a call was taken (2026-12-08: the window closed, the call with
-  // it). A page playing sound is in a call; one that does not answer in 5 s counts as ended.
-  else if (!on && callWin) { clearTimeout(endTimer); endTimer = setTimeout(endIfOver, 10_000); } // one look at a time
+  // looked at again 10 s on in a call's first minute: between the join screen and the call itself neither may be in the page
+  // for a moment, and Teams took its call screen out of the page for 3.6 s right after a call was taken (2026-12-08: the
+  // window closed, the call with it). Later 3 s on, and at once when Teams has gone to the chat, as after every call's end:
+  // the call window else stood as a second chats window (8 s, 2026-12-09). A page playing sound is in a call; one that
+  // does not answer in 5 s counts as ended.
+  else if (!on && callWin) {
+    const late = Date.now() - callSince > 60_000, page = callPage;
+    clearTimeout(endTimer); endTimer = setTimeout(endIfOver, late ? 3_000 : 10_000); // one look at a time
+    if (late && page && settledNow()) void teamsCalls.afterCall(page).then(chat => {
+      if (chat && callPage === page && !page.isCurrentlyAudible()) { log('call: over, Teams went to the chat'); endCall(); }
+    }, () => {});
+  }
 }
 let endTimer: NodeJS.Timeout | undefined;
 // No network, or just back: Teams' call screen may go while the call reconnects; looked at again once it has settled
@@ -212,12 +220,15 @@ async function popOutCall(what: string) {
         run: () => { if (callPage === page) void teamsCalls.setIncomingVideo(page, 'on').then(r => log('call: video back:', r), e => log('call: video back:', errorText(e))); } }] });
     } finally { netBusy = false; }
   }, 5000);
-  // Where the page is, logged when it changes: on the call or away in a chat, and how it came back (teamsCalls.callPlace)
+  // Where the page is, logged when it changes: on the call or away in a chat, and how it came back (teamsCalls.callPlace).
+  // Away after the user's own "Leave" the window closes (teamsCalls.leftByHangup): the end onCall waits for may never come
+  // (2026-12-10, the daily left by the user, the last one in it: the window stood over its chat; why, "call screen …" says next time)
   let away: boolean | undefined;
   const place = setInterval(() => void teamsCalls.callPlace(page).then(p => {
     if (p.away === away || ended) return;
-    log(`call: page ${p.away ? 'away from the call' : 'on the call'}: at ${p.at}, history ${p.hist}, pip ${p.pip}, hang-up in ${p.hangup || 'none'}; parts ${p.tids || 'none'}; last press ${p.press || 'none'}`);
+    log(`call: page ${p.away ? 'away from the call' : 'on the call'}: at ${p.at}, history ${p.hist}, pip ${p.pip}, hang-up in ${p.hangup || 'none'}; parts ${p.tids || 'none'}; last press ${p.press || 'none'}${p.away ? `; call screen ${p.ui || 'none'}, sound ${page.isCurrentlyAudible()}` : ''}`);
     away = p.away;
+    if (teamsCalls.leftByHangup(p)) { log('call: over, left with Teams\' hang-up'); endCall(); }
   }, () => {}), 2000);
   win.on('closed', () => {
     clearInterval(net); clearInterval(place);
