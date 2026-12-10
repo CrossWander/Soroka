@@ -6,7 +6,7 @@ import { seenKey, sameMessage, lastIsMine, askedText, MINE } from './storeMap';
 import { marksOf } from './handoff';
 import { t } from './i18n';
 import { file, log, errorText, state, saveState, waiting, settings, type Draft, type Msg } from './base';
-import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft } from './filters';
+import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft, requestDone } from './filters';
 import { toast, toastWin, toastDraft, carded, toastQueue, intoCard, ding } from './toast';
 import { trimRam, trimmedAt } from './memory';
 import { aiReady, mode, line, askAi } from './aiuse';
@@ -119,27 +119,29 @@ function trackQuestions(chats: teams.Chat[]) {
 }
 // A message's card is done when the user answered in Teams itself (their message is now the chat's last one), or read
 // the chat without asking the app for anything on it: no reply variants asked for or failing, not snoozed.
-// A card made on request (suggest, improve, a Claude session's draft) is done when the user wrote in that chat since it was
-// made, or after a day untouched. A card whose chat the app opened itself (drafts mode, read on screen) is never taken as
-// read; from Teams' local data drafts mode opens nothing.
+// A card made on request: filters.ts requestDone. A card whose chat the app opened itself (drafts mode, read on screen) is
+// never taken as read; from Teams' local data drafts mode opens nothing.
 // The chat open in a window up behind other programs: Teams reads its new messages at once, the user has not (behindOpen).
+// Each card closed here is logged with why, never its text: a card gone by itself was a mystery otherwise (2026-12-10).
 function closeAnswered(chats: teams.Chat[], openId?: string) {
   let changed = false;
   for (const [k, d] of waiting()) {
     const c = chats.find(x => x.id === d.chatId);
     if (!c || d.busy) continue;
+    let why: string;
     if (d.kind === 'request' || d.kind === 'improve') {
       if (d.preview === undefined) { d.preview = c.preview; changed = true; continue; } // a card from before 0.29
-      if (c.preview !== d.preview && mine(c)) d.status = 'answered';
-      else if (Date.now() - d.at > 86_400_000 && !d.remindAt) d.status = 'rejected';
-      else continue;
+      const done = requestDone(d, c.preview, mine(c), Date.now());
+      if (!done) continue;
+      d.status = done; why = done === 'answered' ? 'the user wrote in its chat' : 'a day untouched';
     }
-    else if (d.kind === 'nudge') { if (mine(c)) continue; d.status = 'answered'; } // the other side answered the question
-    else if (mine(c)) d.status = 'answered';
+    else if (d.kind === 'nudge') { if (mine(c)) continue; d.status = 'answered'; why = 'the other side answered the question'; }
+    else if (mine(c)) { d.status = 'answered'; why = 'the user answered in Teams'; }
     // its card on screen keeps it: the user may be reading it there (its whole texts opened the chat)
     // read says nothing of the user where the app opened the chat itself
-    else if (k !== toastDraft && !d.opened && !c.unread && !d.variants?.length && !d.error && !d.remindAt && !d.kept && !behindOpen(c.id, openId)) d.status = 'read';
+    else if (k !== toastDraft && !d.opened && !c.unread && !d.variants?.length && !d.error && !d.remindAt && !d.kept && !behindOpen(c.id, openId)) { d.status = 'read'; why = 'the user read its chat'; }
     else continue;
+    log(`card #${k}: ${d.status}, ${why}${d.from === 'ai' ? " (a Claude session's draft)" : ''}`);
     delete d.context; delete d.msgs; changed = true;
   }
   if (changed) draftsChanged();

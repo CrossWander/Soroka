@@ -61,3 +61,8 @@ export const listed = (c: teams.Chat) => !named(c, settings.muteFrom) && (!list(
 
 // a card the AI does not get: its chat, or the author of the message it answers, is on the "Not to AI" list
 export const skipDraft = (d: Pick<Draft, 'title' | 'last'>) => aiSkipped(d.title) || skippedAuthor(authorOf({ type: 'group', preview: d.last }));
+// A card made on request (✨ a reply, ✍ improve) is answered once the user wrote in its chat since it was made (preview: the
+// chat's last message then and now; mine: the last is the user's). A Claude session's draft (from 'ai') is not: the user may
+// write there before sending it (2026-12-10, two drafts gone unsent). Either goes after a day untouched, unless reminded.
+export const requestDone = (d: Pick<Draft, 'preview' | 'from' | 'at' | 'remindAt'>, preview: string | undefined, mine: boolean, now: number) =>
+  preview !== d.preview && mine && d.from !== 'ai' ? 'answered' as const : now - d.at > 86_400_000 && !d.remindAt ? 'rejected' as const : undefined;
