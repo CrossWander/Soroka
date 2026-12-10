@@ -1,0 +1,171 @@
+// The Teams page's loads: the first, and again on F5, a lost session, every 3 hours, low memory or the network's catch-up;
+// the chats page a call leaves unloaded; the watchers set up on each load; the self-check of what Soroka relies on in Teams.
+import { app } from 'electron';
+import * as teams from './teams';
+import * as teamsUi from './teamsUi';
+import * as teamsCalls from './teamsCalls';
+import * as store from './store';
+import { t } from './i18n';
+import { log, errorText, state, saveState, serial, settings, lowMemory, APP_ICON_URL } from './base';
+import { onSignIn } from './signin';
+import { jiraLinks } from './jira';
+import { toast } from './toast';
+import { ring, onRing, onCall } from './calls';
+import { pageMB } from './memory';
+import { modelFor, aiInfo, mode } from './aiuse';
+import { tick, fromTeamsToast } from './watcher';
+import { online, onNetChange, onCatchUp } from './network';
+import { refreshTray } from './tray';
+import { onBar, pushStrip, freshPage, ACTIONS } from './titleBar';
+import { showSettings } from './panel';
+import { teamsWin, teamsPage, TEAMS_PAGE, showTeams, windowInUse, touchedAt, wheelAt, backAfterLoad, rememberLeft } from './main';
+
+export let status: 'starting' | 'login' | 'ready' | 'call' = 'starting'; // call: the chats page waits unloaded (chatsAway)
+// Teams reports a change of the unread chats: look at once instead of waiting for the timer
+export const watch = () => Promise.all([
+  teams.watchChats(() => { log('unread chats changed'); void tick(); }), // the timer still checks if this fails
+  teamsCalls.watchRings(onRing),
+  teams.watchToasts(x => { // what Teams shows in this page, to learn from
+    log(`teams toast: ${x.kind} · ${x.title} · ${x.outline}`);
+    // Teams shows them for the channels (a mention, a post in a followed channel), hidden now: Soroka's card stands for it
+    if (x.kind === 'normal-notification' && status === 'ready') void fromTeamsToast(x);
+  }),
+  teamsCalls.watchCall(onCall),
+  teams.watchSignIn(onSignIn),
+  jiraLinks(),
+  teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar).then(freshPage),
+]).catch(e => log('watch:', errorText(e)));
+
+// A call rings or goes on: reloading the page would drop it.
+const calling = async () => !!ring || teamsPage.isCurrentlyAudible() || await teamsCalls.inCall().catch(() => false);
+// loadedMB: the Teams page's size a minute after its load, what a low-memory Soroka measures its growth from
+let loadedAt = 0, loadedMB = 0;
+// A call takes the Teams page to its own window (calls.ts popOutCall). The main window's new page loads 10 s on (calls.ts),
+// not left blank till the user opens it; on 8 GB (lowMemory) it waits unloaded, a second Teams being ~0.7 GB more for the
+// whole call (2.1 GB with both, seen 2026-11-24). Then it loads when the window opens, when a card or a Claude session needs
+// the chats, or when the call ends; messages that came meanwhile are still unread there, and come then.
+// left: the chat the call came over, read in the page before it went; the new page goes back to it (connect), as Teams'
+// own window stays on it — unless the window kept one already (hidden: its 'hide')
+export function chatsAway(left: Promise<teams.LeftOff | undefined>) {
+  status = 'call'; refreshTray();
+  void left.then(l => { log(`call: the chat before it ${l ? 'kept' : 'not found'}`); rememberLeft(l); });
+}
+let chatsComing: Promise<void> | undefined;
+export const chatsBack = () => (status !== 'call' ? Promise.resolve()
+  : chatsComing ??= serial(() => connect(false)).finally(() => { chatsComing = undefined; }));
+
+// Loads Teams. Without a session it waits for sign-in: at start it opens the window for it, later it only asks with a toast.
+// Teams stuck on its own pages (an error page, a load that never ends) is loaded again, up to 3 times; another site is a
+// sign-in (Microsoft's or the company's own), and waits for the user. A reload keeps the chat the user was in.
+// No network (the page failed to load, or Windows says offline): loaded again every 5 minutes for as long as it lasts, and
+// at once when Windows says it is back (network.ts; the tray and the header say it meanwhile). F5 loads it at once, and
+// does not count.
+let connecting = false, reloadNow = false;
+// F5 and the tray's reload: while Teams does not load, it loads again at once; one reload waiting in the queue is enough
+export const refresh = () => { if (connecting) reloadNow = true; else void serial(() => connect(false)); };
+export async function connect(openForLogin: boolean) {
+  const keep = status === 'ready' && windowInUse() ? await teams.currentChatId().catch(() => undefined) : undefined, since = Date.now();
+  status = 'starting'; refreshTray();
+  let failed = false; // Teams redirects while loading: an aborted load is no failure
+  const load = async () => {
+    failed = false;
+    await teamsPage.loadURL(teams.TEAMS_URL).catch(e => { failed = (e as { code?: string }).code !== 'ERR_ABORTED'; });
+    await teams.emulateFocus().catch(() => {});
+  };
+  const offline = () => failed || !online(); // network.ts: Windows' own verdict
+  connecting = true;
+  try {
+    await load();
+    let opened = false, reloads = 0;
+    for (let end = Date.now() + 90_000; !(await teams.ready(2000));) {
+      const url = teamsPage.getURL(), late = Date.now() > end, own = TEAMS_PAGE.test(url) || !/^https?:/.test(url);
+      if (own && (reloadNow || (late && (reloads < 3 || offline())))) {
+        if (reloadNow) reloadNow = false; else reloads++;
+        log(`teams did not load: loading again (${reloads})`); await load(); end = Date.now() + (reloads >= 3 && offline() ? 5 * 60_000 : 90_000); continue;
+      }
+      if (!own) reloadNow = false; // F5 on a sign-in page: no reload right after the sign-in
+      if (status === 'login' || !(/^https:\/\/login\./.test(url) || late)) continue;
+      status = 'login'; refreshTray();
+      // shown already (the first run shows the window at once): the sign-in page is in sight, no "session ended" card over it
+      if (openForLogin) { if (!teamsWin.isVisible()) { opened = true; showTeams(); } }
+      else toast({ title: t('toast.teamsLogin'), message: t('toast.teamsLoginText'), hint: t('toast.teamsLoginHint'), tone: 'error', long: true, click: showTeams });
+    }
+    if (opened) teamsWin.hide();
+  } finally { connecting = false; reloadNow = false; }
+  await watch();
+  await backAfterLoad(keep, since, !loadedAt);
+  store.reset(); // a new page: its local data is tried afresh
+  status = 'ready'; refreshTray();
+  loadedAt = Date.now(); loadedMB = 0; stale = false;
+  log('connected');
+  setTimeout(() => void checkTeams(true), 10_000); // once the chat list has drawn
+}
+// A load in the queue, unless the page loaded meanwhile: the 3-hour refresh and a network's catch-up came due together after
+// a night's sleep, and Teams loaded twice while hidden
+const loadOnce = (at = loadedAt) => serial(async () => { if (loadedAt === at) await connect(false); });
+// The page's own checks before a look at the chats (watcher.ts tick): true when it connected again or reloaded.
+export async function reloadIfNeeded() {
+  if (!(await teams.ready(10_000)) && !(await calling())) { log('session lost, reconnecting'); await loadOnce(); return true; } // a moment of redrawing is no lost session
+  // low on memory: also when it grew 300 MB past its size after the load (700 → 1100 MB over a day and calls, in the log);
+  // measured from its own size, as that differs by computer and account
+  const mb = lowMemory ? pageMB() : 0;
+  if (lowMemory && !loadedMB && Date.now() - loadedAt > 60_000) loadedMB = mb; // settled after the load
+  const grown = loadedMB > 0 && mb > loadedMB + 300;
+  if (!windowInUse() && (Date.now() - loadedAt > 3 * 3600_000 || grown || stale) && !(await calling())) { // fresh page every 3 h
+    if (grown) log(`reload: Teams page ${mb} MB (${loadedMB} after the load)`);
+    else if (stale) log('reload: the network came back while it was in sight');
+    await loadOnce(); return true;
+  }
+  return false;
+}
+
+// Back after a wake or an outage over 2 min (network.ts): a page loaded while the network came back may never have set up
+// its live connection (2026-12-08: the open chat got no new messages). Hidden, it loads again. In sight or in a call it is
+// left to load again once hidden (stale, reloadIfNeeded); in sight the open chat is opened again meanwhile, so Teams draws
+// it afresh, not under the user's hands (a key or click in 30 s). Loading (started offline): the load goes again at once.
+let stale = false;
+async function catchUp() {
+  if (connecting) { reloadNow = true; return; }
+  const at = loadedAt;
+  await serial(async () => { // what is open and who touched it: as it stands once Soroka's own work in a chat is done
+    if (status !== 'ready' || loadedAt !== at) return; // signing in, a call with the chats page away, or loaded meanwhile
+    const call = await calling();
+    if (!windowInUse() && !call) { log('network: catching up, the page loads again'); await connect(false); return; }
+    stale = true;
+    // hands: a key or a click, or a scroll through the open chat, in the last 30 s
+    const id = !call && Date.now() - Math.max(touchedAt, wheelAt) > 30_000 ? await teams.currentChatId().catch(() => undefined) : undefined;
+    log(`network: catching up${id ? ', the open chat again' : ''}; the page loads again once hidden`);
+    if (id) await teams.openAt({ id, title: id });
+  });
+}
+
+// ---------- self-check: did a Teams update move what the app relies on ----------
+export let teamsCheck: Record<string, boolean | null> = {};
+export async function checkTeams(warn: boolean) {
+  if (status !== 'ready') return teamsCheck;
+  teamsCheck = await teams.selfCheck().catch(e => { log('teams check:', errorText(e)); return teamsCheck; });
+  teamsCheck.store = store.state() !== 'off' && await store.check();
+  // Teams' local data lost is no warning: the screen does its work as before
+  const broken = Object.keys(teamsCheck).filter(k => teamsCheck[k] === false && k !== 'store');
+  log('teams check:', checkLine());
+  const key = `${app.getVersion()}|${broken.join(',')}`; // warn once for this version and this set of losses
+  if (warn && broken.length && state.checkWarned !== key) {
+    state.checkWarned = key; saveState();
+    toast({ title: t('toast.teamsChanged'), message: t('toast.teamsChangedText', { list: broken.map(k => t(`diag.${k}`)).join(', ') }),
+      tone: 'error', long: true, actions: [{ label: t('act.settings'), run: () => showSettings() }] });
+  }
+  return teamsCheck;
+}
+const checkLine = () => Object.entries(teamsCheck).map(([k, v]) => `${k} ${v === null ? '–' : v ? 'ok' : 'MISSING'}${k === 'store' && v ? ` (${store.disagreements()} disagreements)` : ''}`).join(', ') || 'not checked';
+// For the author when something broke: versions and the self-check, never chat names or texts.
+export const report = () => [
+  `Soroka ${app.getVersion()} · Electron ${process.versions.electron} · ${process.platform} ${process.getSystemVersion()}`,
+  `Teams: ${status} · ${checkLine()}`,
+  `AI: ${settings.aiOff ? 'off' : ''}${aiInfo.filter(i => i.path).map(i => `${i.name} ${i.version ?? '?'} ${i.ready ? 'ready' : i.error ? `error: ${i.error}` : i.api ? 'API key' : 'not signed in'}${i.plan ? ` (${i.plan})` : ''}`).join(' · ') || 'none found'}`,
+  `Settings: ${settings.language} · ${mode()} · theme ${settings.theme || 'system'} · replies ${modelFor('draftModel') || '-'} · summaries ${modelFor('summaryModel') || '-'}`,
+].join('\n');
+// The network's changes (network.ts): a load started offline goes again at once; a wake or an outage catches up (catchUp)
+export const watchNetwork = () => {
+  onNetChange(() => { if (online() && connecting) reloadNow = true; refreshTray(); pushStrip(); });
+  onCatchUp(() => void catchUp().catch(e => log('network: catching up:', errorText(e))));
+};

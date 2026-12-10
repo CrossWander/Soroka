@@ -13,7 +13,8 @@ import { aiReady, mode, line, askAi } from './aiuse';
 import { showSummary } from './summary';
 import { pickAgent, toAgent } from './agentuse';
 import { quickReplies, addDraft, draftsChanged, suggest, suggestThenShow } from './drafts';
-import { status, teamsWin, windowInUse, tellHidden, inChat, reloadIfNeeded, openInTeams, openActivity, showTeams } from './main';
+import { teamsWin, windowInUse, tellHidden, inChat, openInTeams, openActivity, showTeams } from './main';
+import { status, reloadIfNeeded } from './pageLoad';
 import { showDrafts } from './panel';
 import { settledNow } from './network';
 
@@ -230,7 +231,7 @@ export async function tick() {
   if (status !== 'ready' || !settledNow()) return; // no network, or just back: the page is left alone (network.ts)
   ticking = true;
   try {
-    if (await reloadIfNeeded()) return; // connected again or reloaded (main.ts): the next look is on the new page
+    if (await reloadIfNeeded()) return; // connected again or reloaded (pageLoad.ts): the next look is on the new page
     if (!windowInUse()) tellHidden(true, 'tick'); // a safety net: whatever told it otherwise while hidden, it is hidden
     setDnd(await teams.myStatus().catch(() => ''));
     await teams.leftOff().catch(() => {}); // remembered: the chat in sight before a call (calls.ts popOutCall)

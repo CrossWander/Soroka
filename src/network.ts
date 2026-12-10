@@ -1,5 +1,5 @@
 // The network, as Windows reports it (its connectivity hint, every 5 s; no address is asked), and the computer's wakes. Soroka leaves
-// the Teams page alone till it has settled (netState.ts), and catches up once after a wake or a long outage (main.ts).
+// the Teams page alone till it has settled (netState.ts), and catches up once after a wake or a long outage (pageLoad.ts).
 // 2026-12-08: a reload 12 s after a wake, while Wi-Fi came back, left Teams' open chat without new messages.
 import { net, powerMonitor } from 'electron';
 import { log, errorText } from './base';

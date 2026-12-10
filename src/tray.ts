@@ -9,7 +9,8 @@ import { tick } from './watcher';
 import { netShown } from './network';
 import { aiReady } from './aiuse';
 import { quietState, hhmm } from './schedule';
-import { status, showTeams, windowInUse, currentChat } from './main';
+import { showTeams, windowInUse, currentChat } from './main';
+import { status } from './pageLoad';
 import { showDrafts, showSettings } from './panel';
 import { pushStrip, ACTIONS } from './titleBar';
 

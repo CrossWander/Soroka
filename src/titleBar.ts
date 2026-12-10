@@ -9,7 +9,8 @@ import { suggestHere, improveHere } from './drafts';
 import { netShown } from './network';
 import { hhmm } from './schedule';
 import type { NetView } from './shared/windows';
-import { teamsWin, teamsPage, status, summaryHere, refresh } from './main';
+import { teamsWin, teamsPage, summaryHere } from './main';
+import { status, refresh } from './pageLoad';
 import { panelPages, panelTab, panelView, panelGoing, settingsView, settingsCover, layout, badgeNow, closePanel, showDrafts, showSettings, closeSettings } from './panel';
 
 // One bar: once Teams' header is found (bar), it is the window's title bar — the Teams page, the panel and the settings start at
@@ -107,7 +108,7 @@ export const ACTIONS: Record<string, () => void> = {
   summary: () => once('summary', summaryHere),
   improve: () => (aiReady() ? once('improve', improveHere) : explainAi()),
   drafts: () => (panelTab ? closePanel() : showDrafts()), // ▤ in the title bar
-  refresh: () => refresh(), // F5 (main.ts refresh); read when pressed, as main loads after this module
+  refresh: () => refresh(), // F5 (pageLoad.ts refresh); read when pressed, as the two modules import each other
   settings: () => (settingsView ? closeSettings() : showSettings()), // ⚙ in the title bar, like ▤
   closeSettings: () => closeSettings(), // a press elsewhere in Teams' header while they are open
 };

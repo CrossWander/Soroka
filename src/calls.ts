@@ -10,13 +10,14 @@ import { cardWindow, setRingCard, toast } from './toast';
 import { settledNow } from './network';
 import { callName, meetingOn, joinedLately, callStarted } from './callTimes';
 import * as store from './store';
-import { status, showTeams, teamsView, teamsWin, newTeamsPage, chatsAway, chatsBack } from './main';
+import { showTeams, teamsView, teamsWin, newTeamsPage } from './main';
+import { status, chatsAway, chatsBack } from './pageLoad';
 import { closeSettings } from './panel';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
 // 5 minutes, and "Join" then goes through the meeting chat. Accepting or joining shows the Teams window with the call.
-// live: Teams still shows its toast. at, chatId: Soroka's own meeting card (meetingLook). ponytail: calling() (main.ts) and
+// live: Teams still shows its toast. at, chatId: Soroka's own meeting card (meetingLook). ponytail: calling() (pageLoad.ts) and
 // trimRam (memory.ts) take the card for a ring too, so a reload or a trim waits until it goes (10 minutes after it came
 // at most); ring && !ring.chatId there if that matters
 export let ring: (teamsCalls.Ring & { live: boolean; at?: string; chatId?: string }) | null = null;
@@ -107,7 +108,7 @@ setInterval(() => void meetingLook().catch(e => log('meeting card:', errorText(e
 
 // ---------- a call in a window of its own, as in the Teams app ----------
 // The call lives in the Teams page, so the whole page moves to the call window, and the main window gets a fresh page
-// for the chats, loaded 10 s on (main.ts chatsAway). It moves already at a meeting's join screen, as Teams' own
+// for the chats, loaded 10 s on (pageLoad.ts chatsAway). It moves already at a meeting's join screen, as Teams' own
 // app opens its meeting window there. The window closes when the call ends, closing it leaves the call.
 export let callWin: BaseWindow | null = null;
 export let callPage: Electron.WebContents | null = null;

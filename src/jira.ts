@@ -5,7 +5,7 @@ import * as teamsJira from './teamsJira';
 import { file, log, errorText, handle, settings, APP_ICON } from './base';
 import { t } from './i18n';
 import { findMarks } from './handoff';
-import { status } from './main';
+import { status } from './pageLoad';
 import { settingsView, settingsPage, toPanel } from './panel';
 
 // Issue keys found in messages open in Jira; nothing else is opened from here.
