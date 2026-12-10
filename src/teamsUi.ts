@@ -65,7 +65,7 @@ html:not([data-tb-press]) [data-testid="notification-wrapper"] { visibility: hid
   font-size: 10px !important; font-weight: 600 !important; line-height: 14px !important; padding: 0 5px !important; }
 .tb-btn .tb-dot { position: absolute !important; top: 3px !important; right: 3px !important; width: 8px !important; height: 8px !important; border-radius: 50% !important;
   background: var(--colorBrandForeground1, #5b5fc7) !important; }
-/* no network, or connecting again (main.ts netView): a pill on the header before Soroka's ▤ ⚙; not a drag area, so its tip shows */
+/* no network, or connecting again (titleBar.ts netView): a pill on the header before Soroka's ▤ ⚙; not a drag area, so its tip shows */
 .tb-net { display: inline-flex !important; align-items: center !important; gap: 6px !important; height: 24px !important; padding: 0 10px !important; margin-right: 8px !important;
   border-radius: 12px !important; app-region: no-drag !important; box-sizing: border-box !important; font-size: 12px !important; white-space: nowrap !important; cursor: default !important;
   background: color-mix(in srgb, var(--colorNeutralForeground1, #242424) 12%, transparent) !important; color: var(--colorNeutralForeground1, #242424) !important; }
@@ -170,7 +170,7 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
         group.replaceChildren(button('drafts', '▤', b.busy || b.tips.drafts, b.panel, ...(b.badge.red || b.busy || b.badge.dot ? [mark] : [])),
           button('settings', '⚙', b.tips.settings, b.settings));
       }
-      // no network: Wi-Fi struck through and its minutes; connecting again: a spinner (main.ts netView). On the header itself,
+      // no network: Wi-Fi struck through and its minutes; connecting again: a spinner (titleBar.ts netView). On the header itself,
       // before Soroka's ▤ ⚙, not among them (seen inside their group 2026-12-08: it read as one of them)
       let pill = group.previousElementSibling as HTMLElement | null;
       if (!pill?.hasAttribute('data-tb-net')) pill = null;

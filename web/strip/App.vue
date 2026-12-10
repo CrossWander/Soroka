@@ -11,7 +11,7 @@ const icon = new URLSearchParams(location.search).get('icon') ?? undefined;
 const line = computed(() => strip.value.busy || (strip.value.net ? '' : strip.value.note)); // no network says it in its own pill
 const count = computed(() => (strip.value.badge.red > 9 ? '9+' : strip.value.badge.red || ''));
 
-// Teams' header is the title bar now: once this page is drawn without its drag area, the Teams page may cover it (src/main.ts onBar)
+// Teams' header is the title bar now: once this page is drawn without its drag area, the Teams page may cover it (src/titleBar.ts onBar)
 watch(() => strip.value.covered, covered => {
   if (covered) requestAnimationFrame(() => requestAnimationFrame(() => void invoke('strip:covered')));
 }, { immediate: true });

@@ -9,7 +9,8 @@ import { tick } from './watcher';
 import { netShown } from './network';
 import { aiReady } from './aiuse';
 import { quietState, hhmm } from './schedule';
-import { status, showTeams, showDrafts, showSettings, windowInUse, currentChat, pushStrip, ACTIONS } from './main';
+import { status, showTeams, showDrafts, showSettings, windowInUse, currentChat } from './main';
+import { pushStrip, ACTIONS } from './titleBar';
 
 let tray: Tray;
 let lastTray = '';

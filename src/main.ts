@@ -23,14 +23,13 @@ import { toast, toastWin } from './toast';
 import { ring, onRing, onCall } from './calls';
 import { teamsSession, flushSession } from './session';
 import { pageMB, trimRam, memoryBack } from './memory';
-import { models, usable, modelFor, aiInfo, aiReady, mode, refreshAi, explainAi, handoff, checkModels, learnStyle } from './aiuse';
+import { models, usable, modelFor, aiInfo, aiReady, mode, refreshAi, handoff, checkModels, learnStyle } from './aiuse';
 import { showSummary, summaryRuns, windowSummary, NONE, windowRequest, askFrom } from './summary';
-import { quickReplies, suggestHere, improveHere } from './drafts';
+import { quickReplies } from './drafts';
 import { tick, startTimer, fromTeamsToast } from './watcher';
-import { online, startNetwork, onNetChange, onCatchUp, netShown } from './network';
-import type { NetView } from './shared/windows';
-import { hhmm } from './schedule';
+import { online, startNetwork, onNetChange, onCatchUp } from './network';
 import { refreshTray, startTray, watchQuiet } from './tray';
+import { STRIP, raised, top, below, overlay, caption, onBar, pushStrip, pushPage, freshPage, ACTIONS, hotkey } from './titleBar';
 import './update';
 import './guide';
 import './agentuse';
@@ -96,131 +95,23 @@ const applyAutostart = () => app.setLoginItemSettings({
   ...(app.isPackaged ? {} : { path: process.execPath, args: [app.getAppPath()] }), // dev run: electron.exe <project>
 });
 
-// ---------- windows & tray ----------
+// ---------- windows ----------
 export let teamsWin: BrowserWindow; // its own page is the strip; Teams is the view below it
 export let teamsPage: Electron.WebContents;
 // the panel on the right of the Teams page: its tabs' pages (web/drafts, web/summary), one on screen at a time
 type Tab = 'drafts' | 'summary';
-const panelPages: Partial<Record<Tab, WebContentsView>> = {};
+export const panelPages: Partial<Record<Tab, WebContentsView>> = {};
 export let panelTab: Tab | null = null; // null: the panel is closed
-let panelView: WebContentsView | null = null; // the tab's page on screen: it comes once it has loaded (openPanel)
-let panelGoing: WebContentsView | null = null; // the closed panel's page while it slides off
+export let panelView: WebContentsView | null = null; // the tab's page on screen: it comes once it has loaded (openPanel)
+export let panelGoing: WebContentsView | null = null; // the closed panel's page while it slides off
 export let settingsView: WebContentsView | null = null; // the settings: a layer over the Teams page, as in Teams
-let settingsCover = false; // the settings, faded in, are under Windows' buttons: these take their colours
+export let settingsCover = false; // the settings, faded in, are under Windows' buttons: these take their colours
 export let status: 'starting' | 'login' | 'ready' | 'call' = 'starting'; // call: the chats page waits unloaded (chatsAway)
 export let quitting = false;
 
-
-// ---------- the title bar: Teams' own header with Soroka's ▤ ⚙ in it (teamsUi.watchUi), or Soroka's strip (web/strip/) ----------
-// One bar: once Teams' header is found (bar), it is the window's title bar — the Teams page, the panel and the settings start at
-// the top, and Windows draws — ☐ ✕ over its right end in its colours. Without it (the sign-in page, Teams loading, an error,
-// a header Teams has changed) Soroka's strip, 32 px as Windows' own, is the title bar and the rest sits under it.
-const STRIP = 32;
-let bar: teamsUi.Bar | null = null;
-let raised: teamsUi.Bar | null = null; // the bar the Teams page is up to the top with (onBar)
-let controls = 138; // the width of Windows' — ☐ ✕ in DIP, as web/strip/ measures it: 3 × 46 until then
-const top = () => (raised ? 0 : STRIP);
-// the top of the panel and the settings when they start at the top: a band that moves the window, clear of Windows' buttons
-const frame = () => ({ top: raised?.height ?? 0, right: raised ? controls : 0 });
-const sendFrame = () => { for (const v of [...Object.values(panelPages), settingsView]) v?.webContents.send('frame', frame()); };
-const below = (top: number) => { const [width, height] = teamsWin.getContentSize(); return { x: 0, y: top, width, height: height - top }; };
-// the caption buttons' colours follow what is under them: Teams' header, or the strip's colours (the strip, and the band of the
-// panel and the settings, which take the window's right end when open)
-const overlay = () => ({ height: raised?.height ?? STRIP, ...(raised && !panelView && !panelGoing && !settingsCover ? { color: raised.bg, symbolColor: raised.fg }
-  : nativeTheme.shouldUseDarkColors ? { color: '#1f1f1f', symbolColor: '#ffffff' } : { color: '#ebebeb', symbolColor: '#242424' }) });
-let lastOverlay = '';
-function caption() {
-  const o = overlay(), json = JSON.stringify(o);
-  if (json !== lastOverlay) { lastOverlay = json; teamsWin.setTitleBarOverlay(o); }
-}
-// Teams' header found or gone (teamsUi.watchUi; a page load starts without it).
-// Found: the strip drops its drag area first (stripState covered) and says so (strip:covered); only then the Teams page covers
-// it. A covered page is not drawn, its drag area is not updated, and Windows still asks it: the old one took every click on
-// Teams' header for a drag (seen live 2026-11-23). Gone: the Teams page moves down first, and the strip, in view, gets its own back.
-let coverTimer: NodeJS.Timeout | undefined;
-function raise() {
-  clearTimeout(coverTimer);
-  raised = bar;
-  layout();
-  sendFrame();
-}
-function onBar(b: teamsUi.Bar | null) {
-  if (JSON.stringify(b) === JSON.stringify(bar)) return;
-  log(`teams bar: ${b ? `${b.height}px` : 'none'}`);
-  bar = b;
-  if (b && !raised) { clearTimeout(coverTimer); coverTimer = setTimeout(raise, 1000); } // the strip never answered: cover it anyway
-  else raise(); // gone, or new colours of the one up
-  pushStrip();
-}
-handle('strip:covered', () => { if (bar && !raised) raise(); });
-handle('frame:get', frame);
-handle('strip:controls', (_e, width: unknown) => {
-  const w = Math.round(Number(width));
-  if (!(w > 0 && w < 400) || w === controls) return;
-  controls = w;
-  log(`controls: ${controls}`);
-  pushPage();
-  sendFrame();
-});
-const activity: string[] = []; // a list, not a set: two runs with the same label each have their own entry
 // when "Replies" was last on screen: a result asked for after that gets the purple dot (src/badge.ts)
 let panelSeenAt = Date.now();
-const badgeNow = () => badge(pending(), panelTab === 'drafts' ? Infinity : panelSeenAt);
-// covered: Teams' header is the title bar — the strip, under the Teams page, must not keep its drag area: Windows asks the
-// window's own page too, and its header took every click on Teams' header for a drag (seen live 2026-11-23)
-const stripState = () => ({ badge: badgeNow(), busy: activity.at(-1) ?? '', note: status === 'ready' ? '' : t(`teams.${status}`), net: netView(),
-  active: teamsWin?.isFocused() ?? true, panel: !!panelTab, settings: !!settingsView, covered: !!bar });
-// the network where the strip and Teams' header show it (network.ts netShown): after 10 s without it, with its minutes
-function netView(): NetView {
-  const { kind, since } = netShown();
-  if (kind === 'back') return { text: t('net.back'), tip: t('net.backTip'), back: true };
-  if (kind !== 'off') return null;
-  const min = Math.floor((Date.now() - since) / 60_000);
-  return { text: min ? t('net.offFor', { n: min }) : t('net.off'), tip: t('net.offTip', { time: hhmm(new Date(since)) }), back: false };
-}
-export const pushStrip = () => { if (teamsWin && !teamsWin.isDestroyed()) teamsWin.webContents.send('strip', stripState()); pushPage(); };
-// Soroka's buttons in the Teams page (teamsUi.watchUi): their state goes in whenever it changes
-const running = new Set<teamsUi.UiAct>(); // the buttons' actions going on: a second click (or hotkey) starts nothing
-function once(name: teamsUi.UiAct, fn: () => Promise<unknown>) {
-  if (running.has(name)) return;
-  running.add(name); pushPage();
-  void fn().catch(e => log(`${name}:`, errorText(e))).finally(() => { running.delete(name); pushPage(); });
-}
-const pageUi = (): teamsUi.PageUi => ({ chips: { suggest: t('strip.suggest'), improve: t('strip.improve'), summary: t('strip.summary'),
-  tips: { suggest: t('strip.suggestTip'), improve: t('strip.improveTip'), summary: t('strip.summaryTip') }, empty: t('strip.improveEmpty'),
-  ai: !settings.aiOff && aiReady(), running: [...running] }, // no AI (turned off, or none ready): only the summary, without AI
-  bar: { badge: badgeNow(), busy: activity.at(-1) ?? '', net: netView(), panel: !!panelTab, settings: !!settingsView,
-    controls, window: teamsWin.getContentSize()[0], // the page works out what of its header is under Windows' buttons
-    tips: { drafts: t('strip.draftsTip'), settings: t('strip.settingsTip') } } });
-let lastUi = ''; // what the page has: '' after a load, when its watcher is new
-function pushPage() {
-  const json = JSON.stringify(pageUi());
-  if (status !== 'ready' || json === lastUi) return;
-  lastUi = json;
-  teamsUi.showUi(JSON.parse(json)).catch(() => { lastUi = ''; });
-}
-export async function working<T>(what: string, fn: () => Promise<T>) {
-  activity.push(what); pushStrip();
-  try { return await fn(); } finally { activity.splice(activity.indexOf(what), 1); pushStrip(); }
-}
-export const ACTIONS: Record<string, () => void> = {
-  suggest: () => (aiReady() ? once('suggest', suggestHere) : explainAi()), // the hotkey works even when the button is hidden
-  summary: () => once('summary', summaryHere),
-  improve: () => (aiReady() ? once('improve', improveHere) : explainAi()),
-  drafts: () => (panelTab ? closePanel() : showDrafts()), // ▤ in the title bar
-  // while Teams does not load, F5 loads it again at once; one reload waiting in the queue is enough
-  refresh: () => { if (connecting) reloadNow = true; else void serial(() => connect(false)); },
-  settings: () => (settingsView ? closeSettings() : showSettings()), // ⚙ in the title bar, like ▤
-  closeSettings: () => closeSettings(), // a press elsewhere in Teams' header while they are open
-};
-const HOTKEYS: Record<string, string> = { 'Ctrl+Shift+KeyS': 'summary', 'Ctrl+Shift+KeyR': 'suggest', 'Ctrl+Shift+KeyI': 'improve', F5: 'refresh' }; // Ctrl+Shift+E is Teams' screen sharing
-// by physical key (code), so the hotkeys work in any keyboard layout
-function hotkey(e: Electron.Event, i: Electron.Input) {
-  const name = i.type === 'keyDown' && HOTKEYS[`${i.control || i.meta ? 'Ctrl+' : ''}${i.alt ? 'Alt+' : ''}${i.shift ? 'Shift+' : ''}${i.code}`];
-  if (name) { e.preventDefault(); if (!i.isAutoRepeat) ACTIONS[name](); } // a held key: once
-}
-handle('strip:get', stripState);
-handle('strip:act', (_e, name: string) => { teamsPage.focus(); ACTIONS[name]?.(); });
+export const badgeNow = () => badge(pending(), panelTab === 'drafts' ? Infinity : panelSeenAt);
 
 const TEAMS_PAGE = teams.TEAMS_PAGE;
 // a sign-in page (not Teams' own) in the dark theme: darkened (teams.darkenSignIn)
@@ -258,7 +149,7 @@ function createTeamsWindow() {
 export let teamsView: WebContentsView;
 const PANEL = 360;
 let arriving: WebContentsView | null = null; // the panel's page sliding in: over Teams, which narrows once it is in (openPanel)
-const layout = () => {
+export const layout = () => {
   const r = below(top());
   teamsView.setBounds(panelView && panelView !== arriving ? { ...r, width: r.width - PANEL } : r);
   if (panelView !== arriving) panelView?.setBounds({ ...r, x: r.width - PANEL, width: PANEL });
@@ -342,7 +233,7 @@ const watch = () => Promise.all([
   teamsCalls.watchCall(onCall),
   teams.watchSignIn(onSignIn),
   jiraLinks(),
-  teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar).then(() => { lastUi = ''; pushPage(); }),
+  teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar).then(freshPage),
 ]).catch(e => log('watch:', errorText(e)));
 
 const onWatch = () => ({ picture: pickPicture(), title: t('teams.pickTitle'), line: t('teams.pickLine') });
@@ -456,7 +347,7 @@ export const currentChat = <T = undefined>(more?: () => Promise<T>) => serial(as
   const c = (await store.readChats()).find(x => x.id === id) ?? { id, title: id };
   return { ...c, more: await more?.() as T };
 });
-async function summaryHere() {
+export async function summaryHere() {
   const c = await currentChat();
   if (!c) return toast({ title: t('toast.openChat'), message: t('toast.summaryHere') });
   showSummary(c.id);
@@ -469,6 +360,8 @@ async function summaryHere() {
 // at once when Windows says it is back (network.ts; the tray and the header say it meanwhile). F5 loads it at once, and
 // does not count.
 let connecting = false, reloadNow = false;
+// F5 and the tray's reload: while Teams does not load, it loads again at once; one reload waiting in the queue is enough
+export const refresh = () => { if (connecting) reloadNow = true; else void serial(() => connect(false)); };
 export async function connect(openForLogin: boolean) {
   const keep = status === 'ready' && windowInUse() ? await teams.currentChatId().catch(() => undefined) : undefined, since = Date.now();
   status = 'starting'; refreshTray();
@@ -628,7 +521,7 @@ export function openPanel(tab: Tab) {
   });
   return page.webContents;
 }
-function closePanel() {
+export function closePanel() {
   if (!panelTab) return;
   if (panelTab === 'drafts') panelSeenAt = Date.now();
   const going = panelView, pages = (Object.keys(panelPages) as Tab[]).flatMap(tab => {

@@ -9,7 +9,8 @@ import { aiSkipped, skippedAuthor, authorOf, forAi, notToAi, hhmm, quiet, screen
 import { askAi, modelFor, aiReady, line, when, type Request } from './aiuse';
 import { toast } from './toast';
 import { jiraBrief } from './jira';
-import { showTeams, teamsWin, status, inChat, readHistory, working, openPanel, panelTab, windowInUse } from './main';
+import { showTeams, teamsWin, status, inChat, readHistory, openPanel, panelTab, windowInUse } from './main';
+import { working } from './titleBar';
 import * as store from './store';
 
 // The panel's summary tab, with the chat picked; the user chooses the period and starts it. With a result: shows a summary

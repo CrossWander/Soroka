@@ -7,7 +7,7 @@ export type GuideState = { ai: { ready: boolean; name: string }; aiOff: boolean;
 export type ReactInfo = { title: string; recent: string[] }; // the card's chat, and the user's recent reactions (ids)
 export type ShareSource = { id: string; name: string; screen: boolean; thumb: string }; // thumb: a data: URL
 export type SignInState = '' | 'ask' | 'wait' | 'done'; // '': no card
-// the network's state where the strip and Teams' header show it (main.ts netView): no connection, or connecting again
+// the network's state where the strip and Teams' header show it (titleBar.ts netView): no connection, or connecting again
 export type NetView = { text: string; tip: string; back: boolean } | null;
 export type StripState = { badge: Badge; busy: string; note: string; net: NetView; active: boolean; panel: boolean; settings: boolean; covered: boolean };
 // Teams' ringing toast as the call card shows it: the caller (or meeting) and Teams' own buttons, by their index there.

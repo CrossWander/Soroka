@@ -19,7 +19,7 @@ export const catchUp = (n: Net, now: number) => settled(n, now) && (n.woke || n.
 
 export const caughtUp = (n: Net): Net => ({ ...n, woke: false, lostFor: 0 });
 
-// What the header, the strip and the tray say (main.ts netView): 'off' after 10 s without network, not for a Wi-Fi blink;
+// What the header, the strip and the tray say (titleBar.ts netView): 'off' after 10 s without network, not for a Wi-Fi blink;
 // 'back' while it settles before a catch-up (Soroka waits, then loads Teams again); '' otherwise: back from a shorter outage,
 // Teams catches up by itself and Soroka does nothing to wait for (a pill for 30 s of nothing puzzled, 2026-12-08)
 export const shown = (n: Net, now: number): 'off' | 'back' | '' =>

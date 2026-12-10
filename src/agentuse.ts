@@ -13,7 +13,8 @@ import { skippedAuthor, notToAi, forAi } from './filters';
 import { toastDraft, keepCard } from './toast';
 import { when } from './aiuse';
 import { askFrom, range } from './summary';
-import { teamsWin, inChat, working } from './main';
+import { teamsWin, inChat } from './main';
+import { working } from './titleBar';
 
 // The files handed over to an agent go once their time is up: at start and every hour.
 const cleanHandoff = () => cleanHandoffs((Number(settings.handoffKeep) || 24) * 3_600_000); // a broken value: a day, not "never"
