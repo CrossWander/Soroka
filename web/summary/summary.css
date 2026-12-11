@@ -24,3 +24,11 @@ button:disabled { opacity: .5; }
 .chip { font-size: 12px; padding: 2px 8px; cursor: pointer; }
 #jira:empty { display: none; }
 #agent.hot { border-color: var(--accent); color: var(--accent); } /* the messages carry ray-ids, stack traces, issue keys, file names */
+/* the nest: a group's name, then a line per thing — what it is (a click opens it) and, under it, the chat, the time, who */
+#nest { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+#nest:empty { display: none; }
+#nest h3 { margin: 8px 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+#nest .item { display: flex; flex-direction: column; align-items: flex-start; text-align: left; border-color: transparent; background: none; padding: 4px 8px; cursor: pointer; }
+#nest .item:hover:not(:disabled) { background: var(--chip); }
+#nest .what { overflow-wrap: anywhere; }
+#nest .where { font-size: 12px; color: var(--muted); }

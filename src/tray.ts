@@ -53,6 +53,7 @@ export function refreshTray() {
     { label: t('tray.open'), click: showTeams },
     { label: t('tray.drafts', { n: count }), enabled: count > 0, click: () => showDrafts(true) },
     { label: t('tray.summary'), enabled: status === 'ready', click: () => void (windowInUse() ? currentChat() : Promise.resolve(undefined)).then(c => showSummary(c?.id)) },
+    { label: t('tray.nest'), enabled: status === 'ready', click: () => showSummary('#') },
     { label: t('tray.recent'), submenu: recent.length // a toast missed is still here
       ? recent.map(r => ({ label: `${new Date(r.at).toTimeString().slice(0, 5)}  ${r.title}`.slice(0, 80), click: r.click, enabled: !!r.click }))
       : [{ label: t('tray.none'), enabled: false }] },

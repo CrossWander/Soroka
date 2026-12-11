@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { storePage, type StoreChat } from '../src/storePage';
+import { storePage, type StoreChat, type StoreMessage } from '../src/storePage';
 
 // Teams' IndexedDB as storePage reads it: databases by name, stores of records, getAll (through an index too), read only
 const fakeIdb = (dbs: Record<string, Record<string, unknown[]>>) => ({
@@ -61,4 +61,37 @@ test("storePage callHistory: Teams' call history as StoreCall, deleted ones out"
 test('storePage callHistory: a store Teams renamed fails, naming no database suffix', async () => {
   Object.assign(globalThis, { indexedDB: fakeIdb({ 'Teams:call-history-manager:cl:tenant:user:ru-ru': { calls: [] } }) });
   await expect(storePage({ op: 'callHistory', suffix: 'cl:tenant:user:ru-ru' })).rejects.toThrow(/^no store call-history$/);
+});
+
+// The nest's read (rich): a message's own links with their words, its attachments, a file sent alone (2026-12-11: Teams 26304
+// keeps properties.files as a JSON string, the sharing link in fileInfo.shareUrl; a file alone has content '')
+const chain = { messageMap: {
+  a: { id: '1796461200000', originalArrivalTime: 1796461200000, messageType: 'RichText/Html', imDisplayName: 'Олена Приклад', creator: '8:orgid:a',
+    content: '<p>Звіт <a href="https://example.com/r?x=1&amp;y=2"><b>тут</b></a>, <a href=\'https://example.com/q\'>план <i>на</i> тиждень</a>, пошта <a href="mailto:a@example.com">a</a> '
+      + '<a href="javascript:alert(1)">x</a> <a href="/rel">r</a> <a href="">e</a> <a href="https://example.com/pic"><img src="https://example.com/p.png"></a></p>' },
+  b: { id: '1796461260000', originalArrivalTime: 1796461260000, messageType: 'RichText/Html', imDisplayName: 'Марко', creator: '8:orgid:me', isSentByCurrentUser: true,
+    content: '', properties: { files: JSON.stringify([
+      { fileName: 'Plan.docx', objectUrl: 'https://example.sharepoint.com/Plan.docx', fileInfo: { shareUrl: 'https://example.sharepoint.com/:w:/g/Plan' } },
+      { title: 'Notes.txt', objectUrl: 'https://example.sharepoint.com/Notes.txt' }, { fileName: 'x', objectUrl: 'file://c/x' }]) } },
+  c: { id: '1796461320000', originalArrivalTime: 1796461320000, messageType: 'RichText/Html', imDisplayName: 'Іван Петренко', creator: '8:orgid:c',
+    content: '<blockquote itemtype="http://schema.skype.com/Reply"><a href="https://old.example.com">old</a></blockquote><p>ok</p>' },
+} };
+const read = async (rich?: boolean) => {
+  Object.assign(globalThis, { IDBKeyRange: { bound: () => null }, indexedDB: fakeIdb({ 'Teams:replychain-manager:s': { 'replychains-2': [chain] } }) });
+  return (await storePage({ op: 'messages', suffix: 's', id: 'c', since: 0, max: 10, rich }) as { msgs: StoreMessage[] }).msgs;
+};
+test('storePage: rich, a link keeps its address and words — tags inside left out, &amp; decoded, either quotes, a picture link without words; mail, script, relative and empty addresses dropped', async () => {
+  expect((await read(true))[0].links).toEqual([{ url: 'https://example.com/r?x=1&y=2', text: 'тут' }, { url: 'https://example.com/q', text: 'план на тиждень' },
+    { url: 'https://example.com/pic', text: '' }]);
+});
+test('storePage: rich, a file its name and address — the sharing link before the file itself, https only; a file alone kept', async () => {
+  const b = (await read(true))[1];
+  expect([b.text, b.mine, b.links, b.files]).toEqual(['', true, [], [{ name: 'Plan.docx', url: 'https://example.sharepoint.com/:w:/g/Plan' },
+    { name: 'Notes.txt', url: 'https://example.sharepoint.com/Notes.txt' }]]);
+});
+test("storePage: without rich the messages are as before — no links or files, a file alone dropped; a quoted reply's link is not the message's own", async () => {
+  const plain = await read();
+  expect(plain.map(m => m.text)).toEqual(['Звіт тут, план на тиждень, пошта a x r e', 'ok']);
+  expect(plain.some(m => 'links' in m || 'files' in m)).toBe(false);
+  expect((await read(true)).at(-1)!.links).toEqual([]);
 });

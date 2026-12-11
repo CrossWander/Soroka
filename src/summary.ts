@@ -10,11 +10,12 @@ import { askAi, aiReady, line, when, type Request } from './aiuse';
 import { toast } from './toast';
 import { jiraBrief } from './jira';
 import { showTeams, teamsWin, inChat, readHistory, windowInUse } from './teamsWindow';
-import { status, pageAge } from './pageLoad';
+import { status, pageAge, chatsBack } from './pageLoad';
 import { openPanel, panelTab } from './panel';
 import { working } from './titleBar';
 import * as store from './store';
 import { powerMonitor } from 'electron';
+import type { NestItem } from './shared/drafts';
 
 // The panel's summary tab, with the chat picked; the user chooses the period and starts it. With a result: shows a summary
 // made already (the morning card's, or one that went on after the panel was closed). From the tray or a toast the window comes up.
@@ -169,6 +170,17 @@ export const askFrom = (a: unknown): Ask => {
     question: typeof question === 'string' && question.trim() ? question.trim().slice(0, 500) : undefined, plain: plain === true || !aiReady(),
     history: Array.isArray(history) ? history.slice(-10).map(x => ({ q: String(x?.q ?? '').slice(0, 2000), a: String(x?.a ?? '').slice(0, 2000) })) : [] };
 };
+// «★ Сорочине гніздо»: the issue keys, files and links of the last 7 days in every chat and meeting, the user's own and the
+// self-chat too, from Teams' local data only: null without it — the screen is never read for it (every chat would become read).
+// Not kept, never to the AI; the log has counts only.
+export async function nest(): Promise<NestItem[] | null> {
+  await chatsBack(); // during a call the chats page waits unloaded
+  const got = await store.allSince(range('d7').since!);
+  if (!got) return null;
+  const items = digest.nest(got.parts);
+  log(`nest: ${got.parts.length} chats, ${items.length} items, ${got.skipped} not read`);
+  return items;
+}
 // The morning card «while you were away», once a day at the time set (the guide offers 09:00) or soon after: '!', the unread
 // chats each since the user's last message, by rules (digest.ts), no AI, no tokens. Only from Teams' local data, which marks
 // nothing read (local: a store gone off mid-run fails the run, nothing is opened) — not known yet or off, or the page under

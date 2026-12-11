@@ -41,3 +41,6 @@ export type SummaryAsk = { chats?: { id: string; title: string }[]; question?: s
 export type Preset = { chatId?: string; result?: Summary; period?: string; history?: Talk[] };
 // An issue key's name and status from Jira as the user, or that Jira asks for a sign-in; null: no address, no such issue
 export type JiraIssue = { summary: string; status: string } | { login: true } | null;
+// One thing in the nest (summary:nest): an issue, a file or a link of the last days. label: the issue key, the file's name, the
+// link's words or address; url '' for a key seen only in text; n: messages that had it; chat, at, author, mine: of the newest
+export type NestItem = { kind: 'task' | 'file' | 'link'; label: string; url: string; n: number; chat: string; at: number; author: string; mine: boolean };

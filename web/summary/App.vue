@@ -6,6 +6,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { invoke, errorText } from '../shared/bridge';
 import { t, plural, locale } from '../shared/i18n';
 import PanelHead from '../shared/PanelHead.vue';
+import Nest from './Nest.vue';
 import { preset } from './preset';
 import type { ChatItem, Summary, SummaryAsk, Talk } from '../../src/shared/drafts';
 
@@ -15,6 +16,7 @@ type Choice = Pick<ChatItem, 'id' | 'title'>;
 const DIGEST = { id: '*', title: t('summary.digest') }; // every chat with a message today
 const MISSED = { id: '!', title: t('summary.missed') }; // the unread chats, each since the user's last message
 const SEVERAL = { id: '+', title: t('summary.several') }; // the chats ticked below
+const NEST = { id: '#', title: t('summary.nest') }; // the links, files and issues of the week (Nest.vue)
 const PERIODS = ['d0', 'd1', 'd7', 'd30', 'n20', 'n50', 'n100', 'me', 'q'];
 const stored = () => { try { return localStorage.getItem('period') || 'd7'; } catch { return 'd7'; } }; // storage unavailable: the default
 
@@ -48,7 +50,7 @@ function tick(e: Event, id: string) { // the app reads at most 10
 }
 
 void invoke('chats:list').then(l => {
-  list.value = l; chats.value = [DIGEST, MISSED, SEVERAL, ...l];
+  list.value = l; chats.value = [DIGEST, MISSED, SEVERAL, NEST, ...l];
   chat.value = l.length ? l[0].id : '*';
   if (!apply()) void showLast();
 });
@@ -158,10 +160,12 @@ async function copy() {
         <option v-if="!chats.length" value="">{{ t('summary.loading') }}</option>
         <option v-for="c in chats" :key="c.id" :value="c.id">{{ c.title }}</option>
       </select>
-      <select id="period" :title="t('summary.period')" v-model="period" :disabled="running || chat === '*' || chat === '!'" @change="periodChanged">
+      <select id="period" :title="t('summary.period')" v-model="period" :disabled="running || chat === '*' || chat === '!' || chat === '#'" @change="periodChanged">
         <option v-for="p in PERIODS" :key="p" :value="p">{{ t(`summary.${p}`) }}</option>
       </select>
     </div>
+    <Nest v-if="chat === '#'" :jira-url="jiraUrl" />
+    <template v-else>
     <fieldset id="pick" :hidden="chat !== '+'" :disabled="running"><p>{{ t('summary.pickHint') }}</p><div id="picklist">
       <label v-for="c in list" :key="c.id"><input type="checkbox" :value="c.id" :checked="ticked.includes(c.id)" @change="tick($event, c.id)">{{ c.title }}</label>
     </div></fieldset>
@@ -176,5 +180,6 @@ async function copy() {
     <div id="out" ref="outEl" :class="{ calm }"><template v-if="talkShown"><template v-for="(x, i) in talk" :key="i"><div class="q">{{ x.q }}</div><div class="a">{{ x.a }}</div></template></template><template v-else><img v-if="calm && magpie" class="magpie" :src="magpie" alt=""><b v-if="calm">{{ t('teams.pickTitle') }}</b>{{ outText }}</template></div>
     <div class="row" id="jira"><button v-for="k in jiraKeys" :key="k" class="chip" @click="invoke('open:jira', k)">{{ k }} ↗</button></div>
     <div class="row"><button id="copy" :hidden="!copyShown" @click="copy">{{ copyLabel }}</button></div>
+    </template>
   </main>
 </template>

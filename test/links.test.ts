@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { DESKTOP_LINK } from '../src/teams';
+import { DESKTOP_LINK, WEB_LINK } from '../src/teams';
 
 // What a page may hand to Windows from a chat: Office's own links ("Open in the desktop app"), always to a document on the
 // web, and an e-mail address; no other program, no file or share, no script.
@@ -24,4 +24,11 @@ test('an encoded or hidden second target is refused too', () => {
     'ms-word:ofe|or|x%7Cu%7C%5C%5Cevil%5Cs%5Cb.docx|u|https://x/a.docx', 'ms-word:ofe|%75|file://evil.example/s/b.docx|u|https://x/a.docx',
     'ms-word:ofe|or|u|file://evil.example/s/b.docx|x|u|https://x/a.docx', 'ms-word:ofe|s|\\\\evil.example\\s|u|https://x/a.docx'])
     expect(DESKTOP_LINK.test(no), no).toBe(false);
+});
+
+// An address from someone's message, opened by the nest: a web page in the app's window or the browser, nothing else
+test('a link from a message opens only as a web page', () => {
+  for (const ok of ['https://example.com/a?b=1&c=2', 'HTTP://x.example/', 'http://x']) expect(WEB_LINK.test(ok), ok).toBe(true);
+  for (const no of ['javascript:alert(1)', 'file:///C:/x', 'ms-word:ofe|u|https://x/a.docx', 'mailto:a@b.c', '//example.com', ' https://x', 'https://x y',
+    'https://x\nfile:///c', '']) expect(WEB_LINK.test(no), no).toBe(false);
 });

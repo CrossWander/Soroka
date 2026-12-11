@@ -26,6 +26,9 @@ export const TEAMS_PAGE = /^https:\/\/([\w-]+\.)*(teams\.cloud\.microsoft|teams\
 // builds them, always to a document on the web: "ms-word:ofe|or|…|cid|…|ct|…|u|https://…" or "onenote:https://…". No other
 // program, no file or share (\\host), no second target: Office reads %7C as "|" and %5C as "\", so none of them either.
 export const DESKTOP_LINK = /^(mailto:|(ms-(word|excel|powerpoint|visio)|onenote):(of[ev](\|(or|cid|ct)\|[^|%\\]*)*\|u\|)?https:\/\/(?![^]*%(7c|5c))[^|\\]+$)/i;
+// An address from someone's message, opened by the nest: a web page in the app's window or the browser, nothing else — no
+// scheme Windows hands to a program, no file, no whitespace.
+export const WEB_LINK = /^https?:\/\/\S+$/i;
 // A page that stopped answering (a hung renderer) fails the step instead of holding the app's queue for ever.
 export const within = <T>(p: Promise<T>, ms: number, what: string) => new Promise<T>((ok, no) => {
   const timer = setTimeout(() => no(fail(504, `the Teams page did not answer in ${ms / 1000} s (${what})`)), ms);

@@ -39,6 +39,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - A summary of one chat for a chosen period, of several chats at once, or «What I missed». You can also ask a question about a chat instead.
 - «Extract, no AI» works without any AI: it lists what waits for you, tasks, links, files, dates and who wrote.
 - «While you were away»: at the time you set (the guide offers 09:00), once you are at the computer, a card lists the unread chats and how many new messages each has. By rules, no AI and no tokens; the chats stay unread.
+- «★ Magpie's nest» lists the issue keys, files and links of the last 7 days from every chat and meeting, your own notes included, newest first. It reads Teams' local data only: no chat becomes read, nothing goes to AI. In the summary tab and the tray menu.
 
 <p align="center"><img src="docs/screenshots/summary-en.png" width="360" alt="A chat summary in the panel"></p>
 

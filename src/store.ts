@@ -65,6 +65,24 @@ export const history = (c: Pick<teams.Chat, 'id'>, n: number, { since = 0, after
   return { msgs: toMessages(got), ...(short ? { cacheFrom: oldest } : {}) };
 });
 
+// The nest's read: every chat, meeting and the self-chat with a message since then, each read rich, only its messages since
+// then. null = no local data: the nest never reads the screen. A chat's failure (a huge chain, a timeout) is that chat's,
+// counted in skipped — not call's, which would turn the store off for every reader.
+// ponytail: one read per chat (~60 a week, 2–4 s); one op over all of them in the page if it gets slow
+export async function allSince(since: number): Promise<{ parts: { title: string; msgs: StoreMessage[] }[]; skipped: number } | null> {
+  const conv = await call(conversations);
+  if (!conv) return null;
+  const parts: { title: string; msgs: StoreMessage[] }[] = [];
+  let skipped = 0;
+  for (const c of toChats(conv, Date.now()).filter(c => (c.lastAt ?? 0) >= since)) {
+    try {
+      const { msgs } = await teams.storeRun({ op: 'messages', suffix: conv.suffix, id: c.id, since, max: 2000, rich: true }) as { msgs: StoreMessage[] };
+      parts.push({ title: c.title, msgs: msgs.filter(m => m.at >= since) });
+    } catch { skipped++; }
+  }
+  return skipped && !parts.length ? null : { parts, skipped };
+}
+
 // the latest Activity items; where: a chat's title, or "Team · Channel"
 export const activity = (): Promise<teams.Activity[] | null> => call(async () => {
   const conv = await conversations();

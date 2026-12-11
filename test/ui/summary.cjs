@@ -32,8 +32,61 @@ return {
   async picker() {
     await load();
     const options = await js(`[...document.querySelector('select').options].map(o => o.textContent)`);
-    const want = [T('summary.digest'), T('summary.missed'), T('summary.several'), ...fixture.chats.map(c => c.title)];
-    check('picker: today, the unread, several, then the chats; the newest picked', JSON.stringify(options) === JSON.stringify(want) && (await chat()) === 'c1', JSON.stringify(options));
+    const want = [T('summary.digest'), T('summary.missed'), T('summary.several'), T('summary.nest'), ...fixture.chats.map(c => c.title)];
+    check('picker: today, the unread, several, the nest, then the chats; the newest picked', JSON.stringify(options) === JSON.stringify(want) && (await chat()) === 'c1', JSON.stringify(options));
+  },
+  async nest() {
+    await load(undefined, { answers: { 'summary:nest': fixture.nest } });
+    await pick('#');
+    await sleep(700);
+    const heads = await js(`[...document.querySelectorAll('#nest h3')].map(h => h.textContent)`);
+    const ai = [await seen(T('summary.go')), await seen(T('summary.plain')), await seen(T('summary.handoff')), await seen(T('summary.agent')), await js(`!!document.querySelector('${ask}')`)];
+    const issue = await has(`DEMO-12 · ${fixture.jiraIssue.status} · ${fixture.jiraIssue.summary} ×3`);
+    const you = (await js(`[...document.querySelectorAll('#nest .where')].map(e => e.textContent)`)).some(s => s.endsWith(` · ${T('nest.you')}`));
+    check('nest: picked, it builds itself — issues, files, links; the user\'s own as «ви»; no AI, no period, no run',
+      JSON.stringify(heads) === JSON.stringify([T('nest.tasks'), T('nest.files'), T('nest.links')]) && ai.every(x => !x) && issue && you
+      && (await js(`document.querySelectorAll('select')[1].disabled`)) && (await called('summary:nest')).length === 1 && !(await called('summary:run')).length,
+      JSON.stringify({ heads, ai, issue, you }));
+  },
+  async nestPass() { // the arrow keys in the closed picker change the chat at once: passing over the nest reads nothing
+    await load(undefined, { answers: { 'summary:nest': fixture.nest } });
+    await pick('#');
+    await sleep(50);
+    await pick(fixture.chats[0].id);
+    await sleep(700);
+    check('nestPass: passing over the nest reads nothing', !(await called('summary:nest')).length);
+  },
+  async nestOpen() {
+    await load(undefined, { answers: { 'summary:nest': fixture.nest } });
+    await pick('#');
+    await sleep(700);
+    for (const text of ['Дашборд продажів', 'Звіт за листопад.xlsx ×2', `DEMO-12 · ${fixture.jiraIssue.status} · ${fixture.jiraIssue.summary} ×3`]) await click(text);
+    const got = [await called('open:link'), await called('open:jira')];
+    check('nestOpen: a link and a file open by their address, an issue in Jira',
+      JSON.stringify(got) === JSON.stringify([[['https://example.com/dash'], ['https://example.sharepoint.com/sites/demo/Report.xlsx']], [['DEMO-12']]]), JSON.stringify(got));
+  },
+  async nestCopy() {
+    await load(undefined, { answers: { 'summary:nest': fixture.nest } });
+    await pick('#');
+    await sleep(700);
+    await js(`Object.defineProperty(navigator.clipboard, 'writeText', { value: async s => { window.__copied = s; } }); 0`);
+    await click(T('summary.copy'));
+    await sleep(100);
+    const text = await js('window.__copied ?? ""');
+    check('nestCopy: «Copy» gives the groups, each line with its address', text.startsWith(T('nest.tasks')) && text.includes(T('nest.links')) && text.includes('https://example.com/dash'),
+      JSON.stringify(text));
+  },
+  async nestNone() {
+    await load(undefined, { answers: { 'summary:nest': null } });
+    await pick('#');
+    await sleep(700);
+    check('nestNone: without Teams\' local data it says so and lists nothing', await has(T('nest.noData'))
+      && !(await js(`document.querySelectorAll('#nest button').length`)) && !(await seen(T('summary.copy'))));
+  },
+  async nestTray() {
+    await load(undefined, { preset: { chatId: '#' }, answers: { 'summary:nest': fixture.nest } });
+    await sleep(700);
+    check('nestTray: from the tray the tab opens on the nest, built', (await chat()) === '#' && (await called('summary:nest')).length === 1);
   },
   async loading() { // the app reads the chats after whatever Teams work is ahead of it: the picker says so meanwhile
     await load(undefined, { slow: { 'chats:list': 6000 } }); // longer than load() waits for the list

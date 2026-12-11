@@ -1,6 +1,9 @@
 // A summary without AI: what in the messages concerns the user, found by rules — at once, and nothing leaves the computer.
 // Not a retelling (what was said and decided needs a model): what waits for the user, issues, links, files, dates, who wrote.
 import type { Message } from './teams';
+import type { StoreMessage } from './storePage';
+import type { NestItem } from './shared/drafts';
+import { TEAMS_PAGE } from './teams';
 import { t } from './i18n';
 
 export type Part = { id: string; title: string; msgs: Message[]; direct?: boolean; preview?: string }; // preview: an unread chat left unopened
@@ -94,3 +97,36 @@ export const morningDue = (o: { at: string; now: Date; done: string; retryAt: nu
   && o.now.getTime() >= o.retryAt && o.storeOk && o.pageAge >= 3 * 60_000 && o.free();
 // nothing missed on a young page is no answer yet: its local data may still be the last session's
 export const morningAgain = (count: number, pageAge: number) => count === 0 && pageAge < 10 * 60_000;
+
+// The nest (summary.ts): the issue keys, files and links in these messages, newest first; the same one in several messages is
+// one item with n, told by its newest; Teams' own links left out; at most 40 issues, 100 files, 100 links; text only
+const CAP: Record<NestItem['kind'], number> = { task: 40, file: 100, link: 100 };
+const ISSUE_LINK = /\/browse\/([A-Z][A-Z0-9]{1,9}-\d{1,6})(?![\w-])/;
+const lastSegment = (url: string) => { try { return decodeURIComponent(new URL(url).pathname.split('/').pop() ?? ''); } catch { return ''; } };
+export function nest(parts: { title: string; msgs: StoreMessage[] }[]): NestItem[] {
+  const items = new Map<string, NestItem>();
+  for (const p of parts) for (const m of p.msgs) {
+    const here = new Set<string>(); // a thing counts once per message
+    const put = (kind: NestItem['kind'], key: string, label: string, url: string) => {
+      const id = `${kind}|${key}`, old = items.get(id);
+      const n = (old?.n ?? 0) + (here.has(id) ? 0 : 1);
+      here.add(id);
+      if (!old || m.at > old.at) items.set(id, { kind, label, url: url || old?.url || '', n, chat: p.title, at: m.at, author: m.author, mine: m.mine });
+      else { old.n = n; old.url ||= url; } // an older message still lends its address
+    };
+    for (const f of m.files ?? []) put('file', f.url, f.name, f.url);
+    const bare = (m.text.match(LINK) ?? []).map(u => ({ url: u.replace(/[.,;:!?]+$/, ''), text: '' }));
+    for (const l of [...(m.links ?? []), ...bare]) {
+      if (TEAMS_PAGE.test(l.url)) continue;
+      const issue = ISSUE_LINK.exec(l.url)?.[1];
+      if (issue) { put('task', issue, issue, l.url); continue; }
+      const words = l.text && l.text !== l.url ? l.text : '', seg = lastSegment(l.url);
+      const name = words ? (words.match(FILE) ? words : '') : seg.match(FILE) ? seg : ''; // the host never makes a file
+      if (name) put('file', l.url, name, l.url);
+      else put('link', l.url, words || l.url, l.url);
+    }
+    for (const k of m.text.match(JIRA) ?? []) put('task', k, k, '');
+  }
+  const count = { task: 0, file: 0, link: 0 };
+  return [...items.values()].sort((a, b) => b.at - a.at).filter(i => count[i.kind]++ < CAP[i.kind]);
+}

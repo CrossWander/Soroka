@@ -2,7 +2,7 @@
 // Types only: the preload is sandboxed and cannot import at run time, so it keeps its literal lists, which tsc checks
 // against these names both ways (Same). A result the page does not use is `unknown`.
 import type { Settings } from './settings';
-import type { Badge, Card, ChatItem, JiraIssue, Msg, Preset, Summary, SummaryAsk, Talk } from './drafts';
+import type { Badge, Card, ChatItem, JiraIssue, Msg, NestItem, Preset, Summary, SummaryAsk, Talk } from './drafts';
 import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SignInState, StripState, ToastView } from './windows';
 
 export type Frame = { top: number; right: number }; // the window-top band: its height, and the width Windows' — ☐ ✕ take
@@ -47,6 +47,7 @@ export interface Invoke {
   'draft:keep': (n: string, text: string) => unknown;
   'react:open': (n: string) => unknown;
   'open:jira': (key: string) => unknown;
+  'open:link': (url: string) => unknown; // a web page only (WEB_LINK), where Teams' links open
   'jira:issue': (key: string) => JiraIssue;
   'jira:login': () => unknown;
   'chats:list': () => ChatItem[];
@@ -55,6 +56,7 @@ export interface Invoke {
   'summary:last': (chatId: string) => (Summary & { at: number }) | undefined;
   'summary:handoff': (chatId: string, title: string, period: string, ask: SummaryAsk) => unknown;
   'summary:agent': (chatId: string, title: string, period: string, ask: SummaryAsk) => string;
+  'summary:nest': () => NestItem[] | null; // the nest (summary.ts nest): null without Teams' local data
   // the small windows
   'guide:get': () => GuideState;
   'guide:close': (to?: 'settings' | 'ai') => unknown; // to: the settings in its place

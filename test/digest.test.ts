@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { chatHeads, morningDue, morningAgain } from '../src/digest';
+import { chatHeads, morningDue, morningAgain, nest } from '../src/digest';
+import type { StoreMessage } from '../src/storePage';
 import { t } from '../src/i18n';
 
 // The morning card (summary.ts): one line per unread chat of «What did I miss» without AI — its name and how many messages
@@ -34,4 +35,42 @@ test('morningDue: not while the user is not free, nor before a retry\'s time; fr
 });
 test('morningAgain: nothing missed on a page under 10 minutes old is tried again; on an older page, or with chats, the day is done', () => {
   expect([morningAgain(0, 4 * 60_000), morningAgain(0, 11 * 60_000), morningAgain(2, 4 * 60_000)]).toEqual([true, false, false]);
+});
+
+// The nest: issue keys, files and links of the last days, newest first; the same one in several messages is one item
+const at = (d: number, h: number) => Date.UTC(2026, 11, d, h);
+const msg = (when: number, o: Partial<StoreMessage> = {}): StoreMessage => ({ id: String(when), at: when, author: 'Олена Приклад', from: '8:orgid:a', mine: false,
+  text: '', images: [], links: [], files: [], ...o });
+const link = (url: string, text = url) => ({ url, text });
+
+test('nest: a labelled link keeps its address; an issue link is a task, not a link; Teams\' own links are left out', () => {
+  const items = nest([{ title: 'Олена Приклад', msgs: [
+    msg(at(4, 9), { text: 'звіт тут', links: [link('https://example.com/report', 'тут')] }),
+    msg(at(4, 10), { text: 'дивись https://jira.example.com/browse/DEMO-12', links: [link('https://jira.example.com/browse/DEMO-12')] }),
+    msg(at(4, 11), { text: 'Приєднатися', links: [link('https://teams.microsoft.com/l/meetup-join/19%3ameeting', 'Приєднатися')] }),
+  ] }]);
+  expect(items.map(i => [i.kind, i.label, i.url])).toEqual([['task', 'DEMO-12', 'https://jira.example.com/browse/DEMO-12'], ['link', 'тут', 'https://example.com/report']]);
+});
+test('nest: the same address in three messages of two chats is one item ×3, told by the newest', () => {
+  const url = 'https://example.com/dash';
+  const items = nest([
+    { title: 'Команда', msgs: [msg(at(1, 9), { links: [link(url)] }), msg(at(3, 9), { links: [link(url)], author: 'Іван Петренко' })] },
+    { title: 'Олена Приклад', msgs: [msg(at(2, 9), { text: `${url}.` })] }, // a bare address in the text: its full stop left out
+  ]);
+  expect(items).toEqual([{ kind: 'link', label: url, url, n: 3, chat: 'Команда', at: at(3, 9), author: 'Іван Петренко', mine: false }]);
+});
+test('nest: attachments, links named as files and addresses ending in a file are files, never by their host; the user\'s own marked; newest first', () => {
+  const items = nest([{ title: 'Марко (вы)', msgs: [
+    msg(at(4, 6), { links: [link('https://foo.log.example.com/x')] }),
+    msg(at(4, 7), { links: [link('https://example.sharepoint.com/sites/demo/Shared%20Documents/Q4%20plan.xlsx?d=1')] }),
+    msg(at(4, 8), { links: [link('https://example.sharepoint.com/:x:/r/Budget', 'Budget.xlsx')] }),
+    msg(at(4, 9), { mine: true, author: 'Марко', files: [{ name: 'Plan.docx', url: 'https://example.sharepoint.com/Plan.docx' }] }),
+  ] }]);
+  expect(items.map(i => [i.kind, i.label, i.mine])).toEqual([['file', 'Plan.docx', true], ['file', 'Budget.xlsx', false], ['file', 'Q4 plan.xlsx', false],
+    ['link', 'https://foo.log.example.com/x', false]]);
+});
+test('nest: issue keys in the text; at most 40 issues, the newest', () => {
+  const many = nest([{ title: 'T', msgs: Array.from({ length: 45 }, (_, i) => msg(at(4, 9) + i, { text: `DEMO-${i + 1} готово` })) }]);
+  expect(many).toHaveLength(40);
+  expect(many[0]).toMatchObject({ kind: 'task', label: 'DEMO-45', url: '', n: 1 });
 });

@@ -1,7 +1,7 @@
 // Teams web keeps its chats, messages, people and Activity feed in its own IndexedDB. storePage runs inside the Teams page
 // (teams.ts run, or a harness over DevTools) and reads them: serialized as a whole, so it uses nothing from outside itself
 // and returns plain data. Read only: databases are opened without a version (never created or upgraded), every
-// transaction is readonly, and each is closed after the call. Only text and picture addresses leave the page. Shapes seen on
+// transaction is readonly, and each is closed after the call. Only text and the addresses of pictures, links and files (the latter two when asked: `rich`) leave the page. Shapes seen on
 // 2026-12-02 (Teams 26304); anything unexpected
 // throws, and the app reads the screen instead (store.ts). Message HTML is never parsed into a document (see text below).
 
@@ -13,11 +13,14 @@ export type StoreChat = {
 };
 // what a meeting chat's series is read by (callTimes.ts meetingOn): no join link, no people leave the page
 export type StoreMeeting = { startTime?: string; endTime?: string; isCancelled?: boolean; eventType?: string; endDate?: string; patternType?: string; interval?: number; days?: string[] };
-export type StoreMessage = { id: string; at: number; author: string; from: string; mine: boolean; text: string; replyTo?: string; quote?: string; images: string[] };
+// links: the message's own <a href> (http(s)) with their words; files: its attachments, name and https address — both only
+// with rich (the nest): every other reader keeps today's messages, and nothing new runs for them
+export type StoreMessage = { id: string; at: number; author: string; from: string; mine: boolean; text: string; replyTo?: string; quote?: string; images: string[];
+  links?: { url: string; text: string }[]; files?: { name: string; url: string }[] };
 export type StoreActivity = { id: string; type: string; subtype: string; at: number; thread: string; author: string; text: string };
 export type StoreArg =
   | { op: 'conversations'; manager?: string }
-  | { op: 'messages'; suffix: string; id: string; since: number; max: number }
+  | { op: 'messages'; suffix: string; id: string; since: number; max: number; rich?: boolean }
   | { op: 'activity'; suffix: string; max: number }
   | { op: 'calls'; suffix: string; id: string; since: number }
   | { op: 'callHistory'; suffix: string };
@@ -74,6 +77,17 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
   const QUOTE = /<blockquote\b[^>]*itemtype="[^"]*schema\.skype\.com\/Reply"[^>]*>([\s\S]*?)<\/blockquote>/i;
   const pictures = (html: string) => [...(html || '').matchAll(/<img\b[^>]*>/gi)].map(([tag]) => ({ tag, src: decode(/\bsrc="([^"]+)"/i.exec(tag)?.[1] ?? '') }))
     .filter(p => p.src && !/\/emoticons\//.test(p.src) && !/itemtype="[^"]*Emoji/i.test(p.tag)).map(p => p.src);
+  const anchors = (html: string) => [...html.matchAll(/<a\b[^>]*\bhref=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)]
+    .map(([, , href, inner]) => ({ url: decode(href), text: text(inner) })).filter(l => /^https?:\/\//i.test(l.url));
+  // a message's attachments (seen 2026-12-11, Teams 26304): properties.files, a JSON string of { fileName, title, objectUrl,
+  // fileInfo: { shareUrl, … } }; the sharing link opens in Office's viewer, the file's own address may download it
+  const attached = (m: any): { name: string; url: string }[] => {
+    try {
+      const raw = m.properties?.files, list = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      return (Array.isArray(list) ? list : []).map((f: any) => ({ name: flat(String(f?.fileName || f?.title || '')),
+        url: String(f?.fileInfo?.shareUrl || f?.shareUrl || f?.objectUrl || '') })).filter(f => f.name && /^https:\/\//i.test(f.url));
+    } catch { return []; }
+  };
   const SYSTEM = /^(ThreadActivity|Event)\//;
 
   if (arg.op === 'conversations') {
@@ -127,7 +141,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
       .map((m): StoreCallEvent => ({ at: Number(m.originalArrivalTime) || Number(m.id) || 0, ended: /^\s*<ended\b/.test(String(m.content ?? '')) }))
       .filter(e => e.at >= arg.since).sort((a, b) => a.at - b.at);
     const times = all.map(m => Number(m.originalArrivalTime) || Number(m.id) || 0).filter(Boolean);
-    const msgs = all.filter(m => !SYSTEM.test(m.messageType ?? '') && !m.deletionInfo && (m.content ?? '') !== '')
+    const msgs = all.filter(m => !SYSTEM.test(m.messageType ?? '') && !m.deletionInfo && ((m.content ?? '') !== '' || (!!arg.rich && attached(m).length > 0)))
       .map((m): StoreMessage => {
         const html = String(m.content ?? ''), box = QUOTE.exec(html)?.[1];
         // "Reply with quote": the quoted author (itemprop="mri", else the first strong) and the quoted text (itemprop="preview")
@@ -137,7 +151,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
         };
         const rest = html.replace(QUOTE, '');
         return { id: String(m.id), at: Number(m.originalArrivalTime) || Number(m.id), author: String(m.imDisplayName ?? ''), from: String(m.creator ?? ''),
-          mine: !!m.isSentByCurrentUser, text: text(rest), ...quote, images: pictures(rest) };
+          mine: !!m.isSentByCurrentUser, text: text(rest), ...quote, images: pictures(rest), ...(arg.rich ? { links: anchors(rest), files: attached(m) } : {}) };
       })
       .filter(m => m.id) // a file or a card alone has no text: kept, as the screen keeps it (the user's own one counts as theirs)
       .sort((a, b) => a.at - b.at);

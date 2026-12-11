@@ -254,5 +254,11 @@
     "from": "01.12"
   },
   "answer": "Олена чекає відповіді щодо звіту до обіду.",
-  "summaryLast": {}
+  "summaryLast": {},
+  "nest": [
+    { "kind": "task", "label": "DEMO-12", "url": "", "n": 3, "chat": "Команда продажу", "at": 1796464800000, "author": "Олена Приклад", "mine": false },
+    { "kind": "file", "label": "Звіт за листопад.xlsx", "url": "https://example.sharepoint.com/sites/demo/Report.xlsx", "n": 2, "chat": "Марко (ви)", "at": 1796461200000, "author": "Марко", "mine": true },
+    { "kind": "link", "label": "Дашборд продажів", "url": "https://example.com/dash", "n": 1, "chat": "Олена Приклад", "at": 1796457600000, "author": "Олена Приклад", "mine": false },
+    { "kind": "link", "label": "https://example.com/spec", "url": "https://example.com/spec", "n": 1, "chat": "Планування релізу", "at": 1796454000000, "author": "Іван Петренко", "mine": false }
+  ]
 }

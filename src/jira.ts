@@ -7,8 +7,9 @@ import { t } from './i18n';
 import { findMarks } from './handoff';
 import { status } from './pageLoad';
 import { settingsView, settingsPage, toPanel } from './panel';
+import { WEB_LINK } from './teams';
 
-// Issue keys found in messages open in Jira; nothing else is opened from here.
+// Issue keys open in Jira, and the nest's links and files where Teams' links open; nothing else is opened from here.
 // A web page in a window of the app, with Teams' session: Microsoft 365 opens signed in, and so does Jira once signed in there.
 function webWindow(url: string) {
   const win = new BrowserWindow({ width: 1200, height: 820, icon: APP_ICON, autoHideMenuBar: true, webPreferences: { partition: 'persist:teams' } });
@@ -19,9 +20,13 @@ const jiraBase = () => settings.jiraUrl.replace(/\/+$/, '');
 handle('open:jira', (_e, key: string) => openJira(String(key)));
 function openJira(key: string) { // where the links of Teams open: here or in the browser
   if (!settings.jiraUrl || !teamsJira.JIRA_KEY.test(key)) return;
-  const url = `${jiraBase()}/browse/${key}`;
+  openLink(`${jiraBase()}/browse/${key}`);
+}
+function openLink(url: string) { // a web page only, where the links of Teams open: here or in the browser
+  if (!WEB_LINK.test(url)) return;
   if (settings.links === 'browser') void shell.openExternal(url); else webWindow(url);
 }
+handle('open:link', (_e, url: string) => openLink(String(url)));
 // A ticket's name and status beside its key in the cards, read as the user: signed in to Jira once in a window of the app,
 // its cookies stay in the app's session as in a browser. { login: true } while not signed in; null when Jira does not say.
 const jiraSeen = new Map<string, { at: number; issue: { summary: string; status: string } }>(); // 5 minutes

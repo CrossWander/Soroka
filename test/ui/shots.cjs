@@ -21,7 +21,8 @@ const PAGES = {
     result: { over: { preset: { chatId: 'c1', result: fixture.summary } } },
     talk: { over: { preset: { chatId: 'c1', period: 'q', history: [{ q: 'Що чекають від мене?', a: fixture.answer }] } } },
     calm: { over: { preset: { chatId: '!', result: { text: stub.T('sum.noneMissed'), count: 0, from: '' } } }, query: { magpie } },
-    noAi: { over: { status: { ready: false } } }, framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` } } },
+    noAi: { over: { status: { ready: false } } }, framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` },
+    nest: { over: { answers: { 'summary:nest': fixture.nest }, preset: { chatId: '#' } } }, nestNone: { over: { answers: { 'summary:nest': null }, preset: { chatId: '#' } } } } },
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const [name, page, out] = process.argv.slice(2);

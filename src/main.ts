@@ -17,7 +17,7 @@ import { startApi } from './api';
 import { toast, toastWin } from './toast';
 import { flushSession } from './session';
 import { models, usable, aiInfo, aiReady, refreshAi, handoff, checkModels, learnStyle } from './aiuse';
-import { summaryRuns, windowSummary, NONE, windowRequest, askFrom } from './summary';
+import { summaryRuns, windowSummary, NONE, windowRequest, askFrom, nest } from './summary';
 import { quickReplies } from './drafts';
 import { startTimer } from './watcher';
 import { startNetwork } from './network';
@@ -119,6 +119,7 @@ handle('models:get', () => models());
 handle('models:check', logged('models', async () => { await refreshAi(); return checkModels(); }));
 handle('summary:stop', e => summaryRuns.get(e.sender.id)?.abort());
 handle('summary:last', (_e, chatId: string) => state.summaries[String(chatId)]);
+handle('summary:nest', () => nest());
 
 // ---------- start ----------
 app.on('second-instance', showTeams);
