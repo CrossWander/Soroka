@@ -13,6 +13,11 @@ import { netBad, incomingVideo } from './netPage';
 export type Ring = { kind: 'call' | 'meeting'; title: string; message: string; buttons: { label: string; reject: boolean }[]; outline: string };
 // a button of the card that takes the call or joins the meeting (Teams' own labels, uk/ru/en): its window opens at once
 export const joins = (label: string) => /^(прийняти|приєднатися|принять|присоединиться|accept|join)/i.test(label.trim());
+// Taken or joined from Soroka's card: the call window at once (calls.ts ringAction) only when Teams took it — a live call's
+// Accept or Join, or a meeting joined (joined: Teams found its chat and its Join); a decline, a reply by message, a failed join:
+// none, and Teams' window shows the meeting chat instead
+export const earlyWindow = (o: { reject: boolean; live: boolean; meeting: boolean; label: string; joined: boolean }) =>
+  !o.reject && (o.live || o.joined) && (o.meeting || joins(o.label));
 const RING = 'tbRing';
 const TOAST = ['calling-notification', 'calling-notification-compact-layout', 'meeting-notification'].map(id => `[data-testid="${id}"]${OUT}`).join(', ');
 export async function watchRings(onChange: (ring: Ring | null) => void) {

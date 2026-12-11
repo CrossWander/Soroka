@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { handsOff, leftByHangup, endLook, joins } from '../src/teamsCalls';
+import { handsOff, leftByHangup, endLook, joins, earlyWindow } from '../src/teamsCalls';
 import { missedCalls } from '../src/storeMap';
 import type { StoreCall } from '../src/storePage';
 
@@ -72,4 +72,15 @@ test('the end of a call: the call screen, sound only, nothing', () => {
 test('the card\'s buttons that join', () => {
   for (const label of ['Прийняти', 'Прийняти з відео', 'Приєднатися', 'Принять', 'Присоединиться', 'Accept', 'Accept with video', 'Join']) expect(joins(label)).toBe(true);
   for (const label of ['Повідомлення', 'Відхилити', 'Закрити', 'Ответить сообщением', '']) expect(joins(label)).toBe(false);
+});
+
+// Taken or joined from Soroka's card: the call window at once only when Teams took it — a join that found no chat or no Join
+// button leaves Teams' window to show the meeting chat (the 5 s fallback), not a call window around the chats page (final review)
+test('earlyWindow: a live call accepted, or a meeting joined; never a join that failed, a decline or a reply by message', () => {
+  const o = { reject: false, live: false, meeting: true, label: 'Приєднатися', joined: true };
+  expect(earlyWindow(o)).toBe(true);
+  expect(earlyWindow({ ...o, joined: false })).toBe(false);
+  expect(earlyWindow({ ...o, reject: true })).toBe(false);
+  expect(earlyWindow({ ...o, live: true, meeting: false, label: 'Прийняти', joined: false })).toBe(joins('Прийняти'));
+  expect(earlyWindow({ ...o, live: true, meeting: false, label: 'Відповісти повідомленням', joined: false })).toBe(false);
 });

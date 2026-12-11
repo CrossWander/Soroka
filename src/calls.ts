@@ -63,19 +63,24 @@ async function ringAction(i: number) {
   const b = r?.buttons[i];
   if (!r || !b) return closeRing();
   if (!b.reject) took = { title: r.title, at: Date.now() };
+  let joined = false;
   try {
     if (r.live) await teamsCalls.ringClick(i); // not through serial(): a call cannot wait for a summary that reads history
     // the meeting card: its chat opened by id and Teams' Join pressed there; keepLeft: that chat is not where the user was,
     // so the chats window does not come back to it after the call
-    else if (r.chatId) { if (!b.reject) { log('meeting card: join'); await serial(() => teams.keepLeft(() => teamsCalls.joinById(r.chatId!))); } }
-    else if (!b.reject) await serial(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
+    else if (r.chatId) { if (!b.reject) { log('meeting card: join'); joined = await serial(() => teams.keepLeft(() => teamsCalls.joinById(r.chatId!))); } }
+    else if (!b.reject) joined = await serial(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
   } catch (e) { showTeams(); throw e; } // the card stays and says why; Teams' own buttons are in its window
 
   // Taken or joined here: the call window at once, Teams joining in it, not when its call screen shows (a meeting started in
   // a group chat came ~10 s on as Teams' plate over the chat, the chats window shown meanwhile: 2026-12-10). Another button
   // (a reply by message): Teams' window, if no call window came in 5 s.
-  if (!b.reject && !callWin && (r.chatId || teamsCalls.joins(b.label))) void popOutCall(`card: ${r.kind}`, true).catch(e => log('call:', errorText(e)));
-  else if (!b.reject) setTimeout(() => { if (!callWin) showTeams(); }, 5000);
+  if (!callWin && teamsCalls.earlyWindow({ reject: !!b.reject, live: r.live, meeting: !!r.chatId, label: b.label, joined }))
+    void popOutCall(`card: ${r.kind}`, true).catch(e => log('call:', errorText(e)));
+  else if (!b.reject) {
+    if (!r.live && !joined) log('meeting card: join not found, Teams\' window instead'); // it shows the meeting chat
+    setTimeout(() => { if (!callWin) showTeams(); }, 5000);
+  }
   closeRing();
 }
 
