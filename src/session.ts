@@ -8,6 +8,7 @@ import { TEAMS_PAGE, DESKTOP_LINK } from './teams';
 import { pickShare } from './calls';
 import { teamsPage, teamsWin } from './teamsWindow';
 import { t } from './i18n';
+import { failPage } from './failPage';
 
 export function teamsSession() {
   const ses = session.fromPartition('persist:teams');
@@ -146,6 +147,14 @@ app.on('web-contents-created', (_e, wc) => {
   wc.setWindowOpenHandler(openWindow);
   wc.on('context-menu', (_e, p) => editMenu(wc, p));
   wc.on('will-prevent-unload', e => e.preventDefault());
+  // A web page that did not load (no network, a site of the company's network without VPN) gets an error page of its own
+  // (failPage.ts): Electron draws none, the window stayed white. Not the Teams page, its sign-in included (pageLoad.ts
+  // reloads it), nor Teams' own windows or the app's pages; a load cut short (-3: another load, a download) is no failure.
+  wc.on('did-fail-load', (_e, code, text, url, mainFrame) => {
+    if (!mainFrame || code === -3 || wc === teamsPage || !/^https?:\/\//.test(url) || TEAMS_PAGE.test(url)) return;
+    log(`web page: ${URL.parse(url)?.host || '?'} did not load: ${text} (${code})`);
+    void wc.loadURL(failPage(url, text, { title: t('web.failTitle'), hint: t('web.failHint'), retry: t('web.retry') })).catch(() => {});
+  });
   wc.on('will-navigate', (e, url) => {
     if (!ownPage(wc.getURL()) || ownPage(url)) return;
     e.preventDefault();
