@@ -35,7 +35,8 @@ const sealed = (m: string) => ai.SEALED.includes(ai.providerOf(m)) && !aiInfo.fi
 const standIn = (m: string) => sealed(m) && ai.providerOf(m) !== 'ollama';
 // The model the user chose for this, or the first one ready while that one is not (its AI signed out or past its limit);
 // another AI takes over only when it has no tools. auto: the app asks on its own, not on the user's click — an AI without tools only.
-export const modelFor = (key: 'draftModel' | 'summaryModel', auto = false) => {
+export type ModelKey = 'draftModel' | 'summaryModel' | 'triageModel';
+export const modelFor = (key: ModelKey, auto = false) => {
   const ok = usable().filter(m => !auto || sealed(m)), choice = ok.includes(settings[key]) ? settings[key] : ok.find(m => !auto || standIn(m)) ?? '';
   return free(choice) ? choice : ok.find(m => free(m) && (standIn(m) || ai.providerOf(m) === ai.providerOf(choice))) ?? choice;
 };
@@ -161,8 +162,8 @@ export async function handoff(req: Request, key: 'draftModel' | 'summaryModel') 
 }
 
 // One answer for this purpose. When its AI is past its limit or signed out, the next AI ready answers the same request
-// (one without tools: modelFor). auto: the app asks on its own (drafts mode, "AI sorts"), not on the user's click.
-export async function askAi(req: Request, key: 'draftModel' | 'summaryModel', signal?: AbortSignal, auto = false) {
+// (one without tools: modelFor). auto: the app asks on its own (drafts mode, "AI marks…"), not on the user's click.
+export async function askAi(req: Request, key: ModelKey, signal?: AbortSignal, auto = false) {
   const name = (m: string) => aiInfo.find(i => i.id === ai.providerOf(m))?.name ?? m;
   for (const tried = new Set<string>(); ;) {
     const model = modelFor(key, auto);
@@ -206,7 +207,7 @@ export async function checkModels(ids = aiInfo.filter(i => i.ready).map(i => i.i
   state.models = { ...Object.fromEntries(Object.entries(state.models).filter(([m]) => !ids.includes(ai.providerOf(m)))), ...found };
   saveState();
   const family = (id: string) => id.startsWith('claude:') && id.split('-')[1];
-  const moved = (['draftModel', 'summaryModel'] as const).filter(k => ids.includes(ai.providerOf(settings[k])) && !(settings[k] in found))
+  const moved = (['draftModel', 'summaryModel', 'triageModel'] as const).filter(k => ids.includes(ai.providerOf(settings[k])) && !(settings[k] in found))
     .map(k => [k, Object.keys(found).find(m => found[m] === 'ok' && family(m) && family(m) === family(settings[k]))]).filter(([, m]) => m);
   if (moved.length) updateSettings(Object.fromEntries(moved));
   return models();

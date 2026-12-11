@@ -14,7 +14,7 @@ describe('settings schema', () => {
       wakeMode: 'notify', draftModel: 'claude:claude-haiku-5-5', summaryModel: 'claude:claude-opus-5-5',
       label: true, autostart: false, summaryBackground: true, style: '', language: '',
       onlyFrom: '', keywords: '', quietFrom: '', quietTo: '', digestAt: '', jiraUrl: '',
-      muteFrom: '', groups: false, quietDnd: true, tones: '', remindAfter: '240', followUpAfter: '240', quickReplies: '', triage: false, links: '', officeMenu: true, activity: true, theme: '', aiSkip: '', webChat: '', aiOff: false,
+      muteFrom: '', groups: false, quietDnd: true, tones: '', remindAfter: '240', followUpAfter: '240', quickReplies: '', triage: false, triageModel: 'claude:claude-haiku-5-5', links: '', officeMenu: true, activity: true, theme: '', aiSkip: '', webChat: '', aiOff: false,
       agent: '', projectDir: '', projectAsk: false, handoffKeep: '24', fullScreen: 'urgent', presence: '',
       presenceDays: [1, 2, 3, 4, 5],
       statusWindows: [{ days: [1, 2, 3, 4, 5], from: '13:00', to: '14:00', status: '' }, { days: [1, 2, 3, 4, 5], from: '19:00', to: '09:00', status: '' }],

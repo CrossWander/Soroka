@@ -35,6 +35,7 @@ module.exports = {
     group: { over: at(card(GROUP.slice(2), { agent: true, marks: ['ray'] })) },
     earlier: { over: at(card(GROUP, { brief: true })) },
     all: { over: at(card(GROUP, { brief: true })), act: click('#talk > .link') },
+    marked: { over: at(card([msg('Дякую, отримала!')], { noAnswer: true })) },
     cut: { over: at(card([msg('Подивись, будь ласка, задачу з датами релізу і скажи, чи встигаємо ми до п’ятниці…'), msg('ок')])) },
     brief: { over: at(card(GROUP.slice(0, 4), { brief: true }), { answers: { 'draft:brief': { text: 'Олена бере реліз після обіду, Іван пропонує 14:00 і кличе вас.', msgs: GROUP.slice(0, 4) } } }),
       act: click('#brief') },

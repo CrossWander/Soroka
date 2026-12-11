@@ -19,11 +19,12 @@ import Agent from './rows/Agent.vue';
 import ProjectDir from './rows/ProjectDir.vue';
 import TeamsState from './rows/TeamsState.vue';
 import SelfCheck from './rows/SelfCheck.vue';
+import Triage from './rows/Triage.vue';
 import Keys from './rows/Keys.vue';
 import StatusSchedule from './rows/StatusSchedule.vue';
 import Presence from './rows/Presence.vue';
 
-const CUSTOM: Record<Custom, Component> = { jiraToken: JiraToken, notifyTest: NotifyTest, quietHours: QuietHours, style: Style, aiPrograms: AiPrograms,
+const CUSTOM: Record<Custom, Component> = { triage: Triage, jiraToken: JiraToken, notifyTest: NotifyTest, quietHours: QuietHours, style: Style, aiPrograms: AiPrograms,
   modelsCheck: ModelsCheck, agent: Agent, projectDir: ProjectDir, teamsState: TeamsState, selfCheck: SelfCheck, keys: Keys, statusSchedule: StatusSchedule, presence: Presence };
 
 const at = new URLSearchParams(location.search).get('at');

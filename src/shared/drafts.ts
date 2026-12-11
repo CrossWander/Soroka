@@ -8,14 +8,15 @@
 // makes any but improve an incoming card.
 // remindAt: snoozed until then; reminded: the "still waiting for your answer" reminder went out; answered: the user replied
 // in Teams itself; read: read it there
-// urgent: an @mention or a keyword hit, never held back; held: "AI sorts" found it waits for nothing from the user
+// urgent: an @mention or a keyword hit, never sorted; triage: "AI marks…" sorted it on that day (toDateString), answer false:
+// it waits for nothing from the user (the mark)
 // hushed: came in quiet hours, announced when they end; preview: the chat's last message when a card made by request was
 // first seen in the list (a new one of the user's own closes the card)
 // kept: `text` is the user's own, typed in a card or in "Replies" (draft:keep): it stays over the chat's next message and goes
 // without the AI label
 export type Draft = { chatId: string; title: string; note: string; last: string; text: string; variants?: string[]; busy?: boolean; error?: string;
   context?: string[]; kind: 'incoming' | 'fyi' | 'request' | 'improve' | 'nudge'; status: 'pending' | 'sent' | 'rejected' | 'answered' | 'read'; at: number;
-  remindAt?: number; reminded?: boolean; urgent?: boolean; held?: boolean; hushed?: boolean; preview?: string; msgs?: Msg[]; kept?: boolean;
+  remindAt?: number; reminded?: boolean; urgent?: boolean; triage?: { day: string; answer: boolean }; hushed?: boolean; preview?: string; msgs?: Msg[]; kept?: boolean;
   from?: 'ai'; back?: boolean; failed?: boolean; ready?: number; opened?: boolean };
 // from: an AI session's draft (POST /draft); back: came back by a reminder (its snooze ended, or "still no answer");
 // failed: its send failed; ready: when a result the user asked for (variants, improved text) came, or failed (src/badge.ts)

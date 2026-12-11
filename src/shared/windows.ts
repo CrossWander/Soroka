@@ -20,7 +20,8 @@ export type MiniAct = 'mic' | 'video' | 'hand' | 'roster' | 'leave' | 'fold' | '
 // The message card as main sends it (src/toast.ts toast()). reply: a message card (its draft n): the AI's variants made
 // already, the quick replies, the chat's messages, whether «In brief» and the agent are offered, what the messages carry
 // (marks); stack: a channel's mentions (key: 'chan:' + the channel); actions: its buttons' labels; life: ms on screen, 0 a
-// question that waits for the user; full: the whole message, lines kept; sample: the guide's example card
+// question that waits for the user; full: the whole message, lines kept; sample: the guide's example card; reply.noAnswer:
+// "AI marks…" found it waits for nothing (the grey mark, 4 s)
 export type ToastView = { title: string; message: string; hint?: string; tone?: 'accent' | 'error'; full?: boolean; sample?: boolean;
-  reply?: { n: string; variants: string[]; ai: boolean; quick: string[]; msgs: Msg[]; brief: boolean; agent: boolean; marks: string[] };
+  reply?: { n: string; variants: string[]; ai: boolean; quick: string[]; msgs: Msg[]; brief: boolean; agent: boolean; marks: string[]; noAnswer?: boolean };
   stack?: { key: string; msgs: Msg[] }; actions: string[]; icon: string; life: number; closeLabel: string };

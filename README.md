@@ -25,7 +25,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - Cards for personal messages, @mentions and keywords, also in group chats; "Every message in group chats" brings all of a group's. Mentions in channels come from Teams' Activity feed.
 - Filters: «Only from», «Never from», quiet hours and «Quiet for an hour» in the tray menu. Messages that arrive while it is quiet are announced when the quiet ends; calls always come.
 - Reminders. A message that is still unanswered comes back after a set time, and a question of yours that got no reply can be followed up in one click.
-- Optionally, the AI sorts incoming messages. What needs you comes at once; the rest comes as one card an hour.
+- Optionally, the AI marks what needs no answer: such a card leaves sooner and sits at the bottom of «Replies». Every card still comes at once.
 - Soroka's cards stand in for Teams' own pop-ups, for calls and meetings too. Important cards (a personal message, a mention of you) come with one soft tap, at most once a minute; Settings → Notifications → «Card sound»: important only, every card or none.
 
 **Replying from a card**

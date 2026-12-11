@@ -22,6 +22,7 @@
     "followUpAfter": "240",
     "quickReplies": "",
     "triage": false,
+    "triageModel": "claude:claude-haiku-5-5",
     "links": "",
     "officeMenu": true,
     "activity": true,

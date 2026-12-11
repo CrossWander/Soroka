@@ -10,8 +10,10 @@ export type Frame = { top: number; right: number }; // the window-top band: its 
 // AI of ai.SEALED that may have a tool on after all — it answers on a click only
 export type AiInfo = { id: string; name: string; path?: string; version?: string; loggedIn?: boolean; plan?: string; expiresAt?: string;
   api?: boolean; error?: string; tools?: boolean; ready: boolean };
+// "AI marks…"'s count under its setting (triage.ts trial): on day, judged sorted, marked of them, answered of the marked anyway
+export type Trial = { day: string; judged: number; marked: number; answered: number };
 export type Status = { teams: string; ai: AiInfo[]; ready: boolean; aiOff: boolean; quick: string[]; version: string;
-  check: Record<string, boolean | null>; spent: number };
+  check: Record<string, boolean | null>; spent: number; triage: Trial | null };
 
 export interface Invoke {
   'i18n:get': () => { lang: string; locale: string; name: string; strings: Record<string, string> };
@@ -92,7 +94,7 @@ export interface Events {
   frame: Frame;
   drafts: unknown; // the cards changed: the panel asks again
   'summary:preset': Preset;
-  toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string };
+  toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string }; 'toast:mark': { n: string };
   strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState;
 }
 export type Channel = keyof Invoke;

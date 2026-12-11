@@ -6,7 +6,7 @@ import { onMounted, ref, watch } from 'vue';
 import { t } from '../shared/i18n';
 import Messages from './Messages.vue';
 import Reply from './Reply.vue';
-import { act, arm, attach, away, enter, first, fit, going, hint, leave, n, say, shown, view } from './card';
+import { act, arm, attach, away, enter, first, fit, going, hint, leave, n, noAnswer, say, shown, view } from './card';
 
 const card = ref<HTMLElement>();
 onMounted(() => attach(card.value!));
@@ -38,7 +38,7 @@ function explainEnter(e: KeyboardEvent) {
     @mouseleave="away">
     <div>
       <!-- the magpie, small, before the title: the card is Soroka's -->
-      <div class="top"><img id="icon" alt="" :src="view?.icon"><div id="title" :class="['title', view?.tone]">{{ view?.title }}</div></div>
+      <div class="top"><img id="icon" alt="" :src="view?.icon"><div id="title" :class="['title', view?.tone]">{{ view?.title }}</div><span id="mark" class="mark" :hidden="!noAnswer">{{ t('card.noAnswer') }}</span></div>
       <Messages />
       <div id="hint" :class="['hint', { error: hint.error }]">{{ hint.text }}</div>
     </div>

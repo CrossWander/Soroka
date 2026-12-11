@@ -29,6 +29,7 @@ export const sum = shallowRef<{ head: string; text: string; talk?: Talk } | null
 export const marks = shallowRef<string[]>([]);
 export const askOpen = ref(false), askField = ref('');
 export const replyOpen = ref(false), field = ref(''), reacted = ref(false), aiSpin = ref(false), sendSpin = ref(false);
+export const noAnswer = ref(false); // "AI marks…": the message waits for nothing from the user (the grey mark)
 // the reply being written: the AI's variants (✨ and the opened field take the next one), whether it is going out
 export const draft = { variants: [] as string[], next: 0, sending: false };
 export const nextVariant = () => draft.variants[draft.next++ % draft.variants.length];
@@ -47,11 +48,14 @@ export const focus = (id: 'field' | 'ask-field') => cardEl?.querySelector<HTMLIn
 
 // ---- the timers ----
 // life 0: a question to the user, the card waits for the answer; waiting: for what the user asked in it (whole texts, in brief)
-let life = 4000, timer: ReturnType<typeof setTimeout> | undefined, leaving: typeof timer, idle: typeof timer;
+// short: "AI marks…" marked it while it was up (life itself is never lowered by it); armedAt: when its timer last started
+let life = 4000, armedAt = 0, short = false, timer: ReturnType<typeof setTimeout> | undefined, leaving: typeof timer, idle: typeof timer;
 let replying = false, keys = false, waiting = false;
 export const lifeAtLeast = (ms: number) => { life = Math.max(life, ms); };
 export const hold = () => clearTimeout(timer);
-export const arm = () => { clearTimeout(timer); if (!replying && !waiting && life) timer = setTimeout(leave, life); };
+// "AI marks…": 4 s once marked up, never longer than its own life; not once the user reacted to it (its 10 s stay)
+const lifeNow = () => (short && !reacted.value ? Math.min(life, 4000) : life);
+export const arm = () => { clearTimeout(timer); if (!replying && !waiting && life) { armedAt = Date.now(); timer = setTimeout(leave, lifeNow()); } };
 // A card left with the reply field open: after 2 minutes without a key, what is typed waits in "Replies" and the card goes,
 // so the cards after it come. Not while the user waits on what they asked in the card: it holds the card (request()).
 export function stillHere() {
@@ -138,6 +142,7 @@ function onToast(v: ToastView) {
   hint.value = { text: v.hint || '', error: false };
   draft.variants = v.reply?.variants ?? []; draft.next = 0; draft.sending = false; replying = false; keys = false; clearTimeout(idle);
   replyOpen.value = !!v.sample; menu.value = ''; field.value = ''; reacted.value = false; marks.value = v.reply?.marks ?? [];
+  noAnswer.value = !!v.reply?.noAnswer; short = false;
   life = v.life;
   shown.value = false; going.value = false; // App.vue fits the window to it, slides it up and arms it
 }
@@ -151,6 +156,7 @@ function onMsgs(v: { n: string; msgs: Msg[]; marks: string[] }) {
   sum.value = reading;
   marks.value = v.marks;
   draft.variants = []; draft.next = 0;
+  noAnswer.value = false; short = false; // the newer message is not sorted: the mark goes, the card's own life comes back
   if (hovered()) void invoke('toast:hold'); // the app set its minute again: still being read
   void fit();
   if (!replying && !menu.value && !hovered()) arm();
@@ -162,8 +168,21 @@ function onVariants(v: { n: string; variants: string[]; error?: string }) {
   void say(v.error || t('toast.replyReady'), !!v.error);
   if (replyOpen.value && !field.value && draft.variants.length) field.value = nextVariant();
 }
+// "AI marks…": the verdict came while the card is up. It leaves 4 s after it, or sooner if its own life ends sooner; held (the
+// mouse, the field, a menu, a request) it gets its 4 s once let go (arm). Reacted to, it keeps its own life (lifeNow).
+// A question to the user (life 0) is not marked away.
+function onMark(v: { n: string }) {
+  if (v.n !== n.value || going.value) return;
+  noAnswer.value = true;
+  if (!life) return;
+  short = true;
+  if (replying || waiting || menu.value || hovered() || reacted.value) return;
+  clearTimeout(timer);
+  timer = setTimeout(leave, Math.max(0, Math.min(4000, life - (Date.now() - armedAt))));
+}
 // in the order they came, once the texts are in: a card's next messages never come before the card
 const inOrder = <P>(fn: (payload: P) => void) => (payload: P) => void ready.then(() => fn(payload));
 on('toast', inOrder(onToast));
 on('toast:msgs', inOrder(onMsgs));
 on('toast:variants', inOrder(onVariants));
+on('toast:mark', inOrder(onMark));

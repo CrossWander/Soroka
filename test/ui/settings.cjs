@@ -8,6 +8,15 @@ const type = (name, text) => typeIn(`[name="${name}"]`, text);
 const unfold = async name => { await js(`__find(${JSON.stringify(T(name))}).click()`); await sleep(150); }; // a folded row (Fold.vue) opened by its name
 
 return {
+  async triage() {
+    const day = 'Fri Dec 04 2026', count = { day, judged: 50, marked: 34, answered: 2 };
+    await load('notify', { settings: { triage: true }, status: { triage: count } });
+    const label = await js(`new Date(${JSON.stringify(day)}).toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'numeric' })`);
+    const line = T('set.triageTrial', { day: label, n: 34, m: 50, k: 2 });
+    const on = [await shown(line), await js(`!!document.querySelector('[name="triageModel"]')?.checkVisibility()`), await shown(T('set.triageModel'))];
+    await load('notify', { status: { triage: count } }); // the switch off
+    check('triage: the last day\'s count under the switch while it is on; its own model below', on.every(Boolean) && !(await shown(line)), JSON.stringify({ on, line }));
+  },
   async save() {
     await load();
     await js(`(e => { e.value = 'dark'; e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="theme"]'))`);

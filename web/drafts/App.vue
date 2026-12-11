@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The panel's "Replies" tab: the cards waiting, refreshed whenever the app says they changed (the drafts event); a card per
 // number, kept and updated in place (DraftCard), so what is typed in one stays.
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { invoke, on } from '../shared/bridge';
 import { t } from '../shared/i18n';
 import PanelHead from '../shared/PanelHead.vue';
@@ -18,10 +18,15 @@ async function render() {
 }
 on('drafts', render);
 void render();
+// "AI marks…": at the bottom, under their own line; a card holding the user's own text stays where it is (a card moved loses
+// the focus of the field being typed in)
+const marked = (d: Card) => d.triage?.answer === false && !d.kept;
+const list = computed(() => [...(cards.value ?? [])].sort((a, b) => Number(marked(a)) - Number(marked(b))));
+const firstMarked = computed(() => list.value.find(marked)?.n);
 </script>
 
 <template>
   <PanelHead tab="drafts" />
   <p class="hint">{{ t('drafts.hint') }}</p>
-  <div id="list"><p class="empty" id="empty" :hidden="!cards || cards.length > 0"><img v-if="magpie" class="magpie" :src="magpie" alt=""><b>{{ t('teams.pickTitle') }}</b>{{ t('drafts.empty') }}</p><DraftCard v-for="d in cards ?? []" :key="d.n" :d="d" :ready="ready" :ai-off="aiOff" :phrases="quick" :jira-url="props.jiraUrl" /></div>
+  <div id="list"><p class="empty" id="empty" :hidden="!cards || cards.length > 0"><img v-if="magpie" class="magpie" :src="magpie" alt=""><b>{{ t('teams.pickTitle') }}</b>{{ t('drafts.empty') }}</p><template v-for="d in list" :key="d.n"><p v-if="d.n === firstMarked" id="marked" class="group">{{ t('card.noAnswer') }}</p><DraftCard :d="d" :ready="ready" :ai-off="aiOff" :phrases="quick" :jira-url="props.jiraUrl" /></template></div>
 </template>

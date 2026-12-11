@@ -6,7 +6,7 @@ import type { ScalarKey } from '../../src/shared/settings';
 
 // rows of several elements: an attribute given to them is dropped, so they cannot be hidden (ai)
 type Multi = 'aiPrograms' | 'selfCheck' | 'keys';
-export type Custom = Multi | 'jiraToken' | 'notifyTest' | 'quietHours' | 'style' | 'modelsCheck' | 'agent' | 'projectDir' | 'teamsState' | 'statusSchedule' | 'presence';
+export type Custom = Multi | 'jiraToken' | 'notifyTest' | 'quietHours' | 'style' | 'modelsCheck' | 'agent' | 'projectDir' | 'teamsState' | 'statusSchedule' | 'presence' | 'triage';
 export type SectionRow = ScalarKey | { custom: Exclude<Custom, Multi>; ai?: 'ready' | 'on' } | { custom: Multi; ai?: never };
 export type Group = { title?: string; rows: SectionRow[] };
 export const SECTIONS: { id: string; title: string; intro?: string; groups: Group[] }[] = [
@@ -17,7 +17,7 @@ export const SECTIONS: { id: string; title: string; intro?: string; groups: Grou
     { title: 'set.grp.from', rows: ['onlyFrom', 'muteFrom', 'groups', 'activity', 'keywords'] },
     { title: 'set.grp.when', rows: [{ custom: 'quietHours' }, 'quietDnd', 'fullScreen'] },
     { title: 'set.sec.remind', rows: ['remindAfter', 'followUpAfter'] },
-    { title: 'set.sec.ai', rows: ['triage'] }] },
+    { title: 'set.sec.ai', rows: [{ custom: 'triage' }, 'triageModel'] }] },
   { id: 'calls', title: 'set.sec.calls', groups: [{ rows: ['poorNetVideo', 'meetingCard'] }] },
   { id: 'replies', title: 'set.sec.replies', groups: [{ rows: ['wakeMode', 'quickReplies'] }, { title: 'set.grp.writes', rows: [{ custom: 'style' }, 'tones', 'label'] }] },
   { id: 'summary', title: 'set.sec.summary', groups: [{ rows: ['digestAt', 'summaryBackground'] }] },

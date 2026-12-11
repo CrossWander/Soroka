@@ -15,6 +15,15 @@ const loaded = sel => `(i => !!i && i.checkVisibility() && i.complete && i.natur
 const set = (k, v) => js(`__stub.set(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
 
 return {
+  async marked() {
+    const mark = { triage: { day: 'Fri Dec 04 2026', answer: false } };
+    const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...mark } : d.n === '2' ? { ...d, ...mark, text: 'Гляну ввечері', kept: true } : d));
+    await load(undefined, { drafts });
+    const order = await js(`[...document.querySelectorAll('#list > article, #list > p.group')].map(e => e.tagName === 'P' ? e.textContent : e.querySelector('.note span').textContent)`);
+    const want = [...fixture.drafts.filter(d => d.n !== '1').map(d => d.note), T('card.noAnswer'), fixture.drafts[0].note];
+    check('marked: the cards marked «No answer needed» at the bottom, under their own line; one holding the user\'s own text stays in place',
+      JSON.stringify(order) === JSON.stringify(want), JSON.stringify(order));
+  },
   async head() {
     await load();
     const tabs = await js(`[...document.querySelectorAll('[role="tab"]')].map(b => [b.firstChild.textContent.trim(), b.getAttribute('aria-selected')])`);

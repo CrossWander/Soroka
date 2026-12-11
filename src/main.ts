@@ -18,7 +18,8 @@ import { toast, toastWin } from './toast';
 import { flushSession } from './session';
 import { models, usable, aiInfo, aiReady, refreshAi, handoff, checkModels, learnStyle } from './aiuse';
 import { summaryRuns, windowSummary, NONE, windowRequest, askFrom, nest } from './summary';
-import { quickReplies } from './drafts';
+import { quickReplies, draftsChanged } from './drafts';
+import { trial, unmark } from './triage';
 import { startTimer } from './watcher';
 import { startNetwork } from './network';
 import { refreshTray, startTray, watchQuiet } from './tray';
@@ -47,6 +48,7 @@ export function updateSettings(input: Record<string, unknown>) {
   if (settings.autostart !== old.autostart) applyAutostart();
   if (settings.theme !== old.theme) void applyTheme();
   if (settings.aiOff !== old.aiOff) void refreshAi();
+  if (old.triage && !settings.triage && unmark(Object.values(state.drafts), Date.now())) draftsChanged(); // switched off, it brings everything back
   if (settings.officeMenu !== old.officeMenu) void applyOfficeMenu();
   if (settings.micKey !== old.micKey || settings.cameraKey !== old.cameraKey) callKeys(); // a call going on holds the new ones at once
   if (settings.jiraUrl !== old.jiraUrl) { // the chats' links, and the panel's cards, which read the address when they open
@@ -99,7 +101,7 @@ handle('settings:get', () => settings);
 handle('i18n:get', () => ({ ...i18n.current(), strings: i18n.table() }));
 handle('settings:set', (_e, input) => updateSettings(input));
 handle('status:get', () => ({ teams: status, ai: aiInfo, ready: aiReady(), aiOff: settings.aiOff, quick: quickReplies(), version: app.getVersion(), check: teamsCheck,
-  spent: state.spent.day === new Date().toDateString() ? state.spent.tokens : 0 }));
+  spent: state.spent.day === new Date().toDateString() ? state.spent.tokens : 0, triage: trial(Object.values(state.drafts), new Date().toDateString()) }));
 handle('ai:login', (_e, id: string) => ai.login(String(id)));
 handle('ai:install', (_e, id: string) => { const url = ai.installPage(String(id)); if (url) void shell.openExternal(url); }); // only the pages in the registry
 handle('teams:check', () => checkTeams(false));

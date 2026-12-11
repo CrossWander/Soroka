@@ -98,6 +98,9 @@ for (const d of Object.values(state.drafts) as (Draft & Partial<Record<'incoming
   d.kind = d.improve ? 'improve' : d.incoming ? (d.fyi ? 'fyi' : 'incoming') : d.nudge ? 'nudge' : 'request';
   delete d.incoming; delete d.fyi; delete d.improve; delete d.nudge;
 }
+// cards the old "AI sorts" held back: the hourly round-up is gone, so those still waiting come as the "while it was quiet" card
+// (watcher.ts remind)
+for (const d of Object.values(state.drafts) as (Draft & { held?: boolean })[]) if (d.held) { delete d.held; if (d.status === 'pending') d.hushed = true; }
 // the state stays small: handled cards a week, the last message seen of the 300 latest chats
 for (const [n, d] of Object.entries(state.drafts)) if (d.status !== 'pending' && Date.now() - d.at > 7 * 86_400_000) delete state.drafts[n];
 state.seen = Object.fromEntries(Object.entries(state.seen).slice(-300));

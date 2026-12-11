@@ -14,6 +14,8 @@ body { display: flex; flex-direction: column; justify-content: flex-end; }
 .card.leaving { transition-duration: .22s; transition-timing-function: cubic-bezier(.55,.055,.675,.19); }
 .top { display: flex; align-items: center; gap: 6px; } /* the magpie, small, before the title: the card is Soroka's */
 .top img { width: 16px; height: 16px; flex: none; }
+.mark { margin-left: auto; flex: none; color: var(--muted); background: var(--btn); font-size: 11px; border-radius: 8px; padding: 0 7px; } /* "AI marks…": grey, at the end of the title row */
+.mark[hidden] { display: none; }
 .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .title.accent { color: var(--accent); } .title.error { color: var(--error); }
 .message { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

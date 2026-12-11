@@ -24,8 +24,9 @@ const ANSWER = { text: 'Від вас чекають підтвердження 
 const SAMPLE = { title: T('guide.sample.title'), message: T('guide.sample.text'), hint: T('guide.sample.hint'), sample: true, actions: [], icon: '', life: 10_000, closeLabel: T('toast.close'),
   reply: { n: 'sample', variants: [], ai: true, quick: [], msgs: [msg(T('guide.sample.text'))], brief: true, agent: false, marks: [] } };
 
-// the fake clock: setTimeout/clearTimeout only (a frozen Date.now would make Vue drop the second handler of one event)
-const CLOCK = `(() => { let now = 0, id = 0; const timers = new Map();
+// the fake clock: setTimeout/clearTimeout, and Date.now moved on with it — never frozen (a frozen Date.now would make Vue drop
+// the second handler of one event); the card reads it for a mark's «never past its own end»
+const CLOCK = `(() => { let now = 0, id = 0; const timers = new Map(); const real = Date.now; Date.now = () => real() + now;
   window.setTimeout = (fn, ms = 0, ...a) => { timers.set(++id, { at: now + Number(ms || 0), fn: () => fn(...a) }); return id; };
   window.clearTimeout = i => { timers.delete(i); };
   window.__tick = ms => { const end = now + ms; for (;;) { let due; for (const e of timers) if (e[1].at <= end && (!due || e[1].at < due[1].at)) due = e;
@@ -68,6 +69,79 @@ return {
     await tick(240);
     check('life: a card leaves after its life, 4 s or 10 s, sliding away, then reports hidden', before === 0 && /leaving/.test(going) && !/shown/.test(going) && after === 1
       && before10 === 0 && (await hidden()) === 1, JSON.stringify({ before, going, after, before10 }));
+  },
+  // ---- "AI marks…": the grey mark ----
+  async mark() {
+    await show(card(TWO));
+    const before = await seen('#mark');
+    await emit('toast:mark', { n: '8' });
+    await sleep(100);
+    const other = await seen('#mark');
+    await emit('toast:mark', { n: '7' });
+    await sleep(100);
+    const on = [await seen('#mark'), await text('#mark')];
+    await tick(3990);
+    const still = await hidden();
+    await tick(240);
+    const gone = await hidden();
+    await show(card(TWO, { noAnswer: true }, { life: 4000 }));
+    check('mark: «No answer needed» comes with its own card\'s verdict, and the card leaves 4 s after it; a card sorted before it came shows it at once',
+      !before && !other && same(on, [true, T('card.noAnswer')]) && still === 0 && gone === 1 && await seen('#mark'), JSON.stringify({ before, other, on, still, gone }));
+  },
+  async markHeld() {
+    const marked = async () => { await emit('toast:mark', { n: '7' }); await sleep(100); };
+    const after = async () => { await tick(3990); const soon = await hidden(); await tick(240); return [soon, await hidden()]; };
+    await show(card(TWO));
+    await hover();
+    await marked();
+    await tick(60_000);
+    const mouse = [await hidden()];
+    await unhover();
+    mouse.push(...await after());
+    await show(card(TWO));
+    await press('#more');
+    await marked();
+    await tick(60_000);
+    const menu = [await hidden()];
+    await press('#more');
+    await hover(); await unhover();
+    menu.push(...await after());
+    await show(card(TWO));
+    await press('#open');
+    await typeIn('#field', 'Так');
+    await marked();
+    await tick(60_000);
+    const field = [await hidden()];
+    await key('Escape');
+    field.push(...await after());
+    await show(card(TWO, { quick: ['Дякую!'] }, { life: 4000 }));
+    await press('[data-react="heart"]');
+    await marked();
+    await tick(9990);
+    const reacted = [await hidden()];
+    await tick(240);
+    reacted.push(await hidden());
+    await show(card(TWO));
+    await tick(8000);
+    await marked();
+    await tick(2240);
+    const late = await hidden();
+    check('markHeld: the mark on a card under the mouse, its menu or its field sets no timer, 4 s once let go; one reacted to keeps its 10 s; a mark at 8 s of 10 leaves at 10',
+      same(mouse, [0, 0, 1]) && same(menu, [0, 0, 1]) && same(field, [0, 0, 1]) && same(reacted, [0, 1]) && late === 1, JSON.stringify({ mouse, menu, field, reacted, late }));
+  },
+  async markReset() {
+    await show(card(TWO));
+    await emit('toast:mark', { n: '7' });
+    await sleep(100);
+    const was = await seen('#mark');
+    await emit('toast:msgs', { n: '7', msgs: [...TWO, msg('І ще: коли реліз?')], marks: [] });
+    await sleep(100);
+    const mark = await seen('#mark');
+    await tick(9990);
+    const before = await hidden();
+    await tick(240);
+    check('markReset: a newer message joining a marked card takes the mark off and gives the card its 10 s again', was && !mark && before === 0 && (await hidden()) === 1,
+      JSON.stringify({ was, mark, before }));
   },
   async stay() {
     await show(plain({ life: 0 }));

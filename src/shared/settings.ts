@@ -65,6 +65,8 @@ export const SCHEMA = {
   followUpAfter: choice(REMIND, '240', { name: 'set.followUp', short: 'set.followUpShort', note: 'set.followUpNote' }),
   quickReplies: text(500, { name: 'set.quick', short: 'set.quickShort', note: 'set.quickNote', ph: 'quick.default' }, { long: true }),
   triage: on(false, { name: 'set.triage', short: 'set.triageShort', note: 'set.triageNote' }, 'ready'),
+  // the model "AI marks…" asks (watcher.ts triage): a fast one will do, one word a message
+  triageModel: { ...model('claude:claude-haiku-5-5', 'set.triageModel'), text: { name: 'set.triageModel', note: 'set.triageModelNote' } },
   // where web links from Teams and the cards open: '' a window of the app, 'browser' the default browser
   links: choice([{ value: '', key: 'set.linksApp' }, { value: 'browser', key: 'set.linksBrowser' }] as const, '', { name: 'set.links', note: 'set.linksNote' }),
   // the button of Teams' Office menu (the dotted grid top left); false hides it
