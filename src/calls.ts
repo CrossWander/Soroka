@@ -8,7 +8,7 @@ import { built, handle, logged, log, errorText, serial, state, saveState, settin
 import { t } from './i18n';
 import { cardWindow, setRingCard, toast } from './toast';
 import { settledNow } from './network';
-import { callName, meetingOn, joinedLately, callStarted, keyGate } from './callTimes';
+import { callName, meetingOn, joinedLately, callStarted, keyGate, meetingCardDue } from './callTimes';
 import * as store from './store';
 import { missedCalls } from './storeMap';
 import { quiet, screenBusy } from './filters';
@@ -87,6 +87,7 @@ async function ringAction(i: number) {
 // Gone 10 minutes on, with ✕, or when the call window opens.
 // ponytail: once per occurrence in memory; a restart while the meeting goes on shows it again
 const meetingsShown = new Set<string>();
+let callEnded = 0; // when the last call window closed (meetingCardDue)
 async function meetingLook() {
   if (!settings.meetingCard || status !== 'ready' || callWin || ring) return;
   const now = Date.now();
@@ -95,6 +96,7 @@ async function meetingLook() {
     if (!o || now < o.start - 15 * 60_000 || now >= o.end || meetingsShown.has(key) || !joinedLately(c.meeting!, c.title, state.calls, now)) continue;
     const started = callStarted(await store.callsIn(c.id, o.start - 15 * 60_000) ?? []);
     if (started === undefined || callWin || ring) continue; // not yet, or a call came meanwhile
+    if (!meetingCardDue(started, callEnded)) { meetingsShown.add(key); continue; } // the user was in it: left early, or its end came late
     meetingsShown.add(key);
     const at = new Date(started).toTimeString().slice(0, 5);
     log(`meeting card: shown, started ${at}`);
@@ -253,6 +255,7 @@ async function popOutCall(what: string, early = false) { // early: from the card
   win.on('closed', () => {
     clearInterval(net); clearInterval(place);
     if (callWin === win) { callWin = null; callPage = null; log('call: window closed'); }
+    callEnded = Date.now();
     callKeys(); clearTimeout(keyShown); // callWin is gone: the keys are let go
     miniWin?.close();
     void chatsBack().catch(e => log('call: chats page:', errorText(e))); // what came during the call comes now

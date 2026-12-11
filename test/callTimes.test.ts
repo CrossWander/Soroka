@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { callsOn, callName, dayOf, meetingOn, joinedLately, callStarted, keyGate } from '../src/callTimes';
+import { callsOn, callName, dayOf, meetingOn, joinedLately, callStarted, keyGate, meetingCardDue } from '../src/callTimes';
 import type { StoreMeeting } from '../src/storePage';
 
 process.env.TZ = 'Europe/Kyiv'; // summer time is real here whatever the computer's zone
@@ -83,4 +83,15 @@ test('a meeting call goes on from its start till its end', () => {
 test('a held key presses once', () => { // a press, a second held with Windows repeating every 33 ms from 500 ms, a new press
   const press = keyGate(700);
   expect([0, ...Array.from({ length: 30 }, (_, i) => 500 + 33 * i), 3000].map(press)).toEqual([true, ...Array(30).fill(false), true]);
+});
+
+// The meeting card is for a meeting the user is not in yet: one whose call window was open after the meeting started (they
+// joined before the card, or Teams' end of it came late) brings none — it popped up right after an early leave (final review)
+test('meetingCardDue: a started meeting the user was not in; none after their call window closed past its start', () => {
+  const started = Date.UTC(2026, 11, 11, 7, 29);
+  expect(meetingCardDue(started, 0)).toBe(true);
+  expect(meetingCardDue(started, started - 3_600_000)).toBe(true); // a call an hour before
+  expect(meetingCardDue(started, started + 20 * 60_000)).toBe(false); // they were in it and left early
+  expect(meetingCardDue(started, started)).toBe(false);
+  expect(meetingCardDue(undefined, 0)).toBe(false); // not started yet
 });
