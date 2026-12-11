@@ -155,9 +155,20 @@ export const tellHidden = (hidden: boolean, why: string) => void teams.pageHidde
 // shown: how long its first frame took, when it was slow (a page read back from the page file, a stuck compositor: 2026-12-08)
 async function firstFrame() {
   const t0 = Date.now(), page = teamsPage;
+  setTimeout(() => drawn(page), 3000);
   const frame = page.executeJavaScript('new Promise(r => requestAnimationFrame(() => r(0)))').then(() => Date.now() - t0, () => -1);
   const ms = await Promise.race([frame, new Promise<number>(r => setTimeout(() => r(10_000), 10_000))]);
   if (ms >= 10_000) log('page shown: no frame in 10 s'); else if (ms > 1500) log(`page shown: its first frame after ${ms} ms`);
+}
+// and 3 s on, whether Teams is drawn in it, said only when not: the window came back dark during a call and stayed so till
+// the user's F5 (2026-12-11), its frame in time
+function drawn(page: Electron.WebContents) {
+  if (page !== teamsPage || page.isDestroyed() || !windowInUse()) return; // replaced, or hidden again meanwhile
+  void page.executeJavaScript(`({ bar: !!document.querySelector('[data-tid="app-bar-wrapper"]'), rail: !!document.querySelector('[data-tid="app-layout-area--nav"]'),
+    loading: !!document.getElementById('loading-screen')?.getClientRects().length, text: document.body?.innerText.length ?? -1,
+    state: document.readyState, vis: document.visibilityState })`).then((d: { bar: boolean; rail: boolean; loading: boolean; text: number; state: string; vis: string }) => {
+    if (!d.bar || !d.rail || d.loading || d.text < 50) log(`page shown: Teams not drawn 3 s on: bar ${d.bar}, rail ${d.rail}, loading ${d.loading}, text ${d.text}, ${d.state}, ${d.vis}`);
+  }, e => log('page shown: not readable 3 s on:', errorText(e)));
 }
 // Work in a chat the app opens itself (sending, a reaction, reading; undefined: in several): the chat open before comes back
 // after it, the window hidden or not (hidden, Teams leaves new messages there unread: pageHidden), and the launch's "on watch"
