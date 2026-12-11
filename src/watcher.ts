@@ -37,7 +37,7 @@ async function triage(n: string) {
     const lines = d.context?.length ? d.context.slice(-6) : local && card && sameNewest(local, card) ? forAi(local).map(line) : [d.last];
     const kind = verdict(await askAi(triageRequest(d.title, lines), 'triageModel', AbortSignal.timeout(60_000), true)
       .catch(e => { log('triage:', errorText(e)); return ''; }));
-    if (!kind || !settle(d, last, kind, new Date().toDateString())) return;
+    if (!kind || !settle(d, last, kind, new Date().toDateString(), settings.triage)) return;
     log(`triage: ${kind} in ${Math.round((Date.now() - at) / 1000)} s`);
     if (!d.triage!.answer) markCard(n);
     draftsChanged();

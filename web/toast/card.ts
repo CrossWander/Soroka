@@ -143,7 +143,7 @@ function onToast(v: ToastView) {
   draft.variants = v.reply?.variants ?? []; draft.next = 0; draft.sending = false; replying = false; keys = false; clearTimeout(idle);
   replyOpen.value = !!v.sample; menu.value = ''; field.value = ''; reacted.value = false; marks.value = v.reply?.marks ?? [];
   noAnswer.value = !!v.reply?.noAnswer; short = false;
-  life = v.life;
+  life = v.life; armedAt = Date.now(); // a mark before the first arm counts from now, not from 0 (gone at once)
   shown.value = false; going.value = false; // App.vue fits the window to it, slides it up and arms it
 }
 // The chat's next message, while its card is up: into the card, and the card stays on for it (not under the mouse or
@@ -157,6 +157,7 @@ function onMsgs(v: { n: string; msgs: Msg[]; marks: string[] }) {
   marks.value = v.marks;
   draft.variants = []; draft.next = 0;
   noAnswer.value = false; short = false; // the newer message is not sorted: the mark goes, the card's own life comes back
+  if (life) lifeAtLeast(10_000); // one that came marked had 4 s: a message card's 10 s
   if (hovered()) void invoke('toast:hold'); // the app set its minute again: still being read
   void fit();
   if (!replying && !menu.value && !hovered()) arm();

@@ -28,13 +28,19 @@ test('sameNewest: the local data\'s newest is the card\'s message, whole where T
 test('settle: a verdict for an older message is dropped; fyi and skip mark the card and silence its reminder; reply only counts', () => {
   const day = 'Fri Dec 04 2026';
   const d: Pick<Draft, 'last' | 'triage' | 'reminded'> = { last: 'Дякую!', reminded: false };
-  expect(settle(d, 'Глянеш?', 'skip', day)).toBe(false);
+  expect(settle(d, 'Глянеш?', 'skip', day, true)).toBe(false);
   expect(d).toEqual({ last: 'Дякую!', reminded: false });
-  expect(settle(d, 'Дякую!', 'skip', day)).toBe(true);
+  expect(settle(d, 'Дякую!', 'skip', day, true)).toBe(true);
   expect(d).toEqual({ last: 'Дякую!', reminded: true, triage: { day, answer: false } });
   const r: Pick<Draft, 'last' | 'triage' | 'reminded'> = { last: 'Глянеш?', reminded: false };
-  expect(settle(r, 'Глянеш?', 'reply', day)).toBe(true);
+  expect(settle(r, 'Глянеш?', 'reply', day, true)).toBe(true);
   expect(r).toEqual({ last: 'Глянеш?', reminded: false, triage: { day, answer: true } });
+});
+
+test('settle: a verdict that comes after the switch went off marks nothing', () => {
+  const d: Pick<Draft, 'last' | 'triage' | 'reminded'> = { last: 'Дякую!', reminded: false };
+  expect(settle(d, 'Дякую!', 'skip', 'Fri Dec 04 2026', false)).toBe(false);
+  expect(d).toEqual({ last: 'Дякую!', reminded: false });
 });
 
 test('unmark: switched off, the cards still waiting lose the mark and their reminder counts from now; handled ones keep it for the count', () => {

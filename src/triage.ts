@@ -21,8 +21,9 @@ export function sameNewest(local: Message[], card: Msg) {
 }
 // The verdict onto its card, unless a newer message joined it meanwhile (dropped, the card untouched): fyi and skip are the
 // mark, and no "still waiting" reminder comes for it; reply is only counted
-export function settle(d: Pick<Draft, 'last' | 'triage' | 'reminded'>, last: string, kind: 'reply' | 'fyi' | 'skip', day: string) {
-  if (d.last !== last) return false;
+// on: the switch now — a verdict that comes after it went off marks nothing (unmark ran already)
+export function settle(d: Pick<Draft, 'last' | 'triage' | 'reminded'>, last: string, kind: 'reply' | 'fyi' | 'skip', day: string, on: boolean) {
+  if (!on || d.last !== last) return false;
   d.triage = { day, answer: kind === 'reply' };
   if (kind !== 'reply') d.reminded = true;
   return true;

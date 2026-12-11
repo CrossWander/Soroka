@@ -143,6 +143,33 @@ return {
     check('markReset: a newer message joining a marked card takes the mark off and gives the card its 10 s again', was && !mark && before === 0 && (await hidden()) === 1,
       JSON.stringify({ was, mark, before }));
   },
+  async markArrived() { // a card that came marked (life 4 s): a newer message gives it a message card's 10 s
+    await show(card(TWO, { noAnswer: true }, { life: 4000 }));
+    const was = await seen('#mark');
+    await emit('toast:msgs', { n: '7', msgs: [...TWO, msg('І ще: коли реліз?')], marks: [] });
+    await sleep(100);
+    const mark = await seen('#mark');
+    await tick(9990);
+    const before = await hidden();
+    await tick(240);
+    check('markArrived: a card that came marked gets 10 s once a newer message joins it', was && !mark && before === 0 && (await hidden()) === 1,
+      JSON.stringify({ was, mark, before }));
+  },
+  async markEarly() { // the verdict lands before the card's first timer (its window still measuring): it is seen, then 4 s
+    await load(undefined, { slow: { 'toast:size': 600 } });
+    await js(CLOCK);
+    await emit('toast', card(TWO));
+    await emit('toast:mark', { n: '7' });
+    await sleep(150);
+    await tick(300);
+    const early = await hidden();
+    await sleep(800); // measured, slid up, armed
+    await tick(3990);
+    const before = await hidden();
+    await tick(240);
+    check('markEarly: a mark before the card is armed does not send it away unseen; it leaves 4 s after', early === 0 && before === 0 && (await hidden()) === 1,
+      JSON.stringify({ early, before }));
+  },
   async stay() {
     await show(plain({ life: 0 }));
     await tick(3_600_000);
