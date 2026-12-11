@@ -104,7 +104,7 @@ export const SCHEMA = {
   meetingCard: on(true, { name: 'set.meetingCard', note: 'set.meetingCardNote' }),
   // the microphone and the camera of a call from any program (calls.ts callKeys; set in Keys.vue, CallKey.vue)
   micKey: callKey('Ctrl+Alt+M', 'set.keyMic'),
-  cameraKey: callKey('Ctrl+Alt+O', 'set.keyCamera'),
+  cameraKey: callKey('', 'set.keyCamera'),
 } satisfies Record<string, Entry>;
 
 export type Key = keyof typeof SCHEMA;
