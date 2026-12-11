@@ -27,7 +27,7 @@ const S: Record<string, [string, string, string]> = {
   'tray.drafts': ['Відповіді ({n})', 'Replies ({n})', 'Ответы ({n})'],
   'tray.summary': ['Підсумок чату…', 'Chat summary…', 'Выжимка из чата…'],
   'tray.nest': ['Сорочине гніздо…', 'Magpie’s nest…', 'Сорочье гнездо…'],
-  'web.failTitle': ['Сторінка не відкрилася', 'The page did not open', 'Страница не открылась'],
+  'web.failTitle': ['Сорока не долетіла до сторінки', 'Soroka did not reach the page', 'Сорока не долетела до страницы'],
   'web.failHint': ['Немає мережі, або сайт працює лише у внутрішній мережі (VPN).', 'No network, or the site works only inside a company network (VPN).', 'Нет сети, или сайт работает только во внутренней сети (VPN).'],
   'web.retry': ['Спробувати ще', 'Try again', 'Попробовать ещё'],
   'tray.settings': ['Налаштування…', 'Settings…', 'Настройки…'],

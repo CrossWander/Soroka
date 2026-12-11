@@ -9,6 +9,7 @@ import { pickShare } from './calls';
 import { teamsPage, teamsWin } from './teamsWindow';
 import { t } from './i18n';
 import { failPage } from './failPage';
+import { magpiePicture } from './icon';
 
 export function teamsSession() {
   const ses = session.fromPartition('persist:teams');
@@ -153,7 +154,7 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('did-fail-load', (_e, code, text, url, mainFrame) => {
     if (!mainFrame || code === -3 || wc === teamsPage || !/^https?:\/\//.test(url) || TEAMS_PAGE.test(url)) return;
     log(`web page: ${URL.parse(url)?.host || '?'} did not load: ${text} (${code})`);
-    void wc.loadURL(failPage(url, text, { title: t('web.failTitle'), hint: t('web.failHint'), retry: t('web.retry') })).catch(() => {});
+    void wc.loadURL(failPage(url, text, { title: t('web.failTitle'), hint: t('web.failHint'), retry: t('web.retry') }, magpiePicture())).catch(() => {});
   });
   wc.on('will-navigate', (e, url) => {
     if (!ownPage(wc.getURL()) || ownPage(url)) return;

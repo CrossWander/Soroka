@@ -35,16 +35,18 @@ test('a link from a message opens only as a web page', () => {
 
 // A web page that did not load: Electron draws no error page, the window stayed white (2026-12-11, a site of the company's
 // network without VPN). Soroka shows its own: the address and the error as text, a link to try again, no script.
-test('failPage: the address and the error as text, escaped; «try again» opens the same address; nothing runs', async () => {
+test('failPage: the magpie, the address and the error as text, escaped; «try again» opens the same address; nothing runs', async () => {
   const { failPage } = await import('../src/failPage');
   const words = { title: 'Сторінка не відкрилася', hint: 'Немає мережі', retry: 'Спробувати ще' };
   const url = 'https://intra.example.com/a?b=1&c="><script>alert(1)</script>';
-  const html = decodeURIComponent(failPage(url, 'ERR_NAME_NOT_RESOLVED', words).replace(/^data:text\/html;charset=utf-8,/, ''));
+  const pic = 'data:image/svg+xml;base64,AAAA';
+  const html = decodeURIComponent(failPage(url, 'ERR_NAME_NOT_RESOLVED', words, pic).replace(/^data:text\/html;charset=utf-8,/, ''));
   expect(html).not.toMatch(/<script/i);
   expect(html).toContain('https://intra.example.com/a?b=1&amp;c=&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;');
   expect(html).toContain('<a href="https://intra.example.com/a?b=1&amp;c=&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">Спробувати ще</a>');
   expect(html).toContain('ERR_NAME_NOT_RESOLVED');
   expect(html).toContain('<title>intra.example.com</title>');
-  expect(html).toMatch(/Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"/);
-  expect(failPage('file:///C:/x', 'ERR_X', words)).not.toContain('href'); // only a web page is offered again
+  expect(html).toContain(`<img src="${pic}" alt="">`);
+  expect(html).toMatch(/Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"/);
+  expect(failPage('file:///C:/x', 'ERR_X', words, pic)).not.toContain('href'); // only a web page is offered again
 });
