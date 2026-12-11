@@ -5,7 +5,7 @@ import type { Badge, Msg } from './drafts';
 export type GuideState = { ai: { ready: boolean; name: string }; aiOff: boolean; jiraUrl: string; quietFrom: string; quietTo: string;
   remindAfter: string; digestAt: string };
 export type ReactInfo = { title: string; recent: string[] }; // the card's chat, and the user's recent reactions (ids)
-export type ShareSource = { id: string; name: string; screen: boolean; thumb: string }; // thumb: a data: URL
+export type ShareSource = { id: string; name: string; screen: boolean; thumb: string; icon: string }; // thumb, icon (its program's; '' none): data: URLs
 export type SignInState = '' | 'ask' | 'wait' | 'done'; // '': no card
 // the network's state where the strip and Teams' header show it (titleBar.ts netView): no connection, or connecting again
 export type NetView = { text: string; tip: string; back: boolean } | null;

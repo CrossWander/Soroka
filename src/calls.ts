@@ -370,18 +370,21 @@ let shareSources: Electron.DesktopCapturerSource[] = [];
 let shareDone: ((streams: Electron.Streams | null) => void) | null = null;
 export async function pickShare(request: Electron.DisplayMediaRequestHandlerHandlerRequest, callback: (streams: Electron.Streams | null) => void) {
   if (shareWin || !request.videoRequested || !TEAMS_PAGE.test(`${request.securityOrigin}/`)) return callback(null); // one at a time, Teams only
-  shareSources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
+  // the pictures large enough for the large one of the chosen (web/share); the windows' programs' icons for their list
+  shareSources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 480, height: 270 }, fetchWindowIcons: true });
   shareDone = callback;
-  const at = (callWin ?? teamsWin).getBounds(), width = 760, height = 560; // over the call
-  const win = shareWin = new BrowserWindow({ width, height, x: Math.round(at.x + (at.width - width) / 2), y: Math.round(at.y + (at.height - height) / 2),
-    show: false, title: t('share.title'), icon: APP_ICON, minimizable: false, alwaysOnTop: true, webPreferences: { preload } });
+  // as Teams desktop's share tray: a card dropped over the top of the call window, under Teams' bar with its Share button
+  const at = (callWin ?? teamsWin).getBounds(), width = Math.max(640, Math.min(880, at.width - 24)), height = 520;
+  const win = shareWin = new BrowserWindow({ width, height, x: Math.round(at.x + (at.width - width) / 2), y: at.y + Math.min(96, Math.max(0, at.height - height)),
+    show: false, frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: t('share.title'), icon: APP_ICON,
+    alwaysOnTop: true, webPreferences: { preload } });
   win.removeMenu();
   win.loadFile(built('share'));
   win.once('ready-to-show', () => win.show());
   win.on('closed', () => { shareWin = null; shareSources = []; shareDone?.(null); shareDone = null; }); // closed without a choice: nothing shared
 }
 handle('share:sources', e => e.sender !== shareWin?.webContents ? [] // the thumbnails show the screen: only to the picker
-  : shareSources.map(s => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), thumb: s.thumbnail.toDataURL() })));
+  : shareSources.map(s => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), thumb: s.thumbnail.toDataURL(), icon: s.appIcon?.isEmpty() === false ? s.appIcon.toDataURL() : '' })));
 handle('share:pick', (e, id: unknown) => {
   if (e.sender !== shareWin?.webContents) return;
   const source = shareSources.find(s => s.id === id);
