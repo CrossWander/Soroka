@@ -1,5 +1,5 @@
 // Calls and meetings: the ring card, the call in a window of its own, its compact view, sharing a screen
-import { BaseWindow, BrowserWindow, desktopCapturer, globalShortcut, nativeImage, screen } from 'electron';
+import { BaseWindow, BrowserWindow, desktopCapturer, globalShortcut, nativeImage, powerMonitor, screen } from 'electron';
 import * as teams from './teams';
 import { TEAMS_PAGE } from './teams';
 import * as teamsUi from './teamsUi';
@@ -10,7 +10,9 @@ import { cardWindow, setRingCard, toast } from './toast';
 import { settledNow } from './network';
 import { callName, meetingOn, joinedLately, callStarted, keyGate } from './callTimes';
 import * as store from './store';
-import { showTeams, teamsView, teamsWin, newTeamsPage } from './teamsWindow';
+import { missedCalls } from './storeMap';
+import { quiet, screenBusy } from './filters';
+import { showTeams, openInTeams, teamsView, teamsWin, newTeamsPage } from './teamsWindow';
 import { status, chatsAway, chatsBack } from './pageLoad';
 import { closeSettings } from './panel';
 
@@ -392,6 +394,29 @@ handle('share:pick', (e, id: unknown) => {
   shareDone = null;
   shareWin.close();
 });
+
+// ---------- a missed call, from Teams' call history (store.calls), looked at every 2 minutes ----------
+// The card waits for the quiet hours (the tray's hour too), a full-screen app, a call (the chats page waits unloaded) and
+// the user's absence (the computer idle a minute); told once (state.missedSeen), never for a call before state.missedFrom.
+// A message card: 10 s, then in the tray's recent ones by its title, which says who called. Every 2 minutes, not 30 s:
+// each look reads the whole call history (up to 2 MB), and the card waits for the user anyway.
+let missedBusy = false;
+async function missedLook() {
+  if (missedBusy || status !== 'ready' || callWin || quiet() || screenBusy() || powerMonitor.getSystemIdleState(60) !== 'active') return;
+  missedBusy = true;
+  try {
+    const got = await store.calls();
+    for (const m of got ? missedCalls(got.calls, got.chats, state.missedSeen, Date.now(), state.missedFrom) : []) {
+      state.missedSeen = [...state.missedSeen, ...m.ids].slice(-50);
+      saveState();
+      log(`calls: missed, ${m.kind}, ${m.ids.length}`);
+      const open = m.chatId ? () => openInTeams(m.chatId) : showTeams;
+      toast({ title: [t('toast.missed'), m.name].filter(Boolean).join(': '), message: m.times.join(', '), tone: 'accent', long: true, click: open,
+        actions: m.chatId ? [{ label: t('act.openChat'), run: open }] : [] });
+    }
+  } finally { missedBusy = false; }
+}
+setInterval(() => void missedLook().catch(e => log('calls: missed:', errorText(e))), 120_000);
 
 handle('ring:click', logged('ring', (_e, i: number) => ringAction(Number(i))));
 handle('ring:dismiss', () => { if (ring?.live) ringHidden = ring.title; closeRing(); });

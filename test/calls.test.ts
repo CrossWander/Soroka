@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import { handsOff, leftByHangup, endLook, joins } from '../src/teamsCalls';
+import { missedCalls } from '../src/storeMap';
+import type { StoreCall } from '../src/storePage';
 
 // The weak-connection switch opens Teams' "More" and "View" menus in the call window: never while the user is at it there
 // (the window in focus and shown, or a key or click in it within 15 s); minimized or behind other programs it may.
@@ -10,6 +12,41 @@ test('the call window under the user\'s hands is left alone', () => {
   expect(handsOff({ now, inputAt: 0, focused: true, minimized: true })).toBe(true);
   expect(handsOff({ now, inputAt: now - 5_000, focused: false, minimized: false })).toBe(false);
   expect(handsOff({ now, inputAt: now - 16_000, focused: false, minimized: false })).toBe(true);
+});
+
+const NOW = new Date(2026, 11, 5, 15, 0).getTime();
+const iso = (h: number, m: number, d = 5) => new Date(2026, 11, d, h, m).toISOString();
+const ME = '8:orgid:0000-me', HER = '8:orgid:aaaa-1';
+const C = (o: Partial<StoreCall> = {}): StoreCall => ({ id: 'c1', at: iso(14, 19), state: 'Missed', direction: 'Incoming', kind: 'TwoParty',
+  from: HER, to: ME, name: 'Олена Приклад', thread: '', ...o });
+const CHATS = [{ id: '19:0000-me_aaaa-1@unq.gbl.spaces' }, { id: '19:grp@thread.v2' }];
+
+test('a missed call: a card with the one-on-one chat; a group call with its thread', () => {
+  expect(missedCalls([C()], CHATS, [], NOW)).toEqual([{ ids: ['c1'], name: 'Олена Приклад', chatId: '19:0000-me_aaaa-1@unq.gbl.spaces', times: ['14:19'], kind: 'TwoParty' }]);
+  expect(missedCalls([C({ thread: '19:grp@thread.v2', kind: 'MultiParty' })], CHATS, [], NOW)[0].chatId).toBe('19:grp@thread.v2');
+  expect(missedCalls([C({ from: '8:orgid:bbbb-2' })], CHATS, [], NOW)[0].chatId).toBe(''); // no chat with them: the card opens Teams
+});
+test('no card: declined, accepted, outgoing, told already, over a day old', () => {
+  for (const c of [C({ state: 'Declined' }), C({ state: 'Accepted' }), C({ direction: 'Outgoing' }), C({ at: iso(14, 59, 4) })])
+    expect(missedCalls([c], CHATS, [], NOW)).toEqual([]);
+  expect(missedCalls([C()], CHATS, ['c1'], NOW)).toEqual([]);
+});
+test('no cards for calls before the first look', () => { // state.missedFrom: a new install brings no day of old calls
+  expect(missedCalls([C()], CHATS, [], NOW, new Date(2026, 11, 5, 14, 20).getTime())).toEqual([]);
+  expect(missedCalls([C()], CHATS, [], NOW, new Date(2026, 11, 5, 14, 0).getTime())).toHaveLength(1);
+});
+test('a call accepted later with the same person takes the card back', () => {
+  const back = C({ id: 'c2', at: iso(14, 30), state: 'Accepted', direction: 'Outgoing', from: ME, to: HER }); // the user called back
+  expect(missedCalls([C(), back], CHATS, [], NOW)).toEqual([]);
+  expect(missedCalls([C(), C({ id: 'c2', at: iso(14, 21), state: 'Accepted' })], CHATS, [], NOW)).toEqual([]); // she called again, answered
+  expect(missedCalls([C(), { ...back, at: iso(14, 0) }], CHATS, [], NOW)).toHaveLength(1); // before the missed one: no
+  expect(missedCalls([C({ thread: 'g' }), C({ id: 'c2', at: iso(14, 40), state: 'Accepted', thread: 'g', from: '8:orgid:cccc-3' })], CHATS, [], NOW)).toEqual([]);
+});
+test('two missed calls from one person: one card with both times; Teams\' seven-digit seconds', () => {
+  const two = missedCalls([C({ id: 'c2', at: iso(14, 25) }), C()], CHATS, [], NOW);
+  expect(two.map(m => [m.ids, m.times])).toEqual([[['c1', 'c2'], ['14:19', '14:25']]]);
+  const seven = missedCalls([C({ at: '2026-12-05T12:19:02.3671898Z' })], CHATS, [], Date.parse('2026-12-05T13:00:00Z'));
+  expect(seven[0].times).toEqual([new Date(Date.parse('2026-12-05T12:19:02.367Z')).toTimeString().slice(0, 5)]);
 });
 
 // The user's own "Leave" in Teams' call bar, and Teams on the chat after it: the call is over for them, whatever Teams still

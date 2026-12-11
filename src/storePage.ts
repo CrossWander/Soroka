@@ -19,22 +19,26 @@ export type StoreArg =
   | { op: 'conversations'; manager?: string }
   | { op: 'messages'; suffix: string; id: string; since: number; max: number }
   | { op: 'activity'; suffix: string; max: number }
-  | { op: 'calls'; suffix: string; id: string; since: number };
+  | { op: 'calls'; suffix: string; id: string; since: number }
+  | { op: 'callHistory'; suffix: string };
 // a call in a chat as Teams writes it there: started (someone joined) or ended; no one's name leaves the page
 export type StoreCallEvent = { at: number; ended: boolean };
+// a call in Teams' call history (its Calls view): at is Teams' ISO time; from, to: people's ids; thread: a group call's chat
+export type StoreCall = { id: string; at: string; state: string; direction: string; kind: string; from: string; to: string; name: string; thread: string };
 export type StoreResult = { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string> } | { msgs: StoreMessage[]; oldest: number | null }
-  | StoreActivity[] | StoreCallEvent[];
+  | StoreActivity[] | StoreCallEvent[] | StoreCall[];
 
 export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
   const names = (await indexedDB.databases()).map(d => d.name ?? '');
+  // the errors name a database up to its manager: its suffix (client, tenant, user) never reaches the log
   const open = (name: string) => new Promise<IDBDatabase>((ok, no) => {
-    const r = indexedDB.open(name);
-    r.onupgradeneeded = () => { r.transaction?.abort(); no(new Error(`no database ${name}`)); }; // it did not exist: never create one
+    const r = indexedDB.open(name), manager = name.split(':', 2).join(':');
+    r.onupgradeneeded = () => { r.transaction?.abort(); no(new Error(`no database ${manager}`)); }; // it did not exist: never create one
     r.onsuccess = () => ok(r.result);
-    r.onerror = () => no(r.error ?? new Error(`cannot open ${name}`));
+    r.onerror = () => no(r.error ?? new Error(`cannot open ${manager}`));
   });
   const getAll = <T>(db: IDBDatabase, store: string, index?: string, range?: IDBKeyRange) => new Promise<T[]>((ok, no) => {
-    if (!db.objectStoreNames.contains(store)) return no(new Error(`no store ${store} in ${db.name}`));
+    if (!db.objectStoreNames.contains(store)) return no(new Error(`no store ${store}`));
     const st = db.transaction(store, 'readonly').objectStore(store);
     const q = (index ? st.index(index) : st).getAll(range);
     q.onsuccess = () => ok(q.result as T[]);
@@ -140,6 +144,14 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
     const seen = new Set<string>(); // an edit can leave a message in two chains: the newest copy stays
     const unique = msgs.reverse().filter(m => !seen.has(m.id) && seen.add(m.id)).reverse();
     return { msgs: unique.slice(-arg.max), oldest: times.length ? Math.min(...times) : null };
+  }
+
+  if (arg.op === 'callHistory') { // the call history as Teams' Calls view lists it (seen 2026-12-05, 2026-12-11); deleted ones out
+    const items = await read<any>(dbOf('call-history-manager', arg.suffix), 'call-history');
+    return items.filter(c => !c.isDeleted).map((c): StoreCall => ({ id: String(c.callId ?? ''), at: String(c.startTime ?? ''),
+      state: String(c.callState ?? ''), direction: String(c.callDirection ?? ''), kind: String(c.callType ?? ''),
+      from: String(c.originatorParticipant?.id ?? ''), to: String(c.targetParticipant?.id ?? ''),
+      name: String(c.originatorParticipant?.displayName ?? ''), thread: String(c.groupChatThreadId ?? '') }));
   }
 
   {

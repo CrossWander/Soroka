@@ -82,6 +82,7 @@ export const state = readJson('state.json', { nextDraft: 1, drafts: {} as Record
   miniAt: null as { x: number; y: number } | null, // miniAt: where the user left the call's compact view
   miniMode: '', // miniMode: 'bar' when the user folded the compact view to its buttons
   calls: [] as CallRecord[], // calls: the call window's start, end and the call's name, 60 days (calls.ts popOutCall, GET /calls)
+  missedSeen: [] as string[], missedFrom: Date.now(), // missedSeen: Teams' call ids told as missed; missedFrom: the first start with these cards, no call before it told (calls.ts missedLook)
   lastDir: '' }); // lastDir: the project folder last picked for an agent, where the next pick starts
 state.models = Object.fromEntries(Object.entries(state.models).map(([m, s]) => [m.includes(':') ? m : `claude:${m}`, s])); // before 0.10: Claude's only
 ai.setup(data);

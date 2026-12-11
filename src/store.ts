@@ -4,7 +4,7 @@
 import * as teams from './teams';
 import { log, errorText } from './base';
 import { toChats, toMessages, toActivity, compareChats, disputeKey, mergeChats } from './storeMap';
-import type { StoreChat, StoreMessage, StoreActivity, StoreCallEvent } from './storePage';
+import type { StoreChat, StoreMessage, StoreActivity, StoreCallEvent, StoreCall } from './storePage';
 
 export type StoreState = 'unknown' | 'ok' | 'off';
 let st: StoreState = 'unknown', why = '';
@@ -72,6 +72,21 @@ export const activity = (): Promise<teams.Activity[] | null> => call(async () =>
   const titles = new Map(toChats(conv, Date.now()).map(c => [c.id, c.title]));
   return toActivity(items, t => conv.places[t] ?? titles.get(t) ?? '');
 });
+
+// Teams' call history (storePage op callHistory) and the chats of the last read, for missed calls. Its own failures: logged
+// once each, and the store stays on, so the chats are still read from the local data. A Teams update renaming the fields
+// reads as no call at all: said once too.
+let callsWhy = '';
+const callsLog = (why: string) => { if (why !== callsWhy) { callsWhy = why; log(`store calls: ${why}`); } };
+export async function calls(): Promise<{ calls: StoreCall[]; chats: StoreChat[] } | null> {
+  if (st !== 'ok') return null;
+  try {
+    const conv = last ?? await conversations();
+    const got = await teams.storeRun({ op: 'callHistory', suffix: conv.suffix }) as StoreCall[];
+    if (got.length && !got.some(c => c.id && !Number.isNaN(Date.parse(c.at)))) callsLog('records there, none readable');
+    return { calls: got, chats: conv.chats };
+  } catch (e) { callsLog(errorText(e)); return null; }
+}
 
 // a chat's call events since a time, oldest first (calls.ts meeting card)
 export const callsIn = (id: string, since: number) => call(async () => {

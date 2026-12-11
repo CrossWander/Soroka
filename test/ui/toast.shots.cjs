@@ -24,6 +24,7 @@ module.exports = {
   ready: `!!document.querySelector('.card.shown')`,
   states: {
     plain: { over: at({ title: 'Сорока', message: 'Готово: три нові чати й одна згадка в каналі «Загальний».', actions: [], icon, life: 0, closeLabel: T('toast.close') }) },
+    missed: { over: at({ title: `${T('toast.missed')}: Олена Приклад`, message: '14:19, 14:25', tone: 'accent', actions: [T('act.openChat')], icon, life: 0, closeLabel: T('toast.close') }) },
     hushed: { over: at({ title: T('toast.hushed', { n: 3 }), message: 'Олена Приклад, Реліз 2.4, Іван Петренко', tone: 'accent', actions: [`📝 ${T('act.summary')}`], icon, life: 0, closeLabel: T('toast.close') }) },
     confirm: { over: at({ title: T('toast.claudeSends', { title: 'Олена Приклад' }), message: 'Привіт!\nГляну задачу після обіду\nі напишу.', tone: 'accent', full: true,
       actions: [T('act.send'), T('act.dontSend')], icon, life: 0, closeLabel: T('toast.close') }) },

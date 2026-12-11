@@ -49,3 +49,16 @@ test('storePage calls: the call events of a chat since a time, oldest first, not
   ] } }) });
   expect(await storePage({ op: 'calls', suffix: 's', id: 'm1', since: 800 })).toEqual([{ at: 1000, ended: false }, { at: 3000, ended: true }]);
 });
+
+// Teams' call history, as its Calls view lists it (seen 2026-12-05 and 2026-12-11): one record per call
+test("storePage callHistory: Teams' call history as StoreCall, deleted ones out", async () => {
+  const rec = { callId: 'c1', startTime: '2026-12-05T12:19:02.3671898Z', callState: 'Missed', callDirection: 'Incoming', callType: 'TwoParty',
+    originatorParticipant: { id: '8:orgid:aaaa-1', displayName: 'Олена Приклад' }, targetParticipant: { id: '8:orgid:0000-me' } };
+  Object.assign(globalThis, { indexedDB: fakeIdb({ 'Teams:call-history-manager:s': { 'call-history': [rec, { ...rec, callId: 'c2', isDeleted: true }] } }) });
+  expect(await storePage({ op: 'callHistory', suffix: 's' })).toEqual([{ id: 'c1', at: '2026-12-05T12:19:02.3671898Z', state: 'Missed', direction: 'Incoming',
+    kind: 'TwoParty', from: '8:orgid:aaaa-1', to: '8:orgid:0000-me', name: 'Олена Приклад', thread: '' }]);
+});
+test('storePage callHistory: a store Teams renamed fails, naming no database suffix', async () => {
+  Object.assign(globalThis, { indexedDB: fakeIdb({ 'Teams:call-history-manager:cl:tenant:user:ru-ru': { calls: [] } }) });
+  await expect(storePage({ op: 'callHistory', suffix: 'cl:tenant:user:ru-ru' })).rejects.toThrow(/^no store call-history$/);
+});

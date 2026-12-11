@@ -3,7 +3,7 @@
 // harness loads it too. Soroka sets Teams' UI language to Russian (base.ts appendSwitch('lang')): the screen's own words are
 // Russian, and so are these.
 import type { Chat, Message, Activity } from './teams';
-import type { StoreChat, StoreMessage, StoreActivity } from './storePage';
+import type { StoreChat, StoreMessage, StoreActivity, StoreCall } from './storePage';
 
 const ME = 'Вы', SELF = ' (вы)';
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -85,3 +85,23 @@ export function sameMessage(seen: string | undefined, c: Chat) {
 // The chats to pick from (the summary window): the 25 newest, as the drawn list had, and every other one with a message in
 // the last 2 weeks; an old chat comes back with its next message. chats: newest first.
 export const recentChats = (chats: Chat[], now: number) => chats.filter((c, i) => i < 25 || !c.lastAt || now - c.lastAt < 14 * 86_400_000);
+
+// Teams' call history (storePage op callHistory) as missed-call cards: incoming calls missed in the last day, after since
+// (the first start with these cards, state.missedFrom) and not told yet, one card per person or group call with its times in
+// order; none once a call with them was taken after it (they called again and the user answered, or the user called
+// back). The chat: a group call's thread; a one-on-one's chat id has the caller's guid ("8:orgid:<guid>"); none found: ''.
+export type Missed = { ids: string[]; name: string; chatId: string; times: string[]; kind: string };
+export function missedCalls(calls: StoreCall[], chats: { id: string }[], seen: readonly string[], now: number, since = 0): Missed[] {
+  const at = (c: StoreCall) => Date.parse(c.at) || 0, day = calls.filter(c => now - at(c) < 86_400_000);
+  const cards = new Map<string, Missed>();
+  for (const c of day.filter(c => c.state === 'Missed' && c.direction === 'Incoming' && c.id && at(c) > since && !seen.includes(c.id)).sort((a, b) => at(a) - at(b))) {
+    if (day.some(x => x.state === 'Accepted' && at(x) > at(c) && (c.thread ? x.thread === c.thread : x.from === c.from || x.to === c.from))) continue;
+    const guid = c.from.slice(c.from.lastIndexOf(':') + 1), key = c.thread || c.from;
+    const card = cards.get(key) ?? { ids: [], name: c.name, kind: c.kind, times: [],
+      chatId: c.thread || (guid && chats.find(x => x.id.endsWith('@unq.gbl.spaces') && x.id.includes(guid))?.id) || '' };
+    card.ids.push(c.id);
+    card.times.push(new Date(at(c)).toTimeString().slice(0, 5));
+    cards.set(key, card);
+  }
+  return [...cards.values()];
+}

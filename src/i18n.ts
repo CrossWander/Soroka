@@ -69,6 +69,7 @@ const S: Record<string, [string, string, string]> = {
   'toast.poorNet': ['Слабкий інтернет — відео інших вимкнено', 'Weak connection: others’ video is off', 'Слабый интернет — видео других выключено'],
   'toast.poorNetText': ['Звук і показ екрана лишаються, вашу камеру не чіпали', 'Audio and the shared screen stay; your camera is untouched', 'Звук и показ экрана остаются, ваша камера не тронута'],
   'toast.poorNetOn': ['Увімкнути відео', 'Turn video back on', 'Включить видео'],
+  'toast.missed': ['Пропущений дзвінок', 'Missed call', 'Пропущенный звонок'],
   'toast.statusFailed': ['Статус за розкладом не поставився', 'The scheduled status was not set', 'Статус по расписанию не поставился'],
   'toast.statusFailedText': ['Teams змінив меню ({step}). Статус лишився, як був.', 'Teams changed its menu ({step}). Your status stays as it was.', 'Teams изменил меню ({step}). Статус остался как был.'],
   'toast.aiLogin': ['Потрібно увійти в {name}', 'Sign in to {name}', 'Нужно войти в {name}'],
