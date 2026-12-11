@@ -25,8 +25,9 @@ export type Draft = { chatId: string; title: string; note: string; last: string;
 // drafts mode); who: their author in a group; me: the message the card came for in a group (the mention, the keyword)
 export type Msg = { who?: string; text: string; time: string; me?: boolean };
 
-// marks: for one chat, what its messages carry for a look into code ("Look into it in the agent" stands out then)
-export type Summary = { text: string; count: number; from: string; marks?: string[] };
+// marks: for one chat, what its messages carry for a look into code ("Look into it in the agent" stands out then);
+// resume: the Claude Code session a code question ran, which «Продовжити в Claude» opens
+export type Summary = { text: string; count: number; from: string; marks?: string[]; resume?: string };
 // The questions asked about a chat in Soroka, and the AI's answers
 export type Talk = { q: string; a: string };
 
@@ -36,10 +37,12 @@ export type Card = Omit<Draft, 'context'> & { n: string };
 export type Badge = { red: number; dot: boolean };
 // A chat to pick in the summary tab (chats:list)
 export type ChatItem = { id: string; title: string; type: string };
-// What the summary tab asks for besides the chat and the period: the ticked chats, a question, without AI, the talk so far
-export type SummaryAsk = { chats?: { id: string; title: string }[]; question?: string; plain?: boolean; history?: Talk[] };
-// What the summary tab opens with (summary:preset): the chat, a result made already, or a card's question with its talk
-export type Preset = { chatId?: string; result?: Summary; period?: string; history?: Talk[] };
+// What the summary tab asks for besides the chat and the period: the ticked chats, a question, without AI, the talk so far;
+// code: «дивитись код» ticked — Claude Code answers with the project's code
+export type SummaryAsk = { chats?: { id: string; title: string }[]; question?: string; plain?: boolean; history?: Talk[]; code?: boolean };
+// What the summary tab opens with (summary:preset): the chat, a result made already, or a card's question with its talk;
+// resume: a code answer's session, for «Продовжити в Claude»
+export type Preset = { chatId?: string; result?: Summary; period?: string; history?: Talk[]; resume?: string };
 // An issue key's name and status from Jira as the user, or that Jira asks for a sign-in; null: no address, no such issue
 export type JiraIssue = { summary: string; status: string } | { login: true } | null;
 // One thing in the nest (summary:nest): an issue, a file or a link of the last days. label: the issue key, the file's name, the

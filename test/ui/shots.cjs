@@ -23,7 +23,8 @@ const PAGES = {
     talk: { over: { preset: { chatId: 'c1', period: 'q', history: [{ q: 'Що чекають від мене?', a: fixture.answer }] } } },
     calm: { over: { preset: { chatId: '!', result: { text: stub.T('sum.noneMissed'), count: 0, from: '' } } }, query: { magpie } },
     noAi: { over: { status: { ready: false } } }, framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` },
-    nest: { over: { answers: { 'summary:nest': fixture.nest }, preset: { chatId: '#' } } }, nestNone: { over: { answers: { 'summary:nest': null }, preset: { chatId: '#' } } } } },
+    nest: { over: { answers: { 'summary:nest': fixture.nest }, preset: { chatId: '#' } } }, nestNone: { over: { answers: { 'summary:nest': null }, preset: { chatId: '#' } } },
+    code: { over: { preset: { chatId: 'c1', period: 'q', history: [{ q: 'Де рахується підсумок звіту?', a: 'У src/report/total.ts:42: сума береться з рядків звіту без повернень; повернення віднімаються в src/report/returns.ts:17.' }], resume: '0b1c2d3e-0000-4000-8000-000000000001' } }, act: "document.querySelector('#code').click()" } } },
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const [name, page, out] = process.argv.slice(2);

@@ -32,3 +32,4 @@ button:disabled { opacity: .5; }
 #nest .item:hover:not(:disabled) { background: var(--chip); }
 #nest .what { overflow-wrap: anywhere; }
 #nest .where { font-size: 12px; color: var(--muted); }
+#codeBox { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; white-space: nowrap; } /* «дивитись код», by «Запитати» */

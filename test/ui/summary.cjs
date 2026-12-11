@@ -96,9 +96,9 @@ return {
   async several() {
     await load();
     await pick('+');
-    const boxes = await js(`[...document.querySelectorAll('input[type="checkbox"]')].filter(b => b.checkVisibility()).length`);
-    await js(`[...document.querySelectorAll('input[type="checkbox"]')].slice(0, 11).forEach(b => b.click())`);
-    const ticked = await js(`document.querySelectorAll('input[type="checkbox"]:checked').length`);
+    const boxes = await js(`[...document.querySelectorAll('#picklist input[type="checkbox"]')].filter(b => b.checkVisibility()).length`);
+    await js(`[...document.querySelectorAll('#picklist input[type="checkbox"]')].slice(0, 11).forEach(b => b.click())`);
+    const ticked = await js(`document.querySelectorAll('#picklist input[type="checkbox"]:checked').length`);
     check('several: the ticked chats show, at most 10', boxes === fixture.chats.length && ticked === 10, `${boxes} ${ticked}`);
   },
   async runShows() {
@@ -157,6 +157,33 @@ return {
     const [h] = await called('summary:handoff');
     check('handoffAgent: AI chat gets the chat; the agent is offered for one chat only', agent && !(await seen(T('summary.agent'))) && h?.[0] === 'c1'
       && (await js(`document.querySelectorAll('select')[1].disabled`)), JSON.stringify({ agent, h }));
+  },
+  async code() {
+    await load();
+    const box = `document.querySelector('#codeBox')`;
+    const offered = await js(`${box}.checkVisibility()`);
+    await js(`document.querySelector('#code').click()`);
+    await typeIn(ask, 'Де рахується підсумок звіту?');
+    await click(T('summary.ask'));
+    await sleep(200);
+    const busy = await has(T('summary.askingCode', { title: 'Олена Приклад' }));
+    await sleep(1000);
+    const [args] = await called('summary:run');
+    const offer = await seen(T('summary.resume'));
+    await click(T('summary.resume'));
+    await sleep(100);
+    const [resumed] = await called('summary:resume');
+    await pick('*');
+    const after = [await js(`${box}.checkVisibility()`), await seen(T('summary.resume'))];
+    check('code: «look at the code» asks with the code, says so, and offers «Carry on in Claude» with its session; for several chats neither stays',
+      offered && busy && args?.[3]?.code === true && args?.[3]?.question === 'Де рахується підсумок звіту?' && offer && resumed?.[0] === '0b1c2d3e-0000-4000-8000-000000000001'
+      && !after[0] && !after[1], JSON.stringify({ offered, busy, args, offer, resumed, after }));
+  },
+  async codeNoClaude() {
+    await load(undefined, { status: { ai: [{ id: 'claude', name: 'Claude Code', ready: false }, { id: 'codex', name: 'Codex', ready: true }] } });
+    const noClaude = !(await js(`document.querySelector('#codeBox').checkVisibility()`));
+    await load(undefined, { status: { aiOff: true } });
+    check('codeNoClaude: no box without Claude Code ready, nor with AI off', noClaude && !(await js(`document.querySelector('#codeBox').checkVisibility()`)));
   },
   async last() {
     await load(undefined, { summaryLast: { c1: { ...fixture.summary, text: 'Минулий підсумок.', at: Date.UTC(2026, 11, 3, 9) } } });

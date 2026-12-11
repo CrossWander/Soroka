@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { onPath } from './ai';
+import { find, isSessionId } from './claude';
 
 export type AgentId = 'claude-vscode' | 'claude-terminal' | 'claude-desktop' | 'codex' | 'gemini' | 'copilot' | 'cursor';
 export type Agent = { id: AgentId; name: string; now: boolean };
@@ -70,4 +71,14 @@ export async function launch(id: AgentId, dir: string, prompt: string, images: s
   await cmd(`${q(onPath([editor]) ?? editor)} ${q(dir)}`);
   await new Promise(r => setTimeout(r, 2000));
   await shell.openExternal(id === 'cursor' ? link('cursor://anysphere.cursor-deeplink/prompt', { text: prompt }) : link('vscode://anthropic.claude-code/open', { prompt }));
+}
+
+// "Carry on in Claude" (the summary tab): the session a code question ran, in a terminal of its own in its folder, in plan mode as
+// the terminal agent starts — it read colleagues' messages, so it acts only once the user approves its plan. The id goes into a
+// cmd line: only a session id passes.
+export function resume(dir: string, session: string) {
+  if (!isSessionId(session)) throw new Error('bad session');
+  const exe = find();
+  if (!exe) throw new Error('claude: not found');
+  return cmd(`start "Soroka" /D ${q(dir)} ${[exe, ...TERMINAL['claude-terminal']![1], '--resume', session].map(q).join(' ')}`);
 }

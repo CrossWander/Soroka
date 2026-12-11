@@ -59,6 +59,7 @@ export interface Invoke {
   'summary:handoff': (chatId: string, title: string, period: string, ask: SummaryAsk) => unknown;
   'summary:agent': (chatId: string, title: string, period: string, ask: SummaryAsk) => string;
   'summary:nest': () => NestItem[] | null; // the nest (summary.ts nest): null without Teams' local data
+  'summary:resume': (session: string) => unknown; // «Продовжити в Claude»: a code answer's Claude Code session in a terminal (agents.resume)
   // the small windows
   'guide:get': () => GuideState;
   'guide:close': (to?: 'settings' | 'ai') => unknown; // to: the settings in its place

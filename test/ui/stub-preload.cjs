@@ -39,7 +39,7 @@ contextBridge.exposeInMainWorld('bridge', {
       case 'jira:issue': return fixture.jiraIssue;
       case 'chats:list': return fixture.chats;
       case 'summary:last': return fixture.summaryLast?.[args[0]];
-      case 'summary:run': await sleep(800); return args[3]?.question ? { ...fixture.summary, text: `${fixture.answer} (${args[3].question})` } : fixture.summary;
+      case 'summary:run': await sleep(800); return args[3]?.question ? { ...fixture.summary, text: `${fixture.answer} (${args[3].question})`, ...(args[3].code ? { resume: '0b1c2d3e-0000-4000-8000-000000000001' } : {}) } : fixture.summary;
       case 'summary:agent': await sleep(300); return 'Claude Code';
       default: return fixture.answers?.[channel];
     }

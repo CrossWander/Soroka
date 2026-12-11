@@ -16,11 +16,12 @@ import { working } from './titleBar';
 import * as store from './store';
 import { powerMonitor } from 'electron';
 import type { NestItem } from './shared/drafts';
+import { codeAnswer } from './agentuse';
 
 // The panel's summary tab, with the chat picked; the user chooses the period and starts it. With a result: shows a summary
 // made already (the morning card's, or one that went on after the panel was closed). From the tray or a toast the window comes up.
-// talk: a question asked in a card goes on here — its period and the talk so far
-export function showSummary(chatId?: string, result?: Summary, talk?: { period: string; history: Talk[] }) {
+// talk: a question asked in a card goes on here — its period and the talk so far; resume: a code answer's session
+export function showSummary(chatId?: string, result?: Summary, talk?: { period: string; history: Talk[]; resume?: string }) {
   if (!windowInUse()) showTeams();
   const page = openPanel('summary'), preset = { chatId, result, ...talk };
   if (page.isLoading()) page.once('did-finish-load', () => page.send('summary:preset', preset)); else page.send('summary:preset', preset);
@@ -40,14 +41,14 @@ export async function windowSummary(page: Electron.WebContents, chatId: string, 
   const run = new AbortController();
   summaryRuns.set(id, run);
   const unseen = () => page.isDestroyed() || panelTab !== 'summary' || !teamsWin.isFocused();
-  const what = ask.question ? 'question' : 'summary';
+  const what = ask.code ? 'code question' : ask.question ? 'question' : 'summary';
   try {
     const r = await windowAnswer(chatId, title, period, ask, run.signal);
     if (!ask.question && chatId !== '+') remember(chatId, r); // an answer, or a pick of chats, is not "the last summary" of anything
     log(`${what} ${title}: ${r.count} ${chatId.length === 1 ? 'chats' : 'messages'}`);
     if (unseen()) toast({ title: t(ask.question ? 'toast.answerReady' : 'toast.summaryReady', { title }), message: r.text.replace(/\s+/g, ' ').slice(0, 160),
       tone: 'accent', long: true, click: () => (ask.question // an answer opens with the talk it belongs to, a follow-up goes with it
-        ? showSummary(chatId, undefined, { period, history: [...(ask.history ?? []), { q: ask.question, a: r.text }] }) : showSummary(chatId, r)) });
+        ? showSummary(chatId, undefined, { period, history: [...(ask.history ?? []), { q: ask.question, a: r.text }], resume: r.resume }) : showSummary(chatId, r)) });
     return r;
   } catch (e) {
     log(`${what} ${title}:`, run.signal.aborted ? 'stopped' : errorText(e));
@@ -134,8 +135,8 @@ async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain
 // What the summary window asks about: '*' every chat with a message today, '!' the unread chats
 // ("what did I miss"), '+' the chats the user picked, otherwise one chat.
 // plain: the summary without AI; local: never the screen (the morning card's, Range)
-// history: the talk so far in the summary tab, for a follow-up question
-type Ask = { chats?: Picked[]; question?: string; plain?: boolean; session?: boolean; local?: boolean; history?: Talk[] };
+// history: the talk so far in the summary tab, for a follow-up question; code: Claude Code answers with the project's code
+type Ask = { chats?: Picked[]; question?: string; plain?: boolean; session?: boolean; local?: boolean; history?: Talk[]; code?: boolean };
 export const NONE: Record<string, string> = { '*': 'sum.noneToday', '!': 'sum.noneMissed' };
 export async function windowRequest(chatId: string, title: string, period: string, { chats = [], question, plain, session, local, history }: Ask, signal?: AbortSignal) {
   const all = (await serial(store.readChats)).filter(c => c.type !== 'self');
@@ -148,8 +149,9 @@ export async function windowRequest(chatId: string, title: string, period: strin
   return summaryRequest(chatId, real(chatId)?.title ?? title, { ...range(period), signal, plain, session }, question, history);
 }
 export const windowAnswer = (chatId: string, title: string, period: string, ask: Ask, signal?: AbortSignal): Promise<Summary> =>
-  working(ask.plain ? t('summary.reading', { title }) : chatId === '*' ? t('busy.digest') : t('busy.summary', { title }), async () => {
+  working(ask.code ? t('summary.askingCode', { title }) : ask.plain ? t('summary.reading', { title }) : chatId === '*' ? t('busy.digest') : t('busy.summary', { title }), async () => {
     if (settings.aiOff && !ask.plain) throw Object.assign(new Error(t('toast.aiOff')), { status: 403 }); // before reading: reading marks chats read
+    if (ask.code && ask.question && chatId.length > 1) return codeAnswer(chatId, title, period, ask.question, ask.history ?? [], signal);
     const req = await windowRequest(chatId, title, period, ask, signal);
     if (!req) return { text: t(NONE[chatId] ?? 'sum.none'), count: 0, from: '' };
     const marks = chatId.length > 1 ? marksOf(req.parts.flatMap(p => p.msgs)) : undefined;
@@ -165,10 +167,11 @@ async function plainSummary(parts: digest.Part[], several: boolean) {
 // The window sends what the user picked: strings only, at most 10 chats. Without AI the summary is always the plain one.
 // The talk: the last 10 questions and answers at most, strings only.
 export const askFrom = (a: unknown): Ask => {
-  const { chats, question, plain, history } = (a ?? {}) as { chats?: unknown; question?: unknown; plain?: unknown; history?: unknown };
-  return { chats: Array.isArray(chats) ? chats.slice(0, 10).map(c => ({ id: String(c?.id), title: String(c?.title) })) : [],
-    question: typeof question === 'string' && question.trim() ? question.trim().slice(0, 500) : undefined, plain: plain === true || !aiReady(),
-    history: Array.isArray(history) ? history.slice(-10).map(x => ({ q: String(x?.q ?? '').slice(0, 2000), a: String(x?.a ?? '').slice(0, 2000) })) : [] };
+  const { chats, question, plain, history, code } = (a ?? {}) as { chats?: unknown; question?: unknown; plain?: unknown; history?: unknown; code?: unknown };
+  const q = typeof question === 'string' && question.trim() ? question.trim().slice(0, 500) : undefined, p = plain === true || !aiReady();
+  return { chats: Array.isArray(chats) ? chats.slice(0, 10).map(c => ({ id: String(c?.id), title: String(c?.title) })) : [], question: q, plain: p,
+    history: Array.isArray(history) ? history.slice(-10).map(x => ({ q: String(x?.q ?? '').slice(0, 2000), a: String(x?.a ?? '').slice(0, 2000) })) : [],
+    code: code === true && !!q && !p }; // «дивитись код»: a question, with AI
 };
 // «★ Сорочине гніздо»: the issue keys, files and links of the last 7 days in every chat and meeting, the user's own and the
 // self-chat too, from Teams' local data only: null without it — the screen is never read for it (every chat would become read).

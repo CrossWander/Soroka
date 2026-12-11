@@ -29,6 +29,9 @@ const status = ref(t('summary.hint')), statusError = ref(false), jiraText = ref(
 const ready = ref(true), aiOff = ref(false), agentsFound = ref(false), agentBusy = ref(false), handoffBusy = ref(false);
 const question = ref(''), copyLabel = ref(t('summary.copy'));
 const calm = ref(false); // nothing missed, nothing today: the magpie on watch over the result
+// «дивитись код»: the question goes to Claude Code with the project's code (not remembered between openings); resume: the
+// session of the last code answer, for «Продовжити в Claude»
+const code = ref(false), codeOk = ref(false), resume = ref('');
 
 const plainTalk = () => talk.value.map(({ q, a }) => ({ q, a })); // to the app: plain objects, not Vue's
 const say = (text: string, error = false) => { status.value = text; statusError.value = error; };
@@ -40,6 +43,7 @@ const jiraKeys = computed(() => (props.jiraUrl ? [...new Set(jiraText.value.matc
 const goDisabled = computed(() => (running.value ? mine.value !== 'go' : !ready.value));
 const askDisabled = computed(() => running.value || goDisabled.value);
 const agentHidden = computed(() => aiOff.value || !agentsFound.value || chat.value.length < 2); // one chat only
+const codeShown = computed(() => codeOk.value && ready.value && chat.value.length > 1); // one chat, as the agent
 
 const picked = () => list.value.filter(c => ticked.value.includes(c.id)).map(({ id, title }) => ({ id, title }));
 function tick(e: Event, id: string) { // the app reads at most 10
@@ -56,9 +60,9 @@ void invoke('chats:list').then(l => {
 });
 watch(preset, apply);
 // another chat: the user's own period again, not "by question" a card's question left
-const chatChanged = () => { talk.value = []; period.value = stored(); void showLast(); };
+const chatChanged = () => { talk.value = []; resume.value = ''; period.value = stored(); void showLast(); };
 const periodChanged = () => {
-  if (talk.value.length) { talk.value = []; setOut(''); }
+  if (talk.value.length) { talk.value = []; resume.value = ''; setOut(''); }
   try { localStorage.setItem('period', period.value); } catch { /* not remembered */ }
 };
 // The last summary of the picked chat, kept by the app: one that finished while the window was out of sight is not lost
@@ -80,13 +84,14 @@ function apply() {
   if (p.chatId) chat.value = p.chatId;
   if (p.period) period.value = p.period; // by question, not remembered as the user's choice
   talk.value = p.history ?? [];
+  resume.value = p.resume ?? '';
   if (p.result) show(p.result, chats.value.find(c => c.id === p.chatId) ?? DIGEST);
   else if (talk.value.length) { showTalk(); say(t('summary.talkHead')); copyShown.value = true; }
   else void showLast();
   return true;
 }
 function show(r: Summary, c: Choice, asked?: string) {
-  if (asked) { talk.value.push({ q: asked, a: r.text }); showTalk(); } else setOut(r.text, (c.id === '*' || c.id === '!') && !r.count);
+  if (asked) { talk.value.push({ q: asked, a: r.text }); showTalk(); resume.value = r.resume ?? ''; } else setOut(r.text, (c.id === '*' || c.id === '!') && !r.count);
   jiraText.value = r.text;
   say(asked ? t('summary.answer', { title: c.title })
     : c.id === '*' ? t('summary.digestDone', { n: r.count || '' }).replace(/:\s*$/, '')
@@ -108,10 +113,11 @@ async function run(asked?: string, plain = false) {
   const c = target();
   if (!c) return;
   mine.value = plain ? 'plain' : 'go'; spin.value = true; running.value = true; copyShown.value = false; jiraText.value = ''; // the one clicked turns into «Stop»
-  if (!asked) { talk.value = []; setOut(''); } // a question adds to the talk on screen
-  say(t(plain ? 'summary.reading' : asked ? 'summary.asking' : 'summary.running', { title: c.title }) + (props.summaryBackground ? ` ${t('summary.canClose')}` : ''));
+  if (!asked) { talk.value = []; resume.value = ''; setOut(''); } // a question adds to the talk on screen
+  const coded = !!asked && code.value && codeShown.value;
+  say(t(plain ? 'summary.reading' : coded ? 'summary.askingCode' : asked ? 'summary.asking' : 'summary.running', { title: c.title }) + (props.summaryBackground ? ` ${t('summary.canClose')}` : ''));
   try {
-    show(await invoke('summary:run', c.id, c.title, period.value, { ...c.ask, question: asked, plain, history: asked ? plainTalk() : undefined }), c, asked);
+    show(await invoke('summary:run', c.id, c.title, period.value, { ...c.ask, question: asked, plain, history: asked ? plainTalk() : undefined, code: coded || undefined }), c, asked);
     if (asked) question.value = '';
   } catch (e) { say(errorText(e), true); }
   finally { running.value = false; spin.value = false; mine.value = null; void checkAi(); apply(); }
@@ -120,6 +126,7 @@ async function run(asked?: string, plain = false) {
 async function checkAi() {
   const s = await invoke('status:get');
   aiOff.value = !!s.aiOff;
+  codeOk.value = !s.aiOff && s.ai.some(a => a.id === 'claude' && a.ready);
   if (!running.value) ready.value = s.ready;
 }
 void checkAi();
@@ -146,6 +153,8 @@ async function agent() {
   catch (e) { say(errorText(e), true); }
   finally { agentBusy.value = spin.value = false; }
 }
+// «Продовжити в Claude»: the code answer's session in a terminal, in the project folder
+async function carryOn() { try { await invoke('summary:resume', resume.value); } catch (e) { say(errorText(e), true); } }
 async function copy() {
   await navigator.clipboard.writeText(talk.value.length ? talk.value.map(x => `${x.q}\n${x.a}`).join('\n\n') : outText.value);
   copyLabel.value = t('summary.copied'); setTimeout(() => { copyLabel.value = t('summary.copy'); }, 1500);
@@ -175,11 +184,11 @@ async function copy() {
       <button id="handoff" :title="t('summary.handoffTip')" :hidden="aiOff" :disabled="handoffBusy" @click="handoff">{{ t('summary.handoff') }}</button>
       <button id="agent" :class="{ hot: agentHot }" :title="t('card.agentTip')" :hidden="agentHidden" :disabled="running || agentBusy" @click="agent">{{ t('summary.agent') }}</button>
     </div>
-    <div class="row" :hidden="!ready"><input id="question" maxlength="500" :placeholder="t('summary.askPh')" v-model="question" @keydown.enter="ask"><button id="ask" :disabled="askDisabled" @click="ask">{{ t('summary.ask') }}</button></div>
+    <div class="row" :hidden="!ready"><input id="question" maxlength="500" :placeholder="t('summary.askPh')" v-model="question" @keydown.enter="ask"><label id="codeBox" :hidden="!codeShown" :title="t('summary.codeTip')"><input type="checkbox" id="code" v-model="code" :disabled="running">{{ t('summary.code') }}</label><button id="ask" :disabled="askDisabled" @click="ask">{{ t('summary.ask') }}</button></div>
     <div class="statusline"><span class="spin" id="spin" :hidden="!spin"></span><span id="status" :class="{ error: statusError }">{{ status }}</span></div>
     <div id="out" ref="outEl" :class="{ calm }"><template v-if="talkShown"><template v-for="(x, i) in talk" :key="i"><div class="q">{{ x.q }}</div><div class="a">{{ x.a }}</div></template></template><template v-else><img v-if="calm && magpie" class="magpie" :src="magpie" alt=""><b v-if="calm">{{ t('teams.pickTitle') }}</b>{{ outText }}</template></div>
     <div class="row" id="jira"><button v-for="k in jiraKeys" :key="k" class="chip" @click="invoke('open:jira', k)">{{ k }} ↗</button></div>
-    <div class="row"><button id="copy" :hidden="!copyShown" @click="copy">{{ copyLabel }}</button></div>
+    <div class="row"><button id="copy" :hidden="!copyShown" @click="copy">{{ copyLabel }}</button><button id="resume" :hidden="!resume" :title="t('summary.resumeTip')" @click="carryOn">{{ t('summary.resume') }}</button></div>
     </template>
   </main>
 </template>
