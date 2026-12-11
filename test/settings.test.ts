@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { SCHEMA, DEFAULTS, validate, migrate } from '../src/shared/settings';
+import { SCHEMA, DEFAULTS, validate, migrate, callKeyOf } from '../src/shared/settings';
 import { LANGS } from '../src/i18n';
 
 const ctx = { models: () => [DEFAULTS.draftModel, DEFAULTS.summaryModel], agents: () => ['codex'] };
@@ -18,7 +18,7 @@ describe('settings schema', () => {
       agent: '', projectDir: '', projectAsk: false, handoffKeep: '24', fullScreen: 'urgent', presence: '',
       presenceDays: [1, 2, 3, 4, 5],
       statusWindows: [{ days: [1, 2, 3, 4, 5], from: '13:00', to: '14:00', status: '' }, { days: [1, 2, 3, 4, 5], from: '19:00', to: '09:00', status: '' }],
-      poorNetVideo: true, meetingCard: true, cardSound: 'important',
+      poorNetVideo: true, meetingCard: true, cardSound: 'important', micKey: 'Ctrl+Alt+M', cameraKey: 'Ctrl+Alt+O',
     });
   });
 
@@ -71,6 +71,24 @@ describe('settings schema', () => {
     expect(validate('presenceDays', [], ctx)).toBe(true);
     expect(validate('presenceDays', [0, 1, 2, 3, 4, 5, 6], ctx)).toBe(true);
     for (const bad of [[7], [-1], [2, 2], ['1'], 'x', null]) expect(validate('presenceDays', bad, ctx)).toBe(false);
+  });
+
+  test('validate: a call key is Ctrl, Alt or Win (Super), in that order with Shift, and one letter, digit or F-key; empty is off', () => {
+    for (const v of ['Ctrl+Alt+M', 'Alt+O', 'Ctrl+Shift+F7', 'Super+K', 'Shift+Super+1', 'Ctrl+Alt+Shift+Super+Z', ''])
+      expect(validate('micKey', v, ctx), v).toBe(true);
+    for (const v of ['M', 'Shift+M', 'Alt+Ctrl+M', 'Ctrl+Ctrl+M', 'Ctrl+Alt', 'Ctrl+Alt+Space', 'Ctrl+Alt+F25', 'ctrl+alt+m', 3])
+      expect(validate('cameraKey', v, ctx), String(v)).toBe(false);
+  });
+
+  test('callKeyOf: the keys pressed as a call key — none while only modifiers or no Ctrl, Alt or Win is held', () => {
+    const k = (code: string, m: { ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean; metaKey?: boolean } = {}) =>
+      callKeyOf({ code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...m });
+    expect(k('KeyM', { ctrlKey: true, altKey: true })).toBe('Ctrl+Alt+M');
+    expect(k('Digit7', { metaKey: true, shiftKey: true })).toBe('Shift+Super+7');
+    expect(k('F9', { altKey: true })).toBe('Alt+F9');
+    expect(k('KeyM', { shiftKey: true })).toBeNull();
+    expect(k('AltLeft', { altKey: true, ctrlKey: true })).toBeNull();
+    expect(k('Space', { ctrlKey: true })).toBeNull();
   });
 
   test('validate refuses names every object has', () => {

@@ -25,6 +25,7 @@ import { refreshTray, startTray, watchQuiet } from './tray';
 import { panelPages, settingsView, badgeNow, showDrafts, showSettings } from './panel';
 import { status, connect, watchNetwork, checkTeams, report, teamsCheck } from './pageLoad';
 import { teamsPage, createTeamsWindow, applyOfficeMenu, showTeams } from './teamsWindow';
+import { callKeys } from './calls';
 import './update';
 import './guide';
 import './agentuse';
@@ -47,6 +48,7 @@ export function updateSettings(input: Record<string, unknown>) {
   if (settings.theme !== old.theme) void applyTheme();
   if (settings.aiOff !== old.aiOff) void refreshAi();
   if (settings.officeMenu !== old.officeMenu) void applyOfficeMenu();
+  if (settings.micKey !== old.micKey || settings.cameraKey !== old.cameraKey) callKeys(); // a call going on holds the new ones at once
   if (settings.jiraUrl !== old.jiraUrl) { // the chats' links, and the panel's cards, which read the address when they open
     if (status === 'ready') void jiraLinks().catch(e => log('jira links:', errorText(e)));
     for (const page of Object.values(panelPages)) page.webContents.reload();

@@ -247,13 +247,13 @@ async function popOutCall(what: string, early = false) { // early: from the card
   win.on('closed', () => {
     clearInterval(net); clearInterval(place);
     if (callWin === win) { callWin = null; callPage = null; log('call: window closed'); }
-    globalShortcut.unregister(MIC_KEY); clearTimeout(micShown);
+    callKeys(); clearTimeout(keyShown); // callWin is gone: the keys are let go
     miniWin?.close();
     void chatsBack().catch(e => log('call: chats page:', errorText(e))); // what came during the call comes now
   });
   // as Teams' own: out of screenshots and of a shared screen, a red dot on the taskbar button, the compact view while minimized
   win.setContentProtection(true);
-  if (!globalShortcut.register(MIC_KEY, () => void micKey())) log('mic key: taken by another program');
+  callKeys();
   win.setOverlayIcon(CALL_DOT, t('call.on'));
   win.on('minimize', showMini);
   win.on('restore', () => miniWin?.close());
@@ -318,25 +318,37 @@ function showMini() {
   win.on('closed', () => { clearInterval(timer); if (miniWin === win) miniWin = null; });
 }
 
-// ---------- the microphone from any program during a call: Win+Alt+K ----------
-// Held while the call window is open (popOutCall), so other programs have it the rest of the time. Teams' own button is
-// clicked in the page: the focus stays with the user. Under other windows the compact view shows the change for 3 s.
-// ponytail: Chromium registers the key without MOD_NOREPEAT: a held key repeats every ~33 ms after Windows' repeat delay
+// ---------- the microphone and the camera from any program during a call: the user's keys (settings micKey, cameraKey) ----------
+// Held while the call window is open (popOutCall), so other programs have them the rest of the time; a key changed in the
+// settings meanwhile is held at once (main.ts updateSettings). Teams' own button is clicked in the page: the focus stays
+// with the user. Under other windows the compact view shows the change for 3 s.
+// ponytail: Chromium registers a key without MOD_NOREPEAT: a held key repeats every ~33 ms after Windows' repeat delay
 // (250–1000 ms), so events less than 700 ms apart are one press. With the delay set past 700 ms a held key toggles twice;
 // a longer gap, or the key's release (a keyboard hook), if that matters.
-const MIC_KEY = 'Super+Alt+K';
-const micPress = keyGate(700);
-let micShown: NodeJS.Timeout | undefined;
-async function micKey() {
+const CALL_KEYS = { micKey: 'mic', cameraKey: 'video' } as const;
+const keyPress = { mic: keyGate(700), video: keyGate(700) };
+let keysHeld: string[] = [], keyShown: NodeJS.Timeout | undefined;
+export function callKeys() {
+  for (const k of keysHeld) globalShortcut.unregister(k);
+  keysHeld = [];
+  if (!callWin) return;
+  for (const [setting, what] of Object.entries(CALL_KEYS) as [keyof typeof CALL_KEYS, 'mic' | 'video'][]) {
+    const key = settings[setting];
+    if (!key) continue;
+    if (globalShortcut.register(key, () => void callKey(what))) keysHeld.push(key);
+    else log(`call key: ${key} taken by another program`);
+  }
+}
+async function callKey(what: 'mic' | 'video') {
   const win = callWin, page = callPage;
-  if (!micPress(Date.now()) || !win || !page) return; // the gate first: every repeat of a held key pushes it on
+  if (!keyPress[what](Date.now()) || !win || !page) return; // the gate first: every repeat of a held key pushes it on
   try {
-    if (!(await teamsCalls.callPress(page, 'mic'))) return log('mic key: no microphone button');
+    if (!(await teamsCalls.callPress(page, what))) return log(`call key: no ${what === 'mic' ? 'microphone' : 'camera'} button`);
     if (win.isFocused() || win.isMinimized()) return; // Teams' button in sight, or the compact view up already
     showMini();
-    clearTimeout(micShown);
-    micShown = setTimeout(() => { if (!callWin?.isMinimized()) miniWin?.close(); }, 3000);
-  } catch (e) { log('mic key:', errorText(e)); }
+    clearTimeout(keyShown);
+    keyShown = setTimeout(() => { if (!callWin?.isMinimized()) miniWin?.close(); }, 3000);
+  } catch (e) { log('call key:', errorText(e)); }
 }
 // The page's width: where the user left it, its right edge kept; the first time at the top right of the call's screen
 handle('mini:size', (e, width: number, height: number) => {

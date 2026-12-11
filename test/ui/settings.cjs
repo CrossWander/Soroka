@@ -334,11 +334,22 @@ return {
     const [on, after] = await js(`(e => [e?.checked, !!e && !!(document.querySelector('[name="poorNetVideo"]').compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)])(document.querySelector('section[data-sec="calls"] [name="meetingCard"]'))`);
     check('meetingCard: the meeting card switch is on, in Calls after the weak-connection one', on === true && after && await shown(T('set.meetingCard')), `${on} ${after}`);
   },
-  async micKey() {
+  async callKeys() {
     await load('teams');
-    const keys = await js(`[...document.querySelectorAll('.row')].filter(r => r.querySelector('.text')?.textContent.trim() === ${JSON.stringify(T('set.keyMic'))})
-      .map(r => [...r.querySelectorAll('kbd')].map(k => k.textContent))`);
-    check('micKey: the microphone key row shows Win Alt K, and the note says it is for calls', JSON.stringify(keys) === '[["Win","Alt","K"]]' && await shown(T('set.keysNote')), JSON.stringify(keys));
+    const row = name => `[...document.querySelectorAll('.row')].find(r => r.querySelector('.text')?.textContent.trim() === ${JSON.stringify(T(name))})`;
+    const kbds = name => js(`[...${row(name)}.querySelectorAll('kbd')].map(k => k.textContent)`);
+    const press = (name, init) => js(`(b => { b.click(); b.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...${JSON.stringify(init)} })); })(${row(name)}.querySelector('button'))`);
+    const [mic, camera] = [await kbds('set.keyMic'), await kbds('set.keyCamera')];
+    check('callKeys: the microphone and camera rows show Ctrl Alt M and Ctrl Alt O, the note says they are for calls',
+      JSON.stringify([mic, camera]) === '[["Ctrl","Alt","M"],["Ctrl","Alt","O"]]' && await shown(T('set.keysNote')), JSON.stringify([mic, camera]));
+    await press('set.keyMic', { code: 'KeyJ', ctrlKey: true, altKey: true });
+    await sleep(300);
+    await press('set.keyCamera', { code: 'Escape' });
+    await press('set.keyCamera', { code: 'Backspace' });
+    await sleep(300);
+    const s = await sets();
+    check('callKeys: a click and Ctrl+Alt+J saves it; Esc saves nothing; Backspace turns the key off',
+      JSON.stringify(s) === JSON.stringify([{ micKey: 'Ctrl+Alt+J' }, { cameraKey: '' }]), JSON.stringify(s));
   },
 };
 });

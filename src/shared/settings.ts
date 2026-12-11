@@ -32,6 +32,10 @@ const REMIND = [{ value: '', key: 'set.remindNever' }, ...keys('set.remind', ['6
 // the status schedule's windows (schedule.ts, presence.ts): Teams' status categories; '' leaves the window off
 export const STATUS = [{ value: '', key: 'set.status.none' }, ...keys('set.status.', ['BeRightBack', 'Away', 'Offline', 'DoNotDisturb'] as const satisfies readonly StatusCategory[])];
 const SCHEDULE = { name: 'set.statusSchedule', short: 'set.statusScheduleShort', note: 'set.statusScheduleNote' };
+// A call's key (calls.ts callKeys), as Electron names it: Ctrl, Alt or Win (Super) — one at least — in this order with
+// Shift, and a letter, a digit or F1–F24. Held only while a call window is open; '' turns it off.
+const CALL_KEY = /^(?=Ctrl\+|Alt\+|(?:Shift\+)?Super\+)(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:Super\+)?(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4]))$/;
+const callKey = (d: string, name: string) => ({ kind: 'text' as const, default: d, max: 40, text: { name }, pattern: CALL_KEY });
 const WEEKDAYS = [1, 2, 3, 4, 5];
 
 export const SCHEMA = {
@@ -96,6 +100,9 @@ export const SCHEMA = {
   poorNetVideo: on(true, { name: 'set.poorNetVideo', note: 'set.poorNetVideoNote' }),
   // a card a minute before a recurring meeting the user joined in 4 weeks (calls.ts meetingLook)
   meetingCard: on(true, { name: 'set.meetingCard', note: 'set.meetingCardNote' }),
+  // the microphone and the camera of a call from any program (calls.ts callKeys; set in Keys.vue, CallKey.vue)
+  micKey: callKey('Ctrl+Alt+M', 'set.keyMic'),
+  cameraKey: callKey('Ctrl+Alt+O', 'set.keyCamera'),
 } satisfies Record<string, Entry>;
 
 export type Key = keyof typeof SCHEMA;
@@ -113,6 +120,13 @@ const isDays = (v: unknown) => Array.isArray(v) && v.every(d => Number.isInteger
 const WINDOW_KEYS = 'days,from,status,to';
 const isWindow = (w: unknown) => typeof w === 'object' && w !== null && !Array.isArray(w) && Object.keys(w).sort().join() === WINDOW_KEYS
   && isDays((w as StatusWindow).days) && isTime((w as StatusWindow).from) && isTime((w as StatusWindow).to) && STATUS.some(c => c.value === (w as StatusWindow).status);
+// The keys of a keydown as a call key (CALL_KEY), or null: only modifiers so far, another key, or no Ctrl, Alt or Win
+export function callKeyOf(e: { code: string; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }): string | null {
+  const m = /^(?:Key([A-Z])|Digit(\d)|(F\d{1,2}))$/.exec(e.code);
+  if (!m) return null;
+  const key = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super', m[1] ?? m[2] ?? m[3]].filter(Boolean).join('+');
+  return CALL_KEY.test(key) ? key : null;
+}
 export function validate(key: string, value: unknown, ctx: Context): boolean {
   if (!Object.hasOwn(SCHEMA, key)) return false; // not "constructor" and the like, which every object has
   const e = (SCHEMA as Record<string, Entry>)[key];

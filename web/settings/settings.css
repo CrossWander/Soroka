@@ -71,3 +71,6 @@ footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4p
   .row { flex-wrap: wrap; }
   .ctl { max-width: none; }
 }
+/* a call's key (CallKey.vue): its keys as the other rows show them, a click away from new ones */
+.callkey { display: inline-flex; gap: 4px; align-items: center; font: inherit; color: inherit; background: none; border: 1px dashed transparent; border-radius: 6px; padding: 0 4px; margin: -1px -5px -1px 0; cursor: pointer; } /* the margin: its keys where the other rows' are, the row as tall */
+.callkey:hover, .callkey:focus-visible { border-color: var(--line); outline: none; }

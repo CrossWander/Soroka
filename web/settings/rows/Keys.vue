@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// The keyboard shortcuts of the Teams window; the AI's two only with a ready AI.
+// The keyboard shortcuts of the Teams window; the AI's two only with a ready AI; a call's two, the user's own (CallKey.vue).
 import { t } from '../../shared/i18n';
 import Row from '../../shared/Row.vue';
 import { aiReady } from '../store';
+import CallKey from './CallKey.vue';
 </script>
 
 <template>
@@ -10,6 +11,7 @@ import { aiReady } from '../store';
   <Row :name="t('set.keyReply')" :hidden="!aiReady"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>R</kbd></Row>
   <Row :name="t('set.keyImprove')" :hidden="!aiReady"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>I</kbd></Row>
   <Row :name="t('set.keyRefresh')"><kbd>F5</kbd></Row>
-  <Row :name="t('set.keyMic')"><kbd>Win</kbd><kbd>Alt</kbd><kbd>K</kbd></Row>
+  <CallKey setting="micKey" :name="t('set.keyMic')" />
+  <CallKey setting="cameraKey" :name="t('set.keyCamera')" />
   <div class="note">{{ t('set.keysNote') }}</div>
 </template>
