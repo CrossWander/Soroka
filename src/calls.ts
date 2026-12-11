@@ -63,20 +63,24 @@ async function ringAction(i: number) {
   const b = r?.buttons[i];
   if (!r || !b) return closeRing();
   if (!b.reject) took = { title: r.title, at: Date.now() };
-  let joined = false;
+  let joined = false, before: teams.LeftOff | undefined;
   try {
     if (r.live) await teamsCalls.ringClick(i); // not through serial(): a call cannot wait for a summary that reads history
-    // the meeting card: its chat opened by id and Teams' Join pressed there; keepLeft: that chat is not where the user was,
-    // so the chats window does not come back to it after the call
-    else if (r.chatId) { if (!b.reject) { log('meeting card: join'); joined = await serial(() => teams.keepLeft(() => teamsCalls.joinById(r.chatId!))); } }
-    else if (!b.reject) joined = await serial(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
+    // the meeting card: its chat opened by id and Teams' Join pressed there; before: the chat the user was in, read first —
+    // the call window, opening right after, would find the meeting chat still on screen; keepLeft guards the watcher's copy
+    else if (r.chatId) {
+      if (!b.reject) {
+        log('meeting card: join');
+        joined = await serial(async () => { before = await teams.leftOff().catch(() => undefined); return teams.keepLeft(() => teamsCalls.joinById(r.chatId!)); });
+      }
+    } else if (!b.reject) joined = await serial(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
   } catch (e) { showTeams(); throw e; } // the card stays and says why; Teams' own buttons are in its window
 
   // Taken or joined here: the call window at once, Teams joining in it, not when its call screen shows (a meeting started in
   // a group chat came ~10 s on as Teams' plate over the chat, the chats window shown meanwhile: 2026-12-10). Another button
   // (a reply by message): Teams' window, if no call window came in 5 s.
   if (!callWin && teamsCalls.earlyWindow({ reject: !!b.reject, live: r.live, meeting: !!r.chatId, label: b.label, joined }))
-    void popOutCall(`card: ${r.kind}`, true).catch(e => log('call:', errorText(e)));
+    void popOutCall(`card: ${r.kind}`, true, before).catch(e => log('call:', errorText(e)));
   else if (!b.reject) {
     if (!r.live && !joined) log('meeting card: join not found, Teams\' window instead'); // it shows the meeting chat
     setTimeout(() => { if (!callWin) showTeams(); }, 5000);
@@ -153,7 +157,7 @@ function endIfOver() {
   }, () => endCall());
 }
 let endCall = () => { callWin?.close(); }; // the call window's own, set by popOutCall
-async function popOutCall(what: string, early = false) { // early: from the card, before Teams has the call (ringAction)
+async function popOutCall(what: string, early = false, before?: teams.LeftOff) { // early: from the card, before Teams has the call (ringAction); before: the chat read before its join
   log(`call: to its own window (${what})`);
   if (ring?.chatId) closeRing(); // the meeting card: its call came
   const since = callSince = Date.now();
@@ -171,7 +175,7 @@ async function popOutCall(what: string, early = false) { // early: from the card
   // the chat the call came over, while this page is still the one the teams module reads (newTeamsPage below): the main
   // window goes back to it after the call; none from the launch's self-chat under "on watch", read before that cover goes.
   // By now Teams shows the call, not the chat: the one the watcher saw last (2 minutes at most) stands in.
-  const left = teams.leftOff().catch(() => undefined).then(l => l ?? teams.leftBefore(Date.now()));
+  const left = (before ? Promise.resolve(before) : teams.leftOff().catch(() => undefined)).then(l => l ?? teams.leftBefore(Date.now()));
   // only the call: Teams' left rail and its title bar (search, the Office menu) stay in the chats window. The rail goes with
   // its whole layout area: hidden alone, it left its grid column as an empty band on the left.
   // No drag areas either, and gone while the page is still in the main window: in a window with a frame Electron drops the
