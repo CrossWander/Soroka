@@ -31,7 +31,7 @@ function fill() {
     jira: !!s.jiraUrl, login: !!s.jiraUrl,
     quiet, quietNote: t('guide.quietNote', quiet ? { from: s.quietFrom, to: s.quietTo } : { from: '19:00', to: '09:00' }),
     remind: !!s.remindAfter, remindNote: t('guide.remindNote', { when: t(`set.remind${s.remindAfter || '240'}`) }),
-    digest: !!s.digestAt, digestNote: t('guide.digestNote', { at: s.digestAt || '18:00' }),
+    digest: !!s.digestAt, digestNote: t('guide.digestNote', { at: s.digestAt || '09:00' }),
   });
   if (document.activeElement !== url.value && !urlBad.value) form.url = s.jiraUrl;
 }
@@ -103,7 +103,7 @@ show(steps().includes(first) ? first : 4);
         <label class="row"><span class="text"><span class="name">{{ t('guide.remind') }}</span><span class="note">{{ form.remindNote }}</span></span>
           <input type="checkbox" role="switch" v-model="form.remind" :aria-label="t('guide.remind')" @change="save({ remindAfter: form.remind ? '240' : '' })"></label>
         <label class="row"><span class="text"><span class="name">{{ t('set.digest') }}</span><span class="note">{{ form.digestNote }}</span></span>
-          <input type="checkbox" role="switch" v-model="form.digest" :aria-label="t('set.digest')" @change="save({ digestAt: form.digest ? '18:00' : '' })"></label>
+          <input type="checkbox" role="switch" v-model="form.digest" :aria-label="t('set.digest')" @change="save({ digestAt: form.digest ? '09:00' : '' })"></label>
       </div>
       <div id="status" role="status" :class="{ warn: status.warn }">{{ status.text }}</div>
 

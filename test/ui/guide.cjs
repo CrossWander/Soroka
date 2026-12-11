@@ -50,7 +50,7 @@ return {
   async notes() {
     await load('2', guide());
     const found = [await shown(`● ${T('guide.aiFound', { name: 'Claude Code' })}`), await shown(T('guide.aiHow')), await shown(T('guide.quietNote', { from: '19:00', to: '09:00' })),
-      await shown(T('guide.remindNote', { when: T('set.remind240') })), await shown(T('guide.digestNote', { at: '18:00' }))];
+      await shown(T('guide.remindNote', { when: T('set.remind240') })), await shown(T('guide.digestNote', { at: '09:00' }))];
     await load('2', guide({ ...NO_AI, quietFrom: '22:00', quietTo: '07:00', digestAt: '20:00' }));
     const none = [await shown(T('guide.aiNone')), await shown(T('guide.aiHow')), await shown(T('guide.quietNote', { from: '22:00', to: '07:00' })), await shown(T('guide.digestNote', { at: '20:00' }))];
     await load('2', guide({ ...NO_AI, aiOff: true }));
@@ -65,12 +65,12 @@ return {
     for (const k of ['ai', 'quiet', 'remind', 'digest']) { await js(`${SW[k]}.click()`); await sleep(300); }
     const on = await called('settings:set');
     const saved = await status();
-    await load('2', guide({ quietFrom: '19:00', quietTo: '09:00', digestAt: '18:00' }));
+    await load('2', guide({ quietFrom: '19:00', quietTo: '09:00', digestAt: '09:00' }));
     for (const k of ['ai', 'quiet', 'remind', 'digest']) { await js(`${SW[k]}.click()`); await sleep(300); }
     const off = await called('settings:set');
-    const want = [[[{ aiOff: false }], [{ quietFrom: '19:00', quietTo: '09:00' }], [{ remindAfter: '240' }], [{ digestAt: '18:00' }]],
+    const want = [[[{ aiOff: false }], [{ quietFrom: '19:00', quietTo: '09:00' }], [{ remindAfter: '240' }], [{ digestAt: '09:00' }]],
       [[{ aiOff: true }], [{ quietFrom: '', quietTo: '' }], [{ remindAfter: '' }], [{ digestAt: '' }]]];
-    check('switches: each saves its patch (the AI, quiet hours 19:00–09:00, the reminder after 240, the digest at 18:00); «Saved»',
+    check('switches: each saves its patch (the AI, quiet hours 19:00–09:00, the reminder after 240, the morning card at 09:00); «Saved»',
       JSON.stringify([on, off]) === JSON.stringify(want) && JSON.stringify(saved) === JSON.stringify([T('set.saved'), false]), JSON.stringify([on, off, saved]));
   },
   async jiraNoAddress() {

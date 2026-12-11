@@ -187,12 +187,14 @@ export const inChat = async <T>(chatId: string | undefined, fn: (before?: string
 };
 // A chat's history from Teams' local data (store.ts): no chat opened, so none marked read and the user's view stays; Teams
 // gives its pictures only to an open chat, so each says it is there in the text. The screen as before when the store is off.
-// cacheFrom: fewer than asked, and Teams keeps nothing older here. held: the caller holds the page already (inside inChat)
-type HistoryOpts = { since?: number; afterMine?: boolean; veil?: string; signal?: AbortSignal; held?: boolean };
-export async function readHistory(c: Pick<teams.Chat, 'id' | 'title'>, n: number, { veil, signal, held, ...opts }: HistoryOpts = {}): Promise<{ msgs: teams.Message[]; cacheFrom?: number }> {
+// cacheFrom: fewer than asked, and Teams keeps nothing older here. held: the caller holds the page already (inside inChat).
+// local: never the screen — the morning card, which nobody asked for, must not open a chat
+type HistoryOpts = { since?: number; afterMine?: boolean; veil?: string; signal?: AbortSignal; held?: boolean; local?: boolean };
+export async function readHistory(c: Pick<teams.Chat, 'id' | 'title'>, n: number, { veil, signal, held, local, ...opts }: HistoryOpts = {}): Promise<{ msgs: teams.Message[]; cacheFrom?: number }> {
   if (!held) await chatsBack(); // a call took the page: it loads again, as for reading on screen
   const got = await store.history(c, n, opts);
   if (got) return { ...got, msgs: got.msgs.map(({ images, ...m }) => (images?.length ? { ...m, text: [m.text, ...images.map(() => t('img.marker'))].filter(Boolean).join(' ') } : m)) };
+  if (local) throw new Error('Teams\' local data is off: nothing is read on screen');
   const screen = () => teams.history(c, n, { ...opts, veil, signal });
   return { msgs: await (held ? screen() : inChat(c.id, screen)) };
 }

@@ -28,6 +28,8 @@ module.exports = {
     hushed: { over: at({ title: T('toast.hushed', { n: 3 }), message: 'Олена Приклад, Реліз 2.4, Іван Петренко', tone: 'accent', actions: [`📝 ${T('act.summary')}`], icon, life: 0, closeLabel: T('toast.close') }) },
     confirm: { over: at({ title: T('toast.claudeSends', { title: 'Олена Приклад' }), message: 'Привіт!\nГляну задачу після обіду\nі напишу.', tone: 'accent', full: true,
       actions: [T('act.send'), T('act.dontSend')], icon, life: 0, closeLabel: T('toast.close') }) },
+    morning: { over: at({ title: T('toast.morning', { n: 3 }), message: ['Олена Приклад · 2 повідомл.', 'Команда продажу · 9 повідомл.', 'Іван Петренко · 1 повідомл.'].join('\n'),
+      tone: 'accent', full: true, actions: [], icon, life: 0, closeLabel: T('toast.close') }) },
     one: { over: at(card([msg('Привіт! Глянеш задачу до обіду?')], { brief: true }, { hint: T('toast.replyReady') })) },
     run: { over: at(card(TWO, { brief: true, agent: true })) },
     group: { over: at(card(GROUP.slice(2), { agent: true, marks: ['ray'] })) },

@@ -161,7 +161,7 @@ export async function handoff(req: Request, key: 'draftModel' | 'summaryModel') 
 }
 
 // One answer for this purpose. When its AI is past its limit or signed out, the next AI ready answers the same request
-// (one without tools: modelFor). auto: the app asks on its own (drafts mode, "AI sorts", the digest), not on the user's click.
+// (one without tools: modelFor). auto: the app asks on its own (drafts mode, "AI sorts"), not on the user's click.
 export async function askAi(req: Request, key: 'draftModel' | 'summaryModel', signal?: AbortSignal, auto = false) {
   const name = (m: string) => aiInfo.find(i => i.id === ai.providerOf(m))?.name ?? m;
   for (const tried = new Set<string>(); ;) {

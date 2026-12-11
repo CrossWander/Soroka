@@ -36,8 +36,9 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - Messages the AI wrote can carry a 🤖 mark. Your own words never get one.
 
 **Summaries**
-- A summary of one chat for a chosen period, of several chats at once, «What I missed» or the daily digest. You can also ask a question about a chat instead.
+- A summary of one chat for a chosen period, of several chats at once, or «What I missed». You can also ask a question about a chat instead.
 - «Extract, no AI» works without any AI: it lists what waits for you, tasks, links, files, dates and who wrote.
+- «While you were away»: at the time you set (the guide offers 09:00), once you are at the computer, a card lists the unread chats and how many new messages each has. By rules, no AI and no tokens; the chats stay unread.
 
 <p align="center"><img src="docs/screenshots/summary-en.png" width="360" alt="A chat summary in the panel"></p>
 
@@ -88,7 +89,7 @@ Without any AI, Soroka still notifies, lets you reply by hand and makes the extr
 - **Nothing is sent without your click.** That covers cards, the panel and requests from AI sessions on your computer (see the local API below).
 - **Where your chats go.** The text of a chat goes only to the AI whose model you chose, under your plan's terms. Ollama keeps it on your computer. Free plans may train on what they get, so use a work plan for work chats.
 - **«Not to AI».** Chats and people on this list never reach the AI. Their messages are also cut out of other chats' transcripts.
-- **No tools for background AI.** What Soroka asks the AI on its own (reply variants made ahead for new messages, AI sorting, the daily digest) goes only to an AI without tools: Claude, Codex with its tools switched off, or Ollama when you picked it. A message in a chat cannot make the AI run commands, read files or open sites. Gemini, Antigravity, Copilot and Cursor have tools of their own: they answer only on your click, and see chats only after you allow it once.
+- **No tools for background AI.** What Soroka asks the AI on its own (reply variants made ahead for new messages, AI sorting) goes only to an AI without tools: Claude, Codex with its tools switched off, or Ollama when you picked it. A message in a chat cannot make the AI run commands, read files or open sites. Gemini, Antigravity, Copilot and Cursor have tools of their own: they answer only on your click, and see chats only after you allow it once.
 - **Your data stays local.** Your Teams session, settings and the local API token live in `%APPDATA%\Soroka`. Soroka keeps the times and names of your calls there for 60 days (`state.json`); AI sessions on your computer read them through the local API. Soroka has no server of its own and sends no telemetry; Microsoft's telemetry from the Teams page is blocked and its in-app surveys are not loaded. Once a day it asks GitHub whether a newer version is out; that request carries nothing about you.
 - **The local API is local only.** It listens on `127.0.0.1` and needs the token. It turns away requests from browser pages.
 

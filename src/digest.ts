@@ -81,3 +81,16 @@ export function text(parts: Part[], o: Opts) {
     });
   return [...out, '', t('dg.note')].join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
+
+// The morning card's message (summary.ts): the head line of each chat of a several-chat text (its name and how many
+// messages wait), the first n, cut for a card; the details are a click away, the closing note is not news
+export const chatHeads = (text: string, n = 5) => text.split('\n').filter(l => l.trim() && !l.startsWith('• ') && l !== t('dg.note'))
+  .slice(0, n).map(l => cut(l, 0, 90)).join('\n');
+// The morning card's timer (summary.ts), decided here so it is tested: from the time set (at, '' off), once a day (done:
+// the day it ran), past a retry's time, with Teams' local data readable and its page 3 minutes old (it catches up on the
+// night in its first minutes) — not due, the day stays unmarked; free (the user at the computer, not in a call…) last
+export const morningDue = (o: { at: string; now: Date; done: string; retryAt: number; storeOk: boolean; pageAge: number; free: () => boolean }) =>
+  !!o.at && `${String(o.now.getHours()).padStart(2, '0')}:${String(o.now.getMinutes()).padStart(2, '0')}` >= o.at && o.now.toDateString() !== o.done
+  && o.now.getTime() >= o.retryAt && o.storeOk && o.pageAge >= 3 * 60_000 && o.free();
+// nothing missed on a young page is no answer yet: its local data may still be the last session's
+export const morningAgain = (count: number, pageAge: number) => count === 0 && pageAge < 10 * 60_000;
