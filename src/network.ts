@@ -11,6 +11,7 @@ const call = (fns: Array<() => void>) => fns.forEach(fn => { try { fn(); } catch
 
 export const online = () => state.online;
 export const settledNow = () => ns.settled(state, Date.now());
+export const dataAge = (loadedAt: number) => ns.dataAge(state, loadedAt, Date.now());
 // what to show (netState.shown) and since when; onNetChange hooks hear it change, and each minute of an outage shown
 export const netShown = () => ({ kind: ns.shown(state, Date.now()), since: state.since });
 export const onNetChange = (fn: () => void) => { changed.push(fn); };

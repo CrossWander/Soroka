@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { start, observe, wake, settled, catchUp, caughtUp, fromHint, shown } from '../src/netState';
+import { start, observe, wake, settled, catchUp, caughtUp, fromHint, shown, dataAge } from '../src/netState';
 
 // The network as Soroka sees it (network.ts): offline, settling for 30 s after it comes back or a wake, then settled;
 // a catch-up after a wake or an outage over 2 min, once.
@@ -91,4 +91,16 @@ test('Windows says whether there is internet; unknown and hidden say nothing', (
 test('observe without a change keeps the state', () => {
   const n = start(true, 0);
   expect(observe(n, n.online, 999)).toBe(n);
+});
+
+// The morning card waits for the Teams page's local data to be current (summary.ts): a laptop opened in the morning has a
+// page loaded the evening before and the night's messages not in it yet, till the catch-up loads it again (final review)
+test('dataAge: from the load; after a wake or the network back, from then; offline or never loaded, 0', () => {
+  const h = 3_600_000, n = start(true, 0);
+  expect(dataAge(n, 1000, 10 * h)).toBe(10 * h - 1000);
+  expect(dataAge(wake(n, 9 * h), 1000, 9 * h + 60_000)).toBe(60_000);
+  expect(dataAge(observe(observe(n, false, 8 * h), true, 9 * h), 1000, 9 * h + 60_000)).toBe(60_000);
+  expect(dataAge(observe(n, false, 8 * h), 1000, 10 * h)).toBe(0);
+  expect(dataAge(n, 0, 10 * h)).toBe(0);
+  expect(dataAge(wake(n, 9 * h), 9 * h + 30_000, 9 * h + 60_000)).toBe(30_000); // the catch-up's load after the wake counts
 });

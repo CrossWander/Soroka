@@ -14,7 +14,7 @@ import { ring, onRing, onCall } from './calls';
 import { pageMB } from './memory';
 import { modelFor, aiInfo, mode } from './aiuse';
 import { tick, fromTeamsToast } from './watcher';
-import { online, onNetChange, onCatchUp } from './network';
+import { online, onNetChange, onCatchUp, dataAge } from './network';
 import { refreshTray } from './tray';
 import { onBar, pushStrip, freshPage, ACTIONS } from './titleBar';
 import { showSettings } from './panel';
@@ -40,8 +40,9 @@ export const watch = () => Promise.all([
 const calling = async () => !!ring || teamsPage.isCurrentlyAudible() || await teamsCalls.inCall().catch(() => false);
 // loadedMB: the Teams page's size a minute after its load, what a low-memory Soroka measures its growth from
 let loadedAt = 0, loadedMB = 0;
-// ms since the Teams page's last load, 0 before the first (summary.ts morning card: Teams catches up on the night first)
-export const pageAge = () => (loadedAt ? Date.now() - loadedAt : 0);
+// how long the Teams page's local data has been current: since its last load, or a wake or the network back after it; 0
+// before the first load and offline (summary.ts morning card: Teams catches up on the night first)
+export const pageAge = () => dataAge(loadedAt);
 // A call takes the Teams page to its own window (calls.ts popOutCall). The main window's new page loads 10 s on (calls.ts),
 // not left blank till the user opens it; on 8 GB (lowMemory) it waits unloaded, a second Teams being ~0.7 GB more for the
 // whole call (2.1 GB with both, seen 2026-11-24). Then it loads when the window opens, when a card or a Claude session needs

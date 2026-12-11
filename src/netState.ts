@@ -19,6 +19,11 @@ export const catchUp = (n: Net, now: number) => settled(n, now) && (n.woke || n.
 
 export const caughtUp = (n: Net): Net => ({ ...n, woke: false, lostFor: 0 });
 
+// How long the Teams page's local data has been current (summary.ts morning card): since its load, or since a wake or the
+// network last changed under it, whichever came later — the night's messages reach it only after that; offline, or never
+// loaded, 0. A wake's catch-up loads the page again (pageLoad.ts), and the age starts over from that load.
+export const dataAge = (n: Net, loadedAt: number, now: number) => (n.online && loadedAt ? now - Math.max(loadedAt, n.since) : 0);
+
 // What the header, the strip and the tray say (titleBar.ts netView): 'off' after 10 s without network, not for a Wi-Fi blink;
 // 'back' while it settles before a catch-up (Soroka waits, then loads Teams again); '' otherwise: back from a shorter outage,
 // Teams catches up by itself and Soroka does nothing to wait for (a pill for 30 s of nothing puzzled, 2026-12-08)
