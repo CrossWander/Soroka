@@ -239,13 +239,17 @@ async function popOutCall(what: string, early = false) { // early: from the card
   // Where the page is, logged when it changes: on the call or away in a chat, and how it came back (teamsCalls.callPlace).
   // Away after the user's own "Leave" the window closes (teamsCalls.leftByHangup): the end onCall waits for may never come
   // (2026-12-10, the daily left by the user, the last one in it: the window stood over its chat; why, "call screen …" says next time)
+  // Looked at every 2 s, and 0.3 s and 1 s after each click in the window: after the user's "Leave" Teams shows the chat in
+  // the call window at once, beside the same chat in the chats window, for up to 2 s (2026-12-11)
   let away: boolean | undefined;
-  const place = setInterval(() => void teamsCalls.callPlace(page).then(p => {
+  const look = () => void teamsCalls.callPlace(page).then(p => {
     if (p.away === away || ended) return;
     log(`call: page ${p.away ? 'away from the call' : 'on the call'}: at ${p.at}, history ${p.hist}, pip ${p.pip}, hang-up in ${p.hangup || 'none'}; parts ${p.tids || 'none'}; last press ${p.press || 'none'}${p.away ? `; call screen ${p.ui || 'none'}, sound ${page.isCurrentlyAudible()}` : ''}`);
     away = p.away;
-    if (teamsCalls.leftByHangup(p)) { log('call: over, left with Teams\' hang-up'); endCall(); }
-  }, () => {}), 2000);
+    if (teamsCalls.leftByHangup(p)) { log(`call: over, left with Teams' hang-up, ${Date.now() - clickAt} ms after the click`); endCall(); }
+  }, () => {});
+  const place = setInterval(look, 2000);
+  page.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseUp' && !ended) { setTimeout(look, 300); setTimeout(look, 1000); } });
   win.on('closed', () => {
     clearInterval(net); clearInterval(place);
     if (callWin === win) { callWin = null; callPage = null; log('call: window closed'); }
