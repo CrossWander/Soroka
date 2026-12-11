@@ -13,7 +13,7 @@ const PANEL = `!!document.querySelector('[role="tablist"]')`;
 const PAGES = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
     states: { ...Object.fromEntries(['general', 'status', 'notify', 'calls', 'replies', 'summary', 'ai', 'teams'].map(at => [at, { query: { at } }])),
-      triage: { query: { at: 'notify' }, over: { settings: { triage: true }, status: { triage: { day: 'Fri Dec 04 2026', judged: 50, marked: 34, answered: 2 } } } } } },
+      triage: { query: { at: 'ai' }, over: { settings: { triage: true }, status: { triage: { day: 'Fri Dec 04 2026', judged: 50, marked: 34, answered: 2 } } } } } },
   drafts: { widths: [360], height: 1100, ready: PANEL, states: {
     list: {}, marked: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, triage: { day: 'Fri Dec 04 2026', answer: false } } : d)) } },empty: { over: { drafts: [] }, query: { magpie } }, dot: { over: { badge: { red: 0, dot: true } } },
     framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` }, aiOff: { over: { status: { aiOff: true, quick: ['Дякую!', 'Гляну пізніше'] } } } } },

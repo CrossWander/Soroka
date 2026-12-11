@@ -10,12 +10,15 @@ const unfold = async name => { await js(`__find(${JSON.stringify(T(name))}).clic
 return {
   async triage() {
     const day = 'Fri Dec 04 2026', count = { day, judged: 50, marked: 34, answered: 2 };
-    await load('notify', { settings: { triage: true }, status: { triage: count } });
+    await load('ai', { settings: { triage: true }, status: { triage: count } });
     const label = await js(`new Date(${JSON.stringify(day)}).toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'numeric' })`);
     const line = T('set.triageTrial', { day: label, n: 34, m: 50, k: 2 });
     const on = [await shown(line), await js(`!!document.querySelector('[name="triageModel"]')?.checkVisibility()`), await shown(T('set.triageModel'))];
-    await load('notify', { status: { triage: count } }); // the switch off
-    check('triage: the last day\'s count under the switch while it is on; its own model below', on.every(Boolean) && !(await shown(line)), JSON.stringify({ on, line }));
+    await load('ai', { status: { triage: count } }); // the switch off
+    const off = !(await shown(line));
+    await load('notify', { settings: { triage: true } });
+    const notThere = !(await shown(T('set.triage'))) && !(await shown(T('set.triageModel')));
+    check('triage: in «ШІ», the last day\'s count under the switch while it is on; its model among the models; not in «Сповіщення»', on.every(Boolean) && off && notThere, JSON.stringify({ on, off, notThere }));
   },
   async save() {
     await load();
@@ -95,9 +98,7 @@ return {
     const heads = () => js(`[...document.querySelectorAll('section:not([hidden]) .block')].filter(b => b.checkVisibility()).map(b => b.querySelector('h3')?.textContent ?? '')`);
     await load('notify');
     const all = await heads();
-    check('groups: «Сповіщення» in its groups', JSON.stringify(all) === JSON.stringify(['', T('set.grp.from'), T('set.grp.when'), T('set.sec.remind'), T('set.sec.ai')]), JSON.stringify(all));
-    await load('notify', { status: { ready: false } });
-    check('groups: no ready AI hides the «ШІ» group with its heading', !(await heads()).includes(T('set.sec.ai')), JSON.stringify(await heads()));
+    check('groups: «Сповіщення» in its groups', JSON.stringify(all) === JSON.stringify(['', T('set.grp.from'), T('set.grp.when'), T('set.sec.remind')]), JSON.stringify(all));
     await load('ai', { settings: { aiOff: true } });
     const off = await heads();
     check('groups: «Не використовувати ШІ» hides the group left empty («Агент»)', !off.includes(T('set.agent')) && off.includes(T('set.models')), JSON.stringify(off));
@@ -107,10 +108,10 @@ return {
     check('modelNames: the two models by their use', await shown(T('set.modelReplies')) && await shown(T('set.modelSummary')));
   },
   async aiReady() {
-    await load('notify');
+    await load('ai');
     const on = await shown(T('set.triage'));
-    await load('notify', { status: { ready: false } });
-    check('aiReady: no ready AI hides the AI rows', on && !(await shown(T('set.triage'))) && await shown(T('set.groups')));
+    await load('ai', { status: { ready: false } });
+    check('aiReady: no ready AI hides the AI rows', on && !(await shown(T('set.triage'))) && await shown(T('set.aiOff')));
   },
   async aiOff() {
     await load('ai');
@@ -150,7 +151,7 @@ return {
     check('token: works / another address / refused / none', [...ok, ...other, ...bad, ...none].every(Boolean), JSON.stringify({ ok, other, bad, none }));
   },
   async note() {
-    await load('notify');
+    await load('ai');
     const short = T('set.triageShort'), full = T('set.triageNote');
     await js(`__find(${JSON.stringify(short)}).click()`);
     await sleep(100);

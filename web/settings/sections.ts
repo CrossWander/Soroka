@@ -16,14 +16,13 @@ export const SECTIONS: { id: string; title: string; intro?: string; groups: Grou
     { rows: [{ custom: 'notifyTest' }, 'cardSound'] },
     { title: 'set.grp.from', rows: ['onlyFrom', 'muteFrom', 'groups', 'activity', 'keywords'] },
     { title: 'set.grp.when', rows: [{ custom: 'quietHours' }, 'quietDnd', 'fullScreen'] },
-    { title: 'set.sec.remind', rows: ['remindAfter', 'followUpAfter'] },
-    { title: 'set.sec.ai', rows: [{ custom: 'triage' }, 'triageModel'] }] },
+    { title: 'set.sec.remind', rows: ['remindAfter', 'followUpAfter'] }] },
   { id: 'calls', title: 'set.sec.calls', groups: [{ rows: ['poorNetVideo', 'meetingCard'] }] },
   { id: 'replies', title: 'set.sec.replies', groups: [{ rows: ['wakeMode', 'quickReplies'] }, { title: 'set.grp.writes', rows: [{ custom: 'style' }, 'tones', 'label'] }] },
   { id: 'summary', title: 'set.sec.summary', groups: [{ rows: ['digestAt', 'summaryBackground'] }] },
   { id: 'ai', title: 'set.sec.ai', groups: [
-    { rows: ['aiOff', { custom: 'aiPrograms' }] },
-    { title: 'set.models', rows: ['draftModel', 'summaryModel', { custom: 'modelsCheck', ai: 'on' }] },
+    { rows: ['aiOff', { custom: 'aiPrograms' }, { custom: 'triage' }] },
+    { title: 'set.models', rows: ['draftModel', 'summaryModel', 'triageModel', { custom: 'modelsCheck', ai: 'on' }] },
     { title: 'set.agent', rows: [{ custom: 'agent' }, { custom: 'projectDir' }, 'projectAsk', 'handoffKeep'] },
     { title: 'set.grp.other', rows: ['webChat', 'aiSkip'] }] },
   { id: 'teams', title: 'set.sec.teams', groups: [
