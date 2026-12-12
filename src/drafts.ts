@@ -4,7 +4,8 @@ import * as teams from './teams';
 import * as teamsSend from './teamsSend';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { built, log, errorText, handle, logged, state, saveState, pending, settings, preload, APP_ICON, type Draft, type Msg } from './base';
+import { built, log, errorText, handle, logged, state, saveState, pending, serial, settings, preload, APP_ICON, type Draft, type Msg } from './base';
+import * as store from './store';
 import { skippedAuthor, notToAi, forAi } from './filters';
 import { jiraBrief } from './jira';
 import { toast, toastDraft, keepCard } from './toast';
@@ -43,11 +44,25 @@ export async function suggestHere() {
 }
 // The answer window opens once the variants (or the error) are there, without taking the focus: the user may be typing.
 // Meanwhile the strip shows Claude at work; with the Teams window hidden, a toast says so.
-export async function suggestThenShow(n: string) {
+export async function suggestThenShow(n: string, hint = '') {
   if (!windowInUse()) toast({ title: state.drafts[n]?.title ?? '', message: t('drafts.busy') });
-  await suggest(n);
+  await suggest(n, { hint });
   showDrafts();
 }
+// «Відповісти в чат» (the summary tab): an answer about one chat becomes reply variants — on that chat's request card, or a
+// new one, with the answer as what the reply must say.
+export async function replyFrom(chatId: string, title: string, answer: string) {
+  const real = (await serial(store.readChats)).find(c => c.id === chatId), name = real?.title ?? title; // "Not to AI" goes by the real name
+  notToAi(name);
+  let n = pending().find(d => d.chatId === chatId && d.kind !== 'improve')?.n;
+  if (!n) {
+    const msgs = forAi((await readHistory({ id: chatId, title: name }, 15)).msgs);
+    const last = [...msgs].reverse().find(m => !m.mine);
+    n = addDraft({ chatId, title: name, note: name, last: last ? `${last.author}: ${last.text}` : '', text: '', context: msgs.map(line), kind: 'request', preview: real?.preview });
+  }
+  await suggestThenShow(n, answer);
+}
+handle('summary:reply', logged('summary reply', (_e, chatId: string, title: string, answer: string) => replyFrom(String(chatId), String(title), String(answer))));
 // "Improve my text": what the user typed in the open chat comes back as a card with versions; sending one replaces their text.
 export async function improveHere() {
   const c = await currentChat(async () => ({ text: (await teamsSend.boxText()).trim(), msgs: await teams.lastMessages(10) }));

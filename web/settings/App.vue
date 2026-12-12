@@ -16,6 +16,7 @@ import Style from './rows/Style.vue';
 import AiPrograms from './rows/AiPrograms.vue';
 import ModelsCheck from './rows/ModelsCheck.vue';
 import Agent from './rows/Agent.vue';
+import AgentAccess from './rows/AgentAccess.vue';
 import ProjectDir from './rows/ProjectDir.vue';
 import TeamsState from './rows/TeamsState.vue';
 import SelfCheck from './rows/SelfCheck.vue';
@@ -25,7 +26,7 @@ import StatusSchedule from './rows/StatusSchedule.vue';
 import Presence from './rows/Presence.vue';
 
 const CUSTOM: Record<Custom, Component> = { triage: Triage, jiraToken: JiraToken, notifyTest: NotifyTest, quietHours: QuietHours, style: Style, aiPrograms: AiPrograms,
-  modelsCheck: ModelsCheck, agent: Agent, projectDir: ProjectDir, teamsState: TeamsState, selfCheck: SelfCheck, keys: Keys, statusSchedule: StatusSchedule, presence: Presence };
+  modelsCheck: ModelsCheck, agent: Agent, agentAccess: AgentAccess, projectDir: ProjectDir, teamsState: TeamsState, selfCheck: SelfCheck, keys: Keys, statusSchedule: StatusSchedule, presence: Presence };
 
 const at = new URLSearchParams(location.search).get('at');
 state.section = SECTIONS.some(s => s.id === at) ? at! : 'general';

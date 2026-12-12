@@ -179,6 +179,35 @@ return {
       offered && busy && args?.[3]?.code === true && args?.[3]?.question === 'Де рахується підсумок звіту?' && offer && resumed?.[0] === '0b1c2d3e-0000-4000-8000-000000000001'
       && !after[0] && !after[1], JSON.stringify({ offered, busy, args, offer, resumed, after }));
   },
+  async reply() {
+    await load();
+    const before = await seen(T('summary.reply'));
+    await typeIn(ask, 'Що відповісти?');
+    await click(T('summary.ask'));
+    await sleep(1000);
+    const offer = await seen(T('summary.reply'));
+    await click(T('summary.reply'));
+    await sleep(100);
+    const [r] = await called('summary:reply');
+    await pick('*');
+    const after = await seen(T('summary.reply'));
+    check('reply: under an answer about one chat, «Reply in the chat» hands over the chat and the answer; not before a question, nor for several chats',
+      !before && offer && r?.[0] === 'c1' && r?.[1] === 'Олена Приклад' && r?.[2] === `${fixture.answer} (Що відповісти?)` && !after,
+      JSON.stringify({ before, offer, r, after }));
+  },
+  async replyOnce() {
+    await load(undefined, { slow: { 'summary:reply': 600 } });
+    await typeIn(ask, 'Що відповісти?');
+    await click(T('summary.ask'));
+    await sleep(1000);
+    await click(T('summary.reply'));
+    await click(T('summary.reply'));
+    await sleep(100);
+    const busy = await has(T('summary.replying', { title: 'Олена Приклад' }));
+    await sleep(800);
+    const n = (await called('summary:reply')).length;
+    check('replyOnce: a second click while the variants are made does nothing; the status says it works', n === 1 && busy, JSON.stringify({ n, busy }));
+  },
   async codeNoClaude() {
     await load(undefined, { status: { ai: [{ id: 'claude', name: 'Claude Code', ready: false }, { id: 'codex', name: 'Codex', ready: true }] } });
     const noClaude = !(await js(`document.querySelector('#codeBox').checkVisibility()`));

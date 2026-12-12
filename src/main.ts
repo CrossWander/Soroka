@@ -29,7 +29,7 @@ import { teamsPage, createTeamsWindow, applyOfficeMenu, showTeams } from './team
 import { callKeys } from './calls';
 import './update';
 import './guide';
-import './agentuse';
+import { accessChanged } from './agentuse';
 import './presence';
 
 // ---------- settings & state ----------
@@ -51,6 +51,7 @@ export function updateSettings(input: Record<string, unknown>) {
   if (old.triage && !settings.triage && unmark(Object.values(state.drafts), Date.now())) draftsChanged(); // switched off, it brings everything back
   if (settings.officeMenu !== old.officeMenu) void applyOfficeMenu();
   if (settings.micKey !== old.micKey || settings.cameraKey !== old.cameraKey) callKeys(); // a call going on holds the new ones at once
+  if (settings.agentAccess !== old.agentAccess) accessChanged(!!settings.agentAccess); // Soroka's MCP server into the AI programs found, or out
   if (settings.jiraUrl !== old.jiraUrl) { // the chats' links, and the panel's cards, which read the address when they open
     if (status === 'ready') void jiraLinks().catch(e => log('jira links:', errorText(e)));
     for (const page of Object.values(panelPages)) page.webContents.reload();

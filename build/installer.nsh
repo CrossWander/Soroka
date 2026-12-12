@@ -28,3 +28,28 @@
   Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
   RMDir "$LOCALAPPDATA\soroka-updater"
 !macroend
+
+; Agents' MCP servers (`Soroka.exe --mcp`, src/mcpStdio.ts), one per Claude Code or Codex session, run from the install folder
+; too, and electron-builder's check takes any process there for the app: «Soroka is running» on every update while an agent
+; is open. They are not the app: stopped quietly first (an agent starts its server again), then electron-builder's own check.
+; Defining this macro drops that check's include and variable from allowOnlyOneInstallerInstance.nsh: they come back here.
+!include "getProcessInfo.nsh"
+Var pid
+; Each `--mcp` has Chromium children (GPU, network service) whose command lines lack `--mcp`: they go with their parent.
+!macro customCheckAppRunning
+  nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "$$all = Get-CimInstance -ClassName Win32_Process; $$ids = @($$all | ? {$$_.Path -and $$_.Path.StartsWith('$INSTDIR', 'CurrentCultureIgnoreCase') -and $$_.CommandLine -match ' --mcp( |$$)'} | % { $$_.ProcessId }); $$all | ? { $$ids -contains $$_.ProcessId -or $$ids -contains $$_.ParentProcessId } | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
+  Pop $0
+  !insertmacro IS_POWERSHELL_AVAILABLE
+  !insertmacro _CHECK_APP_RUNNING
+!macroend
+
+; Uninstalled for good (not on the way to a newer version): Soroka out of the agents «Доступ агентів до Сороки» added it to,
+; or every agent session would start a server that is gone. A program without that entry just says so.
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    nsExec::Exec `"$SYSDIR\cmd.exe" /C claude mcp remove soroka -s user`
+    Pop $0
+    nsExec::Exec `"$SYSDIR\cmd.exe" /C codex mcp remove soroka`
+    Pop $0
+  ${endIf}
+!macroend

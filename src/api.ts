@@ -14,6 +14,7 @@ import { withLabel, addDraft } from './drafts';
 import { windowAnswer } from './summary';
 import { toast, confirmSend } from './toast';
 import { callsOn, dayOf } from './callTimes';
+import { agentRefused } from './agentAccess';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
 // tb.mjs signs each request (method, path, time, a one-time nonce) with HMAC-SHA256 under the token; Soroka signs its
@@ -106,9 +107,11 @@ export function startApi() {
         return json(res, 200, await inChat(c.id, () => teamsSend.send(c, withLabel(text))));
       }
       if (route === 'POST /draft') { // an answer card the user sends or rejects; nothing leaves without their click
-        const { chat, text, note } = await body(req);
+        if (agentRefused(req.url ?? '', settings.agentAccess)) return json(res, 403, { error: t('err.agentAccessOff') });
+        const { chat, text, note } = await body(req); // from tb.mjs and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
         const c = await find(chat);
+        notToAi(c.title); // an AI session does not get round «Не в ШІ»
         const n = addDraft({ chatId: c.id, title: c.title, note: typeof note === 'string' && note.trim() ? note : c.title, last: '', text, kind: 'request', preview: c.preview, from: 'ai' });
         toast({ title: t('toast.claudeSuggests'), message: `${c.title}: ${text}`, tone: 'accent', long: true, click: () => showDrafts(true) });
         return json(res, 200, { draft: n });

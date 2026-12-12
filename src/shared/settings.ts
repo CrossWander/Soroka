@@ -85,6 +85,8 @@ export const SCHEMA = {
   // projectAsk: a folder picked each time; handoffKeep: hours the files handed over to it stay (a day: a request left in
   // the agent's field still finds its chat.md)
   agent: { kind: 'agent' as const, default: '', text: { name: 'set.agent' }, ai: 'on' as const },
+  // agentAccess: Soroka's MCP server (`Soroka.exe --mcp`) added to the AI programs found (agentAccess.ts); off: taken out
+  agentAccess: on(false, { name: 'set.agentAccess', note: 'set.agentAccessNote' }, 'on'),
   projectDir: text(500, { name: 'set.projectDir' }, { ai: 'on' }),
   projectAsk: on(false, { name: 'set.projectAsk' }, 'on'),
   handoffKeep: choice(keys('set.keep', ['1', '24', '168'] as const), '24', { name: 'set.handoffKeep', note: 'set.handoffNote' }, 'on'),

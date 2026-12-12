@@ -1,5 +1,5 @@
 // The hand-off to the user's AI agent (agents.ts, handoff.ts): a chat or a card handed over with its pictures, the project folder picked, the old hand-offs cleaned
-import { dialog } from 'electron';
+import { app, dialog } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -8,9 +8,11 @@ import * as store from './store';
 import * as claude from './claude';
 import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, renderChat, writeHandoff, type ChatLine, type Talk } from './handoff';
 import * as agents from './agents';
+import { ACCESS_AGENTS, applyAccess, tellsAgent } from './agentAccess';
+import { onPath, run } from './ai';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { log, handle, logged, state, saveState, serial, settings, type Msg, type Summary } from './base';
+import { log, errorText, handle, logged, state, saveState, serial, settings, type Msg, type Summary } from './base';
 import { skippedAuthor, notToAi, forAi } from './filters';
 import { toastDraft, keepCard } from './toast';
 import { when } from './aiuse';
@@ -25,6 +27,22 @@ cleanHandoff();
 setInterval(cleanHandoff, 3_600_000);
 
 handle('agents:list', () => agents.detectAgents());
+
+// «Доступ агентів до Сороки» (agentAccess.ts): the switch adds `Soroka.exe --mcp` to the AI programs found or takes it out,
+// through their own commands. The settings row reads each program's last result in this run: null = not run yet, '' = done,
+// else why not; it waits for a run going on.
+let access: Promise<Record<string, string | null>> = Promise.resolve({});
+let accessNow: Record<string, string | null> = {}; // the last result, for the hand-off (tellsAgent)
+const launch = () => (app.isPackaged ? [process.execPath, '--mcp'] : [process.execPath, app.getAppPath(), '--mcp']); // from source: Electron and the app's folder
+const accessFound = () => ACCESS_AGENTS.filter(a => onPath([a]));
+const accessState = () => ({ ...Object.fromEntries(accessFound().map(a => [a, null])), ...accessNow });
+export function accessChanged(on: boolean) {
+  // ai.run: npm's .cmd runs as its node script, no argument through cmd.exe
+  access = access.then(() => applyAccess(on, { found: accessFound(), launch: launch(), run: (agent, args) => run(onPath([agent])!, args, { timeout: 30_000 }).then(() => {}) }))
+    .then(r => { accessNow = r; log(`agent access ${on ? 'on' : 'off'}: ${Object.entries(r).map(([a, e]) => `${a} ${e || 'ok'}`).join(', ') || 'no program'}`); return r; })
+    .catch(e => { log('agent access:', errorText(e)); return accessNow; }); // the next switch still runs
+}
+handle('access:state', async () => { await access; return accessState(); });
 handle('dir:pick', async () => {
   const r = await dialog.showOpenDialog(teamsWin, { properties: ['openDirectory'], defaultPath: settings.projectDir || state.lastDir || undefined });
   return r.canceled ? undefined : r.filePaths[0];
@@ -104,7 +122,12 @@ export async function toAgent(src: AgentSource): Promise<string> {
   const h = await handOff(src);
   try {
     // t() empties the placeholders it is not given: they go through as they are, for agentPrompt to fill and clean
-    const template = t(h.question ? 'agent.promptAsk' : 'agent.prompt', { file: '{file}', question: '{question}' });
+    // with «Доступ агентів» on, an agent that has Soroka's MCP server is told how the reply comes back into the chat; no title
+    // here: the chat's members set it, so it stays inside chat.md's fence (handoff.ts), not among the user's own words
+    // Claude in a terminal starts in plan mode (agents.ts), which bars a card: the agent says how to leave it
+    const back = !tellsAgent(agent.id, !!settings.agentAccess, accessState()) ? ''
+      : ` ${t('agent.mcp')}${agent.id === 'claude-terminal' ? ` ${t('agent.mcpPlan')}` : ''}`;
+    const template = t(h.question ? 'agent.promptAsk' : 'agent.prompt', { file: '{file}', question: '{question}' }) + back;
     await agents.launch(agent.id, h.dir, agentPrompt(template, h.file, h.question), h.pictures);
   } catch (e) { fs.rmSync(h.folder, { recursive: true, force: true }); throw e; }
   log(`agent ${agent.id}: ${h.count} messages, ${h.pictures.length} pictures, found ${markNames(h.marks).join('/') || 'nothing'}`);

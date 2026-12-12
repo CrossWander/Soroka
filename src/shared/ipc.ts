@@ -24,6 +24,7 @@ export interface Invoke {
   'models:get': () => Record<string, string>;
   'models:check': () => Record<string, string>;
   'agents:list': () => { id: string; name: string; now: boolean }[];
+  'access:state': () => Record<string, string | null>; // «Доступ агентів»: per program found, null = not run yet, '' = added, else the error
   'dir:pick': () => string | undefined;
   'jira:token': () => { user: string; other: boolean; bad: boolean } | null;
   'jira:tokenSet': (value: string) => unknown;
@@ -59,6 +60,7 @@ export interface Invoke {
   'summary:handoff': (chatId: string, title: string, period: string, ask: SummaryAsk) => unknown;
   'summary:agent': (chatId: string, title: string, period: string, ask: SummaryAsk) => string;
   'summary:nest': () => NestItem[] | null; // the nest (summary.ts nest): null without Teams' local data
+  'summary:reply': (chatId: string, title: string, answer: string) => unknown; // «Відповісти в чат»: reply variants from an answer (drafts.ts replyFrom)
   'summary:resume': (session: string) => unknown; // «Продовжити в Claude»: a code answer's Claude Code session in a terminal (agents.resume)
   // the small windows
   'guide:get': () => GuideState;

@@ -1,0 +1,79 @@
+// `Soroka.exe --mcp` (entry.ts): the MCP server an AI agent starts, over stdio. It loads nothing of the app — no window, no
+// single-instance lock, no Teams — and forwards each tool call to the running Soroka through its local API, signed with
+// token.txt as tb.mjs signs: the token stays in Soroka's own processes. JSON-RPC lines on fd 0 and fd 1: Electron's main
+// process on Windows ends process.stdin at once, and fd 0 read directly works (the 2026-12-12 probe). Logs go to stderr.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { draftTool, mcpReply } from './mcp';
+
+// One JSON-RPC message per line: chunks joined and split, a "\r\n" ending trimmed, blank lines skipped.
+export function lineReader(onLine: (line: string) => void) {
+  let buf = '';
+  return (chunk: string) => {
+    buf += chunk;
+    for (let i; (i = buf.indexOf('\n')) >= 0;) {
+      const line = buf.slice(0, i).replace(/\r$/, '');
+      buf = buf.slice(i + 1);
+      if (line.trim()) onLine(line);
+    }
+  };
+}
+
+// A call to the running Soroka's API, signed as tb.mjs signs it (method, path, time, a one-time nonce); its answer must be
+// signed to that nonce, or another program holds the port. The API's own error text comes back as the error.
+// timeoutMs: a program on the port that takes the call and never answers would hold this one and every call after it.
+export async function forward(urlPath: string, body: unknown, { token, port, fetchFn = fetch, timeoutMs = 60_000 }: { token: string; port: number; fetchFn?: typeof fetch; timeoutMs?: number }) {
+  const sign = (...parts: string[]) => crypto.createHmac('sha256', token).update(parts.join('\n')).digest('hex');
+  const nonce = crypto.randomBytes(16).toString('hex'), ts = String(Date.now()), signal = AbortSignal.timeout(timeoutMs);
+  const res = await fetchFn(`http://127.0.0.1:${port}${urlPath}`, { method: 'POST', body: JSON.stringify(body), signal,
+    headers: { 'content-type': 'application/json', 'x-nonce': nonce, 'x-ts': ts, 'x-sig': sign('POST', urlPath, ts, nonce) } }).catch(() => null);
+  if (!res) throw new Error(signal.aborted ? `Soroka did not answer in ${Math.round(timeoutMs / 1000)} s` : 'Soroka is not running');
+  const text = await res.text();
+  if (res.headers.get('x-sig') !== sign(nonce, String(res.status), crypto.createHash('sha256').update(text).digest('hex'))) throw new Error('the answer was not signed by Soroka');
+  const answer = JSON.parse(text);
+  if (!res.ok) throw new Error(String(answer.error ?? res.status));
+  return answer;
+}
+
+// The API's port: SOROKA_PORT, never PORT — an agent hands its own environment to the servers it starts, and PORT there is
+// usually its project's dev server.
+export const mcpPort = (env: NodeJS.ProcessEnv) => Number(env.SOROKA_PORT) || 8765;
+
+export function serve() {
+  const { app } = require('electron') as typeof import('electron'); // here, not at the top: vitest loads this file without Electron
+  app.disableHardwareAcceleration();
+  // stderr like stdout: fd 2 directly; a failed log is dropped, and nothing thrown reaches Electron's error dialog
+  const log = (s: string) => { try { fs.writeSync(2, `soroka mcp: ${s}\n`); } catch { /* no stderr */ } };
+  process.on('uncaughtException', e => log(`uncaught: ${e.message}`));
+  process.on('unhandledRejection', e => log(`unhandled: ${e instanceof Error ? e.message : String(e)}`));
+  const port = mcpPort(process.env);
+  const tokenFile = path.join(app.getPath('userData'), 'token.txt');
+  // Chromium of this process keeps away from the running Soroka's profile (its Teams sign-in): a folder of its own
+  app.setPath('userData', path.join(app.getPath('temp'), 'soroka-mcp'));
+  const token = () => { // read per call: Soroka may make it after this process started
+    if (!fs.existsSync(tokenFile)) throw new Error('Soroka has never run on this computer');
+    return fs.readFileSync(tokenFile, 'utf8').trim();
+  };
+  const tools = [draftTool(async (chat, text, note) => {
+    // ?via=mcp: Soroka refuses it while «Доступ агентів» is off (agentAccess.ts agentRefused); tb.mjs's /draft goes on
+    const { draft } = await forward('/draft?via=mcp', { chat, text, note }, { token: token(), port });
+    log(`draft #${draft}`);
+    return String(draft);
+  })];
+  const write = (o: unknown) => fs.writeSync(1, `${JSON.stringify(o)}\n`);
+  let queue: Promise<unknown> = Promise.resolve(); // answers in the order asked
+  const input = fs.createReadStream('', { fd: 0, encoding: 'utf8', autoClose: false });
+  input.on('data', lineReader(line => {
+    queue = queue.then(async () => {
+      let msg: unknown;
+      try { msg = JSON.parse(line); } catch { return write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
+      const method = (msg as { method?: unknown })?.method;
+      if (typeof method === 'string') log(method);
+      const answer = await mcpReply(msg, tools, app.getVersion());
+      if (answer !== undefined) write(answer);
+    }).catch(e => log(`error: ${e instanceof Error ? e.message : String(e)}`));
+  }) as (chunk: string | Buffer) => void);
+  input.on('end', () => app.exit(0)); // the agent closed the session
+  input.on('error', e => { log(`stdin: ${e.message}`); app.exit(1); });
+}

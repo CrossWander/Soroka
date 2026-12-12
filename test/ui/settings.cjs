@@ -8,6 +8,26 @@ const type = (name, text) => typeIn(`[name="${name}"]`, text);
 const unfold = async name => { await js(`__find(${JSON.stringify(T(name))}).click()`); await sleep(150); }; // a folded row (Fold.vue) opened by its name
 
 return {
+  async agentAccess() {
+    await load('ai', { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: 'config locked' } } });
+    const lines = [await shown(T('set.agentAccess')), await shown(`Claude Code — ${T('set.accessDone')}`), await shown('Codex — config locked')];
+    await js(`document.querySelector('[name="agentAccess"]').click()`);
+    await sleep(300);
+    const saved = (await sets()).some(p => p.agentAccess === false), asked = (await calls()).filter(c => c[0] === 'access:state').length;
+    const added = `Claude Code — ${T('set.accessDone')}`;
+    const offNoAdded = !(await shown(added)) && (await shown('Claude Code')); // switched off: the programs no longer have it
+    await load('ai', { answers: { 'access:state': { claude: '' } } }); // off, after a run that took it out
+    const offNames = (await shown('Claude Code')) && !(await shown(added));
+    await load('ai', { answers: { 'access:state': { claude: null } } });
+    const notRun = (await shown('Claude Code')) && !(await shown(added));
+    await load('ai', { answers: { 'access:state': {} } });
+    const none = !(await shown(T('set.agentAccess')));
+    await load('ai', { settings: { agentAccess: true }, answers: { 'access:state': { claude: '' } } });
+    await sleep(200);
+    const onShown = await js(`document.querySelector('[name="agentAccess"]').checked`);
+    check('agentAccess: on, each program found with «додано» or its error; the switch saves and asks again; off, names without «додано»; a program not run yet named alone; no program, no row; on shows on',
+      lines.every(Boolean) && saved && asked >= 2 && offNoAdded && offNames && notRun && none && onShown, JSON.stringify({ lines, saved, asked, offNoAdded, offNames, notRun, none, onShown }));
+  },
   async triage() {
     const day = 'Fri Dec 04 2026', count = { day, judged: 50, marked: 34, answered: 2 };
     await load('ai', { settings: { triage: true }, status: { triage: count } });

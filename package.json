@@ -4,7 +4,7 @@
   "version": "0.35.0",
   "description": "Soroka: Teams notifications, calls, replies and summaries with the AI of your own plan; sends only what you approve",
   "private": true,
-  "main": "dist/main.js",
+  "main": "dist/entry.js",
   "scripts": {
     "build": "tsc && vite build",
     "start": "npm run build && electron .",

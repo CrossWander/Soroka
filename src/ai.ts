@@ -53,7 +53,7 @@ function direct(exe: string): [string, string[]] {
   return script && node ? [node, [path.join(path.dirname(exe), script)]] : [exe, []];
 }
 type Run = { input?: string; timeout?: number; signal?: AbortSignal; both?: boolean }; // both: stderr too, where status commands write
-function run(exe: string, args: string[], { input, timeout = 20_000, signal, both }: Run = {}) {
+export function run(exe: string, args: string[], { input, timeout = 20_000, signal, both }: Run = {}) {
   const [file, pre] = direct(exe);
   const shell = /\.cmd$/i.test(file);
   if (shell && !args.every(a => /^[\w .:\\/=@,+-]*$/.test(a))) return Promise.reject(new Error(`${path.basename(exe)}: needs node.exe to run safely`));

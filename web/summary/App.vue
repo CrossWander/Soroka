@@ -155,6 +155,17 @@ async function agent() {
 }
 // «Продовжити в Claude»: the code answer's session in a terminal, in the project folder
 async function carryOn() { try { await invoke('summary:resume', resume.value); } catch (e) { say(errorText(e), true); } }
+// «Відповісти в чат»: the last answer about this one chat becomes reply variants in «Відповіді»
+const replyShown = computed(() => talkShown.value && talk.value.length > 0 && chat.value.length > 1 && !aiOff.value);
+const replyBusy = ref(false); // one run at a time: a second click would make a second card or a second AI run
+async function reply() {
+  if (replyBusy.value) return;
+  const c = chats.value.find(x => x.id === chat.value), title = c?.title ?? '';
+  replyBusy.value = spin.value = true; say(t('summary.replying', { title }));
+  try { await invoke('summary:reply', chat.value, title, talk.value.at(-1)!.a); say(t('summary.answer', { title })); }
+  catch (e) { say(errorText(e), true); }
+  finally { replyBusy.value = spin.value = false; }
+}
 async function copy() {
   await navigator.clipboard.writeText(talk.value.length ? talk.value.map(x => `${x.q}\n${x.a}`).join('\n\n') : outText.value);
   copyLabel.value = t('summary.copied'); setTimeout(() => { copyLabel.value = t('summary.copy'); }, 1500);
@@ -188,7 +199,7 @@ async function copy() {
     <div class="statusline"><span class="spin" id="spin" :hidden="!spin"></span><span id="status" :class="{ error: statusError }">{{ status }}</span></div>
     <div id="out" ref="outEl" :class="{ calm }"><template v-if="talkShown"><template v-for="(x, i) in talk" :key="i"><div class="q">{{ x.q }}</div><div class="a">{{ x.a }}</div></template></template><template v-else><img v-if="calm && magpie" class="magpie" :src="magpie" alt=""><b v-if="calm">{{ t('teams.pickTitle') }}</b>{{ outText }}</template></div>
     <div class="row" id="jira"><button v-for="k in jiraKeys" :key="k" class="chip" @click="invoke('open:jira', k)">{{ k }} ↗</button></div>
-    <div class="row"><button id="copy" :hidden="!copyShown" @click="copy">{{ copyLabel }}</button><button id="resume" :hidden="!resume" :title="t('summary.resumeTip')" @click="carryOn">{{ t('summary.resume') }}</button></div>
+    <div class="row"><button id="copy" :hidden="!copyShown" @click="copy">{{ copyLabel }}</button><button id="resume" :hidden="!resume" :title="t('summary.resumeTip')" @click="carryOn">{{ t('summary.resume') }}</button><button id="reply" :hidden="!replyShown" :disabled="running || replyBusy" :title="t('summary.replyTip')" @click="reply">{{ t('summary.reply') }}</button></div>
     </template>
   </main>
 </template>
