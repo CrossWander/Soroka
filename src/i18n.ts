@@ -178,6 +178,8 @@ const S: Record<string, [string, string, string]> = {
   'card.agentFound': ['Знайдено: {what}', 'Found: {what}', 'Найдено: {what}'],
   'card.agentPeriod': ['Інший період', 'Another period', 'Другой период'],
   'card.agentDone': ['Передано: {name}', 'Handed to {name}', 'Передано: {name}'],
+  'post.tip': ['Передати агенту', 'Hand to the agent', 'Передать агенту'],
+  'err.postNoData': ['Локальні дані Teams недоступні — пост не прочитати', "Teams' local data is not available: the post cannot be read", 'Локальные данные Teams недоступны — пост не прочитать'],
   'mark.ray': ['ray-id', 'ray-ids', 'ray-id'],
   'mark.stack': ['стек помилки', 'stack traces', 'стек ошибки'],
   'mark.jira': ['задачі Jira', 'Jira issues', 'задачи Jira'],

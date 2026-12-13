@@ -18,6 +18,7 @@ import { online, onNetChange, onCatchUp, dataAge } from './network';
 import { refreshTray } from './tray';
 import { onBar, pushStrip, freshPage, ACTIONS } from './titleBar';
 import { showSettings } from './panel';
+import { postToAgent } from './agentuse';
 import { teamsWin, teamsPage, TEAMS_PAGE, showTeams, windowInUse, touchedAt, wheelAt, backAfterLoad, rememberLeft } from './teamsWindow';
 
 export let status: 'starting' | 'login' | 'ready' | 'call' = 'starting'; // call: the chats page waits unloaded (chatsAway)
@@ -33,7 +34,7 @@ export const watch = () => Promise.all([
   teamsCalls.watchCall(onCall),
   teams.watchSignIn(onSignIn),
   jiraLinks(),
-  teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar).then(freshPage),
+  teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar, ref => void postToAgent(ref)).then(freshPage),
 ]).catch(e => log('watch:', errorText(e)));
 
 // A call rings or goes on: reloading the page would drop it.

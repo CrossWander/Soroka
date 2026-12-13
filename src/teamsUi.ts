@@ -19,7 +19,18 @@ export type Chips = { suggest: string; improve: string; summary: string; tips: R
 // badge: the mark on ▤ (src/badge.ts); busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
 // controls: the width Windows' buttons take over the window's right end, window: the window's width, in px
 export type BarUi = { badge: { red: number; dot: boolean }; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; settings: string } };
-export type PageUi = { chips: Chips; bar: BarUi };
+// post: the label and tip of «↗ Агент» under a channel's recent posts; null (AI off, no agent): none
+export type PageUi = { chips: Chips; bar: BarUi; post: { label: string; tip: string } | null };
+// A channel post handed to the agent from its «↗ Агент»: the channel, the post's id, the replies Teams counts under it (0: all
+// shown). Any script of the page can call the binding: only these exact shapes go on.
+export type PostRef = { conv: string; mid: string; total: number };
+export function postRef(payload: string): PostRef | null {
+  try {
+    const x = JSON.parse(payload);
+    return typeof x?.conv === 'string' && /^19:[\w.-]{1,200}@thread\.(tacv2|skype)$/.test(x.conv) && typeof x.mid === 'string' && /^\d{1,20}$/.test(x.mid)
+      && Number.isInteger(x.total) && x.total >= 0 && x.total <= 10_000 ? { conv: x.conv, mid: x.mid, total: x.total } : null;
+  } catch { return null; }
+}
 // Teams' header as found: its height and colours (#rrggbb) for the window's caption buttons
 export type Bar = { height: number; bg: string; fg: string };
 // A user style sheet (insertCSS) loses to Teams' own rules unless !important: every rule here is. Its colours do not turn
@@ -41,6 +52,11 @@ html:not([data-tb-press]) [data-testid="notification-wrapper"], html:not([data-t
   border-radius: 14px !important; box-sizing: border-box !important; cursor: pointer !important; border: 1px solid var(--colorBrandStroke2, #c5cbfa) !important;
   background: transparent !important; color: var(--colorBrandForeground1, #5b5fc7) !important; font: inherit !important; font-size: 12px !important; white-space: nowrap !important; }
 .tb-chip:hover { background: var(--colorBrandBackground2, #ebf3fc) !important; }
+/* «↗ Агент» in a channel post's reactions row (a flex row), after Teams' smiley; the chips' look, the reactions' height */
+.tb-post { appearance: none !important; display: inline-flex !important; align-items: center !important; height: 26px !important; padding: 0 10px !important; margin: 0 0 0 6px !important;
+  border-radius: 13px !important; box-sizing: border-box !important; cursor: pointer !important; border: 1px solid var(--colorBrandStroke2, #c5cbfa) !important;
+  background: transparent !important; color: var(--colorBrandForeground1, #5b5fc7) !important; font: inherit !important; font-size: 12px !important; white-space: nowrap !important; }
+.tb-post:hover { background: var(--colorBrandBackground2, #ebf3fc) !important; }
 .tb-chip[aria-disabled="true"] { opacity: .45 !important; cursor: default !important; background: transparent !important; }
 .tb-spin { width: 10px !important; height: 10px !important; border-radius: 50% !important; box-sizing: border-box !important;
   border: 2px solid color-mix(in srgb, currentColor 25%, transparent) !important; border-top-color: currentColor !important; animation: tb-spin .8s linear infinite !important; }
@@ -94,15 +110,16 @@ html:not([data-tb-press]) [data-testid="notification-wrapper"], html:not([data-t
 .tb-b-second { border: 1px solid var(--colorNeutralStroke1, #e0e0e0) !important; background: transparent !important; color: var(--colorNeutralForeground1, #242424) !important; }
 .tb-b-second:disabled { border-style: dashed !important; color: var(--colorNeutralForeground3, #616161) !important; cursor: default !important; }
 .tb-b-main { border: 0 !important; background: var(--colorBrandBackground, #5b5fc7) !important; color: var(--colorNeutralForegroundOnBrand, #fff) !important; font-weight: 600 !important; }`;
-const ACT = 'tbAct', BAR = 'tbBar';
-export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: (bar: Bar | null) => void) {
+const ACT = 'tbAct', BAR = 'tbBar', POST = 'tbPost';
+export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: (bar: Bar | null) => void, onPost: (ref: PostRef) => void) {
   await bind(ACT, payload => { if (UI_ACTS.includes(payload)) onAct(payload as UiAct); });
+  await bind(POST, payload => { const ref = postRef(payload); if (ref) onPost(ref); });
   await bind(BAR, payload => {
     if (!payload) return onBar(null);
     const b = JSON.parse(payload), color = (c: unknown) => (/^#[0-9a-f]{6}$/.test(String(c)) ? String(c) : '#ebebeb');
     onBar({ height: Math.min(64, Math.max(24, Math.round(Number(b.height)) || 48)), bg: color(b.bg), fg: color(b.fg) });
   });
-  await run(([name, barName, box, icon]) => {
+  await run(([name, barName, box, icon, postName]) => {
     const w = window as any;
     w.__tbUiWatch?.disconnect();
     clearTimeout(w.__tbBarLost);
@@ -195,8 +212,36 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
       const bg = bgOf(head!), [r, g, bl] = (bg.match(/[\d.]+/g) ?? []).map(Number);
       tell(JSON.stringify({ height: Math.round(head!.getBoundingClientRect().height), bg: hex(bg), fg: r + g + bl < 384 ? '#ffffff' : '#242424' }));
     };
+    // «↗ Агент» under each channel post (2026-12-13): in its reactions row, after Teams' smiley. Only a recent one: its latest
+    // activity, the post or the newest reply shown under it, 7 days old at most (a message's id is its time in ms). The
+    // channel is in the id of the post's replies block (response-surface-<channel>); the replies' count ends the text of
+    // its "open the replies" button (response-summary-<post>), absent when all are shown. Read at the click: Teams may
+    // reuse a post's elements for another one.
+    const posts = () => {
+      const p = w.__tbUi?.post, key = p ? p.label + '\n' + p.tip : '';
+      for (const post of document.querySelectorAll('[data-tid="channel-pane-message"][data-mid]')) {
+        const row = post.querySelector('[data-tid="channel-message-reaction-summary"]'), li = post.closest('li') ?? post;
+        const last = Math.max(Number(post.getAttribute('data-mid')) || 0, ...[...li.querySelectorAll('[id^="timestamp-"]')].map(e => Number(e.id.slice(10)) || 0));
+        const want = !!p && !!row && !!post.querySelector('[data-tid="response-surface"]') && Date.now() - last < 7 * 86_400_000;
+        let b = row?.querySelector(':scope > [data-tb-post]') as HTMLElement | null;
+        for (const e of post.querySelectorAll('[data-tb-post]')) if (e !== b || !want || (e as any).__tbKey !== key) { e.remove(); if (e === b) b = null; }
+        if (!want || b) continue;
+        const nb = document.createElement('button');
+        nb.type = 'button'; nb.className = 'tb-post'; nb.setAttribute('data-tb-post', ''); (nb as any).__tbKey = key;
+        nb.title = p.tip; nb.setAttribute('aria-label', p.tip); nb.textContent = p.label;
+        nb.addEventListener('click', e => {
+          e.stopPropagation();
+          const at = (e.currentTarget as Element).closest('[data-tid="channel-pane-message"]'), mid = at?.getAttribute('data-mid') ?? '';
+          const conv = (at?.querySelector('[data-tid="response-surface"]')?.id ?? '').replace(/^response-surface-/, '');
+          const total = Number(/(\d+)\s*$/.exec(document.getElementById(`response-summary-${mid}`)?.textContent ?? '')?.[1] ?? 0);
+          w[postName]?.(JSON.stringify({ conv, mid, total }));
+        });
+        row!.append(nb);
+      }
+    };
     const render = () => {
       bar();
+      posts();
       const ui = w.__tbUi, input = document.querySelector(box) as HTMLElement | null;
       const card = input?.closest('[data-tid="chat-pane-compose-message-footer"] > *');
       const here = !!ui && !!card && !!document.querySelector('[id^="chat-header-"]');
@@ -241,16 +286,24 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
     // class and style: a change of Teams' theme recolours its header
     w.__tbUiWatch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
     render();
-  }, [ACT, BAR, BOX, icon]);
+  }, [ACT, BAR, BOX, icon, POST]);
 }
 // The app's state for its buttons in the page: what they say, which are on, what runs
 export const showUi = (ui: PageUi): Promise<void> => run(ui => { (window as any).__tbUi = ui; (window as any).__tbRender?.(); }, ui);
+// A channel post's thread opened as its "open the replies" button does: Teams then loads the replies, in a view of its own
+// (seen 2026-12-13); false: no such button. Closed again by that view's own button: back to the channel.
+export const openPostThread = (mid: string): Promise<boolean> => run(mid => {
+  const b = document.getElementById(`response-summary-${mid}`);
+  b?.click();
+  return !!b;
+}, mid);
+export const closePostThread = (): Promise<void> => run(() => { (document.querySelector('[data-tid="close-l2-view-button"]') as HTMLElement | null)?.click(); });
 // The page leaves for a call window (calls.ts popOutCall): its watcher stops and Soroka's buttons go with it — that page's
 // header is hidden there, and its reports would move the main window's new page.
 export const stopUi = (): Promise<void> => run(() => {
   const w = window as any;
   w.__tbUiWatch?.disconnect(); clearTimeout(w.__tbBarLost); w.__tbRender = null; w.__tbUi = null;
-  document.querySelectorAll('[data-tb-chips], [data-tb-group], [data-tb-logo]').forEach(e => e.remove());
+  document.querySelectorAll('[data-tb-chips], [data-tb-group], [data-tb-logo], [data-tb-post]').forEach(e => e.remove());
   document.querySelectorAll('[data-tb-bar]').forEach(e => e.removeAttribute('data-tb-bar'));
 });
 

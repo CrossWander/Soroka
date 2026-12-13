@@ -3,12 +3,12 @@ import { expect, test } from 'vitest';
 import { accessCommands, applyAccess, agentRefused, codeCli, tellsAgent, withoutSoroka, type AccessAgent } from '../src/agentAccess';
 
 test('tellsAgent: the hand-off names draft_reply only to an agent whose program has Soroka', () => {
-  expect(tellsAgent('claude-terminal', true, { claude: '', codex: '' })).toBe(true);
-  expect(tellsAgent('claude-vscode', true, { claude: null })).toBe(true); // added before this run of the app
-  expect(tellsAgent('codex', true, { claude: '', codex: 'config.toml is locked' })).toBe(false); // its add failed
-  expect(tellsAgent('claude-vscode', true, { codex: '' })).toBe(false); // no claude program found
-  expect(tellsAgent('claude-terminal', false, { claude: '' })).toBe(false); // switched off
-  expect(tellsAgent('gemini', true, { claude: '' })).toBe(false);
+  expect(tellsAgent('claude-terminal', true, { claude: '', codex: '' }, true)).toBe(true);
+  expect(tellsAgent('claude-vscode', true, { claude: null }, true)).toBe(true); // added before this run of the app
+  expect(tellsAgent('codex', true, { claude: '', codex: 'config.toml is locked' }, true)).toBe(false); // its add failed
+  expect(tellsAgent('claude-vscode', true, { codex: '' }, true)).toBe(false); // no claude program found
+  expect(tellsAgent('claude-terminal', false, { claude: '' }, true)).toBe(false); // switched off
+  expect(tellsAgent('gemini', true, { claude: '' }, true)).toBe(false);
 });
 import { LANGS, setLang, t } from '../src/i18n';
 
@@ -96,7 +96,10 @@ test('apply: a removal that reports (VS Code\'s file it could not read) says why
     .toEqual({ vscode: 'C:\\Users\\u\\AppData\\Roaming\\Code\\User\\mcp.json: not JSON, left as it is', claude: '' });
 });
 
+test('tellsAgent: a channel post or card is no chat a reply can go back to: draft_reply is not named', () => {
+  expect(tellsAgent('claude-terminal', true, { claude: '' }, false)).toBe(false);
+});
 test('tellsAgent: the Gemini CLI agent with Soroka in Gemini', () => {
-  expect(tellsAgent('gemini', true, { gemini: '' })).toBe(true);
-  expect(tellsAgent('gemini', true, { gemini: 'failed' })).toBe(false);
+  expect(tellsAgent('gemini', true, { gemini: '' }, true)).toBe(true);
+  expect(tellsAgent('gemini', true, { gemini: 'failed' }, true)).toBe(false);
 });

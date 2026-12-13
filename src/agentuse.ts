@@ -14,7 +14,8 @@ import { t } from './i18n';
 import * as i18n from './i18n';
 import { log, errorText, handle, logged, state, saveState, serial, settings, type Msg, type Summary } from './base';
 import { skippedAuthor, notToAi, forAi } from './filters';
-import { toastDraft, keepCard } from './toast';
+import { toast, toastDraft, keepCard } from './toast';
+import * as teamsUi from './teamsUi';
 import { when } from './aiuse';
 import { askFrom, range } from './summary';
 import { teamsWin, inChat, readHistory } from './teamsWindow';
@@ -51,7 +52,8 @@ handle('dir:pick', async () => {
 // questions asked about it here, in chat.md of a folder of its own (handoff.ts); the agent opens in the project folder with a
 // short request to read it. "Not to AI" holds as everywhere the AI reads. Returns the agent's name.
 // A channel's card has no chat to read: its messages go as they are.
-type AgentSource = { chatId: string; title: string; period: string; question?: string; history?: Talk[] } | { title: string; msgs: Msg[] };
+type AgentSource = { chatId: string; title: string; period: string; question?: string; history?: Talk[] } | { title: string; msgs: Msg[] }
+  | { title: string; post: teamsUi.PostRef }; // a channel post with its replies (its «↗ Агент» in the page)
 // The agent chosen in the settings; none chosen (or it is gone): the first one that only fills the request in — one that sends
 // at once only when the user chose it
 export const pickAgent = () => { const found = agents.detectAgents(); return found.find(a => a.id === settings.agent) ?? found.find(a => !a.now); };
@@ -80,13 +82,32 @@ async function handOff(src: AgentSource, { local = false, signal }: { local?: bo
   if (signal?.aborted) throw new Error(t('err.stopped'));
   const pictures: { name: string; data: Buffer }[] = [];
   let lines: ChatLine[];
+  // "Me" for the user's own: Teams lends an own message the author of the one before it
+  const line = (m: teams.Message, images: string[]): ChatLine => ({ author: m.mine ? 'Me' : m.author || 'Other', mine: m.mine, time: when(m.id), text: m.text, images });
+  // the pictures Teams gave (data, in the messages' order) saved by number next to chat.md; '' for one it did not give
+  const pictured = (msgs: teams.Message[], data: (string | null)[]) => msgs.map(m => line(m, (m.images ?? []).map(() => {
+    const d = data.shift();
+    if (!d) return '';
+    const name = `img-${pictures.length + 1}.${PICTURE[d.slice(5, d.indexOf(';'))] ?? 'jpg'}`;
+    pictures.push({ name, data: Buffer.from(d.slice(d.indexOf(',') + 1), 'base64') });
+    return name;
+  })));
   if ('msgs' in src) lines = src.msgs.filter(m => !m.who || !skippedAuthor(m.who)).map(m => ({ author: m.who ?? src.title, mine: false, time: m.time, text: m.text, images: [] }));
-  else {
+  else if ('post' in src) { // from Teams' local data; its pictures through the page, the channel open there (the click was in it)
+    const { conv, mid, total } = src.post;
+    // a click that fails (the button gone) leaves the store on: postThread's call() would turn it off for every reader
+    const open = async () => (await teamsUi.openPostThread(mid).catch(() => false)) ? () => teamsUi.closePostThread().catch(() => {}) : async () => {};
+    const { msgs, data } = await working(t('busy.handoff', { title: src.title }), async () => {
+      const got = await store.postThread(conv, mid, total, open);
+      if (!got) throw new Error(t('err.postNoData'));
+      const msgs = forAi(got);
+      return { msgs, data: await teams.imageData(await teams.screenSrcs(msgs.flatMap(m => m.images ?? []))) };
+    });
+    lines = pictured(msgs, data);
+  } else {
     const { n = 500, gap, ...period } = range(src.period);
     const switched = (e: unknown): never => { throw (e as { switched?: boolean }).switched ? new Error(t('err.chatSwitched')) : e; };
     const veil = t('veil.reading', { title: src.title });
-    // "Me" for the user's own: Teams lends an own message the author of the one before it
-    const line = (m: teams.Message, images: string[]): ChatLine => ({ author: m.mine ? 'Me' : m.author || 'Other', mine: m.mine, time: when(m.id), text: m.text, images });
     if (local && store.state() === 'ok') {
       const { msgs: all } = await working(t('busy.handoff', { title: src.title }), () => readHistory({ id: src.chatId, title: src.title }, Math.min(n, 500), { ...period, signal, veil }).catch(switched));
       lines = forAi(gap ? byQuestion(all, gap) : all).map(m => line(m, [])); // readHistory put «[зображення]» in the text
@@ -96,20 +117,14 @@ async function handOff(src: AgentSource, { local = false, signal }: { local?: bo
         const msgs = forAi(gap ? byQuestion(all, gap) : all);
         return { msgs, data: await teams.imageData(msgs.flatMap(m => m.images ?? [])) }; // while the chat is open: the pictures are its page's
       }));
-      lines = msgs.map(m => line(m, (m.images ?? []).map(() => { // '' for one Teams did not give
-        const d = data.shift();
-        if (!d) return '';
-        const name = `img-${pictures.length + 1}.${PICTURE[d.slice(5, d.indexOf(';'))] ?? 'jpg'}`;
-        pictures.push({ name, data: Buffer.from(d.slice(d.indexOf(',') + 1), 'base64') });
-        return name;
-      })));
+      lines = pictured(msgs, data);
     }
   }
   if (signal?.aborted) throw new Error(t('err.stopped'));
   if (!lines.length) throw new Error(t('sum.none'));
-  const marks = findMarks(lines.map(l => l.text)), question = 'msgs' in src ? undefined : src.question;
-  const md = renderChat({ header: t('agent.header'), title: src.title, period: 'msgs' in src ? '' : t(`summary.${src.period}`), lines, marks,
-    talk: 'msgs' in src ? [] : src.history ?? [], fence: crypto.randomBytes(8).toString('hex'), noImage: t('agent.noImage') });
+  const chat = 'chatId' in src ? src : null, marks = findMarks(lines.map(l => l.text)), question = chat?.question;
+  const md = renderChat({ header: t('agent.header'), title: src.title, period: chat ? t(`summary.${chat.period}`) : '', lines, marks,
+    talk: chat?.history ?? [], fence: crypto.randomBytes(8).toString('hex'), noImage: t('agent.noImage') });
   const folder = writeHandoff(src.title, [{ name: 'chat.md', data: md }, ...pictures]);
   return { dir, folder, file: path.join(folder, 'chat.md'), pictures: pictures.map(p => path.join(folder, p.name)), count: lines.length, marks, question };
 }
@@ -123,7 +138,7 @@ export async function toAgent(src: AgentSource): Promise<string> {
     // with «Доступ агентів» on, an agent that has Soroka's MCP server is told how the reply comes back into the chat; no title
     // here: the chat's members set it, so it stays inside chat.md's fence (handoff.ts), not among the user's own words
     // Claude in a terminal starts in plan mode (agents.ts), which bars a card: the agent says how to leave it
-    const back = !tellsAgent(agent.id, !!settings.agentAccess, accessState()) ? ''
+    const back = !tellsAgent(agent.id, !!settings.agentAccess, accessState(), 'chatId' in src) ? ''
       : ` ${t('agent.mcp')}${agent.id === 'claude-terminal' ? ` ${t('agent.mcpPlan')}` : ''}`;
     const template = t(h.question ? 'agent.promptAsk' : 'agent.prompt', { file: '{file}', question: '{question}' }) + back;
     await agents.launch(agent.id, h.dir, agentPrompt(template, h.file, h.question), h.pictures);
@@ -131,6 +146,17 @@ export async function toAgent(src: AgentSource): Promise<string> {
   log(`agent ${agent.id}: ${h.count} messages, ${h.pictures.length} pictures, found ${markNames(h.marks).join('/') || 'nothing'}`);
   // Claude Code stays off in a folder VS Code does not trust (Restricted Mode): the request then goes nowhere, unseen
   return agent.id === 'claude-vscode' ? `${agent.name}. ${t('agent.trust')}` : agent.name;
+}
+// From a channel post's «↗ Агент» (teamsUi): the post, its replies and pictures, under the channel's name as the cards give it.
+// A second click on the post while it goes does nothing.
+const posting = new Set<string>();
+export async function postToAgent(ref: teamsUi.PostRef) {
+  if (posting.has(ref.mid)) return;
+  posting.add(ref.mid);
+  const title = store.placeOf(ref.conv) || 'Teams';
+  try { toast({ title: t('card.agentDone', { name: await toAgent({ title, post: ref }) }), message: title }); }
+  catch (e) { toast({ title, message: errorText(e), tone: 'error' }); }
+  finally { posting.delete(ref.mid); }
 }
 // From a card: by question, or the period picked under ▾
 handle('draft:agent', logged('agent', (_e, n: string, period: unknown) => {

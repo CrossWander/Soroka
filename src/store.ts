@@ -83,6 +83,25 @@ export async function allSince(since: number): Promise<{ parts: { title: string;
   return skipped && !parts.length ? null : { parts, skipped };
 }
 
+// A channel post and its replies (the post's «↗ Агент», agentuse.ts), the post's subject heading its text. Teams usually
+// keeps every reply here; fewer than total (the post's own count): the thread is opened (open: Teams loads it, and gives back
+// the close) and read every 0.5 s for up to 10 s, then closed, whatever happened. null: no local data.
+export const postThread = (conv: string, mid: string, total: number, open: () => Promise<() => Promise<void>>) => call(async () => {
+  const { suffix } = last ?? await conversations();
+  const read = async () => (await teams.storeRun({ op: 'thread', suffix, id: conv, root: mid }) as { msgs: StoreMessage[] }).msgs;
+  let msgs = await read();
+  if (msgs.length - 1 < total) {
+    const close = await open();
+    try {
+      for (let i = 0; i < 20 && msgs.length - 1 < total; i++) { await new Promise(r => setTimeout(r, 500)); msgs = await read(); }
+    } finally { await close(); }
+    log(`post: ${msgs.length - 1} of ${total} replies`);
+  }
+  return toMessages(msgs.map(m => (m.subject ? { ...m, text: `${m.subject}\n\n${m.text}` } : m)));
+});
+// a channel's name as the cards give it, "Team · Channel"; '' before a read or for none
+export const placeOf = (conv: string) => last?.places[conv] ?? '';
+
 // the latest Activity items; where: a chat's title, or "Team · Channel"
 export const activity = (): Promise<teams.Activity[] | null> => call(async () => {
   const conv = await conversations();

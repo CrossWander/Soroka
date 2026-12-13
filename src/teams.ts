@@ -531,6 +531,16 @@ export const imageData = (srcs: string[]): Promise<(string | null)[]> => run(src
   }
 })), srcs);
 
+// Pictures by their address in Teams' local data (asm.skype.com: 401 for the page without Teams' token, seen 2026-12-13) as
+// the page shows them: the on-screen copy of the same object (its blob:, the object in data-orig-src); one not on screen
+// keeps its address. onScreen runs in the page (screenSrcs), exported bare for its test.
+export const onScreen = (srcs: string[]) => {
+  const object = (s: string | null) => /\/objects\/([^/]+)\/views\//.exec(s ?? '')?.[1];
+  const shown = [...document.querySelectorAll('img')].filter(i => i.src.startsWith('blob:') && object(i.getAttribute('data-orig-src')));
+  return srcs.map(s => shown.find(i => object(i.getAttribute('data-orig-src')) === object(s))?.src ?? s);
+};
+export const screenSrcs = (srcs: string[]): Promise<string[]> => run(onScreen, srcs);
+
 // Up to n latest messages, newer than `since` (epoch ms) or, with afterMine, after the user's own last message:
 // Teams keeps only a window of them in the page, so scroll up and collect until enough, no more, or stopped.
 // veil: a text shown over the page while it reads; the veil also takes the clicks, since a click on another chat

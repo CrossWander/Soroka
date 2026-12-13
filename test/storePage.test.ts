@@ -95,3 +95,15 @@ test("storePage: without rich the messages are as before — no links or files, 
   expect(plain.some(m => 'links' in m || 'files' in m)).toBe(false);
   expect((await read(true)).at(-1)!.links).toEqual([]);
 });
+
+// A channel post's thread (2026-12-13): one record of replychains-2, keyed [channel, post id]; the post's subject comes with it
+test("storePage thread: only the asked post's chain, oldest first, the post with its subject; system and deleted ones out", async () => {
+  const m = (id: string, content: string, more: object = {}) => ({ id, originalArrivalTime: Number(id), messageType: 'RichText/Html', imDisplayName: 'Олена Приклад', creator: '8:orgid:a', content, ...more });
+  const post = { conversationId: '19:ch@thread.tacv2', replyChainId: '1000', messageMap: {
+    r2: m('1002', '<p>друга</p>'), p: m('1000', '<p>Сервіс не відповідає</p>', { properties: { subject: 'Тема поста' } }), r1: m('1001', '<p>перша</p>', { properties: { subject: '' } }),
+    s: m('1003', '<p>x</p>', { messageType: 'ThreadActivity/AddMember' }), d: m('1004', '<p>y</p>', { deletionInfo: { at: 1 } }) } };
+  const other = { conversationId: '19:ch@thread.tacv2', replyChainId: '2000', messageMap: { o: m('2000', '<p>інший пост</p>') } };
+  Object.assign(globalThis, { IDBKeyRange: { only: () => null, bound: () => null }, indexedDB: fakeIdb({ 'Teams:replychain-manager:s': { 'replychains-2': [other, post] } }) });
+  const { msgs } = await storePage({ op: 'thread', suffix: 's', id: '19:ch@thread.tacv2', root: '1000' }) as { msgs: StoreMessage[] };
+  expect(msgs.map(x => [x.id, x.text, x.subject])).toEqual([['1000', 'Сервіс не відповідає', 'Тема поста'], ['1001', 'перша', undefined], ['1002', 'друга', undefined]]);
+});

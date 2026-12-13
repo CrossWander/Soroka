@@ -15,15 +15,17 @@ export type StoreChat = {
 export type StoreMeeting = { startTime?: string; endTime?: string; isCancelled?: boolean; eventType?: string; endDate?: string; patternType?: string; interval?: number; days?: string[] };
 // links: the message's own <a href> (http(s)) with their words; files: its attachments, name and https address — both only
 // with rich (the nest): every other reader keeps today's messages, and nothing new runs for them
+// subject: a channel post's own, when it has one
 export type StoreMessage = { id: string; at: number; author: string; from: string; mine: boolean; text: string; replyTo?: string; quote?: string; images: string[];
-  links?: { url: string; text: string }[]; files?: { name: string; url: string }[] };
+  links?: { url: string; text: string }[]; files?: { name: string; url: string }[]; subject?: string };
 export type StoreActivity = { id: string; type: string; subtype: string; at: number; thread: string; author: string; text: string };
 export type StoreArg =
   | { op: 'conversations'; manager?: string }
   | { op: 'messages'; suffix: string; id: string; since: number; max: number; rich?: boolean }
   | { op: 'activity'; suffix: string; max: number }
   | { op: 'calls'; suffix: string; id: string; since: number }
-  | { op: 'callHistory'; suffix: string };
+  | { op: 'callHistory'; suffix: string }
+  | { op: 'thread'; suffix: string; id: string; root: string }; // a channel post (root: its id) and its replies
 // a call in a chat as Teams writes it there: started (someone joined) or ended; no one's name leaves the page
 export type StoreCallEvent = { at: number; ended: boolean };
 // a call in Teams' call history (its Calls view): at is Teams' ISO time; from, to: people's ids; thread: a group call's chat
@@ -131,6 +133,34 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
     return { suffix: best.suffix, me, chats, places };
   }
 
+  // a chain's messages as the readers take them: no system ones, no deleted, none empty (a file or a card alone kept with
+  // rich), oldest first, one copy each
+  const toStore = (all: any[], rich?: boolean): StoreMessage[] => {
+    const msgs = all.filter(m => !SYSTEM.test(m.messageType ?? '') && !m.deletionInfo && ((m.content ?? '') !== '' || (!!rich && attached(m).length > 0)))
+      .map((m): StoreMessage => {
+        const html = String(m.content ?? ''), box = QUOTE.exec(html)?.[1];
+        // "Reply with quote": the quoted author (itemprop="mri", else the first strong) and the quoted text (itemprop="preview")
+        const quote = box === undefined ? undefined : {
+          replyTo: text(/<[a-z]+\b[^>]*itemprop="mri"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<strong\b[^>]*>([\s\S]*?)<\/strong>/i.exec(box)?.[1] ?? ''),
+          quote: text(/<[a-z]+\b[^>]*itemprop="preview"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(box)?.[1] ?? ''),
+        };
+        const rest = html.replace(QUOTE, ''), subject = String(m.properties?.subject ?? '');
+        return { id: String(m.id), at: Number(m.originalArrivalTime) || Number(m.id), author: String(m.imDisplayName ?? ''), from: String(m.creator ?? ''),
+          mine: !!m.isSentByCurrentUser, text: text(rest), ...quote, images: pictures(rest), ...(rich ? { links: anchors(rest), files: attached(m) } : {}),
+          ...(subject ? { subject } : {}) };
+      })
+      .filter(m => m.id) // a file or a card alone has no text: kept, as the screen keeps it (the user's own one counts as theirs)
+      .sort((a, b) => a.at - b.at);
+    const seen = new Set<string>(); // an edit can leave a message in two chains: the newest copy stays
+    return msgs.reverse().filter(m => !seen.has(m.id) && seen.add(m.id)).reverse();
+  };
+
+  if (arg.op === 'thread') { // the post's own record only: the key, and the fields checked as well
+    const chains = await read<any>(dbOf('replychain-manager', arg.suffix), 'replychains-2', undefined, IDBKeyRange.only([arg.id, arg.root]));
+    const all = chains.filter(ch => ch.conversationId === arg.id && String(ch.replyChainId) === arg.root).flatMap(ch => Object.values(ch.messageMap ?? {}) as any[]);
+    return { msgs: toStore(all), oldest: null };
+  }
+
   if (arg.op === 'messages' || arg.op === 'calls') {
     const chains = await read<any>(dbOf('replychain-manager', arg.suffix), 'replychains-2', 'latestDeliveryTimeByConversationId',
       IDBKeyRange.bound([arg.id, arg.since], [arg.id, Infinity]));
@@ -141,22 +171,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
       .map((m): StoreCallEvent => ({ at: Number(m.originalArrivalTime) || Number(m.id) || 0, ended: /^\s*<ended\b/.test(String(m.content ?? '')) }))
       .filter(e => e.at >= arg.since).sort((a, b) => a.at - b.at);
     const times = all.map(m => Number(m.originalArrivalTime) || Number(m.id) || 0).filter(Boolean);
-    const msgs = all.filter(m => !SYSTEM.test(m.messageType ?? '') && !m.deletionInfo && ((m.content ?? '') !== '' || (!!arg.rich && attached(m).length > 0)))
-      .map((m): StoreMessage => {
-        const html = String(m.content ?? ''), box = QUOTE.exec(html)?.[1];
-        // "Reply with quote": the quoted author (itemprop="mri", else the first strong) and the quoted text (itemprop="preview")
-        const quote = box === undefined ? undefined : {
-          replyTo: text(/<[a-z]+\b[^>]*itemprop="mri"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<strong\b[^>]*>([\s\S]*?)<\/strong>/i.exec(box)?.[1] ?? ''),
-          quote: text(/<[a-z]+\b[^>]*itemprop="preview"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(box)?.[1] ?? ''),
-        };
-        const rest = html.replace(QUOTE, '');
-        return { id: String(m.id), at: Number(m.originalArrivalTime) || Number(m.id), author: String(m.imDisplayName ?? ''), from: String(m.creator ?? ''),
-          mine: !!m.isSentByCurrentUser, text: text(rest), ...quote, images: pictures(rest), ...(arg.rich ? { links: anchors(rest), files: attached(m) } : {}) };
-      })
-      .filter(m => m.id) // a file or a card alone has no text: kept, as the screen keeps it (the user's own one counts as theirs)
-      .sort((a, b) => a.at - b.at);
-    const seen = new Set<string>(); // an edit can leave a message in two chains: the newest copy stays
-    const unique = msgs.reverse().filter(m => !seen.has(m.id) && seen.add(m.id)).reverse();
+    const unique = toStore(all, arg.rich);
     return { msgs: unique.slice(-arg.max), oldest: times.length ? Math.min(...times) : null };
   }
 

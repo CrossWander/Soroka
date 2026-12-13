@@ -54,7 +54,8 @@ export async function applyAccess(on: boolean, { found, launch, run }: { found: 
 // Whether the hand-off to this agent («↗», agents.ts) says how to use draft_reply: only with the switch on and the agent's
 // program found and not failed — null is one added before this run of the app.
 const PROGRAM: Record<string, AccessAgent> = { 'claude-terminal': 'claude', 'claude-vscode': 'claude', codex: 'codex', gemini: 'gemini' };
-export const tellsAgent = (agentId: string, on: boolean, results: Record<string, string | null>) => {
+// chat: a chat was handed over; a channel's post or card is none, and draft_reply finds chats only
+export const tellsAgent = (agentId: string, on: boolean, results: Record<string, string | null>, chat: boolean) => {
   const p = PROGRAM[agentId];
-  return on && !!p && p in results && !results[p];
+  return chat && on && !!p && p in results && !results[p];
 };

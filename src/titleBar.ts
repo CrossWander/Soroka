@@ -5,6 +5,7 @@ import * as teamsUi from './teamsUi';
 import { log, errorText, handle, settings } from './base';
 import { t } from './i18n';
 import { aiReady, explainAi } from './aiuse';
+import { pickAgent } from './agentuse';
 import { suggestHere, improveHere } from './drafts';
 import { netShown } from './network';
 import { hhmm } from './schedule';
@@ -89,7 +90,8 @@ const pageUi = (): teamsUi.PageUi => ({ chips: { suggest: t('strip.suggest'), im
   ai: !settings.aiOff && aiReady(), running: [...running] }, // no AI (turned off, or none ready): only the summary, without AI
   bar: { badge: badgeNow(), busy: activity.at(-1) ?? '', net: netView(), panel: !!panelTab, settings: !!settingsView,
     controls, window: teamsWin.getContentSize()[0], // the page works out what of its header is under Windows' buttons
-    tips: { drafts: t('strip.draftsTip'), settings: t('strip.settingsTip') } } });
+    tips: { drafts: t('strip.draftsTip'), settings: t('strip.settingsTip') } },
+  post: !settings.aiOff && pickAgent() ? { label: t('card.agent'), tip: t('post.tip') } : null }); // «↗» as on the cards
 let lastUi = ''; // what the page has: '' after a load, when its watcher is new
 export function pushPage() {
   const json = JSON.stringify(pageUi());
