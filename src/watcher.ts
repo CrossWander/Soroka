@@ -302,15 +302,15 @@ async function checkActivity() {
     if (c && carded(key)) { c.msgs.push(msg); c.msgs.splice(0, c.msgs.length - 30); c.id = a.id; intoCard(key, c.msgs); continue; } // the last 30, as a chat's
     const card = { msgs: [msg], id: a.id };
     channelCards.set(key, card);
-    const toTheAgent = () => void toAgent({ title: a.where, msgs: card.msgs })
-      .then(name => toast({ title: t('card.agentDone', { name }), message: a.where }), e => toast({ title: a.where, message: errorText(e), tone: 'error' }));
     toast({ title: a.where, message: a.text, tone: 'accent', long: true, stack: { key, msgs: card.msgs }, click: () => openActivity(card.id),
-      actions: [{ label: t('act.openTeams'), run: () => openActivity(card.id) },
-        ...(!settings.aiOff && pickAgent() ? [{ label: t('card.agent'), run: toTheAgent }] : [])] });
+      actions: [{ label: t('act.openTeams'), run: () => openActivity(card.id) }, ...agentAction(a.where, card.msgs)] });
   }
   state.activitySeen.splice(200);
   saveState();
 }
+// "↗ Agent" on a channel's card, AI on and an agent found: its messages go as they are, a channel has no chat to read
+const agentAction = (title: string, msgs: Msg[]) => settings.aiOff || !pickAgent() ? [] : [{ label: t('card.agent'), run: () => void toAgent({ title, msgs })
+  .then(name => toast({ title: t('card.agentDone', { name }), message: title }), e => toast({ title, message: errorText(e), tone: 'error' })) }];
 // Teams' own toasts are hidden (teamsUi UI_CSS); it shows them for the channels: a mention (of the user, everyone, a group)
 // or a post in a channel the user follows, which the Activity check alone found 5 s to 10 min later. Soroka's card comes at
 // once instead: from Teams' local data, read each second for 15 s (on screen: once, after 5 s), the item by its author, of
@@ -333,8 +333,9 @@ export async function fromTeamsToast(x: teams.TeamsToast) {
   if (quiet() || screenBusy(true)) return;
   log('activity: from Teams\' toast');
   ding(false); // a channel's: whose, its text does not say for sure
-  toast({ title: x.lines[0] ?? x.title, message: x.lines.slice(1).join('\n'), tone: 'accent', long: true, click: showTeams,
-    actions: [{ label: t('act.openTeams'), run: showTeams }] });
+  const title = x.lines[0] ?? x.title, message = x.lines.slice(1).join('\n');
+  toast({ title, message, tone: 'accent', long: true, click: showTeams,
+    actions: [{ label: t('act.openTeams'), run: showTeams }, ...agentAction(title, [{ text: message, time: hhmm() }])] });
 }
 
 export function startTimer() {
