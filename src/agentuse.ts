@@ -95,13 +95,14 @@ async function handOff(src: AgentSource, { local = false, signal }: { local?: bo
   if ('msgs' in src) lines = src.msgs.filter(m => !m.who || !skippedAuthor(m.who)).map(m => ({ author: m.who ?? src.title, mine: false, time: m.time, text: m.text, images: [] }));
   else if ('post' in src) { // from Teams' local data; its pictures through the page, the channel open there (the click was in it)
     const { conv, mid, total } = src.post;
-    // a click that fails (the button gone) leaves the store on: postThread's call() would turn it off for every reader
-    const open = async () => (await teamsUi.openPostThread(mid).catch(() => false)) ? () => teamsUi.closePostThread().catch(() => {}) : async () => {};
+    // the thread opened, its close given back; null: no button to open it. A click that fails (the button gone) leaves the
+    // store on: postThread's call() would turn it off for every reader
+    const thread = async () => (await teamsUi.openPostThread(mid).catch(() => false)) ? () => teamsUi.closePostThread().catch(() => {}) : null;
     const { msgs, data } = await working(t('busy.handoff', { title: src.title }), async () => {
-      const got = await store.postThread(conv, mid, total, open);
+      const got = await store.postThread(conv, mid, total, async () => (await thread()) ?? (async () => {}));
       if (!got) throw new Error(t('err.postNoData'));
       const msgs = forAi(got);
-      return { msgs, data: await teams.imageData(await teams.screenSrcs(msgs.flatMap(m => m.images ?? []))) };
+      return { msgs, data: await teams.postPictures(msgs.flatMap(m => m.images ?? []), thread) };
     });
     lines = pictured(msgs, data);
   } else {
@@ -153,9 +154,11 @@ const posting = new Set<string>();
 export async function postToAgent(ref: teamsUi.PostRef) {
   if (posting.has(ref.mid)) return;
   posting.add(ref.mid);
-  const title = store.placeOf(ref.conv) || 'Teams';
-  try { toast({ title: t('card.agentDone', { name: await toAgent({ title, post: ref }) }), message: title }); }
-  catch (e) { toast({ title, message: errorText(e), tone: 'error' }); }
+  const title = await store.place(ref.conv);
+  try {
+    if (!title) throw new Error(t('err.postNoData')); // «Не в ШІ» goes by the name: without one nothing goes
+    toast({ title: t('card.agentDone', { name: await toAgent({ title, post: ref }) }), message: title });
+  } catch (e) { toast({ title: title || 'Teams', message: errorText(e), tone: 'error' }); }
   finally { posting.delete(ref.mid); }
 }
 // From a card: by question, or the period picked under ▾

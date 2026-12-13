@@ -99,8 +99,12 @@ export const postThread = (conv: string, mid: string, total: number, open: () =>
   }
   return toMessages(msgs.map(m => (m.subject ? { ...m, text: `${m.subject}\n\n${m.text}` } : m)));
 });
-// a channel's name as the cards give it, "Team · Channel"; '' before a read or for none
-export const placeOf = (conv: string) => last?.places[conv] ?? '';
+// a channel's name as the cards give it, "Team · Channel": «Не в ШІ» goes by it. Read now when no read has it (a page load
+// cleared them); '' for none, or no local data
+export async function place(conv: string) {
+  if (!last?.places[conv]) await call(conversations);
+  return last?.places[conv] ?? '';
+}
 
 // the latest Activity items; where: a chat's title, or "Team · Channel"
 export const activity = (): Promise<teams.Activity[] | null> => call(async () => {

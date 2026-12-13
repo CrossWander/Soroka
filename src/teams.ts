@@ -540,6 +540,21 @@ export const onScreen = (srcs: string[]) => {
   return srcs.map(s => shown.find(i => object(i.getAttribute('data-orig-src')) === object(s))?.src ?? s);
 };
 export const screenSrcs = (srcs: string[]): Promise<string[]> => run(onScreen, srcs);
+// A channel post's pictures as data (agentuse): through their on-screen copies. One of Teams' not on screen (a reply behind
+// «N replies») is looked for in the post's thread: opened (open: null when there is none to open), up to 5 s for it, read
+// while the thread is open (its blob: copies may go with the view), then closed. Another site's picture is fetched as it is.
+export async function postPictures(srcs: string[], open: () => Promise<(() => Promise<void>) | null>,
+  { screen = screenSrcs, data = imageData, wait = (ms: number) => new Promise(r => setTimeout(r, ms)) } = {}) {
+  let shown = await screen(srcs);
+  const missing = () => shown.some((s, i) => s === srcs[i] && /\/objects\/[^/]+\/views\//.test(s));
+  if (!missing()) return data(shown);
+  const close = await open();
+  if (!close) return data(shown);
+  try {
+    for (let i = 0; i < 10 && missing(); i++) { await wait(500); shown = await screen(srcs); }
+    return await data(shown);
+  } finally { await close(); }
+}
 
 // Up to n latest messages, newer than `since` (epoch ms) or, with afterMine, after the user's own last message:
 // Teams keeps only a window of them in the page, so scroll up and collect until enough, no more, or stopped.
