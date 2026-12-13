@@ -7,7 +7,7 @@ import { marksOf } from './handoff';
 import { t } from './i18n';
 import { file, log, errorText, state, saveState, waiting, settings, type Draft, type Msg } from './base';
 import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft, requestDone } from './filters';
-import { replyCard } from './askAnswers';
+import { askToast, replyCard } from './askAnswers';
 import { toast, toastWin, toastDraft, carded, toastQueue, intoCard, ding } from './toast';
 import { trimRam, trimmedAt } from './memory';
 import { aiReady, mode, line, askAi, modelFor } from './aiuse';
@@ -68,6 +68,7 @@ function announce(n: string, why?: string) {
   const queued = toastQueue.find(x => x.reply?.n === n);
   // a newer message clears the mark (scan) and is not sorted while its card waits: a mark it had leaves with it, as on screen
   if (queued?.reply) { queued.message = d.last; queued.reply.msgs = msgs; queued.reply.marks = marksOf(msgs); queued.reply.noAnswer = mark; queued.long = long; return; }
+  if (d.ask) return toast({ ...askToast(d), click: () => showDrafts(true) }); // an agent's question: nothing on the toast answers the chat
   const ready = !!d.variants?.length;
   // the card itself opens the chat; replying, Teams' quick reactions and the rest are in the card (web/toast)
   toast({ title: d.note, message: d.last, tone: 'accent', long, click: i => openInTeams(d.chatId, (state.drafts[n]?.msgs ?? msgs)[i ?? 0] ?? { text: d.last, time: '' }),

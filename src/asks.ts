@@ -6,21 +6,22 @@ import * as teamsSend from './teamsSend';
 import * as store from './store';
 import { log, saveState, serial, state } from './base';
 import { t } from './i18n';
-import { skippedAuthor } from './filters';
+import { aiSkipped, skippedAuthor } from './filters';
 import { inChat, readHistory } from './teamsWindow';
 import { status } from './pageLoad';
 import { addDraft } from './drafts';
 import { toast } from './toast';
 import { showDrafts } from './panel';
-import { answersIn, mergeAnswers, noteAllowed, questionView, readNow, type Question } from './askAnswers';
+import { answersIn, mergeAnswers, noteGate, questionView, readNow, type Question } from './askAnswers';
 
-let notes: number[] = []; // the notes' times in the last hour: 20 at most (a looping agent must not flood «(вы)»)
+const notes = noteGate(); // 20 notes a rolling hour at most: a looping agent must not flood «(вы)»
 export async function note(text: string, project: string) {
-  const times = noteAllowed(notes, Date.now());
-  if (!times) throw Object.assign(new Error(t('err.noteLimit')), { status: 429 });
-  const self = (await store.chats())?.find(c => c.type === 'self') ?? await teams.selfChat();
-  await inChat(self.id, () => teamsSend.send(self, t('mcp.note', { project, text })));
-  notes = times;
+  const now = Date.now();
+  if (!notes.take(now)) throw Object.assign(new Error(t('err.noteLimit')), { status: 429 });
+  try {
+    const self = (await store.chats())?.find(c => c.type === 'self') ?? await teams.selfChat();
+    await inChat(self.id, () => teamsSend.send(self, t('mcp.note', { project, text })));
+  } catch (e) { notes.giveBack(now); throw e; }
   log(`note from ${project}`);
 }
 
@@ -42,7 +43,7 @@ export async function answers(q: string | undefined, project: string): Promise<Q
   let chats: teams.Chat[] | undefined, changed = false;
   for (const [n, d] of mine) {
     const ask = d.ask!;
-    if (!canRead || !ask.sent) continue;
+    if (!canRead || !ask.sent || aiSkipped(d.title)) continue; // a chat on «Не в ШІ» since the question: not read
     chats ??= await serial(store.readChats);
     const c = chats.find(x => x.id === d.chatId);
     if (!c) continue;
@@ -55,5 +56,5 @@ export async function answers(q: string | undefined, project: string): Promise<Q
     Object.assign(ask, { answers: found, seen: key });
   }
   if (changed) saveState();
-  return mine.map(([n, d]) => questionView(n, d, Date.now(), inCall));
+  return mine.map(([n, d]) => questionView(n, d, Date.now(), inCall, who => aiSkipped(d.title) || skippedAuthor(who)));
 }

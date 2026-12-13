@@ -16,6 +16,7 @@ import { toast, confirmSend } from './toast';
 import { callsOn, dayOf } from './callTimes';
 import { agentRefused } from './agentAccess';
 import * as asks from './asks';
+import { hideAnswers } from './askAnswers';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
 // tb.mjs signs each request (method, path, time, a one-time nonce) with HMAC-SHA256 under the token; Soroka signs its
@@ -80,7 +81,9 @@ export function startApi() {
       // a Claude session is AI too: the chats on the "Not to AI" list come without their messages
       // the chats on the "Not to AI" list, and the messages of the people on it, come without their text
       const hide = (c: teams.Chat) => (aiSkipped(c.title) || skippedAuthor(authorOf(c)) ? { ...c, preview: '', lastText: '' } : c);
-      const hideDraft = ({ context, ...d }: Draft) => (aiSkipped(d.title) ? { ...d, last: '', preview: '', msgs: [] } : { ...d, last: skipDraft(d) ? '' : d.last,
+      // an agent's question: its answers by «Не в ШІ» as now (askAnswers.ts hideAnswers)
+      const hideAsk = (d: Draft) => (d.ask?.answers ? { ask: { ...d.ask, answers: hideAnswers(d.ask.answers, who => aiSkipped(d.title) || skippedAuthor(who)) } } : {});
+      const hideDraft = ({ context, ...d }: Draft) => (aiSkipped(d.title) ? { ...d, ...hideAsk(d), last: '', preview: '', msgs: [] } : { ...d, ...hideAsk(d), last: skipDraft(d) ? '' : d.last,
         preview: skippedAuthor(authorOf({ type: 'group', preview: d.preview ?? '' })) ? '' : d.preview, msgs: d.msgs?.filter(m => !skippedAuthor(m.who ?? '')) });
       if (route === 'GET /chats') return json(res, 200, (await serial(store.readChats)).map(hide));
       if (route === 'GET /unread') return json(res, 200, (await serial(store.readChats)).filter(wanted).map(hide));

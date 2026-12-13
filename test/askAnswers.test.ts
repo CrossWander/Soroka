@@ -1,6 +1,6 @@
 // An agent's question to a colleague: the notes' hourly limit, the answers found in the chat, the question's state.
 import { expect, test } from 'vitest';
-import { answersIn, mergeAnswers, noteAllowed, questionView, readNow, replyCard } from '../src/askAnswers';
+import { answersIn, askToast, hideAnswers, mergeAnswers, noteAllowed, noteGate, questionView, readNow, replyCard } from '../src/askAnswers';
 import { agentRefused } from '../src/agentAccess';
 import type { Draft } from '../src/shared/drafts';
 
@@ -74,4 +74,38 @@ test('agentRefused: the new routes asked through `--mcp` are refused while «Д�
     expect(agentRefused(r, false)).toBe(true);
     expect(agentRefused(r, true)).toBe(false);
   }
+});
+
+test('noteGate: the slot is taken before the send — notes at the same time count each; a failed send gives it back', () => {
+  const gate = noteGate(), now = 5 * HOUR;
+  const taken = Array.from({ length: 21 }, () => gate.take(now)); // 21 calls in flight at once, none sent yet
+  expect(taken.filter(Boolean)).toHaveLength(20);
+  expect(taken[20]).toBe(false);
+  gate.giveBack(now); // one of them failed to send
+  expect(gate.take(now)).toBe(true);
+  expect(gate.take(now + HOUR)).toBe(true); // an hour on, room again
+});
+
+test('mergeAnswers: the last 20 kept, as the spec says — a busy group fills no state.json and no agent', () => {
+  const a = (i: number) => ({ id: String(i), who: 'О', text: `#${i}` });
+  const kept = Array.from({ length: 20 }, (_, i) => a(i));
+  const merged = mergeAnswers(kept, [a(20), a(21)]);
+  expect(merged).toHaveLength(20);
+  expect(merged.at(-1)!.text).toBe('#21');
+  expect(merged[0].text).toBe('#2');
+});
+
+test('hideAnswers / questionView: «Не в ШІ» decided when handed out — a person or a chat put on the list after the answer came', () => {
+  const answers = [{ id: '1', who: 'Олена Приклад', text: 'у четвер' }, { id: '2', who: 'Петро', text: 'пароль від стенду' }];
+  expect(hideAnswers(answers, who => who === 'Петро')).toEqual([answers[0], { id: '2', who: 'Петро', text: '', hidden: true }]);
+  const d = card({ status: 'sent' }, { sent: 1500, answers });
+  expect(questionView('7', d, 2000, false, who => who === 'Петро').answers[1]).toEqual({ id: '2', who: 'Петро', text: '', hidden: true });
+  expect(questionView('7', d, 2000, false, () => true).answers.every(a => a.hidden && !a.text)).toBe(true); // the whole chat on the list
+  expect(questionView('7', d, 2000).answers).toEqual(answers);
+});
+
+test('askToast: a snoozed question comes back as a plain toast that opens «Відповіді» — no Reply, quick replies, ✨ or reactions', () => {
+  const t = askToast(card({}, { question: 'Коли реліз?' }));
+  expect(t).toEqual({ title: card({}).note, message: 'Коли реліз?', tone: 'accent', long: true });
+  expect('reply' in t).toBe(false);
 });

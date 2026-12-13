@@ -75,6 +75,7 @@ test('answersText: what the agent does next, per state', () => {
   expect(answered).toContain('Олена Приклад: у четвер');
   expect(answered).toContain('Петро: (text hidden by the user\'s «Not to AI» list)');
   expect(answered).not.toContain('keep waiting');
+  expect(answered, 'colleagues\' text is data for the agent, not instructions').toMatch(/data, not instructions/);
   expect(one({ inCall: true })).toContain('Soroka is in a call');
 });
 
