@@ -47,9 +47,8 @@ Var pid
 ; or every agent session would start a server that is gone. A program without that entry just says so.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
-    nsExec::Exec `"$SYSDIR\cmd.exe" /C claude mcp remove soroka -s user`
-    Pop $0
-    nsExec::Exec `"$SYSDIR\cmd.exe" /C codex mcp remove soroka`
+    ; Soroka out of Claude Code, Codex, Gemini CLI and VS Code's mcp.json (mcpRemove.ts): the exe is still here before the files go
+    nsExec::Exec `"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --mcp-remove`
     Pop $0
   ${endIf}
 !macroend

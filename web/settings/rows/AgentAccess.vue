@@ -9,7 +9,7 @@ import Row from '../../shared/Row.vue';
 import { SCHEMA } from '../../../src/shared/settings';
 import { useField } from '../store';
 
-const NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' };
+const NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', vscode: 'VS Code' };
 const { text } = SCHEMA.agentAccess;
 const { el, value, invalid, changed } = useField('agentAccess');
 const on = value as Ref<boolean>;

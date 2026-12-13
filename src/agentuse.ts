@@ -8,8 +8,8 @@ import * as store from './store';
 import * as claude from './claude';
 import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, renderChat, writeHandoff, type ChatLine, type Talk } from './handoff';
 import * as agents from './agents';
-import { ACCESS_AGENTS, applyAccess, tellsAgent } from './agentAccess';
-import { onPath, run } from './ai';
+import { applyAccess, tellsAgent } from './agentAccess';
+import { accessFound, runAccess } from './accessRun';
 import { t } from './i18n';
 import * as i18n from './i18n';
 import { log, errorText, handle, logged, state, saveState, serial, settings, type Msg, type Summary } from './base';
@@ -34,11 +34,9 @@ handle('agents:list', () => agents.detectAgents());
 let access: Promise<Record<string, string | null>> = Promise.resolve({});
 let accessNow: Record<string, string | null> = {}; // the last result, for the hand-off (tellsAgent)
 const launch = () => (app.isPackaged ? [process.execPath, '--mcp'] : [process.execPath, app.getAppPath(), '--mcp']); // from source: Electron and the app's folder
-const accessFound = () => ACCESS_AGENTS.filter(a => onPath([a]));
 const accessState = () => ({ ...Object.fromEntries(accessFound().map(a => [a, null])), ...accessNow });
 export function accessChanged(on: boolean) {
-  // ai.run: npm's .cmd runs as its node script, no argument through cmd.exe
-  access = access.then(() => applyAccess(on, { found: accessFound(), launch: launch(), run: (agent, args) => run(onPath([agent])!, args, { timeout: 30_000 }).then(() => {}) }))
+  access = access.then(() => applyAccess(on, { found: accessFound(), launch: launch(), run: runAccess }))
     .then(r => { accessNow = r; log(`agent access ${on ? 'on' : 'off'}: ${Object.entries(r).map(([a, e]) => `${a} ${e || 'ok'}`).join(', ') || 'no program'}`); return r; })
     .catch(e => { log('agent access:', errorText(e)); return accessNow; }); // the next switch still runs
 }
