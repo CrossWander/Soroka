@@ -30,6 +30,7 @@ test('askTool: chat and question required; the wait gets the card and what is le
   expect(asked).toEqual([['Олена Приклад', 'Коли реліз?']]);
   expect(waited).toEqual([['7', 30_000]]);
   noUkrainian(t.description);
+  expect(t.description, 'a question goes as the agent wrote it: 🤖 by the label setting, no signature (the user, 2026-12-13)').not.toMatch(/signed/i);
   for (const bad of [{ chat: 'x' }, { question: 'q' }, { chat: 'x', question: ' ' }]) await expect(t.run(bad)).rejects.toThrow('chat and question required');
   await expect(t.run({ chat: 'x', question: 'я'.repeat(5001) })).rejects.toThrow('question over 5000 characters');
   expect(asked).toHaveLength(1);

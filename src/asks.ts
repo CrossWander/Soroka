@@ -25,9 +25,10 @@ export async function note(text: string, project: string) {
   log(`note from ${project}`);
 }
 
-// The question as an answer card: signed in its text, so what goes is what the user sees and may edit
+// The question as an answer card, as the agent wrote it: the 🤖 mark by the label setting, as any AI text (no signature: the
+// user, 2026-12-13); the card's note says which agent asks
 export function ask(c: teams.Chat, question: string, project: string) {
-  const n = addDraft({ chatId: c.id, title: c.title, note: t('mcp.askNote', { project, title: c.title }), last: '', text: `${question}\n\n— ${t('mcp.signed', { project })}`,
+  const n = addDraft({ chatId: c.id, title: c.title, note: t('mcp.askNote', { project, title: c.title }), last: '', text: question,
     kind: 'request', from: 'ai', preview: c.preview, ask: { project, question, at: Date.now() } });
   toast({ title: t('toast.agentAsks', { project }), message: `${c.title}: ${question}`, tone: 'accent', long: true, click: () => showDrafts(true) });
   log(`question #${n} from ${project}`);

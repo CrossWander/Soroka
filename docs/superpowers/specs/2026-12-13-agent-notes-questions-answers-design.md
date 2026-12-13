@@ -23,6 +23,9 @@ and 2026-12-12.
   card, signed «питає агент з <проєкт>». Approach A for the wait (below). The calls below marked «my call» were shown to the
   user the same day and accepted as a set.
 
+- 2026-12-13, after the live check: no signature in the question — it goes as the agent wrote it, with 🤖 by the label
+  setting like any AI text; the card's note in Soroka still names the agent's project.
+
 ## Goals, non-goals, anti-goals
 
 - Goals: the three tools below in every agent Soroka is added to; Gemini CLI and VS Code added and taken out like Claude Code

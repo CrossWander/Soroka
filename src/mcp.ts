@@ -56,7 +56,7 @@ export function draftTool(make: (chat: string, text: string, note?: string) => P
   };
 }
 
-// The name an agent's notes and questions are signed with: its client's project folder (MCP roots: VS Code starts the server
+// The name an agent's notes are signed with and its questions are kept under: its client's project folder (MCP roots: VS Code starts the server
 // outside the project — found live 2026-12-13, an empty name from the drive's root), else the folder it was started in (Claude
 // Code, Codex start it in the project), else the client's own name
 export function projectName(cwd: string, roots: string[], client: string) {
@@ -98,7 +98,7 @@ export function askTool(ask: (chat: string, question: string) => Promise<string>
   return {
     name: 'ask_colleague',
     description: 'Ask a colleague a question in an existing Teams chat. Only when the user asks you to ask someone. The question becomes a card '
-      + 'in Soroka and goes only when the user clicks its Send button, signed with your project\'s folder name. Then this waits up to 50 s '
+      + 'in Soroka and goes only when the user clicks its Send button. Then this waits up to 50 s '
       + 'for an answer; if none came, call answers with the question number to keep waiting, up to 10 minutes from asking.',
     inputSchema: { type: 'object', properties: {
       chat: { type: 'string', description: 'The chat\'s title, as Teams or chat.md names it' },

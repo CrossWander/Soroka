@@ -189,7 +189,6 @@ const S: Record<string, [string, string, string]> = {
   'agent.mcpPlan': ['Якщо режим плану не дає цього зробити, скажи мені вимкнути його клавішами Shift+Tab.', 'If plan mode bars it, tell me to switch it off with Shift+Tab.', 'Если режим плана не даёт этого сделать, скажи мне выключить его клавишами Shift+Tab.'],
   'err.agentAccessOff': ['Доступ агентів до Сороки вимкнено в її налаштуваннях', 'Agents’ access to Soroka is off in its settings', 'Доступ агентов к Сороке выключен в её настройках'],
   'mcp.note': ['📝 агент з {project}: {text}', '📝 the agent from {project}: {text}', '📝 агент из {project}: {text}'],
-  'mcp.signed': ['питає агент з {project}', 'asked by the agent from {project}', 'спрашивает агент из {project}'],
   'mcp.askNote': ['Агент з {project} питає · {title}', 'The agent from {project} asks · {title}', 'Агент из {project} спрашивает · {title}'],
   'toast.agentAsks': ['Агент з {project} хоче спитати', 'The agent from {project} wants to ask', 'Агент из {project} хочет спросить'],
   'err.noteLimit': ['Не більше 20 нотаток на годину', 'At most 20 notes an hour', 'Не больше 20 заметок в час'],
