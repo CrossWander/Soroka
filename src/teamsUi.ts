@@ -48,15 +48,12 @@ html:not([data-tb-press]) [data-testid="notification-wrapper"], html:not([data-t
    chips' clicks (seen live 2026-12-07): it is still drawn, the clicks go through to the chips */
 [data-tid="chat-pane-gutter-box"]:has(+ [data-tb-chips]) > :first-child,
 [data-tid="chat-pane-gutter-box"]:has(+ [data-tb-chips]) > :first-child * { pointer-events: none !important; }
-.tb-chip { appearance: none !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; height: 28px !important; padding: 0 12px !important; margin: 0 !important;
+.tb-chip, .tb-post { appearance: none !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; height: 28px !important; padding: 0 12px !important; margin: 0 !important;
   border-radius: 14px !important; box-sizing: border-box !important; cursor: pointer !important; border: 1px solid var(--colorBrandStroke2, #c5cbfa) !important;
   background: transparent !important; color: var(--colorBrandForeground1, #5b5fc7) !important; font: inherit !important; font-size: 12px !important; white-space: nowrap !important; }
-.tb-chip:hover { background: var(--colorBrandBackground2, #ebf3fc) !important; }
-/* «↗ Агент» in a channel post's reactions row (a flex row), after Teams' smiley; the chips' look, the reactions' height */
-.tb-post { appearance: none !important; display: inline-flex !important; align-items: center !important; height: 26px !important; padding: 0 10px !important; margin: 0 0 0 6px !important;
-  border-radius: 13px !important; box-sizing: border-box !important; cursor: pointer !important; border: 1px solid var(--colorBrandStroke2, #c5cbfa) !important;
-  background: transparent !important; color: var(--colorBrandForeground1, #5b5fc7) !important; font: inherit !important; font-size: 12px !important; white-space: nowrap !important; }
-.tb-post:hover { background: var(--colorBrandBackground2, #ebf3fc) !important; }
+.tb-chip:hover, .tb-post:hover { background: var(--colorBrandBackground2, #ebf3fc) !important; }
+/* «↗ Агент» in a channel post's reactions row (a flex row), after Teams' smiley: the chips' look, the reactions' height */
+.tb-post { height: 26px !important; padding: 0 10px !important; margin: 0 0 0 6px !important; border-radius: 13px !important; }
 .tb-chip[aria-disabled="true"] { opacity: .45 !important; cursor: default !important; background: transparent !important; }
 .tb-spin { width: 10px !important; height: 10px !important; border-radius: 50% !important; box-sizing: border-box !important;
   border: 2px solid color-mix(in srgb, currentColor 25%, transparent) !important; border-top-color: currentColor !important; animation: tb-spin .8s linear infinite !important; }
@@ -214,11 +211,13 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
     };
     // «↗ Агент» under each channel post (2026-12-13): in its reactions row, after Teams' smiley. Only a recent one: its latest
     // activity, the post or the newest reply shown under it, 7 days old at most (a message's id is its time in ms). The
-    // channel is in the id of the post's replies block (response-surface-<channel>); the replies' count ends the text of
-    // its "open the replies" button (response-summary-<post>), absent when all are shown. Read at the click: Teams may
-    // reuse a post's elements for another one.
+    // channel is in the id of the post's replies block (response-surface-<channel>); the replies' count is the only number
+    // in the text of its "open the replies" button (response-summary-<post>), wherever Teams' language puts it ("…: 8",
+    // "8 replies…"), the button absent when all are shown. Read at the click: Teams may reuse a post's elements for another.
+    // A button out of a post (Teams turned it into a deleted one) or with AI off does not stay.
     const posts = () => {
       const p = w.__tbUi?.post, key = p ? p.label + '\n' + p.tip : '';
+      for (const e of document.querySelectorAll('[data-tb-post]')) if (!p || !e.closest('[data-tid="channel-pane-message"][data-mid]')) e.remove();
       for (const post of document.querySelectorAll('[data-tid="channel-pane-message"][data-mid]')) {
         const row = post.querySelector('[data-tid="channel-message-reaction-summary"]'), li = post.closest('li') ?? post;
         const last = Math.max(Number(post.getAttribute('data-mid')) || 0, ...[...li.querySelectorAll('[id^="timestamp-"]')].map(e => Number(e.id.slice(10)) || 0));
@@ -233,7 +232,8 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
           e.stopPropagation();
           const at = (e.currentTarget as Element).closest('[data-tid="channel-pane-message"]'), mid = at?.getAttribute('data-mid') ?? '';
           const conv = (at?.querySelector('[data-tid="response-surface"]')?.id ?? '').replace(/^response-surface-/, '');
-          const total = Number(/(\d+)\s*$/.exec(document.getElementById(`response-summary-${mid}`)?.textContent ?? '')?.[1] ?? 0);
+          const nums = (document.getElementById(`response-summary-${mid}`)?.textContent ?? '').match(/\d+/g) ?? [];
+          const total = nums.length === 1 ? Number(nums[0]) : 0; // two numbers (a name with digits): unknown, as none
           w[postName]?.(JSON.stringify({ conv, mid, total }));
         });
         row!.append(nb);

@@ -90,12 +90,15 @@ export const postThread = (conv: string, mid: string, total: number, open: () =>
   const { suffix } = last ?? await conversations();
   const read = async () => (await teams.storeRun({ op: 'thread', suffix, id: conv, root: mid }) as { msgs: StoreMessage[] }).msgs;
   let msgs = await read();
-  if (msgs.length - 1 < total) {
+  // the replies without the post: it may not survive the reading (a card or a file alone, a deleted post); no chain at all,
+  // nothing to wait for
+  const replies = () => msgs.filter(m => m.id !== mid).length;
+  if (msgs.length && replies() < total) {
     const close = await open();
     try {
-      for (let i = 0; i < 20 && msgs.length - 1 < total; i++) { await new Promise(r => setTimeout(r, 500)); msgs = await read(); }
+      for (let i = 0; i < 20 && replies() < total; i++) { await new Promise(r => setTimeout(r, 500)); msgs = await read(); }
     } finally { await close(); }
-    log(`post: ${msgs.length - 1} of ${total} replies`);
+    log(`post: ${replies()} of ${total} replies`);
   }
   return toMessages(msgs.map(m => (m.subject ? { ...m, text: `${m.subject}\n\n${m.text}` } : m)));
 });

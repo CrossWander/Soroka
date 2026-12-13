@@ -53,3 +53,18 @@ test("a channel's name right after a page load: read then; a channel without one
   expect(await place('19:ch@thread.tacv2')).toBe('Команда · Загальний');
   expect(await place('19:other@thread.tacv2')).toBe('');
 });
+
+// The post itself may not survive the reading (a card or a file alone has no text; a deleted post keeps its replies): the
+// replies are counted without it. No chain at all: nothing to wait for
+test('a post without its own text: its replies counted alone, the thread not opened for nothing', async () => {
+  h.reads = [replies(2)];
+  const o = opener();
+  expect((await postThread('19:ch@thread.tacv2', '1000', 2, o.open))!).toHaveLength(2);
+  expect(o.calls).toEqual({ open: 0, close: 0 });
+});
+test('no chain of the post: none at once, the thread not opened', async () => {
+  h.reads = [[]];
+  const o = opener();
+  expect(await postThread('19:ch@thread.tacv2', '1000', 3, o.open)).toEqual([]);
+  expect(o.calls).toEqual({ open: 0, close: 0 });
+});

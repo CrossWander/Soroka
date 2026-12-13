@@ -100,7 +100,7 @@ async function handOff(src: AgentSource, { local = false, signal }: { local?: bo
     const thread = async () => (await teamsUi.openPostThread(mid).catch(() => false)) ? () => teamsUi.closePostThread().catch(() => {}) : null;
     const { msgs, data } = await working(t('busy.handoff', { title: src.title }), async () => {
       const got = await store.postThread(conv, mid, total, async () => (await thread()) ?? (async () => {}));
-      if (!got) throw new Error(t('err.postNoData'));
+      if (!got?.length) throw new Error(t('err.postNoData')); // no local data, or no chain of the post in it
       const msgs = forAi(got);
       return { msgs, data: await teams.postPictures(msgs.flatMap(m => m.images ?? []), thread) };
     });
