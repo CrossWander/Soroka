@@ -5,7 +5,18 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { draftTool, mcpReply } from './mcp';
+import { answersText, answersTool, askTool, draftTool, mcpReply, noteTool, waitAnswer } from './mcp';
+import type { Question } from './askAnswers';
+
+// Each line answered on its own, as soon as its answer is ready: a question waiting up to 50 s for a colleague holds no other
+// call (JSON-RPC pairs answers to calls by id). A line that is not JSON gets the parse error.
+export function answerLines(reply: (msg: unknown) => Promise<unknown | undefined>, write: (o: unknown) => void) {
+  return (line: string) => {
+    let msg: unknown;
+    try { msg = JSON.parse(line); } catch { return write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
+    void reply(msg).then(answer => { if (answer !== undefined) write(answer); }, () => { /* mcpReply turns a tool's failure into its answer */ });
+  };
+}
 
 // One JSON-RPC message per line: chunks joined and split, a "\r\n" ending trimmed, blank lines skipped.
 export function lineReader(onLine: (line: string) => void) {
@@ -55,24 +66,39 @@ export function serve() {
     if (!fs.existsSync(tokenFile)) throw new Error('Soroka has never run on this computer');
     return fs.readFileSync(tokenFile, 'utf8').trim();
   };
-  const tools = [draftTool(async (chat, text, note) => {
-    // ?via=mcp: Soroka refuses it while «Доступ агентів» is off (agentAccess.ts agentRefused); tb.mjs's /draft goes on
-    const { draft } = await forward('/draft?via=mcp', { chat, text, note }, { token: token(), port });
-    log(`draft #${draft}`);
-    return String(draft);
-  })];
+  // ?via=mcp: Soroka refuses it while «Доступ агентів» is off (agentAccess.ts agentRefused); tb.mjs's /draft goes on.
+  // project: the folder the agent runs in, the name its notes and questions are signed with
+  const project = path.basename(process.cwd());
+  const call = (route: string, body: object) => forward(`${route}?via=mcp`, { ...body, project }, { token: token(), port });
+  const look = async (n: string) => ((await call('/answers', { q: n })).questions as Question[])[0];
+  const wait = (n: string, budgetMs: number) => waitAnswer(n, budgetMs, look);
+  const tools = [
+    draftTool(async (chat, text, note) => {
+      const { draft } = await call('/draft', { chat, text, note });
+      log(`draft #${draft}`);
+      return String(draft);
+    }),
+    noteTool(async text => { await call('/note', { text }); log('note'); }),
+    askTool(async (chat, question) => {
+      const { question: n } = await call('/ask', { chat, question });
+      log(`question #${n}`);
+      return String(n);
+    }, wait),
+    answersTool(wait, async () => {
+      const qs = (await call('/answers', {})).questions as Question[];
+      return qs.length ? answersText(qs) : 'No questions from this project in the last 7 days.';
+    }),
+  ];
   const write = (o: unknown) => fs.writeSync(1, `${JSON.stringify(o)}\n`);
-  let queue: Promise<unknown> = Promise.resolve(); // answers in the order asked
+  const reply = (msg: unknown) => {
+    const method = (msg as { method?: unknown })?.method;
+    if (typeof method === 'string') log(method);
+    return mcpReply(msg, tools, app.getVersion());
+  };
+  const onLine = answerLines(reply, write);
   const input = fs.createReadStream('', { fd: 0, encoding: 'utf8', autoClose: false });
   input.on('data', lineReader(line => {
-    queue = queue.then(async () => {
-      let msg: unknown;
-      try { msg = JSON.parse(line); } catch { return write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
-      const method = (msg as { method?: unknown })?.method;
-      if (typeof method === 'string') log(method);
-      const answer = await mcpReply(msg, tools, app.getVersion());
-      if (answer !== undefined) write(answer);
-    }).catch(e => log(`error: ${e instanceof Error ? e.message : String(e)}`));
+    try { onLine(line); } catch (e) { log(`error: ${e instanceof Error ? e.message : String(e)}`); }
   }) as (chunk: string | Buffer) => void);
   input.on('end', () => app.exit(0)); // the agent closed the session
   input.on('error', e => { log(`stdin: ${e.message}`); app.exit(1); });

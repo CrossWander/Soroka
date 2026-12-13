@@ -17,13 +17,19 @@
 export type Draft = { chatId: string; title: string; note: string; last: string; text: string; variants?: string[]; busy?: boolean; error?: string;
   context?: string[]; kind: 'incoming' | 'fyi' | 'request' | 'improve' | 'nudge'; status: 'pending' | 'sent' | 'rejected' | 'answered' | 'read'; at: number;
   remindAt?: number; reminded?: boolean; urgent?: boolean; triage?: { day: string; answer: boolean }; hushed?: boolean; preview?: string; msgs?: Msg[]; kept?: boolean;
-  from?: 'ai'; back?: boolean; failed?: boolean; ready?: number; opened?: boolean };
+  from?: 'ai'; back?: boolean; failed?: boolean; ready?: number; opened?: boolean; ask?: Asked };
 // from: an AI session's draft (POST /draft); back: came back by a reminder (its snooze ended, or "still no answer");
 // failed: its send failed; ready: when a result the user asked for (variants, improved text) came, or failed (src/badge.ts)
 // opened: the app opened its chat for it (drafts mode, read on screen): the chat read then says nothing of the user
 // msgs: the messages of an incoming card, as they came one by one (the chat list's preview, or the opened chat's text in
 // drafts mode); who: their author in a group; me: the message the card came for in a group (the mention, the keyword)
 export type Msg = { who?: string; text: string; time: string; me?: boolean };
+// ask: a question an agent asks a colleague through Soroka (MCP ask_colleague): from which project, the question as asked, when;
+// sent: when the user sent the card; seen: the chat's list entry at the last read on screen; answers: found so far, kept
+// so a later message in the chat or a restart does not lose them (src/asks.ts)
+export type Asked = { project: string; question: string; at: number; sent?: number; seen?: string; answers?: Answer[] };
+// A colleague's message after the question: its Teams id, its author; hidden: the author is on the «Не в ШІ» list, no text
+export type Answer = { id: string; who: string; text: string; hidden?: boolean };
 
 // marks: for one chat, what its messages carry for a look into code ("Look into it in the agent" stands out then);
 // resume: the Claude Code session a code question ran, which «Продовжити в Claude» opens

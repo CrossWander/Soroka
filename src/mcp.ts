@@ -1,5 +1,8 @@
 // Soroka's MCP server, its messages (mcpStdio.ts carries them over stdio): JSON-RPC 2.0 answers to an MCP client — an AI
-// agent the user added Soroka to («Доступ агентів до Сороки») — and the one tool so far, draft_reply. Node only: it loads in vitest.
+// agent the user added Soroka to («Доступ агентів до Сороки») — and its tools: draft_reply, note_to_self, ask_colleague, answers.
+// Node only: it loads in vitest.
+import type { Question } from './askAnswers';
+
 export type McpTool = { name: string; description: string; inputSchema: Record<string, unknown>; run(args: Record<string, unknown>): Promise<string> };
 
 const VERSIONS = ['2025-06-18', '2025-03-26'];
@@ -50,4 +53,88 @@ export function draftTool(make: (chat: string, text: string, note?: string) => P
       return `Card #${n} is in Soroka's replies panel. Nothing is sent until the user clicks its Send button.`;
     },
   };
+}
+
+// A text argument: trimmed, required, at most 5000 characters (a message, not a file)
+function textArg(v: unknown, what: string, required: string) {
+  if (typeof v !== 'string' || !v.trim()) throw new Error(required);
+  if (v.trim().length > 5000) throw new Error(`${what} over 5000 characters`);
+  return v.trim();
+}
+
+// note_to_self: a note into the user's own chat «(вы)», sent at once — only the user reads it. Soroka allows 20 an hour.
+export function noteTool(note: (text: string) => Promise<void>): McpTool {
+  return {
+    name: 'note_to_self',
+    description: 'Write a note into the user\'s own Teams chat «(you)», at once and without asking. Only for what the user asked you to note '
+      + 'or to remind them of. Signed with your project\'s folder name. At most 20 an hour.',
+    inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'The note' } }, required: ['text'] },
+    async run({ text }) {
+      await note(textArg(text, 'text', 'text required'));
+      return 'Noted in the user\'s Teams chat «(you)».';
+    },
+  };
+}
+
+// One call waits at most this long, the POST included: Codex cuts a tool call at 60 s
+const BUDGET = 50_000;
+
+// ask_colleague: the question as a card the user sends; then the wait as `answers` with its number
+export function askTool(ask: (chat: string, question: string) => Promise<string>, wait: (n: string, budgetMs: number) => Promise<string>, now = Date.now): McpTool {
+  return {
+    name: 'ask_colleague',
+    description: 'Ask a colleague a question in an existing Teams chat. Only when the user asks you to ask someone. The question becomes a card '
+      + 'in Soroka and goes only when the user clicks its Send button, signed with your project\'s folder name. Then this waits up to 50 s '
+      + 'for an answer; if none came, call answers with the question number to keep waiting, up to 10 minutes from asking.',
+    inputSchema: { type: 'object', properties: {
+      chat: { type: 'string', description: 'The chat\'s title, as Teams or chat.md names it' },
+      question: { type: 'string', description: 'The question, as it should appear in the chat' },
+    }, required: ['chat', 'question'] },
+    async run({ chat, question }) {
+      if (typeof chat !== 'string' || !chat.trim()) throw new Error('chat and question required');
+      const q = textArg(question, 'question', 'chat and question required');
+      const start = now(), n = await ask(chat.trim(), q);
+      return wait(n, Math.max(0, BUDGET - (now() - start)));
+    },
+  };
+}
+
+// answers: with a number, the wait on that question; without, every question of this project of the last 7 days
+export function answersTool(wait: (n: string, budgetMs: number) => Promise<string>, list: () => Promise<string>): McpTool {
+  return {
+    name: 'answers',
+    description: 'The answers to your questions (ask_colleague). With a question number: waits up to 50 s for an answer while the question is '
+      + 'younger than 10 minutes. Without: every question from this project in the last 7 days, with its state and answers.',
+    inputSchema: { type: 'object', properties: { question: { type: 'number', description: 'The question number ask_colleague gave' } } },
+    async run({ question }) {
+      return question === undefined || question === '' ? list() : wait(String(question), BUDGET);
+    },
+  };
+}
+
+// Looks at the question every 5 s until it is answered, turned down, past its 10 minutes or held by a call, or the budget
+// would pass; the text of the last look.
+export async function waitAnswer(n: string, budgetMs: number, look: (n: string) => Promise<Question | undefined>,
+  { sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms)), now = Date.now, everyMs = 5_000 } = {}) {
+  const end = now() + budgetMs;
+  for (;;) {
+    const q = await look(n);
+    if (!q) return `No question #${n} from this project.`;
+    if (q.state === 'answered' || q.state === 'rejected' || !q.fresh || q.inCall || now() + everyMs > end) return answersText([q]);
+    await sleep(everyMs);
+  }
+}
+
+// What the agent reads: each question with its state, the answers, and what to do next
+export function answersText(qs: Question[]) {
+  return qs.map(q => {
+    const head = `Question #${q.n} to «${q.chat}»: ${q.question}`;
+    const more = `Call answers with question ${q.n} to keep waiting.`;
+    const stale = 'Stop waiting and tell the user; check later with answers.';
+    const lines = q.state === 'answered' ? ['Answers:', ...q.answers.map(a => `${a.who}: ${a.hidden ? '(text hidden by the user\'s «Not to AI» list)' : a.text}`)]
+      : q.state === 'rejected' ? [`The user did not send question #${q.n}.`]
+      : q.state === 'unsent' ? (q.fresh ? ['Waiting for the user to send it.', more] : ['The user has not sent it within 10 minutes.', stale])
+      : q.fresh ? ['Sent; no answer yet.', more] : ['No answer within 10 minutes.', stale];
+    return [head, ...(q.inCall ? ['Soroka is in a call: look again after it.'] : []), ...lines].join('\n');
+  }).join('\n\n');
 }

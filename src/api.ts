@@ -15,6 +15,7 @@ import { windowAnswer } from './summary';
 import { toast, confirmSend } from './toast';
 import { callsOn, dayOf } from './callTimes';
 import { agentRefused } from './agentAccess';
+import * as asks from './asks';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
 // tb.mjs signs each request (method, path, time, a one-time nonce) with HMAC-SHA256 under the token; Soroka signs its
@@ -57,6 +58,8 @@ export function startApi() {
       const nonce = signedBy(req);
       if (!nonce) return json(res, 401, { error: 'not signed with token.txt' });
       answering.set(res, nonce);
+      // asked through `Soroka.exe --mcp` (?via=mcp, under the signature) while «Доступ агентів» is off: refused, every route
+      if (agentRefused(req.url ?? '', settings.agentAccess)) return json(res, 403, { error: t('err.agentAccessOff') });
       if (settings.aiOff) return json(res, 403, { error: t('toast.aiOff') }); // "Do not use AI": AI sessions get nothing from Teams either
       const url = new URL(req.url ?? '/', 'http://x');
       const route = `${req.method} ${url.pathname}`;
@@ -66,6 +69,11 @@ export function startApi() {
         const day = url.searchParams.get('day') ?? dayOf(Date.now());
         need(/^\d{4}-\d{2}-\d{2}$/.test(day), 'day as YYYY-MM-DD');
         return json(res, 200, callsOn(state.calls, day).map(c => (aiSkipped(c.title) ? { ...c, title: '' } : c)));
+      }
+      if (route === 'POST /answers') { // an agent's questions and the answers so far; never loads the chats during a call (asks.ts)
+        const { q, project } = await body(req);
+        need(typeof project === 'string' && project, 'project');
+        return json(res, 200, { questions: await asks.answers(q === undefined || q === '' ? undefined : String(q), project) });
       }
       await chatsBack().catch(() => {}); // during a call the chats load for the session
       if (status !== 'ready') return json(res, 503, { error: `teams is not ready: ${status}` });
@@ -107,7 +115,6 @@ export function startApi() {
         return json(res, 200, await inChat(c.id, () => teamsSend.send(c, withLabel(text))));
       }
       if (route === 'POST /draft') { // an answer card the user sends or rejects; nothing leaves without their click
-        if (agentRefused(req.url ?? '', settings.agentAccess)) return json(res, 403, { error: t('err.agentAccessOff') });
         const { chat, text, note } = await body(req); // from tb.mjs and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
         const c = await find(chat);
@@ -115,6 +122,19 @@ export function startApi() {
         const n = addDraft({ chatId: c.id, title: c.title, note: typeof note === 'string' && note.trim() ? note : c.title, last: '', text, kind: 'request', preview: c.preview, from: 'ai' });
         toast({ title: t('toast.claudeSuggests'), message: `${c.title}: ${text}`, tone: 'accent', long: true, click: () => showDrafts(true) });
         return json(res, 200, { draft: n });
+      }
+      if (route === 'POST /note') { // an agent's note into «(вы)», sent at once: only the user reads it (asks.ts)
+        const { text, project } = await body(req);
+        need(typeof text === 'string' && text.trim() && text.length <= 5000 && typeof project === 'string' && project, 'text (at most 5000) and project');
+        await asks.note(text.trim(), project);
+        return json(res, 200, { noted: true });
+      }
+      if (route === 'POST /ask') { // an agent's question to a colleague: a card the user sends (asks.ts)
+        const { chat, question, project } = await body(req);
+        need(typeof chat === 'string' && typeof question === 'string' && question.trim() && question.length <= 5000 && typeof project === 'string' && project, 'chat, question (at most 5000) and project');
+        const c = await find(chat);
+        notToAi(c.title); // an AI session does not get round «Не в ШІ»
+        return json(res, 200, { question: asks.ask(c, question.trim(), project) });
       }
       if (route === 'POST /gif-search') {
         const { query, n } = await body(req);

@@ -15,6 +15,20 @@ const loaded = sel => `(i => !!i && i.checkVisibility() && i.complete && i.natur
 const set = (k, v) => js(`__stub.set(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
 
 return {
+  async ask() {
+    // an agent's question (MCP ask_colleague): nothing that answers the chat — only the question, Send, Reject, the chat, later
+    const ask = { project: 'soroka', question: 'Коли реліз?', at: Date.now() };
+    const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ask, from: 'ai', kind: 'request', last: '', text: 'Олено, коли плануєте реліз 2.4? Мені треба знати, чи встигаю з міграцією.\n\n— питає агент з soroka', variants: ['а', 'б'] } : d));
+    await load(undefined, { drafts });
+    const part = sel => visible(`${card('1')}.querySelector(${JSON.stringify(sel)})`);
+    const gone = [await part('.suggest'), await part('.react'), await part('.quote'), await part('.variants button'), await part('.quick button'),
+      await visible(button('1', T('summary.handoff')))];
+    const left = [await visible(button('1', T('drafts.send'))), await visible(button('1', T('drafts.reject'))), await visible(button('1', T('act.openChat'))), await part('select.later')];
+    const text = await js(`${field('1')}.value`);
+    const whole = await js(`(f => f.scrollHeight <= f.clientHeight + 2)(${field('1')})`); // the signature in sight, not under a scroll
+    check('ask: an agent\'s question shows the whole question with its signature, Send, Reject, the chat and later — no ✨, 😊, quote, variants, quick replies, ↗',
+      gone.every(v => !v) && left.every(Boolean) && text.endsWith('— питає агент з soroka') && whole, JSON.stringify({ gone, left, text, whole }));
+  },
   async marked() {
     const mark = { triage: { day: 'Fri Dec 04 2026', answer: false } };
     const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...mark } : d.n === '2' ? { ...d, ...mark, text: 'Гляну ввечері', kept: true } : d));

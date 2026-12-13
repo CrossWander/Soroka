@@ -7,6 +7,7 @@ import * as i18n from './i18n';
 import { built, log, errorText, handle, logged, state, saveState, pending, serial, settings, preload, APP_ICON, type Draft, type Msg } from './base';
 import * as store from './store';
 import { skippedAuthor, notToAi, forAi } from './filters';
+import { replyCard } from './askAnswers';
 import { jiraBrief } from './jira';
 import { toast, toastDraft, keepCard } from './toast';
 import { line, variantsRequest, handoff, askAi, withContext, variants } from './aiuse';
@@ -33,7 +34,7 @@ handle('draft:keep', (_e, n: string, text: unknown) => {
 export async function suggestHere() {
   const c = await currentChat(() => teams.lastMessages(15));
   if (!c) return toast({ title: t('toast.openChat'), message: t('toast.replyHere') });
-  const existing = pending().find(d => d.chatId === c.id && d.kind !== 'improve');
+  const existing = pending().find(d => d.chatId === c.id && replyCard(d));
   let n = existing?.n;
   if (!n) {
     const msgs = forAi(c.more);
@@ -54,7 +55,7 @@ export async function suggestThenShow(n: string, hint = '') {
 export async function replyFrom(chatId: string, title: string, answer: string) {
   const real = (await serial(store.readChats)).find(c => c.id === chatId), name = real?.title ?? title; // "Not to AI" goes by the real name
   notToAi(name);
-  let n = pending().find(d => d.chatId === chatId && d.kind !== 'improve')?.n;
+  let n = pending().find(d => d.chatId === chatId && replyCard(d))?.n;
   if (!n) {
     const msgs = forAi((await readHistory({ id: chatId, title: name }, 15)).msgs);
     const last = [...msgs].reverse().find(m => !m.mine);
@@ -174,6 +175,7 @@ async function sendDraft(n: string, text: string, quote = false) {
     const fromAi = !!variant || (text === d.text && !!d.text && d.kind !== 'nudge' && !d.kept);
     await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, fromAi ? withLabel(text) : text, d.kind === 'improve' ? { replace: d.last } : { quote }));
     d.status = 'sent';
+    if (d.ask) d.ask.sent = Date.now(); // an agent's question: its answers count from now (asks.ts)
     delete d.error; delete d.context; delete d.msgs;
     toast({ title: t('toast.sent'), message: `${d.title}: ${text}` });
   } catch (e) {

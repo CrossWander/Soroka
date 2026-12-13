@@ -1,0 +1,59 @@
+// What an agent asks of Soroka through its MCP server (mcpStdio.ts) besides a reply card: a note into the user's own chat
+// «(вы)», sent at once; a question to a colleague as a card the user sends; the colleague's answers, read from the chat and
+// kept in the card (askAnswers.ts has the rules). The log gets numbers and projects, never a text.
+import * as teams from './teams';
+import * as teamsSend from './teamsSend';
+import * as store from './store';
+import { log, saveState, serial, state } from './base';
+import { t } from './i18n';
+import { skippedAuthor } from './filters';
+import { inChat, readHistory } from './teamsWindow';
+import { status } from './pageLoad';
+import { addDraft } from './drafts';
+import { toast } from './toast';
+import { showDrafts } from './panel';
+import { answersIn, mergeAnswers, noteAllowed, questionView, readNow, type Question } from './askAnswers';
+
+let notes: number[] = []; // the notes' times in the last hour: 20 at most (a looping agent must not flood «(вы)»)
+export async function note(text: string, project: string) {
+  const times = noteAllowed(notes, Date.now());
+  if (!times) throw Object.assign(new Error(t('err.noteLimit')), { status: 429 });
+  const self = (await store.chats())?.find(c => c.type === 'self') ?? await teams.selfChat();
+  await inChat(self.id, () => teamsSend.send(self, t('mcp.note', { project, text })));
+  notes = times;
+  log(`note from ${project}`);
+}
+
+// The question as an answer card: signed in its text, so what goes is what the user sees and may edit
+export function ask(c: teams.Chat, question: string, project: string) {
+  const n = addDraft({ chatId: c.id, title: c.title, note: t('mcp.askNote', { project, title: c.title }), last: '', text: `${question}\n\n— ${t('mcp.signed', { project })}`,
+    kind: 'request', from: 'ai', preview: c.preview, ask: { project, question, at: Date.now() } });
+  toast({ title: t('toast.agentAsks', { project }), message: `${c.title}: ${question}`, tone: 'accent', long: true, click: () => showDrafts(true) });
+  log(`question #${n} from ${project}`);
+  return n;
+}
+
+// This project's questions (q: only that one), newest first, with the answers found so far. The chat is read only with
+// Teams ready: during a call its chats page waits unloaded, and a look every 5 s must not bring it back (inCall).
+export async function answers(q: string | undefined, project: string): Promise<Question[]> {
+  const mine = Object.entries(state.drafts).filter(([n, d]) => d.ask?.project === project && (q === undefined || n === q))
+    .sort(([, a], [, b]) => b.ask!.at - a.ask!.at);
+  const inCall = status === 'call', canRead = status === 'ready';
+  let chats: teams.Chat[] | undefined, changed = false;
+  for (const [n, d] of mine) {
+    const ask = d.ask!;
+    if (!canRead || !ask.sent) continue;
+    chats ??= await serial(store.readChats);
+    const c = chats.find(x => x.id === d.chatId);
+    if (!c) continue;
+    const key = `${c.time}|${c.preview}`;
+    if (!readNow(ask, key, store.state() === 'ok')) continue;
+    const { msgs } = await readHistory(c, 30); // Teams' local data, else the screen (the chat opened, marked read)
+    const found = mergeAnswers(ask.answers ?? [], answersIn(msgs, ask.sent, skippedAuthor));
+    if (found.length !== (ask.answers?.length ?? 0)) log(`question #${n}: ${found.length} answers`);
+    changed ||= found.length !== (ask.answers?.length ?? 0) || ask.seen !== key;
+    Object.assign(ask, { answers: found, seen: key });
+  }
+  if (changed) saveState();
+  return mine.map(([n, d]) => questionView(n, d, Date.now(), inCall));
+}

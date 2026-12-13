@@ -23,7 +23,9 @@ watch(() => props.d, d => {
 }, { immediate: true });
 
 const answersNoOne = computed(() => props.d.kind === 'improve' || props.d.kind === 'nudge'); // "Improve my text"; a nudge follows the user's own question
-const quick = computed(() => (answersNoOne.value ? [] : props.phrases));
+// an agent's question to a colleague (MCP ask_colleague): nothing that answers the chat — no variants, ✨, 😊, quote, quick replies, ↗
+const asks = computed(() => !!props.d.ask);
+const quick = computed(() => (answersNoOne.value || asks.value ? [] : props.phrases));
 
 // issue keys in the message or the variants open in Jira, with their name and status from Jira as the user; the same keys:
 // Jira is not asked again (a sign-in asked for: asked again after it)
@@ -62,23 +64,23 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
 </script>
 
 <template>
-  <article>
+  <article :class="{ ask: asks }">
     <div class="note"><span>{{ d.note }}</span><span class="links">
       <select class="later" v-model="later" :aria-label="t('drafts.later')" :hidden="d.kind === 'improve'" @change="snooze"><option v-for="[v, k] in LATER" :key="v" :value="v">{{ t(k) }}</option></select>
-      <button class="link" :title="t('summary.handoffTip')" :hidden="aiOff" @click="handoff">{{ t('summary.handoff') }}</button>
+      <button class="link" :title="t('summary.handoffTip')" :hidden="aiOff || asks" @click="handoff">{{ t('summary.handoff') }}</button>
       <button class="link" @click="invoke('draft:open', n)">{{ t('act.openChat') }}</button>
     </span></div>
     <blockquote :hidden="!d.last">{{ d.last }}</blockquote>
     <div class="jira"><button v-for="k in keys" :key="k" :title="issueTitle(k)" @click="openIssue(k)">{{ issueText(k) }}</button></div>
-    <div class="variants"><button v-for="v in d.variants ?? []" :key="v" :class="{ on: text === v }" @click="pick(v)">{{ v }}</button></div>
+    <div class="variants"><button v-for="v in asks ? [] : d.variants ?? []" :key="v" :class="{ on: text === v }" @click="pick(v)">{{ v }}</button></div>
     <div class="quick"><button v-for="q in quick" :key="q" @click="pick(q)">{{ q }}</button></div>
     <div class="busy" :hidden="!d.busy"><span class="spin"></span>{{ t('drafts.busy') }}</div>
     <textarea ref="field" v-model="text" :placeholder="t('drafts.placeholder')" @input="typed" @keydown.enter="enter"></textarea>
-    <label class="quote" :hidden="answersNoOne"><input type="checkbox" v-model="quote">{{ t('drafts.quote') }}</label>
+    <label class="quote" :hidden="answersNoOne || asks"><input type="checkbox" v-model="quote">{{ t('drafts.quote') }}</label>
     <div :class="['err', { ok: errOk }]">{{ err }}</div>
     <footer>
-      <button class="suggest" :hidden="aiOff" :disabled="!!d.busy || !ready" :title="ready ? '' : t('ai.needed')" @click="suggest">{{ t(d.variants?.length ? 'drafts.more' : 'drafts.suggest') }}</button>
-      <button class="react" :title="t('drafts.reactTip')" :hidden="answersNoOne" @click="invoke('react:open', n)">😊</button>
+      <button class="suggest" :hidden="aiOff || asks" :disabled="!!d.busy || !ready" :title="ready ? '' : t('ai.needed')" @click="suggest">{{ t(d.variants?.length ? 'drafts.more' : 'drafts.suggest') }}</button>
+      <button class="react" :title="t('drafts.reactTip')" :hidden="answersNoOne || asks" @click="invoke('react:open', n)">😊</button>
       <span class="decide"><button class="reject" :disabled="sending" @click="act(() => invoke('draft:reject', n))">{{ t('drafts.reject') }}</button><button class="send" :disabled="sending" @click="send">{{ t('drafts.send') }}</button></span>
     </footer>
   </article>

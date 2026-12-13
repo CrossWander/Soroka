@@ -7,6 +7,7 @@ import { marksOf } from './handoff';
 import { t } from './i18n';
 import { file, log, errorText, state, saveState, waiting, settings, type Draft, type Msg } from './base';
 import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft, requestDone } from './filters';
+import { replyCard } from './askAnswers';
 import { toast, toastWin, toastDraft, carded, toastQueue, intoCard, ding } from './toast';
 import { trimRam, trimmedAt } from './memory';
 import { aiReady, mode, line, askAi, modelFor } from './aiuse';
@@ -214,7 +215,7 @@ async function scan(openId?: string) {
     if (mode() === 'monitor' && !aiSkipped(c.title) && !skippedAuthor(who)) // events.log is read by Claude sessions
       fs.appendFileSync(file('events.log'), JSON.stringify({ at: new Date().toISOString(), chat: c.title, type: c.type, last }) + '\n');
     const note = c.type === 'direct' ? c.title : t(c.mention ? 'toast.mention' : fyi ? 'toast.group' : 'toast.keyword', { title: c.title });
-    const old = waiting().find(([, d]) => d.chatId === c.id && d.kind !== 'improve')?.[0], urgent = c.mention || keywordHit(c);
+    const old = waiting().find(([, d]) => d.chatId === c.id && replyCard(d))?.[0], urgent = c.mention || keywordHit(c);
     if (!old) { found.push(addDraft({ chatId: c.id, title: c.title, note, last, text: '', context, kind: fyi ? 'fyi' : 'incoming', urgent, opened, msgs: [{ ...msg, me: c.type !== 'direct' && !fyi }] })); continue; }
     // A newer message joins what the card answers, and wakes a snoozed one. A direct chat's card gathers all the user has not
     // read, and so does a group's of every message; a group's starts again from the message that called it, unless its card
