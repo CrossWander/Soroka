@@ -179,6 +179,9 @@ export const inChat = async <T>(chatId: string | undefined, fn: (before?: string
   return serial(async () => {
     const before = await teams.currentChatId().catch(() => undefined);
     const covered = !!before && !(await teams.leftOff().catch(() => ({ id: before }))); // leftOff: none under the cover
+    // the cover hides the chat area (visibility): a hidden compose box takes no click and no key, and the text typed went
+    // nowhere — an agent's note right after the launch (2026-12-13). Off for the work, back after it as before.
+    if (covered) await teamsUi.pickHint(null).catch(() => {});
     try { return await teams.keepLeft(() => fn(before)); } finally { // the chat it opens is not where the user was (calls)
       if (before && before !== chatId) await teams.openChat({ id: before, title: before }).catch(e => log('restore chat:', errorText(e)));
       if (covered && !windowInUse()) await teamsUi.pickHint(onWatch()).catch(() => {});
