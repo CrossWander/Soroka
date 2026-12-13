@@ -5,15 +5,18 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { answersText, answersTool, askTool, draftTool, mcpReply, noteTool, waitAnswer } from './mcp';
+import { answersText, answersTool, askTool, draftTool, mcpReply, noteTool, projectName, waitAnswer } from './mcp';
 import type { Question } from './askAnswers';
 
 // Each line answered on its own, as soon as its answer is ready: a question waiting up to 50 s for a colleague holds no other
-// call (JSON-RPC pairs answers to calls by id). A line that is not JSON gets the parse error.
-export function answerLines(reply: (msg: unknown) => Promise<unknown | undefined>, write: (o: unknown) => void) {
+// call (JSON-RPC pairs answers to calls by id). A line that is not JSON gets the parse error. The client's answer to the
+// server's own request (roots/list) goes to onResponse and is never answered back.
+export function answerLines(reply: (msg: unknown) => Promise<unknown | undefined>, write: (o: unknown) => void, onResponse?: (msg: unknown) => void) {
   return (line: string) => {
     let msg: unknown;
     try { msg = JSON.parse(line); } catch { return write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
+    const m = msg as Record<string, unknown> | null;
+    if (m && typeof m === 'object' && !('method' in m) && 'id' in m && ('result' in m || 'error' in m)) return onResponse?.(msg);
     void reply(msg).then(answer => { if (answer !== undefined) write(answer); }, () => { /* mcpReply turns a tool's failure into its answer */ });
   };
 }
@@ -67,9 +70,22 @@ export function serve() {
     return fs.readFileSync(tokenFile, 'utf8').trim();
   };
   // ?via=mcp: Soroka refuses it while «Доступ агентів» is off (agentAccess.ts agentRefused); tb.mjs's /draft goes on.
-  // project: the folder the agent runs in, the name its notes and questions are signed with
-  const project = path.basename(process.cwd());
-  const call = (route: string, body: object) => forward(`${route}?via=mcp`, { ...body, project }, { token: token(), port });
+  const write = (o: unknown) => fs.writeSync(1, `${JSON.stringify(o)}\n`);
+  // project: the name its notes and questions are signed with (projectName): the client's roots, asked once it is initialized
+  // and again when they change; a call waits for them up to 2 s
+  let client = '', canRoots = false, roots: string[] = [], asked = 0, gotRoots: () => void = () => {};
+  let rootsReady = new Promise<void>(r => { gotRoots = r; });
+  const askRoots = () => { rootsReady = new Promise<void>(r => { gotRoots = r; }); write({ jsonrpc: '2.0', id: `roots-${++asked}`, method: 'roots/list' }); };
+  const onResponse = (msg: unknown) => {
+    const r = (msg as { result?: { roots?: { uri?: unknown }[] } }).result?.roots;
+    if (Array.isArray(r)) roots = r.map(x => String(x.uri ?? ''));
+    gotRoots();
+  };
+  const project = async () => {
+    if (canRoots) await Promise.race([rootsReady, new Promise(r => setTimeout(r, 2000))]);
+    return projectName(process.cwd(), roots, client);
+  };
+  const call = async (route: string, body: object) => forward(`${route}?via=mcp`, { ...body, project: await project() }, { token: token(), port });
   const look = async (n: string) => ((await call('/answers', { q: n })).questions as Question[])[0];
   const wait = (n: string, budgetMs: number) => waitAnswer(n, budgetMs, look);
   const tools = [
@@ -89,13 +105,14 @@ export function serve() {
       return qs.length ? answersText(qs) : 'No questions from this project in the last 7 days.';
     }),
   ];
-  const write = (o: unknown) => fs.writeSync(1, `${JSON.stringify(o)}\n`);
   const reply = (msg: unknown) => {
-    const method = (msg as { method?: unknown })?.method;
-    if (typeof method === 'string') log(method);
+    const m = msg as { method?: unknown; params?: { clientInfo?: { name?: unknown }; capabilities?: { roots?: unknown } } };
+    if (typeof m?.method === 'string') log(m.method);
+    if (m?.method === 'initialize') { client = String(m.params?.clientInfo?.name ?? ''); canRoots = !!m.params?.capabilities?.roots; }
+    if (canRoots && (m?.method === 'notifications/initialized' || m?.method === 'notifications/roots/list_changed')) askRoots();
     return mcpReply(msg, tools, app.getVersion());
   };
-  const onLine = answerLines(reply, write);
+  const onLine = answerLines(reply, write, onResponse);
   const input = fs.createReadStream('', { fd: 0, encoding: 'utf8', autoClose: false });
   input.on('data', lineReader(line => {
     try { onLine(line); } catch (e) { log(`error: ${e instanceof Error ? e.message : String(e)}`); }

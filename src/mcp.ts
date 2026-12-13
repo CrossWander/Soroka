@@ -1,6 +1,7 @@
 // Soroka's MCP server, its messages (mcpStdio.ts carries them over stdio): JSON-RPC 2.0 answers to an MCP client — an AI
 // agent the user added Soroka to («Доступ агентів до Сороки») — and its tools: draft_reply, note_to_self, ask_colleague, answers.
 // Node only: it loads in vitest.
+import path from 'node:path';
 import type { Question } from './askAnswers';
 
 export type McpTool = { name: string; description: string; inputSchema: Record<string, unknown>; run(args: Record<string, unknown>): Promise<string> };
@@ -53,6 +54,19 @@ export function draftTool(make: (chat: string, text: string, note?: string) => P
       return `Card #${n} is in Soroka's replies panel. Nothing is sent until the user clicks its Send button.`;
     },
   };
+}
+
+// The name an agent's notes and questions are signed with: its client's project folder (MCP roots: VS Code starts the server
+// outside the project — found live 2026-12-13, an empty name from the drive's root), else the folder it was started in (Claude
+// Code, Codex start it in the project), else the client's own name
+export function projectName(cwd: string, roots: string[], client: string) {
+  for (const r of roots) {
+    try {
+      const u = new URL(r), name = u.protocol === 'file:' ? path.win32.basename(decodeURIComponent(u.pathname)) : '';
+      if (name) return name;
+    } catch { /* not a URI */ }
+  }
+  return path.win32.basename(cwd) || client || 'agent';
 }
 
 // A text argument: trimmed, required, at most 5000 characters (a message, not a file)

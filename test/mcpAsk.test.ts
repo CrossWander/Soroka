@@ -1,7 +1,7 @@
 // The agent's tools beside draft_reply — a note into «(вы)», a question to a colleague, its answers — without the stdio around
 // them, and the stdio's own rule: a call that waits does not hold the others.
 import { expect, test } from 'vitest';
-import { answersText, answersTool, askTool, noteTool, waitAnswer } from '../src/mcp';
+import { answersText, answersTool, askTool, noteTool, projectName, waitAnswer } from '../src/mcp';
 import { answerLines } from '../src/mcpStdio';
 import type { Question } from '../src/askAnswers';
 
@@ -93,4 +93,22 @@ test('answerLines: a slow call does not hold the next one; a bad line gets the p
   expect(out).toContainEqual({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } });
   expect(out.at(-1)).toEqual({ id: 1 }); // the slow one last
   expect(out).toContainEqual({ id: 2 });
+});
+
+test('projectName: the client\'s project folder (roots), else the folder it started the server in, else the client\'s name', () => {
+  // VS Code starts the server outside the project: its workspace folder comes as a root (found live 2026-12-13: an empty name)
+  expect(projectName('C:\\', ['file:///c%3A/Users/u/Desktop/Work/ProjectsComfy'], 'Visual Studio Code')).toBe('ProjectsComfy');
+  expect(projectName('C:\\', ['file:///C:/Users/u/My%20App/'], 'x')).toBe('My App');
+  expect(projectName('C:\\work\\soroka', [], 'claude-code')).toBe('soroka');
+  expect(projectName('C:\\', [], 'Visual Studio Code')).toBe('Visual Studio Code');
+  expect(projectName('C:\\', ['not a uri'], '')).toBe('agent');
+});
+
+test('answerLines: a client\'s answer to the server\'s own request (roots/list) goes to onResponse, never answered back', async () => {
+  const out: unknown[] = [], got: unknown[] = [];
+  const onLine = answerLines(async () => ({ never: true }), o => out.push(o), m => got.push(m));
+  onLine('{"jsonrpc":"2.0","id":"roots-1","result":{"roots":[]}}');
+  await new Promise(r => setTimeout(r, 10));
+  expect(got).toEqual([{ jsonrpc: '2.0', id: 'roots-1', result: { roots: [] } }]);
+  expect(out).toEqual([]);
 });
