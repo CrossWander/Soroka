@@ -1,5 +1,5 @@
 // What writes into the chats in Teams' page: typing (with Teams' own emoji), the compose box, reactions, sending, GIFs.
-import { run, cdp, click, press, CTRL, SHIFT, waitFor, exists, openChat, isOpen, lastMessages, selfChat, plain, fail, sleep, BOX, type ChatRef } from './teams';
+import { run, cdp, click, press, CTRL, SHIFT, waitFor, exists, openChat, openAt, isOpen, lastMessages, selfChat, plain, fail, sleep, BOX, type ChatRef } from './teams';
 
 const insertText = (text: string) => cdp('Input.insertText', { text });
 const typeChar = async (ch: string) => {
@@ -108,8 +108,10 @@ export async function react(c: ChatRef, emoticon: string, tab: number) {
 
 // The user's unsent text in the compose box is never sent along or wiped: with `replace` (that text, as "Improve my text"
 // read it) it gives way to the new one, otherwise sending stops. quote: as "Reply with quote" to the other side's latest message.
+// A chat not in sight opens by its id, as Teams' notifications open one (openAt): the list draws ~25 chats, and the self-chat
+// or an older chat is not among them (an agent's note, 2026-12-13); without Teams' inner API, the list as before.
 export async function send(c: ChatRef, text: string, { replace, quote }: { replace?: string; quote?: boolean } = {}) {
-  await openChat(c);
+  if (!(await isOpen(c))) await openAt(c);
   await click(BOX);
   const had = plain(await boxText());
   // which check stops it goes to the log (never the text): a picture or a file would go along

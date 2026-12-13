@@ -9,7 +9,7 @@ import { send } from '../src/teamsSend';
 const SUGGESTION = '#autocomplete-picker-list [role="option"]', HEADER = '[id^="chat-header-"]';
 const EMOJI: Record<string, string> = { robot: 'smilerobot', smile: 'smile' };
 let page: { box: string; selected: boolean; list: string[]; vanishAt: number; looks: number; garble: boolean; attached: boolean; sent: string[];
-  steal: string; lost: boolean; blind: string[] }; // steal: once the box holds this text, the focus leaves it (a dialog); blind: input sent then
+  steal: string; lost: boolean; blind: string[]; open: string; byId: string[] }; // open: the chat in sight; byId: chats Teams opened by id // steal: once the box holds this text, the focus leaves it (a dialog); blind: input sent then
 
 const el = (x: number, extra: object = {}) => ({ scrollIntoView() {}, getBoundingClientRect: () => ({ x, y: 0, width: 0, height: 0 }), ...extra });
 const box = () => el(1000, { get innerText() { return page.box; }, focus() {}, querySelector: () => null, querySelectorAll: () => [] });
@@ -17,9 +17,12 @@ const options = () => {
   if (page.vanishAt && ++page.looks >= page.vanishAt) page.list = []; // gone from that look on (Soroka looks, finds, then clicks)
   return page.list.map((id, i) => el(i, { querySelector: () => ({ getAttribute: () => `https://x/emoticons/${id}/default/20_f.png` }) }));
 };
+// Teams' React context on its app bar, as openAt reaches it: chatById opens any chat, drawn in the list or not
+const appBar = () => ({ __reactFiber$x: { memoizedProps: { value: { entityCommanding: { chat: { chatById: (id: string) => { page.byId.push(id); page.open = id; } } } } }, return: null } });
 const doc = {
-  querySelector: (s: string) => (s === BOX ? box() : s === '#autocomplete-picker-list' ? (page.list.length ? {} : null) : s.includes('chiclet') ? (page.attached ? {} : null) : null),
-  querySelectorAll: (s: string) => (s === SUGGESTION ? options() : s.startsWith(HEADER) ? [{ id: 'chat-header-c1' }] : s === BOX ? [box()] : []),
+  querySelector: (s: string) => (s === BOX ? box() : s === '#autocomplete-picker-list' ? (page.list.length ? {} : null) : s.includes('chiclet') ? (page.attached ? {} : null)
+    : s === '[data-tid="app-bar-wrapper"]' ? appBar() : null),
+  querySelectorAll: (s: string) => (s === SUGGESTION ? options() : s.startsWith(HEADER) ? [{ id: `chat-header-${page.open}` }] : s === BOX ? [box()] : []),
   get activeElement() { return { closest: (s: string) => (s === BOX && !page.lost ? box() : null) }; },
 };
 const typed = (text: string) => {
@@ -45,7 +48,7 @@ async function command(method: string, p: any) {
 attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: async (code: string) => (0, eval)(code),
   debugger: { isAttached: () => true, attach() {}, sendCommand: command } } as never);
 Object.assign(globalThis, { document: doc });
-beforeEach(() => { page = { box: '', selected: false, list: [], vanishAt: 0, looks: 0, garble: false, attached: false, sent: [], steal: '', lost: false, blind: [] }; });
+beforeEach(() => { page = { box: '', selected: false, list: [], vanishAt: 0, looks: 0, garble: false, attached: false, sent: [], steal: '', lost: false, blind: [], open: 'c1', byId: [] }; });
 
 test('the emoji list gone before the click: the emoji goes in plain and the message is sent', async () => {
   page.box = 'my draft'; page.vanishAt = 2;
@@ -78,4 +81,14 @@ test("with the compose box's focus gone, nothing is typed anywhere else", async 
   page.box = 'my draft'; page.steal = 'Better text';
   await expect(send({ id: 'c1', title: 'T' }, 'Better text', { replace: 'my draft' })).rejects.toThrow('compose box lost the focus');
   expect(page.blind).toEqual([]);
+});
+
+test('a chat not drawn in the list (the self-chat «(вы)», an old one): opened by id as Teams\' notifications open it, then sent', async () => {
+  await send({ id: '48:notes', title: 'Я (вы)' }, '📝 нотатка'); // found live 2026-12-13: «not found: [role="treeitem"]…|48:notes»
+  expect([page.byId, page.sent]).toEqual([['48:notes'], ['📝 нотатка']]);
+});
+
+test('the chat in sight already: not opened again', async () => {
+  await send({ id: 'c1', title: 'T' }, 'ok');
+  expect([page.byId, page.sent]).toEqual([[], ['ok']]);
 });
