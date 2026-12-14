@@ -20,8 +20,14 @@ type Toast = Omit<ToastView, 'actions' | 'icon' | 'life' | 'closeLabel'> & { lon
   actions?: { label: string; run: () => void }[] };
 // The cards (a message, the sign-in, a call): transparent, the page draws the card with its shadow and asks for its height.
 const CARD = 392;
-export const cardWindow = (o: Electron.BrowserWindowConstructorOptions = {}) => new BrowserWindow({ width: CARD, height: 200, show: false, frame: false,
-  transparent: true, hasShadow: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false, icon: APP_ICON, title: 'Soroka', webPreferences: { preload }, ...o });
+// Out of a shared screen, as the call window: a message coming during a share showed its text to everyone in the call (Teams'
+// "Presenting" status mutes the cards only while the chats page is loaded). The user's own screenshots lose them too.
+export function cardWindow(o: Electron.BrowserWindowConstructorOptions = {}) {
+  const win = new BrowserWindow({ width: CARD, height: 200, show: false, frame: false, transparent: true, hasShadow: false, resizable: false,
+    alwaysOnTop: true, skipTaskbar: true, focusable: false, icon: APP_ICON, title: 'Soroka', webPreferences: { preload }, ...o });
+  win.setContentProtection(true);
+  return win;
+}
 // On the primary screen: bottom right, `above` px higher (never past the top).
 export function corner(win: BrowserWindow, height: number, above = 0) {
   const { workArea: wa } = screen.getPrimaryDisplay(), h = Math.ceil(height);
