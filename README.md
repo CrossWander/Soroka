@@ -50,7 +50,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - An incoming call or a started meeting shows a card at the bottom right, above the other cards, with Teams' own buttons.
 - When someone joins a recurring meeting you joined from Soroka in the last 4 weeks, a card with «Join» (Settings → Calls): Teams itself says nothing when a scheduled meeting starts.
 - A call opens in its own window, as in the Teams app. Screen sharing has a picker of screens and windows.
-- Minimize the call window and a small one stays on top, as Teams' compact view: microphone, camera, hand, people and leave, who is speaking and how many are in. Like Teams, both windows stay out of screenshots.
+- Minimize the call window and a small one stays on top, as Teams' compact view: microphone, camera, hand, people and leave, who is speaking and how many are in. Drag it past the left or right edge of the screen and it tucks away, leaving a tab that brings it back. Like Teams, both windows stay out of screenshots.
 - A call you missed comes as a card once you are back at the computer, with «Open chat»; none if you have taken a call with that person since.
 - During a call Ctrl+Alt+M turns your microphone on or off from any program; the camera has no key until you set one. Click either in Settings → Teams and keys to set your own. When the call window is behind others, its compact view shows for 3 seconds.
 

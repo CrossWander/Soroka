@@ -18,5 +18,7 @@ module.exports = {
     hours: { act: at({ speaker: 'Олена Приклад', count: 1 }, 3725) },
     bar: { act: at({ folded: true }) },
     barOff: { act: at({ folded: true, mic: false, video: false, hand: true }) },
+    tuckedRight: { act: at({ speaker: 'Олена Приклад', tucked: 'right' }) },
+    tuckedLeft: { act: at({ folded: true, tucked: 'left' }) },
   },
 };

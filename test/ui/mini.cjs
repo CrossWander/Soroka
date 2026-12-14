@@ -5,7 +5,7 @@ const { run } = require('./lib.cjs');
 
 run('dist/ui/mini/index.html', `!!document.querySelector('button')`, ({ T, sleep, js, load, called, emit, check }) => {
 const SINCE = 1_800_000_000_000;
-const view = (over = {}) => ({ mic: true, video: true, hand: false, count: 3, speaker: '', people: [], title: 'Планування спринту', since: SINCE, folded: false, ...over });
+const view = (over = {}) => ({ mic: true, video: true, hand: false, count: 3, speaker: '', people: [], title: 'Планування спринту', since: SINCE, folded: false, tucked: '', ...over });
 // `s` seconds into the call, then the call as main sends it (the first one sets the clock's start and whether it is folded)
 const send = async (over, s = 754) => { await js(`Date.now = () => ${SINCE + s * 1000}; 0`); await emit('mini', view(over)); await sleep(100); };
 // a button on screen, by its title or its text
@@ -16,6 +16,9 @@ const read = () => js(`(() => { const q = s => document.querySelector(s), who = 
     speaking: q('.card').classList.contains('speaking') }; })()`);
 const box = () => js(`(r => [Math.ceil(r.width), Math.ceil(r.height)])(document.getElementById('box').getBoundingClientRect())`);
 const shown = () => js(`({ card: document.querySelector('.card').checkVisibility(), bar: document.querySelector('.bar').checkVisibility() })`);
+// the visible tab against the shown card or bar: [its left - theirs, their right - its right, its height - theirs], or null
+const tabAt = form => js(`(() => { const t = [...document.querySelectorAll('button.tab')].find(b => b.checkVisibility()), f = document.querySelector(${JSON.stringify(form)}).getBoundingClientRect();
+  if (!t) return null; const r = t.getBoundingClientRect(); return [Math.round(r.left - f.left), Math.round(f.right - r.right), Math.round(r.height - f.height)]; })()`);
 const sizes = async () => (await called('mini:size')).map(a => a.join('x'));
 
 return {
@@ -134,6 +137,26 @@ return {
     await press(T('mini.fold'));
     await sleep(400);
     check('actFails: a refused action raises nothing and the fold stays', (await js('__rejected')) === 0 && !(await shown()).card, String(await js('__rejected')));
+  },
+  async tab() { // tucked at an edge: a tab over the 32 px left on screen; its click brings the view back
+    await load();
+    await send({ tucked: 'right' });
+    const right = await tabAt('.card'), title = await js(`[...document.querySelectorAll('button.tab')].find(b => b.checkVisibility())?.title ?? ''`);
+    await press(T('mini.tab'));
+    const acts = (await called('mini:act')).map(a => a[0]);
+    await send({ tucked: 'left' });
+    const left = await tabAt('.card');
+    await send({ tucked: '' });
+    const none = await tabAt('.card');
+    check('tab: tucked right, a tab over the card\'s left edge, its height, «Bring back»; its click sends back; tucked left, over the right edge; not tucked, none',
+      !!right && Math.abs(right[0]) <= 2 && Math.abs(right[2]) <= 2 && title === T('mini.tab') && acts.at(-1) === 'back' && !!left && Math.abs(left[1]) <= 2 && none === null,
+      JSON.stringify({ right, title, acts, left, none }));
+  },
+  async tabBar() { // the folded bar tucks the same way
+    await load();
+    await send({ tucked: 'right', folded: true });
+    const got = await tabAt('.bar');
+    check('tabBar: tucked right and folded, the tab over the bar\'s left edge, its height', !!got && Math.abs(got[0]) <= 2 && Math.abs(got[2]) <= 2, JSON.stringify(got));
   },
   async text() { // names come from Teams: text only, never markup
     await load();

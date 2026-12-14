@@ -58,6 +58,8 @@ onMounted(() => {
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M10 4.75H6.75a2 2 0 0 0-2 2v10.5a2 2 0 0 0 2 2h10.5a2 2 0 0 0 2-2V14M14 4.75h5.25V10M19.25 4.75L12 12"/></symbol>
     <symbol id="i-fold" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-unfold" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
   </svg>
   <div id="box" ref="box">
     <div class="card" :class="{ speaking: !!view?.speaker }" :hidden="folded">
@@ -87,5 +89,10 @@ onMounted(() => {
       <button class="end" :title="t('mini.leave')" :aria-label="t('mini.leave')" @click="act('leave')"><svg class="i f"><use href="#i-end"/></svg></button>
       <button class="unfold" :title="t('mini.unfold')" :aria-label="t('mini.unfold')" @click="act('unfold')"><svg class="i"><use href="#i-unfold"/></svg></button>
     </div>
+    <!-- tucked at a screen edge (main, src/compact.ts): over the strip left on screen, all of it, so the strip is no drag area;
+         the arrow points back onto the screen. Last in the box: a later no-drag area covers an earlier drag one -->
+    <button v-if="view?.tucked" class="tab" :class="view.tucked" :title="t('mini.tab')" :aria-label="t('mini.tab')" @click="act('back')">
+      <svg class="i"><use :href="view.tucked === 'right' ? '#i-left' : '#i-right'"/></svg>
+    </button>
   </div>
 </template>

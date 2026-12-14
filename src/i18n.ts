@@ -118,6 +118,7 @@ const S: Record<string, [string, string, string]> = {
   'mini.fold': ['Тільки кнопки', 'Buttons only', 'Только кнопки'],
   'mini.unfold': ['Показати більше', 'Show more', 'Показать больше'],
   'mini.drag': ['Перетягнути', 'Drag', 'Перетащить'],
+  'mini.tab': ['Повернути', 'Bring back', 'Вернуть'],
   'mini.n.one': ['{n} учасник', '{n} person', '{n} участник'],
   'mini.n.few': ['{n} учасники', '{n} people', '{n} участника'],
   'mini.n.many': ['{n} учасників', '{n} people', '{n} участников'],

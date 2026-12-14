@@ -15,6 +15,7 @@ import { quiet, screenBusy } from './filters';
 import { showTeams, openInTeams, teamsView, teamsWin, newTeamsPage } from './teamsWindow';
 import { status, chatsAway, chatsBack } from './pageLoad';
 import { closeSettings } from './panel';
+import { card, tuck, tucked, untucked, type Rect, type Side } from './compact';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -313,8 +314,11 @@ const CALL_DOT = (() => { // Teams' red (#c4314b) in BGRA, its edge smoothed
 // While the call window is minimized: a small window above the others, gone when the call window comes back. Who speaks and
 // who is in, how long the call goes (since its window opened), and Teams' own microphone, camera, hand, people and leave
 // buttons; folded, the buttons alone (state.miniMode, kept for the next call). A button of its own on the taskbar.
+// Dropped past the left or right screen edge, it tucks there as the user's NeonTunes player does (src/compact.ts): its tab
+// brings it back where it was dropped (miniBefore); state.miniAt keeps that place, so the next call shows it whole.
 let miniWin: BrowserWindow | null = null;
 let callSince = 0;
+let miniTucked: '' | Side = '', miniBefore: Rect | null = null, miniLook: (() => void) | null = null;
 function showMini() {
   if (miniWin || !callPage) return;
   const page = callPage;
@@ -329,12 +333,28 @@ function showMini() {
   let first = true;
   const look = () => void teamsCalls.callView(page).then(v => {
     if (first) { first = false; log(`call: compact view: speaker ${v.speaker ? 'found' : 'none'}, people ${v.people.length}, count ${v.count}; ${v.probe}`); }
-    if (!win.isDestroyed()) win.webContents.send('mini', { ...v, probe: undefined, title: title(), since: callSince, folded: state.miniMode === 'bar' });
+    if (!win.isDestroyed()) win.webContents.send('mini', { ...v, probe: undefined, title: title(), since: callSince, folded: state.miniMode === 'bar', tucked: miniTucked });
   }, () => {});
+  miniLook = look;
   win.webContents.on('did-finish-load', look);
   const timer = setInterval(look, 1000);
-  win.on('moved', () => { const [x, y] = win.getPosition(); state.miniAt = { x, y }; saveState(); });
-  win.on('closed', () => { clearInterval(timer); if (miniWin === win) miniWin = null; });
+  win.on('moved', () => { // once, when the user lets go of it (Windows' end of a move: the code's own moves send none)
+    if (miniTucked) return; // tucked, the strip on screen is all tab: nothing to drag
+    const b = win.getBounds(), d = screen.getDisplayMatching(b), wa = d.workArea, c = card(b), mid = c.y + c.height / 2;
+    const other = (x: number) => screen.getAllDisplays().some(o => o.id !== d.id && x >= o.bounds.x && x < o.bounds.x + o.bounds.width && mid >= o.bounds.y && mid < o.bounds.y + o.bounds.height);
+    const side = tuck(b, wa, { left: other(d.bounds.x - 1), right: other(d.bounds.x + d.bounds.width) });
+    if (side) {
+      miniBefore = untucked(b, wa);
+      win.setBounds(tucked(side, b, wa));
+      miniTucked = side;
+      log(`compact view: tucked ${side}`);
+    }
+    const at = miniBefore ?? b;
+    state.miniAt = { x: at.x, y: at.y };
+    saveState();
+    look();
+  });
+  win.on('closed', () => { clearInterval(timer); if (miniWin === win) { miniWin = null; miniTucked = ''; miniBefore = null; miniLook = null; } });
 }
 
 // ---------- the microphone and the camera from any program during a call: the user's keys (settings micKey, cameraKey) ----------
@@ -369,15 +389,19 @@ async function callKey(what: 'mic' | 'video') {
     keyShown = setTimeout(() => { if (!callWin?.isMinimized()) miniWin?.close(); }, 3000);
   } catch (e) { log('call key:', errorText(e)); }
 }
-// The page's width: where the user left it, its right edge kept; the first time at the top right of the call's screen
+// The page's size: where the user left it, its right and bottom edges kept (tucked: still at its edge); the first time at the
+// bottom right of the call's screen
 handle('mini:size', (e, width: number, height: number) => {
   if (!miniWin || e.sender !== miniWin.webContents) return;
   const size = { width: Math.ceil(width), height: Math.ceil(height) };
-  if (miniWin.isVisible()) { const b = miniWin.getBounds(); return miniWin.setBounds({ ...size, x: b.x + b.width - size.width, y: b.y }); }
+  if (miniWin.isVisible()) {
+    const b = miniWin.getBounds(), next = { ...size, x: b.x + b.width - size.width, y: b.y + b.height - size.height };
+    return miniWin.setBounds(miniTucked ? tucked(miniTucked, next, screen.getDisplayMatching(b).workArea) : next);
+  }
   const at = state.miniAt, wa = screen.getDisplayNearestPoint(at ?? screen.getCursorScreenPoint()).workArea;
   const seen = at && at.x >= wa.x && at.x < wa.x + wa.width && at.y >= wa.y && at.y < wa.y + wa.height;
   const top = callWin ? screen.getDisplayMatching(callWin.getNormalBounds()).workArea : wa;
-  miniWin.setBounds({ ...size, ...(seen ? at : { x: top.x + top.width - size.width - 16, y: top.y + 16 }) });
+  miniWin.setBounds({ ...size, ...(seen ? at : { x: top.x + top.width - size.width - 16, y: top.y + top.height - size.height - 16 }) });
   miniWin.showInactive();
 });
 
@@ -459,6 +483,13 @@ handle('mini:act', logged('compact view', async (e, what: string) => {
   if (!miniWin || e.sender !== miniWin.webContents || !callWin || !callPage) return;
   if (what === 'fold' || what === 'unfold') { state.miniMode = what === 'fold' ? 'bar' : ''; return saveState(); } // the page folds itself
   if (what === 'leave') return callWin.close(); // as closing the call window: Teams' "Leave", then the page goes
+  if (what === 'back') { // the tab of the view tucked at an edge: back where it was dropped
+    if (miniTucked && miniBefore) miniWin.setBounds(miniBefore);
+    miniTucked = '';
+    miniBefore = null;
+    log('compact view: back');
+    return miniLook?.();
+  }
   if (what === 'expand' || what === 'roster') { callWin.restore(); callWin.focus(); }
   if (what === 'mic' || what === 'video' || what === 'hand' || what === 'roster') await teamsCalls.callPress(callPage, what);
 }));
