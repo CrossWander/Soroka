@@ -21,6 +21,8 @@ import { summaryRuns, windowSummary, NONE, windowRequest, askFrom, nest } from '
 import { quickReplies, draftsChanged } from './drafts';
 import { trial, unmark } from './triage';
 import { startTimer } from './watcher';
+import { linkInArgv } from './teamsLinks';
+import { registerLinks, takeLink } from './linkHandler';
 import { startNetwork } from './network';
 import { refreshTray, startTray, watchQuiet } from './tray';
 import { panelPages, settingsView, badgeNow, showDrafts, showSettings } from './panel';
@@ -125,7 +127,8 @@ handle('summary:last', (_e, chatId: string) => state.summaries[String(chatId)]);
 handle('summary:nest', () => nest());
 
 // ---------- start ----------
-app.on('second-instance', showTeams);
+// started again: with a Teams link Windows handed it (the user picked Soroka for them), that link; else the window
+app.on('second-instance', (_e, argv) => { const link = linkInArgv(argv); if (link) void takeLink(link); else showTeams(); });
 app.on('child-process-gone', (_e, d) => log(`process gone: ${d.type}${d.name ? ` ${d.name}` : ''}: ${d.reason} (${d.exitCode})`)); // the GPU's too
 app.on('window-all-closed', () => { /* keep running in the tray */ });
 // whatever still holds the quit back after 3 s (twice it was a window: a sign-in popup, a toast opened while closing), it ends anyway
@@ -137,6 +140,9 @@ app.whenReady().then(async () => {
   if (lowMemory) log(`low memory mode: RAM ${(os.totalmem() / 2 ** 30).toFixed(1)} GB`);
   startTray();
   createTeamsWindow();
+  void registerLinks(); // Soroka among Windows' apps for Teams links
+  const link = linkInArgv(process.argv); // started by a Teams link: opened once Teams is there (after the window and the language)
+  if (link) void takeLink(link);
   refreshTray();
   startApi();
   void refreshAi().then(list => { // remind a few days before the Claude Code sign-in runs out

@@ -50,5 +50,9 @@ Var pid
     ; Soroka out of Claude Code, Codex, Gemini CLI and VS Code's mcp.json (mcpRemove.ts): the exe is still here before the files go
     nsExec::Exec `"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --mcp-remove`
     Pop $0
+    ; Soroka out of Windows' apps for Teams links (linkHandler.ts registerLinks); the user's own pick of it goes with the app
+    DeleteRegKey HKCU "Software\Classes\Soroka.TeamsLink"
+    DeleteRegKey HKCU "Software\Soroka\Capabilities"
+    DeleteRegValue HKCU "Software\RegisteredApplications" "Soroka"
   ${endIf}
 !macroend

@@ -29,6 +29,12 @@ async function call<T>(fn: () => Promise<T>): Promise<T | null> {
   }
 }
 const conversations = async () => (last = await teams.storeRun({ op: 'conversations' }));
+// the signed-in organisation: the second part of the suffix of Teams' databases (client, tenant, user, UI language: checked
+// against the page's own tenant 2026-12-14); null while the store cannot read them (linkHandler.ts: then foreign)
+export async function signedTenant() {
+  if (!last) await call(conversations);
+  return last?.suffix.split(':')[1] || null;
+}
 
 export const chats = (): Promise<teams.Chat[] | null> => call(async () => toChats(await conversations(), Date.now()));
 

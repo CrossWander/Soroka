@@ -182,7 +182,7 @@ export const callPlace = (page: WebContents): Promise<CallPlace> => runOn(page, 
   const chain = (from: Element | null, n: number) => { const a: string[] = []; for (let e = from; e && a.length < n; e = e.parentElement) if (tag(e)) a.push(tag(e)); return a.join(' < '); };
   if (w.__tbPress === undefined) { w.__tbPress = ''; document.addEventListener('pointerdown', e => { w.__tbPress = chain(e.target as Element, 6); }, true); }
   const tids = new Set([...document.querySelectorAll('[data-tid]')].map(e => e.getAttribute('data-tid')!).filter(t => /monitor|pip|stage|return|resume|calling|meeting/i.test(t)));
-  return { away: !!document.querySelector('[id^="chat-header-"]'), at: location.pathname + (location.hash.includes('=') ? '#…' : location.hash.split('?')[0]),
+  return { away: !!document.querySelector('[id^="chat-header-"]'), at: location.pathname + (location.hash.includes('=') ? '#…' : location.hash.split('?')[0].replace(/^(#\/(?:l\/[\w-]+|meet))\/.+/, '$1/…')), // a Teams link's ids name a meeting or a chat
     hist: history.length, pip: !!w.documentPictureInPicture?.window, hangup: chain(document.querySelector(hangup), 8), tids: [...tids].slice(0, 40).join(' '), press: w.__tbPress,
     ui: chain(document.querySelector(ui), 3) };
 }, [HANGUP, CALL_UI]);

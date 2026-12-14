@@ -16,6 +16,7 @@ import { showTeams, openInTeams, teamsView, teamsWin, newTeamsPage } from './tea
 import { status, chatsAway, chatsBack } from './pageLoad';
 import { closeSettings } from './panel';
 import { card, tuck, tucked, untucked, type Rect, type Side } from './compact';
+import { linkReady } from './linkHandler';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -58,7 +59,7 @@ handle('ring:size', (_e, height: number) => { // bottom right with the other car
   ringWin.setAlwaysOnTop(true, 'screen-saver'); // above full-screen windows too, like Teams' own call toast
   ringWin.showInactive();
 });
-function closeRing() { clearTimeout(ringTimer); ring = null; ringWin?.close(); }
+function closeRing() { clearTimeout(ringTimer); ring = null; ringWin?.close(); linkReady(); } // a Teams link that waited for the ring
 async function ringAction(i: number) {
   const r = ring;
   const b = r?.buttons[i];

@@ -53,6 +53,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - Minimize the call window and a small one stays on top, as Teams' compact view: microphone, camera, hand, people and leave, who is speaking and how many are in. Drag it past the left or right edge of the screen and it tucks away, leaving a tab that brings it back. Like Teams, both windows stay out of screenshots.
 - A call you missed comes as a card once you are back at the computer, with «Open chat»; none if you have taken a call with that person since.
 - During a call Ctrl+Alt+M turns your microphone on or off from any program; the camera has no key until you set one. Click either in Settings → Teams and keys to set your own. When the call window is behind others, its compact view shows for 3 seconds.
+- Teams links open in Soroka, an e-mail's «Join the meeting» too, once you pick Soroka for them: on the browser's question «open this link using Microsoft Teams?» click «Choose another app», pick Soroka and tick «Always allow»; or in Windows' Settings → Default apps → Choose default apps by protocol, WEB+MSTEAMS and MSTEAMS → Soroka. A meeting link during a call opens nothing and brings the call forward; a chat link of another organisation is not opened, its card copies it.
 
 **Jira** (Server / Data Center)
 - Ticket keys and links in chats and cards show the ticket's status and name.

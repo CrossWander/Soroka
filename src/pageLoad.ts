@@ -20,6 +20,7 @@ import { onBar, pushStrip, freshPage, ACTIONS } from './titleBar';
 import { showSettings } from './panel';
 import { postToAgent } from './agentuse';
 import { teamsWin, teamsPage, TEAMS_PAGE, showTeams, windowInUse, touchedAt, wheelAt, backAfterLoad, rememberLeft } from './teamsWindow';
+import { linkReady } from './linkHandler';
 
 export let status: 'starting' | 'login' | 'ready' | 'call' = 'starting'; // call: the chats page waits unloaded (chatsAway)
 // Teams reports a change of the unread chats: look at once instead of waiting for the timer
@@ -37,8 +38,8 @@ export const watch = () => Promise.all([
   teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar, ref => void postToAgent(ref)).then(freshPage),
 ]).catch(e => log('watch:', errorText(e)));
 
-// A call rings or goes on: reloading the page would drop it.
-const calling = async () => !!ring || teamsPage.isCurrentlyAudible() || await teamsCalls.inCall().catch(() => false);
+// A call rings or goes on: reloading the page would drop it (linkHandler.ts too).
+export const calling = async () => !!ring || teamsPage.isCurrentlyAudible() || await teamsCalls.inCall().catch(() => false);
 // loadedMB: the Teams page's size a minute after its load, what a low-memory Soroka measures its growth from
 let loadedAt = 0, loadedMB = 0;
 // how long the Teams page's local data has been current: since its last load, or a wake or the network back after it; 0
@@ -67,13 +68,16 @@ export const chatsBack = () => (status !== 'call' ? Promise.resolve()
 let connecting = false, reloadNow = false;
 // F5 and the tray's reload: while Teams does not load, it loads again at once; one reload waiting in the queue is enough
 export const refresh = () => { if (connecting) reloadNow = true; else void serial(() => connect(false)); };
-export async function connect(openForLogin: boolean) {
-  const keep = status === 'ready' && windowInUse() ? await teams.currentChatId().catch(() => undefined) : undefined, since = Date.now();
+// url: a Teams link's page (linkHandler.ts), not Teams' start: then no way back to the chat the user was in
+export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
+  const keep = url === teams.TEAMS_URL && status === 'ready' && windowInUse() ? await teams.currentChatId().catch(() => undefined) : undefined, since = Date.now();
   status = 'starting'; refreshTray();
   let failed = false; // Teams redirects while loading: an aborted load is no failure
+  let page = url; // a link's page once: loaded again (it failed, or offline for hours) it is Teams' start
   const load = async () => {
     failed = false;
-    await teamsPage.loadURL(teams.TEAMS_URL).catch(e => { failed = (e as { code?: string }).code !== 'ERR_ABORTED'; });
+    await teamsPage.loadURL(page).catch(e => { failed = (e as { code?: string }).code !== 'ERR_ABORTED'; });
+    page = teams.TEAMS_URL;
     await teams.emulateFocus().catch(() => {});
   };
   const offline = () => failed || !online(); // network.ts: Windows' own verdict
@@ -96,12 +100,14 @@ export async function connect(openForLogin: boolean) {
     }
     if (opened) teamsWin.hide();
   } finally { connecting = false; reloadNow = false; }
+  if ((status as string) === 'call') return log('connect: a call took the page meanwhile'); // chatsAway: chatsBack loads the chats page
   await watch();
   await backAfterLoad(keep, since, !loadedAt);
   store.reset(); // a new page: its local data is tried afresh
   status = 'ready'; refreshTray();
   loadedAt = Date.now(); loadedMB = 0; stale = false;
   log('connected');
+  linkReady(); // a Teams link that came while Teams was not there yet
   setTimeout(() => void checkTeams(true), 10_000); // once the chat list has drawn
 }
 // A load in the queue, unless the page loaded meanwhile: the 3-hour refresh and a network's catch-up came due together after
