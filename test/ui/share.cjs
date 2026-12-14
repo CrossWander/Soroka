@@ -10,9 +10,10 @@ const source = (id, name, screen, fill, icon = '') => ({ id, name, screen, thumb
 const WINDOWS = [source('window:1:0', 'Блокнот', false, '#468', svg('#123')), source('window:2:0', 'Таблиця.xlsx', false, '#684')];
 const ONE = [WINDOWS[0], source('screen:0:0', 'Screen 1', true, '#864'), WINDOWS[1]];
 const TWO = [source('screen:0:0', 'Screen 1', true, '#864'), source('screen:1:0', 'Screen 2', true, '#648')];
-const sources = list => ({ answers: { 'share:sources': list } });
+// fresh: the list read just now; else the one read earlier in the call (or none yet), the fresh one comes as the 'share' event
+const sources = (list, fresh = true) => ({ answers: { 'share:sources': { sources: list, fresh } } });
 
-run('dist/ui/share/index.html', `!!document.querySelector('footer button')?.textContent`, ({ T, js, load, shown, click, called, key, check }) => {
+run('dist/ui/share/index.html', `!!document.querySelector('footer button')?.textContent`, ({ T, js, load, shown, click, called, key, emit, sleep, check }) => {
 const PICKS = `[...document.querySelectorAll('.pick')]`;
 const picks = () => js(`${PICKS}.map(b => [b.textContent.trim(), b.title, b.getAttribute('aria-pressed')])`);
 const headings = () => js(`[...document.querySelectorAll('h2')].map(h => h.textContent)`);
@@ -84,6 +85,37 @@ return {
     const esc = await closed();
     await js(`document.querySelector('header button').click()`);
     check('close: «Cancel», Esc and ✕ close the window, and send nothing', cancel === 1 && esc === 2 && (await closed()) === 3 && (await called('share:pick')).length === 0, `${cancel} ${esc} ${await closed()}`);
+  },
+  async loading() { // nothing read earlier in this call: the card at once, «Gathering…» until the list comes
+    await load(undefined, sources([], false));
+    const before = [await shown(T('share.loading')), (await picks()).length, await goOn()];
+    await emit('share', ONE);
+    await sleep(100);
+    const after = [await shown(T('share.loading')), (await picks()).map(t => t[2]), await js(`document.activeElement === ${PICKS}[0]`), await goOn()];
+    check('loading: «Gathering…», nothing to pick, «Share» off; the list comes: the first screen chosen and focused, «Share» on',
+      JSON.stringify(before) === '[true,0,false]' && JSON.stringify(after) === '[false,["true","false","false"],true,true]', JSON.stringify({ before, after }));
+  },
+  async refresh() { // the list read earlier, then the fresh one: the pictures change in place, a closed window greys, a new one goes last
+    await load(undefined, sources(ONE, false));
+    const before = await shown(T('share.loading'));
+    await emit('share', [source('window:3:0', 'Нове', false, '#333'), source('screen:0:0', 'Screen 1', true, '#111'), WINDOWS[1]]);
+    await sleep(100);
+    const rows = await js(`${PICKS}.map(b => [b.textContent.trim(), b.disabled])`);
+    const got = [before, rows, await preview()];
+    check('refresh: no «Gathering…» with a list to show; the fresh list keeps the rows in place, greys the closed one, adds the new one last, the picture renewed',
+      JSON.stringify(got) === JSON.stringify([false, [[T('share.screen'), false], ['Блокнот', true], ['Таблиця.xlsx', false], ['Нове', false]], [svg('#111'), T('share.screen')]]), JSON.stringify(got));
+  },
+  async gone() { // the chosen window closed meanwhile: «Share» off, the greyed row not chosen by a click
+    await load(undefined, sources(ONE, false));
+    await click('Блокнот');
+    await emit('share', [ONE[1], WINDOWS[1]]);
+    await sleep(100);
+    const off = await goOn();
+    await js(`${PICKS}[1].click()`);
+    const pressed = (await picks()).map(t => t[2]);
+    await click('Таблиця.xlsx');
+    check('gone: the chosen one closed, «Share» off; a click on it does nothing; another one chosen, «Share» on',
+      !off && JSON.stringify(pressed) === '["false","true","false"]' && (await goOn()), JSON.stringify({ off, pressed }));
   },
   async text() { // a window's title is Teams' or any program's text: shown as it is, never as markup
     const name = '<img src=x onerror="window.__hit = 1">';

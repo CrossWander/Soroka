@@ -263,7 +263,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   page.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseUp' && !ended) { setTimeout(look, 300); setTimeout(look, 1000); } });
   win.on('closed', () => {
     clearInterval(net); clearInterval(place);
-    if (callWin === win) { callWin = null; callPage = null; log('call: window closed'); }
+    if (callWin === win) { callWin = null; callPage = null; shareKnown = []; log('call: window closed'); }
     callEnded = Date.now();
     callKeys(); clearTimeout(keyShown); // callWin is gone: the keys are let go
     miniWin?.close();
@@ -271,6 +271,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   });
   // as Teams' own: out of screenshots and of a shared screen, a red dot on the taskbar button, the compact view while minimized
   win.setContentProtection(true);
+  void readShare().catch(e => log('share: list:', errorText(e))); // ready for Teams' Share button: the picker opens at once
   callKeys();
   win.setOverlayIcon(CALL_DOT, t('call.on'));
   win.on('minimize', showMini);
@@ -384,12 +385,23 @@ handle('mini:size', (e, width: number, height: number) => {
 // Teams asks with getDisplayMedia; Electron has no picker of its own on Windows, so a small window lists the screens and
 // windows, as Teams' own app does. Only the picture goes: the computer's sound would bring the others' voices back to them.
 let shareWin: BrowserWindow | null = null;
-let shareSources: Electron.DesktopCapturerSource[] = [];
+let shareSources: Electron.DesktopCapturerSource[] = []; // what the open picker lists: the call's earlier list, then the fresh one
+let shareFresh = false;
 let shareDone: ((streams: Electron.Streams | null) => void) | null = null;
+// Electron takes 2.5–3.3 s to list them, the same without the pictures, the icons or WGC (2026-12-14): read when the call
+// begins and at each opening, so the picker opens at once with the call's last list (shareKnown) and the fresh one follows.
+let shareKnown: Electron.DesktopCapturerSource[] = [];
+let shareRead: Promise<Electron.DesktopCapturerSource[]> | null = null;
+// the pictures large enough for the large one of the chosen (web/share); the windows' programs' icons for their list
+const readShare = () => shareRead ??= desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 480, height: 270 }, fetchWindowIcons: true })
+  .then(s => { if (callWin) shareKnown = s; return s; }) // kept for the call only: the pictures show the screen
+  .finally(() => { shareRead = null; });
+const shareView = (list: Electron.DesktopCapturerSource[]) => list.map(s => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'),
+  thumb: s.thumbnail.toDataURL(), icon: s.appIcon?.isEmpty() === false ? s.appIcon.toDataURL() : '' }));
 export async function pickShare(request: Electron.DisplayMediaRequestHandlerHandlerRequest, callback: (streams: Electron.Streams | null) => void) {
   if (shareWin || !request.videoRequested || !TEAMS_PAGE.test(`${request.securityOrigin}/`)) return callback(null); // one at a time, Teams only
-  // the pictures large enough for the large one of the chosen (web/share); the windows' programs' icons for their list
-  shareSources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 480, height: 270 }, fetchWindowIcons: true });
+  shareSources = shareKnown;
+  shareFresh = false;
   shareDone = callback;
   // as Teams desktop's share tray: a card dropped over the top of the call window, under Teams' bar with its Share button
   const at = (callWin ?? teamsWin).getBounds(), width = Math.max(640, Math.min(880, at.width - 24)), height = 520;
@@ -400,9 +412,16 @@ export async function pickShare(request: Electron.DisplayMediaRequestHandlerHand
   win.loadFile(built('share'));
   win.once('ready-to-show', () => win.show());
   win.on('closed', () => { shareWin = null; shareSources = []; shareDone?.(null); shareDone = null; }); // closed without a choice: nothing shared
+  const since = Date.now(), known = shareSources.length;
+  const fresh = await readShare().catch(e => { log('share: list:', errorText(e)); return shareSources; });
+  log(`share: ${fresh.length} screens and windows in ${Date.now() - since} ms, ${known} shown at once`);
+  if (shareWin !== win) return; // closed or chosen meanwhile
+  shareSources = fresh;
+  shareFresh = true;
+  win.webContents.send('share', shareView(fresh));
 }
-handle('share:sources', e => e.sender !== shareWin?.webContents ? [] // the thumbnails show the screen: only to the picker
-  : shareSources.map(s => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), thumb: s.thumbnail.toDataURL(), icon: s.appIcon?.isEmpty() === false ? s.appIcon.toDataURL() : '' })));
+handle('share:sources', e => e.sender !== shareWin?.webContents ? { sources: [], fresh: true } // the thumbnails show the screen: only to the picker
+  : { sources: shareView(shareSources), fresh: shareFresh });
 handle('share:pick', (e, id: unknown) => {
   if (e.sender !== shareWin?.webContents) return;
   const source = shareSources.find(s => s.id === id);

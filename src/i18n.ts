@@ -513,6 +513,7 @@ const S: Record<string, [string, string, string]> = {
   'share.screenN': ['Екран {n}', 'Screen {n}', 'Экран {n}'],
   'share.go': ['Показати', 'Share', 'Показать'],
   'share.cancel': ['Скасувати', 'Cancel', 'Отмена'],
+  'share.loading': ['Збираю екрани й вікна…', 'Gathering the screens and windows…', 'Собираю экраны и окна…'],
   'set.tonesPh': ['Тон для окремих людей, по рядку: «Савіч: неформально, з гумором», «Керівник: офіційно, коротко»', 'Tone for particular people, a line each: “Savich: casual, with humour”, “Manager: formal, short”', 'Тон для отдельных людей, по строке: «Савич: неформально, с юмором», «Руководитель: официально, коротко»'],
   'set.tonesNote': ['Ім’я — як у назві чату, можна частину.', 'The name as in the chat title; a part is enough.', 'Имя — как в названии чата, можно часть.'],
   'set.stylePlaceholder': ['Як ви пишете колегам: тон, довжина, «ти» чи «ви», гумор, емодзі', 'How you write to colleagues: tone, length, formality, humour, emoji', 'Как вы пишете коллегам: тон, длина, «ты» или «вы», юмор, эмодзи'],

@@ -68,7 +68,7 @@ export interface Invoke {
   'guide:where': () => unknown;
   'react:get': (n: string) => ReactInfo;
   'react:pick': (n: string, id: string, tab: number, quiet?: boolean) => unknown; // the toast's quick reactions too
-  'share:sources': () => ShareSource[];
+  'share:sources': () => { sources: ShareSource[]; fresh: boolean }; // fresh: read just now; else the call's earlier list (or none), the fresh one comes as 'share'
   'share:pick': (id: string) => unknown;
   'signin:act': (name: 'go' | 'later' | 'show') => unknown;
   'signin:size': (height: number) => unknown;
@@ -98,7 +98,7 @@ export interface Events {
   drafts: unknown; // the cards changed: the panel asks again
   'summary:preset': Preset;
   toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string }; 'toast:mark': { n: string };
-  strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState;
+  strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState; share: ShareSource[];
 }
 export type Channel = keyof Invoke;
 export type EventName = keyof Events; // not Event: that would shadow the DOM's type in the pages
