@@ -6,7 +6,7 @@ import * as teamsUi from './teamsUi';
 import * as teamsCalls from './teamsCalls';
 import { built, handle, logged, log, errorText, serial, state, saveState, settings, lowMemory, APP_ICON, preload } from './base';
 import { t } from './i18n';
-import { cardWindow, setRingCard, toast } from './toast';
+import { cardWindow, setMiniBox, setRingCard, toast } from './toast';
 import { settledNow } from './network';
 import { callName, meetingOn, joinedLately, callStarted, keyGate, meetingCardDue } from './callTimes';
 import * as store from './store';
@@ -319,6 +319,8 @@ const CALL_DOT = (() => { // Teams' red (#c4314b) in BGRA, its edge smoothed
 let miniWin: BrowserWindow | null = null;
 let callSince = 0;
 let miniTucked: '' | Side = '', miniBefore: Rect | null = null, miniLook: (() => void) | null = null;
+// the view's card where it stands, for Soroka's cards (toast.ts): they stand above it while it is in their way
+const miniToCards = () => setMiniBox(miniWin && !miniWin.isDestroyed() && miniWin.isVisible() ? card(miniWin.getBounds()) : null);
 function showMini() {
   if (miniWin || !callPage) return;
   const page = callPage;
@@ -352,9 +354,10 @@ function showMini() {
     const at = miniBefore ?? b;
     state.miniAt = { x: at.x, y: at.y };
     saveState();
+    miniToCards();
     look();
   });
-  win.on('closed', () => { clearInterval(timer); if (miniWin === win) { miniWin = null; miniTucked = ''; miniBefore = null; miniLook = null; } });
+  win.on('closed', () => { clearInterval(timer); if (miniWin === win) { miniWin = null; miniTucked = ''; miniBefore = null; miniLook = null; setMiniBox(null); } });
 }
 
 // ---------- the microphone and the camera from any program during a call: the user's keys (settings micKey, cameraKey) ----------
@@ -396,13 +399,15 @@ handle('mini:size', (e, width: number, height: number) => {
   const size = { width: Math.ceil(width), height: Math.ceil(height) };
   if (miniWin.isVisible()) {
     const b = miniWin.getBounds(), next = { ...size, x: b.x + b.width - size.width, y: b.y + b.height - size.height };
-    return miniWin.setBounds(miniTucked ? tucked(miniTucked, next, screen.getDisplayMatching(b).workArea) : next);
+    miniWin.setBounds(miniTucked ? tucked(miniTucked, next, screen.getDisplayMatching(b).workArea) : next);
+    return miniToCards();
   }
   const at = state.miniAt, wa = screen.getDisplayNearestPoint(at ?? screen.getCursorScreenPoint()).workArea;
   const seen = at && at.x >= wa.x && at.x < wa.x + wa.width && at.y >= wa.y && at.y < wa.y + wa.height;
   const top = callWin ? screen.getDisplayMatching(callWin.getNormalBounds()).workArea : wa;
   miniWin.setBounds({ ...size, ...(seen ? at : { x: top.x + top.width - size.width - 16, y: top.y + top.height - size.height - 16 }) });
   miniWin.showInactive();
+  miniToCards();
 });
 
 // ---------- sharing a screen or a window in a call ----------
@@ -487,6 +492,7 @@ handle('mini:act', logged('compact view', async (e, what: string) => {
     if (miniTucked && miniBefore) miniWin.setBounds(miniBefore);
     miniTucked = '';
     miniBefore = null;
+    miniToCards();
     log('compact view: back');
     return miniLook?.();
   }

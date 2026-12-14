@@ -9,6 +9,7 @@ import { marksOf } from './handoff';
 import { quitting } from './main';
 import { showDrafts } from './panel';
 import { refreshTray } from './tray';
+import { cardFloor, type Rect } from './compact';
 
 // reply: a message card (its draft n): reply in the card, quick reactions, the actions go to its "⋯" menu
 // stay: no timeout, the card waits for the user's answer; gone: it closed without one of its actions
@@ -28,17 +29,27 @@ export function cardWindow(o: Electron.BrowserWindowConstructorOptions = {}) {
   win.setContentProtection(true);
   return win;
 }
-// On the primary screen: bottom right, `above` px higher (never past the top).
+const shown = (w: BrowserWindow | null | undefined) => (w && !w.isDestroyed() && w.isVisible() ? w.getBounds().height : 0);
+// The call's compact view, its card as far as it is on screen (calls.ts): while it is in the stack's way, the stack stands on
+// its top (src/compact.ts cardFloor), and comes back down when it moves away, tucks aside or closes
+let miniBox: Rect | null = null;
+export function setMiniBox(box: Rect | null) {
+  miniBox = box;
+  placeRing();
+}
+// On the primary screen: bottom right, `above` px higher (never past the top); the bottom is the compact view's top while it
+// is in the way of the whole stack
 export function corner(win: BrowserWindow, height: number, above = 0) {
   const { workArea: wa } = screen.getPrimaryDisplay(), h = Math.ceil(height);
-  win.setBounds({ width: CARD, height: h, x: wa.x + wa.width - CARD, y: Math.max(wa.y, wa.y + wa.height - h - above) });
+  const stack = Math.max(h + above, shown(signInCard) + shown(toastWin) + shown(ringCard?.win));
+  win.setBounds({ width: CARD, height: h, x: wa.x + wa.width - CARD, y: Math.max(wa.y, cardFloor(wa, CARD, stack, miniBox) - h - above) });
 }
 // The call card (calls.ts) stands in the same corner as the others, above them: the sign-in card at the bottom, the message
 // card over it, the call on top. They move as one comes, changes height or goes: the message card too, or a sign-in card
 // gone from under it left it up there, and the call card came down over it.
 let ringCard: { win: BrowserWindow; height: number } | null = null;
 export function placeRing() {
-  const shown = (w: BrowserWindow | null) => (w && !w.isDestroyed() && w.isVisible() ? w.getBounds().height : 0);
+  if (shown(signInCard)) corner(signInCard!, shown(signInCard)); // the compact view came, moved or went: the whole stack moves
   if (shown(toastWin)) corner(toastWin!, shown(toastWin), shown(signInCard));
   if (!ringCard || ringCard.win.isDestroyed()) return;
   corner(ringCard.win, ringCard.height, shown(signInCard) + shown(toastWin));
