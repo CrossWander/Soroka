@@ -4,7 +4,7 @@ import * as teams from './teams';
 import { TEAMS_PAGE } from './teams';
 import * as teamsUi from './teamsUi';
 import * as teamsCalls from './teamsCalls';
-import { built, handle, logged, log, errorText, serial, state, saveState, settings, lowMemory, APP_ICON, preload } from './base';
+import { built, handle, logged, log, errorText, serial, state, saveState, settings, APP_ICON, preload } from './base';
 import { t } from './i18n';
 import { cardWindow, setMiniBox, setRingCard, toast } from './toast';
 import { settledNow } from './network';
@@ -123,7 +123,7 @@ setInterval(() => void meetingLook().catch(e => log('meeting card:', errorText(e
 
 // ---------- a call in a window of its own, as in the Teams app ----------
 // The call lives in the Teams page, so the whole page moves to the call window, and the main window gets a fresh page
-// for the chats, loaded 10 s on (pageLoad.ts chatsAway). It moves already at a meeting's join screen, as Teams' own
+// for the chats, loaded when something needs it (pageLoad.ts chatsBack). It moves already at a meeting's join screen, as Teams' own
 // app opens its meeting window there. The window closes when the call ends, closing it leaves the call.
 export let callWin: BaseWindow | null = null;
 export let callPage: Electron.WebContents | null = null;
@@ -164,6 +164,11 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   if (ring?.chatId) closeRing(); // the meeting card: its call came
   const since = callSince = Date.now();
   const view = teamsView;
+  // the main window as the user had it: open, it goes with the call and comes back after it (reopen), unless the user opens
+  // it during the call (their choice stands)
+  const mainShown = teamsWin.isVisible() && !teamsWin.isMinimized();
+  let reopen = mainShown;
+  const opened = () => { reopen = false; };
   // where the user left it, if that is still on a screen; the first time in the middle, as Teams' own. Never smaller than
   // Teams' join screen needs without scrolling (the camera, the microphone and camera settings, Join): 820 × 560 was not (2026-11-24)
   const was = state.callBounds, wa = was && screen.getDisplayMatching(was).workArea;
@@ -271,7 +276,9 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
     callKeys(); clearTimeout(keyShown); // callWin is gone: the keys are let go
     miniWin?.close();
     teams.readDataIn(null); // its page goes: the data is read in the chats page again
+    teamsWin.off('show', opened);
     void chatsBack().catch(e => log('call: chats page:', errorText(e))); // what came during the call comes now
+    if (reopen && !teamsWin.isVisible()) showTeams(); // open before the call: back, Teams loading in it
   });
   // as Teams' own: out of screenshots and of a shared screen, a red dot on the taskbar button, the compact view while minimized
   win.setContentProtection(true);
@@ -284,13 +291,10 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   newTeamsPage();
   teams.readDataIn(page); // the call page is the one the store was reading: its cards come from it (watcher.ts callTick)
   chatsAway(left);
-  // the chats page loads 10 s on, once the call has its sound and picture, and the network has settled; not on 8 GB
-  const chats = () => {
-    if (callWin !== win) return; // ended: its 'closed' loads it
-    if (!settledNow()) { setTimeout(chats, 10_000); return; }
-    void chatsBack().catch(e => log('call: chats page:', errorText(e)));
-  };
-  if (!lowMemory) setTimeout(chats, 10_000);
+  // One Teams in a call: the chats page waits for a need (pageLoad.ts chatsBack), and the main window goes, so Windows has
+  // nothing to hand the focus to (2026-12-15: minimizing the call window gave it the focus, and the second Teams loaded)
+  if (mainShown) teamsWin.hide();
+  teamsWin.on('show', opened);
   // opened early: no call in 30 s, none came (taken on another device, or the join failed): the window goes
   if (early) setTimeout(() => {
     if (callWin !== win || ended) return;

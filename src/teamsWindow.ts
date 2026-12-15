@@ -48,9 +48,10 @@ export function createTeamsWindow() {
     if (status === 'ready') serial(async () => { await teams.trimMemory(); trimRam(); }).catch(e => log('hide:', errorText(e))); // trimMemory: ~35 MB of a fresh page
   });
   teamsWin.on('minimize', () => tellHidden(true, 'minimize'));
-  // back by any way (the taskbar too, which showTeams does not see): the page told, the chats if a call left them unloaded
-  teamsWin.on('restore', () => { cameAt = Date.now(); if (windowInUse()) tellHidden(false, 'restore'); });
-  teamsWin.on('focus', () => { if (windowInUse()) tellHidden(false, 'focus'); void chatsBack().catch(e => log('chats:', errorText(e))); comeBack(); memoryBack(); });
+  // back by any way (the taskbar too, which showTeams does not see): the page told, the chats if a call left them unloaded.
+  // Not on focus: Windows hands it over when the call window is minimized, and the second Teams loaded (2026-12-15)
+  teamsWin.on('restore', () => { cameAt = Date.now(); if (windowInUse()) tellHidden(false, 'restore'); void chatsBack().catch(e => log('chats:', errorText(e))); });
+  teamsWin.on('focus', () => { if (windowInUse()) tellHidden(false, 'focus'); comeBack(); memoryBack(); });
   newTeamsPage();
 }
 export let teamsView: WebContentsView;

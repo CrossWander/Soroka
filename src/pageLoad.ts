@@ -45,10 +45,11 @@ let loadedAt = 0, loadedMB = 0;
 // how long the Teams page's local data has been current: since its last load, or a wake or the network back after it; 0
 // before the first load and offline (summary.ts morning card: Teams catches up on the night first)
 export const pageAge = () => dataAge(loadedAt);
-// A call takes the Teams page to its own window (calls.ts popOutCall). The main window's new page loads 10 s on (calls.ts),
-// not left blank till the user opens it; on 8 GB (lowMemory) it waits unloaded, a second Teams being ~0.7 GB more for the
-// whole call (2.1 GB with both, seen 2026-11-24). Then it loads when the window opens, when a card or a Claude session needs
-// the chats, or when the call ends; messages that came meanwhile are still unread there, and come then.
+// A call takes the Teams page to its own window (calls.ts popOutCall). The main window's new page waits unloaded on every
+// machine, a second Teams being ~0.9 GB more for the whole call (2.1 GB with both, seen 2026-11-24 and 2026-12-15); the call
+// page's own data brings the cards meanwhile (watcher.ts callTick). It loads when the window is opened (the tray, a restore),
+// when a card, a Claude session or the morning card needs the chats, or when the call ends. Not on Windows' focus alone:
+// minimizing the call window hands it to the main window (2026-12-15), which is why that window goes with the call.
 // left: the chat the call came over, read in the page before it went; the new page goes back to it (connect), as Teams'
 // own window stays on it — unless the window kept one already (hidden: its 'hide')
 export function chatsAway(left: Promise<teams.LeftOff | undefined>) {
