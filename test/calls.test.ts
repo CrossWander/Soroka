@@ -57,6 +57,7 @@ test('the user left with Teams\' hang-up', () => {
   expect(leftByHangup({ ...place, away: false, ui: 'hangup-button < ubar-horizontal-end' })).toBe(false); // still on the call screen
   expect(leftByHangup({ ...place, away: false })).toBe(true); // Teams' own end screen after a meeting, no chat (2026-12-15)
   expect(leftByHangup({ ...place, ui: 'hangup-button' })).toBe(true); // on the chat, the call's bits still in the page
+  expect(leftByHangup({ ...place, away: false, press: 'hangup-main-btn < ubar-horizontal-end < ubar-toolbar-wrapper' })).toBe(true); // a meeting's Leave (2026-12-15)
   expect(leftByHangup({ ...place, press: 'chat-list-item < chat-list' })).toBe(false); // gone to a chat by another way: the plate
   expect(leftByHangup({ ...place, press: '' })).toBe(false);
 });
