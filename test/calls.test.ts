@@ -54,7 +54,9 @@ test('two missed calls from one person: one card with both times; Teams\' seven-
 test('the user left with Teams\' hang-up', () => {
   const place = { away: true, at: '/', hist: 6, pip: false, hangup: '', tids: '', press: 'hangup-button < ubar-horizontal-end < ubar-toolbar-wrapper', ui: '' };
   expect(leftByHangup(place)).toBe(true);
-  expect(leftByHangup({ ...place, away: false })).toBe(false); // still on the call screen
+  expect(leftByHangup({ ...place, away: false, ui: 'hangup-button < ubar-horizontal-end' })).toBe(false); // still on the call screen
+  expect(leftByHangup({ ...place, away: false })).toBe(true); // Teams' own end screen after a meeting, no chat (2026-12-15)
+  expect(leftByHangup({ ...place, ui: 'hangup-button' })).toBe(true); // on the chat, the call's bits still in the page
   expect(leftByHangup({ ...place, press: 'chat-list-item < chat-list' })).toBe(false); // gone to a chat by another way: the plate
   expect(leftByHangup({ ...place, press: '' })).toBe(false);
 });

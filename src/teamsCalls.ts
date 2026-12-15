@@ -187,8 +187,9 @@ export const callPlace = (page: WebContents): Promise<CallPlace> => runOn(page, 
     ui: chain(document.querySelector(ui), 3) };
 }, [HANGUP, CALL_UI]);
 // The user's own "Leave" in Teams' call bar, and Teams on the chat after it: the call is over for them, whatever Teams still
-// keeps in the page (2026-12-10: the daily left by the user, the last one in it, the call window stood over its chat)
-export const leftByHangup = (p: CallPlace) => p.away && p.press.startsWith('hangup-button');
+// keeps in the page (2026-12-10: the daily left by the user, the last one in it, the call window stood over its chat). Or
+// the call screen gone after it, with no chat: Teams' own end screen after a meeting (2026-12-15: the window stood 10 s)
+export const leftByHangup = (p: CallPlace) => p.press.startsWith('hangup-button') && (p.away || !p.ui);
 // A look at the call window's page once its call screen went (calls.ts endIfOver): the call screen back, the call goes on;
 // sound only, looked at again (Teams' end-of-call tone plays a moment after the call: the window stood, 2026-12-10, twice);
 // neither, the call is over
