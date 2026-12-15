@@ -326,12 +326,12 @@ function showMini() {
   if (miniWin || !callPage) return;
   const page = callPage;
   const title = () => page.getTitle().replace(/^\(\d+\)\s*/, '').replace(/\s*\|\s*Microsoft Teams\s*$/i, '');
-  // transparent like the app's cards: the page draws the card with its shadow and asks for its size (mini:size)
+  // transparent like the app's cards: the page draws the card with its shadow and asks for its size (mini:size). Not on the
+  // taskbar: the minimized call window has the call's button there already (two for one call, 2026-12-15)
   const win = miniWin = new BrowserWindow({ width: 360, height: 160, show: false, frame: false, transparent: true, hasShadow: false, resizable: false,
-    maximizable: false, minimizable: false, fullscreenable: false, alwaysOnTop: true, icon: APP_ICON, title: `${t('call.mini')} | ${title()}`, webPreferences: { preload } });
+    maximizable: false, minimizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true, icon: APP_ICON, title: `${t('call.mini')} | ${title()}`, webPreferences: { preload } });
   win.setContentProtection(true);
-  win.setOverlayIcon(CALL_DOT, t('call.on'));
-  win.on('page-title-updated', e => e.preventDefault()); // the taskbar names the call, not the page
+  win.on('page-title-updated', e => e.preventDefault()); // Alt+Tab names the call, not the page
   win.loadFile(built('mini'));
   let first = true;
   const look = () => void teamsCalls.callView(page).then(v => {
