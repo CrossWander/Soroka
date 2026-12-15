@@ -105,3 +105,8 @@ export function missedCalls(calls: StoreCall[], chats: { id: string }[], seen: r
   }
   return [...cards.values()];
 }
+
+// Drafts mode (watcher.ts scan): where a card reads its message. From the local data once it has it; else the chat opens
+// on screen, but never under the user's hands, nor during a call (the chats page is not there: the next look, 10 s on)
+export const messageFrom = (inData: boolean, focused: boolean, inCall: boolean): 'data' | 'wait' | 'screen' =>
+  (inData ? 'data' : focused || inCall ? 'wait' : 'screen');

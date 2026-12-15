@@ -103,6 +103,7 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
   if ((status as string) === 'call') return log('connect: a call took the page meanwhile'); // chatsAway: chatsBack loads the chats page
   await watch();
   await backAfterLoad(keep, since, !loadedAt);
+  teams.readDataIn(null); // loaded during a call: the data is read here again, not in the call page
   store.reset(); // a new page: its local data is tried afresh
   status = 'ready'; refreshTray();
   loadedAt = Date.now(); loadedMB = 0; stale = false;

@@ -77,8 +77,16 @@ export const pageHidden = (hidden: boolean): Promise<boolean> => (telling = tell
 // loads in its turn in the app's queue, so a task already in it would wait for itself. There it fails at once.
 export const run = (fn: (arg: any) => unknown, arg: unknown = null): Promise<any> => !wc.getURL() ? Promise.reject(fail(503, 'Teams page not loaded yet'))
   : within(wc.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true), 30_000, 'a script');
+// The page Teams' local data is read in when it is not the main one: the call window's during a call (calls.ts), while the
+// chats page waits unloaded; null: the main page. A page gone counts as none.
+let dataWc: WebContents | null = null;
+export const readDataIn = (page: WebContents | null) => { dataWc = page; };
+export const dataPage = (): WebContents | null => (dataWc && !dataWc.isDestroyed() ? dataWc : null);
 // Teams' own local data, read in its page without touching the view (storePage.ts; store.ts uses it)
-export const storeRun = (arg: StoreArg): Promise<any> => run(storePage, arg);
+export const storeRun = (arg: StoreArg): Promise<any> => {
+  const page = dataPage();
+  return page ? within(page.executeJavaScript(`(${storePage})(${JSON.stringify(arg)})`, true), 30_000, 'a script') : run(storePage, arg);
+};
 
 export async function waitFor(fn: (arg: any) => unknown, arg: unknown = null, timeout = 15_000) {
   for (const end = Date.now() + timeout; ; await sleep(250)) {

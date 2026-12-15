@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import * as teams from './teams';
 import * as store from './store';
-import { seenKey, sameMessage, lastIsMine, askedText, MINE } from './storeMap';
+import { seenKey, sameMessage, lastIsMine, askedText, MINE, messageFrom } from './storeMap';
 import { marksOf } from './handoff';
 import { t } from './i18n';
 import { file, log, errorText, state, saveState, waiting, settings, type Draft, type Msg } from './base';
@@ -165,12 +165,13 @@ let mentioned = new Set<string>(); // the groups unread with an @mention at the 
 // New personal messages, @mentions and keyword hits, read from the chat list: Teams' local data (every chat), else the
 // drawn list. Notify and monitor modes leave the chat unread in Teams; drafts mode reads the message the AI needs from the
 // local data, or opens the chat on screen (Teams then marks it read). One card per chat.
-// openId: the chat open in the window, whose new messages Teams reads at once while the window is up behind other programs
+// openId: the chat open in the window, whose new messages Teams reads at once while the window is up behind other programs.
+// given: the chats read already from the local data alone (callTick: during a call, with no chats page to read on screen)
 let relook: NodeJS.Timeout | undefined; // the next look, soon after one where the local data and the drawn list disagreed
-async function scan(openId?: string) {
+async function scan(openId?: string, given?: teams.Chat[]) {
   const found: string[] = [];
   // the two update a moment apart, either first: that look reads the drawn list, and the next comes in 2 s, not in 30
-  const chats = await store.readChats(() => { relook ??= setTimeout(() => { relook = undefined; void tick(); }, 2000); });
+  const chats = given ?? await store.readChats(() => { relook ??= setTimeout(() => { relook = undefined; void tick(); }, 2000); });
   const local = chats.some(c => c.lastId); // from Teams' local data
   closeAnswered(chats, openId);
   trackQuestions(chats);
@@ -202,9 +203,9 @@ async function scan(openId?: string) {
       // opened on screen, never under the user's hands (the next look). A chat drawn on screen (a disagreement: mergeChats)
       // has no id of its last message, so it is read there.
       const kept = local ? await store.history(c, 15) : null, has = !!c.lastId && kept?.msgs.at(-1)?.id === c.lastId;
-      if (kept && !has) log('drafts: the message not in the local data yet, read on screen');
-      if (!has && teamsWin.isFocused()) continue;
-      if (!has) { await teams.openChat(c); opened = true; }
+      const from = messageFrom(has, teamsWin.isFocused(), !!given); // in a call: not seen, the next look takes it
+      if (from === 'wait') continue;
+      if (from === 'screen') { if (kept) log('drafts: the message not in the local data yet, read on screen'); await teams.openChat(c); opened = true; }
       const msgs = has ? kept!.msgs : await teams.lastMessages(15);
       const m = msgs.at(-1);
       if (!m || m.mine) { seen(); continue; }
@@ -255,21 +256,41 @@ export async function tick() {
       if (!windowInUse()) await teams.showChats(); // the chat list is not there while Teams shows Activity
       return scan(before);
     });
-    // each message on its own, nothing waits for the AI: drafts mode's variants and "AI marks" its mark follow the card; in quiet
-    // hours, or over a full-screen app (by the setting), the card waits for them to end (remind)
-    for (const n of found) {
-      const d = state.drafts[n], auto = mode() === 'drafts' && !skipDraft(d) && !carded(n) && d.kind !== 'fyi'; // a card up already: its ✨ makes them on demand
-      const again = !auto && !!d.variants?.length; // variants made before this message joined the card (scan): made again with it
-      const sort = sortable(n); // before its card: one up already takes the message, unsorted
-      if (quiet() || screenBusy(d.urgent)) { d.hushed = true; saveState(); }
-      else { ding(d.kind !== 'fyi'); announce(n, auto || again ? t('toast.replyBusy') : undefined); } // fyi: a group's every message
-      if (auto || again) void suggest(n, { auto }).then(() => variantsReady(n)); // not awaited: the next look does not wait for the AI
-      if (sort) void triage(n).catch(e => log('triage:', errorText(e)));
-    }
+    announceFound(found);
     await checkActivity();
     if (!windowInUse() && Date.now() - trimmedAt > 10 * 60_000) trimRam(); // what the work since brought back
   } catch (e) { log('tick:', errorText(e)); }
   finally { ticking = false; if (again) { again = false; void tick(); } }
+}
+// each message on its own, nothing waits for the AI: drafts mode's variants and "AI marks" its mark follow the card; in quiet
+// hours, or over a full-screen app (by the setting), the card waits for them to end (remind)
+function announceFound(found: string[]) {
+  for (const n of found) {
+    const d = state.drafts[n], auto = mode() === 'drafts' && !skipDraft(d) && !carded(n) && d.kind !== 'fyi'; // a card up already: its ✨ makes them on demand
+    const again = !auto && !!d.variants?.length; // variants made before this message joined the card (scan): made again with it
+    const sort = sortable(n); // before its card: one up already takes the message, unsorted
+    if (quiet() || screenBusy(d.urgent)) { d.hushed = true; saveState(); }
+    else { ding(d.kind !== 'fyi'); announce(n, auto || again ? t('toast.replyBusy') : undefined); } // fyi: a group's every message
+    if (auto || again) void suggest(n, { auto }).then(() => variantsReady(n)); // not awaited: the next look does not wait for the AI
+    if (sort) void triage(n).catch(e => log('triage:', errorText(e)));
+  }
+}
+// During a call the chats page waits unloaded (pageLoad.ts chatsAway): a look every 10 s at Teams' local data in the call's
+// own page (teams.dataPage), the same scan and cards, nothing on screen, no DOM in the call page. The store off (it could not
+// read there): no cards until the chats page loads. Logged once a call page: how many chats, how long the read took.
+let watchedPage = -1;
+async function callTick() {
+  const page = teams.dataPage();
+  if (status !== 'call' || !page || ticking || !settledNow()) return;
+  ticking = true;
+  try {
+    const at = Date.now(), chats = await store.chats();
+    if (watchedPage !== page.id) { watchedPage = page.id; log(chats ? `call watch: ${chats.length} chats from the call page, ${Date.now() - at} ms` : `call watch: off, ${store.reason()}`); }
+    if (!chats) return;
+    announceFound(await scan(undefined, chats));
+    await checkActivity(true);
+  } catch (e) { log('call watch:', errorText(e)); }
+  finally { ticking = false; }
 }
 // Mentions in channels come through Teams' Activity feed. From Teams' local data (store.ts) it is read every 2 minutes, the
 // page untouched. Read on screen it switches the page to Activity for a moment: only when its button shows a number or every
@@ -280,12 +301,13 @@ const ANNOUNCED = ['iconsMention', 'everyoneMentionIcon', 'tagIcon']; // @you, @
 let activityAt = 0;
 const channelCards = new Map<string, { msgs: Msg[]; id: string }>(); // per channel: the mentions in its last card, the latest's Activity id
 const readActivity = async () => (await store.activity()) ?? inChat(undefined, () => teams.activity()); // the chat open before comes back
-async function checkActivity() {
+// dataOnly: during a call (callTick), from the local data or not at all: the screen's way needs the chats page
+async function checkActivity(dataOnly = false) {
   const local = store.state() === 'ok';
-  if (!settings.activity || quiet() || screenBusy(true) || (!local && windowInUse())
+  if (!settings.activity || quiet() || screenBusy(true) || (!local && (windowInUse() || dataOnly))
     || !(local ? Date.now() - activityAt > 2 * 60_000 : await teams.activityBadge() || Date.now() - activityAt > 10 * 60_000)) return;
   activityAt = Date.now();
-  const items = await readActivity();
+  const items = dataOnly ? (await store.activity()) ?? [] : await readActivity();
   const first = !state.activitySeen.length;
   for (const a of items.reverse()) { // oldest first
     if (state.activitySeen.includes(a.id)) continue;
@@ -338,7 +360,9 @@ export async function fromTeamsToast(x: teams.TeamsToast) {
     actions: [{ label: t('act.openTeams'), run: showTeams }, ...agentAction(title, [{ text: message, time: hhmm() }])] });
 }
 
+let callTimer: NodeJS.Timeout | undefined;
 export function startTimer() {
-  clearInterval(timer);
+  clearInterval(timer); clearInterval(callTimer);
   timer = setInterval(() => void tick(), 30_000); // a safety net: changes come at once through teams.watchChats
+  callTimer = setInterval(() => void callTick(), 10_000); // does nothing but during a call
 }

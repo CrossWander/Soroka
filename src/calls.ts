@@ -270,6 +270,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
     callEnded = Date.now();
     callKeys(); clearTimeout(keyShown); // callWin is gone: the keys are let go
     miniWin?.close();
+    teams.readDataIn(null); // its page goes: the data is read in the chats page again
     void chatsBack().catch(e => log('call: chats page:', errorText(e))); // what came during the call comes now
   });
   // as Teams' own: out of screenshots and of a shared screen, a red dot on the taskbar button, the compact view while minimized
@@ -281,6 +282,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   win.on('restore', () => miniWin?.close());
   win.show();
   newTeamsPage();
+  teams.readDataIn(page); // the call page is the one the store was reading: its cards come from it (watcher.ts callTick)
   chatsAway(left);
   // the chats page loads 10 s on, once the call has its sound and picture, and the network has settled; not on 8 GB
   const chats = () => {
