@@ -192,10 +192,11 @@ export const callNetBad = (page: WebContents): Promise<boolean> => runOn(page, n
 export type CallPlace = { away: boolean; at: string; hist: number; pip: boolean; hangup: string; tids: string; press: string; ui: string; settings: boolean };
 export const callPlace = (page: WebContents): Promise<CallPlace> => runOn(page, ([hangup, ui, settings]) => {
   // a person's tile is named by their address: it goes to the log as (person), a chat's or a meeting's id stays
-  const w = window as any, tag = (e: Element) => (e.getAttribute('data-tid') || e.id).replace(/[\w.+-]+@(?!unq\.gbl\.spaces|thread\.)[\w-]+(?:\.[\w-]+)+/g, '(person)');
+  const mask = (s: string) => s.replace(/[\w.+-]+@(?!unq\.gbl\.spaces|thread\.)[\w-]+(?:\.[\w-]+)+/g, '(person)');
+  const w = window as any, tag = (e: Element) => mask(e.getAttribute('data-tid') || e.id);
   const chain = (from: Element | null, n: number) => { const a: string[] = []; for (let e = from; e && a.length < n; e = e.parentElement) if (tag(e)) a.push(tag(e)); return a.join(' < '); };
   if (w.__tbPress === undefined) { w.__tbPress = ''; document.addEventListener('pointerdown', e => { w.__tbPress = chain(e.target as Element, 6); }, true); }
-  const tids = new Set([...document.querySelectorAll('[data-tid]')].map(e => e.getAttribute('data-tid')!).filter(t => /monitor|pip|stage|return|resume|calling|meeting/i.test(t)));
+  const tids = new Set([...document.querySelectorAll('[data-tid]')].map(e => e.getAttribute('data-tid')!).filter(t => /monitor|pip|stage|return|resume|calling|meeting/i.test(t)).map(mask));
   return { away: !!document.querySelector('[id^="chat-header-"]'), at: location.pathname + (location.hash.includes('=') ? '#…' : location.hash.split('?')[0].replace(/^(#\/(?:l\/[\w-]+|meet))\/.+/, '$1/…')), // a Teams link's ids name a meeting or a chat
     hist: history.length, pip: !!w.documentPictureInPicture?.window, hangup: chain(document.querySelector(hangup), 8), tids: [...tids].slice(0, 40).join(' '), press: w.__tbPress,
     ui: chain(document.querySelector(ui), 3), settings: !!document.querySelector(settings) };
