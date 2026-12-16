@@ -77,7 +77,7 @@ async function watchReactions() {
     const answers = mergeAnswers(ask.answers ?? [], answersIn(msgs, ask.sent!, skippedAuthor, other));
     if (answers.length !== (ask.answers?.length ?? 0)) { log(`question #${n}: ${answers.length} answers`); ask.answers = answers; changed = true; }
     const fresh = newReactions(answersIn(msgs, ask.sent!, () => false, other), ask.carded ?? []);
-    if (!fresh.length || quiet() || screenBusy(true)) continue;
+    if (!fresh.length || quiet() || screenBusy()) continue; // a look, not an urgent message: a full-screen app holds it
     ask.carded = [...(ask.carded ?? []), ...fresh.map(a => a.id)].slice(-50);
     changed = true;
     log(`question #${n}: a card for ${fresh.length} reaction(s)`);
