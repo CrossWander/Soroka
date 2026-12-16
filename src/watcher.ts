@@ -22,7 +22,7 @@ import { settledNow } from './network';
 
 // "AI marks what needs no answer": the card came already; the triage model reads the message — whole, with the 5 before it:
 // drafts mode's context, read for the card already, else Teams' local data when its newest is the card's; else as the card has
-// it — and a card that waits for nothing from the user gets the mark: 4 s on screen, the bottom of "Replies", no "still waiting"
+// it — and a card that waits for nothing from the user gets the mark: 1.5 s more on screen (4 s if it came marked), the bottom of "Replies", no "still waiting"
 // reminder. Never an @mention or a keyword hit, nor an AI session's draft, nor a message that joins a card up already (not sorted again; a mark it had
 // leaves with it: announce). Only on its own model: a stand-in would be the first one ready. No verdict leaves the card as it is.
 let sorting = 0; // ponytail: 3 at once, a burst's rest stays unmarked (the safe outcome); a queue if busy hours lose too many

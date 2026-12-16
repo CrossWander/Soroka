@@ -169,8 +169,9 @@ function onVariants(v: { n: string; variants: string[]; error?: string }) {
   void say(v.error || t('toast.replyReady'), !!v.error);
   if (replyOpen.value && !field.value && draft.variants.length) field.value = nextVariant();
 }
-// "AI marks…": the verdict came while the card is up. It leaves 4 s after it, or sooner if its own life ends sooner; held (the
-// mouse, the field, a menu, a request) it gets its 4 s once let go (arm). Reacted to, it keeps its own life (lifeNow).
+// "AI marks…": the verdict came while the card is up. It leaves 1.5 s after it, the grey mark seen (the user's ask, 2026-12-16:
+// it came 2–5 s in and the card stood 7–8 s), or sooner if its own life ends sooner; held (the mouse, the field, a menu, a
+// request) it gets 4 s once let go (arm). Reacted to, it keeps its own life (lifeNow).
 // A question to the user (life 0) is not marked away.
 function onMark(v: { n: string }) {
   if (v.n !== n.value || going.value) return;
@@ -179,7 +180,7 @@ function onMark(v: { n: string }) {
   short = true;
   if (replying || waiting || menu.value || hovered() || reacted.value) return;
   clearTimeout(timer);
-  timer = setTimeout(leave, Math.max(0, Math.min(4000, life - (Date.now() - armedAt))));
+  timer = setTimeout(leave, Math.max(0, Math.min(1500, life - (Date.now() - armedAt))));
 }
 // in the order they came, once the texts are in: a card's next messages never come before the card
 const inOrder = <P>(fn: (payload: P) => void) => (payload: P) => void ready.then(() => fn(payload));

@@ -80,12 +80,12 @@ return {
     await emit('toast:mark', { n: '7' });
     await sleep(100);
     const on = [await seen('#mark'), await text('#mark')];
-    await tick(3990);
+    await tick(1490);
     const still = await hidden();
     await tick(240);
     const gone = await hidden();
     await show(card(TWO, { noAnswer: true }, { life: 4000 }));
-    check('mark: «No answer needed» comes with its own card\'s verdict, and the card leaves 4 s after it; a card sorted before it came shows it at once',
+    check('mark: «No answer needed» comes with its own card\'s verdict, and the card leaves 1.5 s after it; a card sorted before it came shows it at once',
       !before && !other && same(on, [true, T('card.noAnswer')]) && still === 0 && gone === 1 && await seen('#mark'), JSON.stringify({ before, other, on, still, gone }));
   },
   async markHeld() {
