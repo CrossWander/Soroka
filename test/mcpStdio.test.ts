@@ -58,3 +58,12 @@ test('forward: signs like tb.mjs, checks the answer', async () => {
   await expect(forward('/draft', {}, { token: TOKEN, port: 8765, fetchFn: api(403, { error: 'у списку «Не в ШІ»' }).fetchFn }))
     .rejects.toThrow('у списку «Не в ШІ»');
 });
+
+test('forward: no body is a GET, signed as one, the query in the signed path', async () => {
+  const ok = api(200, [{ title: 'Техсинк' }]);
+  expect(await forward('/chats?via=mcp', undefined, { token: TOKEN, port: 8765, fetchFn: ok.fetchFn })).toEqual([{ title: 'Техсинк' }]);
+  const [r] = ok.seen;
+  expect(r.method).toBe('GET');
+  expect(r.body).toBe('undefined');
+  expect(r.headers['x-sig']).toBe(sign('GET', '/chats?via=mcp', r.headers['x-ts'], r.headers['x-nonce']));
+});

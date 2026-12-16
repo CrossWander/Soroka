@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { answersText, answersTool, askTool, draftTool, mcpReply, noteTool, projectName, waitAnswer } from './mcp';
+import { answersText, answersTool, askTool, chatsTool, draftTool, mcpReply, noteTool, projectName, readTool, summaryTool, waitAnswer } from './mcp';
 import type { Question } from './askAnswers';
 
 // Each line answered on its own, as soon as its answer is ready: a question waiting up to 50 s for a colleague holds no other
@@ -37,11 +37,13 @@ export function lineReader(onLine: (line: string) => void) {
 // A call to the running Soroka's API, signed as tb.mjs signs it (method, path, time, a one-time nonce); its answer must be
 // signed to that nonce, or another program holds the port. The API's own error text comes back as the error.
 // timeoutMs: a program on the port that takes the call and never answers would hold this one and every call after it.
+// No body: a GET (the reading routes), its query in the signed path.
 export async function forward(urlPath: string, body: unknown, { token, port, fetchFn = fetch, timeoutMs = 60_000 }: { token: string; port: number; fetchFn?: typeof fetch; timeoutMs?: number }) {
   const sign = (...parts: string[]) => crypto.createHmac('sha256', token).update(parts.join('\n')).digest('hex');
   const nonce = crypto.randomBytes(16).toString('hex'), ts = String(Date.now()), signal = AbortSignal.timeout(timeoutMs);
-  const res = await fetchFn(`http://127.0.0.1:${port}${urlPath}`, { method: 'POST', body: JSON.stringify(body), signal,
-    headers: { 'content-type': 'application/json', 'x-nonce': nonce, 'x-ts': ts, 'x-sig': sign('POST', urlPath, ts, nonce) } }).catch(() => null);
+  const method = body === undefined ? 'GET' : 'POST';
+  const res = await fetchFn(`http://127.0.0.1:${port}${urlPath}`, { method, body: body === undefined ? undefined : JSON.stringify(body), signal,
+    headers: { 'content-type': 'application/json', 'x-nonce': nonce, 'x-ts': ts, 'x-sig': sign(method, urlPath, ts, nonce) } }).catch(() => null);
   if (!res) throw new Error(signal.aborted ? `Soroka did not answer in ${Math.round(timeoutMs / 1000)} s` : 'Soroka is not running');
   const text = await res.text();
   if (res.headers.get('x-sig') !== sign(nonce, String(res.status), crypto.createHash('sha256').update(text).digest('hex'))) throw new Error('the answer was not signed by Soroka');
@@ -86,6 +88,7 @@ export function serve() {
     return projectName(process.cwd(), roots, client);
   };
   const call = async (route: string, body: object) => forward(`${route}?via=mcp`, { ...body, project: await project() }, { token: token(), port });
+  const get = (route: string, query: Record<string, string> = {}) => forward(`${route}?${new URLSearchParams({ ...query, via: 'mcp' })}`, undefined, { token: token(), port });
   const look = async (n: string) => ((await call('/answers', { q: n })).questions as Question[])[0];
   const wait = (n: string, budgetMs: number) => waitAnswer(n, budgetMs, look);
   const tools = [
@@ -104,6 +107,9 @@ export function serve() {
       const qs = (await call('/answers', {})).questions as Question[];
       return qs.length ? answersText(qs) : 'No questions from this project in the last 7 days.';
     }),
+    chatsTool(unread => get(unread ? '/unread' : '/chats')),
+    readTool((chat, n) => get('/messages', { chat, n: String(n) })),
+    summaryTool((chat, n) => get('/summary', { chat, n: String(n) })),
   ];
   const reply = (msg: unknown) => {
     const m = msg as { method?: unknown; params?: { clientInfo?: { name?: unknown }; capabilities?: { roots?: unknown } } };

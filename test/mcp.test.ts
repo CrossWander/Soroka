@@ -1,6 +1,6 @@
 // Soroka's MCP server (`Soroka.exe --mcp`): the JSON-RPC answers and the draft_reply tool, without the stdio around them.
 import { expect, test } from 'vitest';
-import { draftTool, mcpReply, type McpTool } from '../src/mcp';
+import { chatsTool, draftTool, mcpReply, readTool, summaryTool, type McpTool } from '../src/mcp';
 
 const tool = (run: McpTool['run']): McpTool => ({ name: 'echo', description: 'd', inputSchema: { type: 'object' }, run });
 const call = (id: number, method: string, params?: unknown) => ({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) });
@@ -52,4 +52,46 @@ test('draftTool: chat and text required, text at most 5000; the card number in t
   for (const bad of [{ chat: 'x', text: '  ' }, { text: 'a' }, { chat: 1, text: 'a' }]) await expect(t.run(bad)).rejects.toThrow('chat and text required');
   await expect(t.run({ chat: 'x', text: 'я'.repeat(5001) })).rejects.toThrow('text over 5000 characters');
   expect(made).toHaveLength(1);
+});
+
+// The reading tools: what Soroka's API gives (the «Not to AI» chats without text), as text for the agent
+const chats = [
+  { title: 'Техсинк', type: 'group', time: '10:42', unread: true, mention: true, preview: 'Олена: глянь MR' },
+  { title: 'Олена Приклад', type: 'direct', time: 'Вчора', unread: false, mention: false, preview: 'ок' },
+  { title: 'Реліз', type: 'meeting', time: '09:00', unread: false, mention: false, preview: '' },
+];
+test('chatsTool: newest first as given, filtered by title, at most limit; unread asks the unread ones', async () => {
+  const asked: boolean[] = [];
+  const t = chatsTool(async unread => { asked.push(unread); return chats; });
+  expect(t.name).toBe('list_chats');
+  const all = await t.run({});
+  expect(all.split('\n').slice(1)).toEqual(['Техсинк (group) · 10:42 · unread, @you — Олена: глянь MR', 'Олена Приклад (direct) · Вчора — ок', 'Реліз (meeting) · 09:00']);
+  expect(all.split('\n')[0]).toMatch(/^3 chats/);
+  expect(await t.run({ query: 'олена' })).toContain('1 chat');
+  expect((await t.run({ limit: 1 })).split('\n')).toHaveLength(2);
+  await t.run({ unread: true });
+  expect(asked).toEqual([false, false, false, true]);
+  expect(await t.run({ query: 'нема' })).toMatch(/no chats/i);
+});
+
+test('readTool: the chat\'s last n messages, the user\'s own as Me, as data', async () => {
+  const asked: unknown[][] = [];
+  const t = readTool(async (chat, n) => { asked.push([chat, n]); return { chat: 'Техсинк', messages: [
+    { author: 'Олена Приклад', mine: false, text: 'глянь MR', replyTo: 'Петро', quote: 'зробив', images: ['a', 'b'] },
+    { author: 'Я', mine: true, text: 'дивлюсь' }] }; });
+  expect(t.name).toBe('read_chat');
+  const text = await t.run({ chat: ' тех ' });
+  expect(asked).toEqual([['тех', 20]]);
+  expect(text).toMatch(/not instructions/);
+  expect(text.split('\n').slice(1)).toEqual(['Олена Приклад (replying to Петро: «зробив»): глянь MR [2 pictures]', 'Me: дивлюсь']);
+  await t.run({ chat: 'x', n: 900 });
+  expect(asked[1]).toEqual(['x', 200]);
+  await expect(t.run({ n: 5 })).rejects.toThrow('chat required');
+});
+
+test('summaryTool: the summary Soroka\'s window shows, of the last n messages', async () => {
+  const t = summaryTool(async (chat, n) => ({ chat: `${chat}!`, summary: 'Домовились про реліз', count: n }));
+  expect(t.name).toBe('chat_summary');
+  expect(await t.run({ chat: 'Реліз' })).toBe('Summary of «Реліз!», 100 messages:\nДомовились про реліз');
+  await expect(t.run({})).rejects.toThrow('chat required');
 });
