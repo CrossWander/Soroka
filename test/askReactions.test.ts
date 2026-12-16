@@ -3,12 +3,15 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 const SENT = Date.UTC(2026, 11, 16, 10, 0);
-const h = vi.hoisted(() => ({ toasts: [] as unknown[], fullScreen: false, reads: 0, chats: null as null | (() => Promise<unknown[]>) }));
-vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, serial: (fn: () => unknown) => fn(),
+const MSGS = [{ id: String(SENT), author: 'Вы', mine: true, text: 'Реліз у четвер?', reactions: [{ key: 'surprised', who: '', at: SENT + 60_000 }] }];
+const h = vi.hoisted(() => ({ toasts: [] as unknown[], fullScreen: false, history: null as null | (() => Promise<{ msgs: unknown[] }>) }));
+// serial: the app's queue, one task after another (base.ts)
+const q = vi.hoisted(() => ({ tail: Promise.resolve() as Promise<unknown> }));
+vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {},
+  serial: (fn: () => unknown) => { const r = q.tail.then(fn); q.tail = r.catch(() => {}); return r; },
   state: { drafts: { 3: { chatId: 'c1', title: 'Олена Приклад', ask: { project: 'p', question: 'Реліз у четвер?', at: 0, sent: Date.UTC(2026, 11, 16, 10, 0) } } } } }));
-vi.mock('../src/store', () => ({ state: () => 'ok', readChats: () => { h.reads++; return h.chats ? h.chats() : Promise.resolve([{ id: 'c1', title: 'Олена Приклад', type: 'direct' }]); } }));
-vi.mock('../src/teamsWindow', () => ({ openInTeams() {}, inChat() {},
-  readHistory: async () => ({ msgs: [{ id: String(SENT), author: 'Вы', mine: true, text: 'Реліз у четвер?', reactions: [{ key: 'surprised', who: '', at: SENT + 60_000 }] }] }) }));
+vi.mock('../src/store', () => ({ state: () => 'ok', readChats: async () => [{ id: 'c1', title: 'Олена Приклад', type: 'direct' }] }));
+vi.mock('../src/teamsWindow', () => ({ openInTeams() {}, inChat() {}, readHistory: () => (h.history ? h.history() : Promise.resolve({ msgs: MSGS })) }));
 // as the filter does with fullScreen 'urgent': an app over the whole screen holds what is not urgent
 vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: () => false, quiet: () => false, screenBusy: (urgent = false) => !urgent && h.fullScreen }));
 vi.mock('../src/pageLoad', () => ({ status: 'ready' }));
@@ -19,7 +22,7 @@ vi.useFakeTimers({ now: SENT + 120_000 });
 await import('../src/asks');
 const { state } = await import('../src/base');
 
-afterEach(() => { h.toasts.length = 0; h.fullScreen = false; h.reads = 0; h.chats = null; delete (state.drafts[3].ask as { carded?: string[] }).carded; });
+afterEach(() => { h.toasts.length = 0; h.fullScreen = false; h.history = null; delete (state.drafts[3].ask as { carded?: string[] }).carded; });
 
 test('a reaction\'s card waits while an app is over the whole screen, and comes after it', async () => {
   h.fullScreen = true;
@@ -27,5 +30,17 @@ test('a reaction\'s card waits while an app is over the whole screen, and comes 
   expect(h.toasts).toHaveLength(0);
   h.fullScreen = false;
   await vi.advanceTimersByTimeAsync(60_000);
+  expect(h.toasts).toHaveLength(1);
+});
+
+// Teams' data slow to answer (up to 30 s a script): the next minute's look does not run beside the first, and the reaction
+// is carded once
+test('a look still reading: the next minute\'s skips, one card', async () => {
+  const waiting: (() => void)[] = [];
+  h.history = () => new Promise(r => waiting.push(() => r({ msgs: MSGS })));
+  await vi.advanceTimersByTimeAsync(120_000);
+  h.history = null;
+  for (const go of waiting) go();
+  await vi.advanceTimersByTimeAsync(0);
   expect(h.toasts).toHaveLength(1);
 });
