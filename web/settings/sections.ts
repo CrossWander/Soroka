@@ -17,7 +17,7 @@ export const SECTIONS: { id: string; title: string; intro?: string; groups: Grou
     { title: 'set.grp.from', rows: ['onlyFrom', 'muteFrom', 'groups', 'activity', 'keywords'] },
     { title: 'set.grp.when', rows: [{ custom: 'quietHours' }, 'quietDnd', 'fullScreen'] },
     { title: 'set.sec.remind', rows: ['remindAfter', 'followUpAfter'] }] },
-  { id: 'calls', title: 'set.sec.calls', groups: [{ rows: ['poorNetVideo', 'meetingCard'] }] },
+  { id: 'calls', title: 'set.sec.calls', groups: [{ rows: ['poorNetVideo', 'meetingCard', 'callMotion'] }] },
   { id: 'replies', title: 'set.sec.replies', groups: [{ rows: ['wakeMode', 'quickReplies'] }, { title: 'set.grp.writes', rows: [{ custom: 'style' }, 'tones', 'label'] }] },
   { id: 'summary', title: 'set.sec.summary', groups: [{ rows: ['digestAt', 'summaryBackground'] }] },
   { id: 'ai', title: 'set.sec.ai', groups: [

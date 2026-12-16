@@ -1,5 +1,5 @@
 // Calls and meetings: the ring card, the call in a window of its own, its compact view, sharing a screen
-import { BaseWindow, BrowserWindow, desktopCapturer, globalShortcut, nativeImage, powerMonitor, screen } from 'electron';
+import { BaseWindow, BrowserWindow, desktopCapturer, globalShortcut, nativeImage, powerMonitor, screen, systemPreferences } from 'electron';
 import * as teams from './teams';
 import { TEAMS_PAGE } from './teams';
 import * as teamsUi from './teamsUi';
@@ -7,16 +7,20 @@ import * as teamsCalls from './teamsCalls';
 import { built, handle, logged, log, errorText, serial, state, saveState, settings, APP_ICON, preload } from './base';
 import { t } from './i18n';
 import { cardWindow, setMiniBox, setRingCard, toast } from './toast';
-import { settledNow } from './network';
+import { settledNow, onNetChange, online } from './network';
 import { callName, meetingOn, joinedLately, callStarted, keyGate, meetingCardDue } from './callTimes';
 import * as store from './store';
 import { missedCalls } from './storeMap';
 import { quiet, screenBusy } from './filters';
-import { showTeams, openInTeams, teamsView, teamsWin, newTeamsPage } from './teamsWindow';
-import { status, chatsAway, chatsBack } from './pageLoad';
+import { showTeams, openInTeams, teamsView, teamsWin, teamsPage, newTeamsPage, adoptTeamsPage, pressAt } from './teamsWindow';
+import { status, chatsAway, chatsBack, backFromCall } from './pageLoad';
 import { closeSettings } from './panel';
 import { card, tuck, tucked, untucked, type Rect, type Side } from './compact';
 import { linkReady } from './linkHandler';
+import { noTransitions, playMotion, fadeOut, toRect } from './callMotion';
+import { motionKind, type Motion } from './shared/motion';
+import { trayBounds, refreshTray } from './tray';
+import { quitting } from './main';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -59,15 +63,25 @@ handle('ring:size', (_e, height: number) => { // bottom right with the other car
   ringWin.setAlwaysOnTop(true, 'screen-saver'); // above full-screen windows too, like Teams' own call toast
   ringWin.showInactive();
 });
+// The button a call started from, for the 'button' motion (settings.callMotion, motionKind): the card pressed (its window, read
+// before it closes), else the user's last press in the main window's Teams as a 44 × 44 square around it; under 10 s old
+let cardPress: { rect: Electron.Rectangle; at: number } | null = null;
+function pressedButton(): Electron.Rectangle | null {
+  const now = Date.now(), p = pressAt, card = cardPress;
+  cardPress = null;
+  if (card && now - card.at < 10_000) return card.rect;
+  return p && now - p.at < 10_000 ? { x: Math.round(p.x) - 22, y: Math.round(p.y) - 22, width: 44, height: 44 } : null;
+}
 function closeRing() { clearTimeout(ringTimer); ring = null; ringWin?.close(); linkReady(); } // a Teams link that waited for the ring
 async function ringAction(i: number) {
   const r = ring;
   const b = r?.buttons[i];
   if (!r || !b) return closeRing();
   if (!b.reject) took = { title: r.title, at: Date.now() };
+  if (!b.reject && ringWin && !ringWin.isDestroyed()) cardPress = { rect: ringWin.getBounds(), at: Date.now() }; // the call comes out of it
   let joined = false, before: teams.LeftOff | undefined;
   try {
-    if (r.live) await teamsCalls.ringClick(i); // not through serial(): a call cannot wait for a summary that reads history
+    if (r.live) await teamsCalls.ringClick(i, callPage ?? undefined); // not through serial(): a call cannot wait for a summary that reads history
     // the meeting card: its chat opened by id and Teams' Join pressed there; before: the chat the user was in, read first —
     // the call window, opening right after, would find the meeting chat still on screen; keepLeft guards the watcher's copy
     else if (r.chatId) {
@@ -132,6 +146,7 @@ export function onCall(on: string) { // either page may report: the main one a c
   // second call window and closed the one with the call (2026-12-08)
   if (on && !callWin) void teamsCalls.inCall().catch(() => false)
     .then(main => (main ? (callWin ? undefined : popOutCall(on)) : log(`call: ${on} not in the chats window's page: left`))).catch(e => log('call:', errorText(e)));
+  else if (on) log(`call trace: Teams' call screen there (${on})`);
   // looked at again 10 s on in a call's first minute: between the join screen and the call itself neither may be in the page
   // for a moment, and Teams took its call screen out of the page for 3.6 s right after a call was taken (2026-12-08: the
   // window closed, the call with it). Later 3 s on, and at once when Teams has gone to the chat, as after every call's end:
@@ -139,6 +154,7 @@ export function onCall(on: string) { // either page may report: the main one a c
   // Teams' end-of-call tone plays a moment after the call. A page that does not answer in 5 s counts as ended.
   else if (!on && callWin) {
     const late = Date.now() - callSince > 60_000, page = callPage;
+    log(`call trace: Teams' call screen gone, looked at again ${late ? 3 : 10} s on`);
     clearTimeout(endTimer); endTimer = setTimeout(endIfOver, late ? 3_000 : 10_000); // one look at a time
     if (late && page && settledNow()) void teamsCalls.afterCall(page).then(chat => {
       if (chat && callPage === page) { log('call: over, Teams went to the chat'); endCall(); }
@@ -155,14 +171,48 @@ function endIfOver() {
   void Promise.race([page?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`).then(ui => teamsCalls.endLook(!!ui, !!page?.isCurrentlyAudible())),
     new Promise<'over'>(r => setTimeout(() => r('over'), 5000))]).then(look => {
     if (look === 'again') { if (callPage === page) endTimer = setTimeout(endIfOver, 5_000); }
-    else if (look !== 'on') endCall(); // over, or no page to look at
-  }, () => endCall());
+    else if (look !== 'on') { log('call: over, no call screen in its page (or no answer in 5 s)'); endCall(); } // or no page to look at
+  }, () => { log('call: over, its page did not answer'); endCall(); });
 }
 let endCall = () => { callWin?.close(); }; // the call window's own, set by popOutCall
+// ---------- others' video in the call ----------
+// Off and back from the compact view, the tray's menu or the call's own bar, in one click; off by itself on a weak
+// connection (popOutCall). othersOff: as Soroka last left it, for the button's look. Teams' own View → «Другие видео» flips
+// it unseen: a press finding it so already takes Teams' word, the state follows. Each call starts with it on.
+export let othersOff = false;
+export async function othersVideo(off: boolean, why: string) {
+  const page = callPage;
+  if (!page) return 'missing';
+  const r = await teamsCalls.setIncomingVideo(page, off ? 'off' : 'on').catch(e => `failed: ${errorText(e)}`);
+  if (callPage !== page) return r;
+  if (r === 'off' || r === 'on' || r === 'already') othersOff = off;
+  log(`call: others' video ${off ? 'off' : 'on'} (${why}): ${r}`);
+  refreshTray();
+  miniLook?.();
+  plaque?.();
+  return r;
+}
+// the plaque over the call in its window (teamsCalls.othersPlaque): its click, through the page's binding (pageLoad.ts watch)
+export const othersClick = () => { if (callWin) void othersVideo(!othersOff, 'the call window'); };
+let plaque: (() => void) | null = null; // shows it as othersOff is now; set by popOutCall while its page is in the call window
+// the network gone during a call: its video goes off once it is back (Teams' indicator may never say Bad: 2026-12-16)
+let netDropAt = 0;
+onNetChange(() => { if (callWin && !online()) netDropAt = Date.now(); });
+// Teams' left rail and title bar in the main page, in px: what the call window crops off its left and top (popOutCall).
+// Measured while Teams is idle, 10 s after a load (pageLoad.ts), as at a call's start it answers 1.5–3 s late.
+let crop = { left: 68, top: 48 };
+export const measureCrop = (page = teamsPage) => page.executeJavaScript(`(() => {
+  const r = document.querySelector('[data-tid="app-layout-area--nav"]')?.getBoundingClientRect(), h = document.querySelector('[data-tid="title-bar"]')?.getBoundingClientRect();
+  return r && h && r.width && h.height ? { left: Math.round(r.right), top: Math.round(h.bottom) } : null; })()`)
+  .then((c: typeof crop | null) => (c ? (crop = c) : crop), () => crop);
 async function popOutCall(what: string, early = false, before?: teams.LeftOff) { // early: from the card, before Teams has the call (ringAction); before: the chat read before its join
   log(`call: to its own window (${what})`);
   if (ring?.chatId) closeRing(); // the meeting card: its call came
   const since = callSince = Date.now();
+  othersOff = false;
+  // The call window's steps and where its page is, in the log with the ms since the call came, no texts: what happened is
+  // read from the log alone (the user's ask, 2026-12-15)
+  const trace = (what: string) => log(`call trace +${Date.now() - since} ms: ${what}`);
   const view = teamsView;
   // the main window as the user had it: open, it goes with the call and comes back after it (reopen), unless the user opens
   // it during the call (their choice stands)
@@ -183,25 +233,50 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   // window goes back to it after the call; none from the launch's self-chat under "on watch", read before that cover goes.
   // By now Teams shows the call, not the chat: the one the watcher saw last (2 minutes at most) stands in.
   const left = (before ? Promise.resolve(before) : teams.leftOff().catch(() => undefined)).then(l => l ?? teams.leftBefore(Date.now()));
-  // only the call: Teams' left rail and its title bar (search, the Office menu) stay in the chats window. The rail goes with
-  // its whole layout area: hidden alone, it left its grid column as an empty band on the left.
-  // No drag areas either, and gone while the page is still in the main window: in a window with a frame Electron drops the
-  // page's news of them (WebContents::DraggableRegionsChanged, has_frame) yet still keeps the mouse from the page where the
-  // old ones were. The main window's header (Soroka's data-tb-bar, 48 px) went on taking it there: Teams' "Leave" and
-  // "Share" answered only at their bottom edge (2026-11-26). One frame brings the page's news to Electron, a hidden window too.
-  await Promise.all([
-    page.insertCSS('[data-tid="app-layout-area--nav"],[data-tid="title-bar"]{display:none!important}*{app-region:none!important}', { cssOrigin: 'user' }),
-    teamsUi.stopUi(), // still this page's: newTeamsPage attaches the next one
-  ]).catch(() => {});
-  await Promise.race([page.executeJavaScript('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'),
-    new Promise(r => setTimeout(r, 300))]).catch(() => {});
-  closeSettings();
-  teamsWin.contentView.removeChildView(view);
-  win.contentView.addChildView(view);
-  const fit = () => { const [width, height] = win.getContentSize(); view.setBounds({ x: 0, y: 0, width, height }); };
-  fit();
+  // Only the call: Teams' left rail and its title bar (search, the Office menu, Soroka's header) stay out of the call window,
+  // cropped off its left and top edges (cut). The page keeps its size, so the call stays where it was on screen and nothing
+  // lays out again; no style on the page either, which Teams, busy starting a call, takes 1.5–3 s to answer (2026-12-15:
+  // the call stood 3 s in the main window). The header's drag area, which Electron keeps for a window with a frame
+  // (WebContents::DraggableRegionsChanged drops a framed window's news), lies above the window then: it took Teams' "Leave"
+  // and "Share" when a style hid the header and the call bar moved up under it (2026-11-26).
+  let cut = { ...crop };
+  const fit = () => { const [width, height] = win.getContentSize(); view.setBounds({ x: -cut.left, y: -cut.top, width: width + cut.left, height: height + cut.top }); };
+  const movePage = () => {
+    void teamsUi.stopUi().then(() => trace('ui watcher off'), () => {}); // still this page's: newTeamsPage attaches the next one
+    closeSettings();
+    teamsWin.contentView.removeChildView(view);
+    win.contentView.addChildView(view);
+    fit();
+    trace('page in the call window');
+    void page.executeJavaScript(`document.documentElement.removeAttribute('data-soroka-pick')`).catch(() => {}); // the call under "select a chat" (pickHint)
+    plaque = () => void teamsCalls.othersPlaque(page, { label: t(othersOff ? 'others.isOff' : 'others.off'), tip: t(othersOff ? 'others.back' : 'others.off'),
+      off: othersOff, left: cut.left, top: cut.top }).catch(e => log('call: plaque:', errorText(e)));
+    plaque();
+    // measured again once Teams answers: a rail or a header of another size than the last measure (crop) is cropped anew
+    void measureCrop(page).then(c => { if (c.left !== cut.left || c.top !== cut.top) { trace(`crop ${cut.left}×${cut.top} → ${c.left}×${c.top}`); cut = { ...c }; fit(); plaque?.(); } });
+  };
   win.on('resize', fit);
-  void page.executeJavaScript(`document.documentElement.removeAttribute('data-soroka-pick')`).catch(() => {}); // the call under "select a chat" (pickHint)
+  // How it comes (callMotion.ts), never with Windows' own animation: in the main window's place while that is up, the call
+  // staying where it was (the user's pick, 2026-12-15); else out of the tray icon on Soroka's own motion; none when Windows'
+  // animations are off. In place: its content over the main window's call, Teams' rail and header cropped, its title bar over
+  // the header; with no room above (the main window at the top of the screen), the main window's own bounds; maximized,
+  // maximized on that window's screen.
+  noTransitions(win);
+  const button = pressedButton();
+  let opening = motionKind(settings.callMotion as Motion, systemPreferences.getAnimationSettings().prefersReducedMotion, mainShown, !!button);
+  if (opening === 'tray' && !trayBounds()) opening = 'off';
+  const maximized = opening === 'main' && teamsWin.isMaximized();
+  if (maximized) win.setBounds(teamsWin.getNormalBounds());
+  else if (opening === 'main') {
+    const c = teamsWin.getContentBounds(), v = view.getBounds();
+    win.setContentBounds({ x: c.x + v.x + cut.left, y: c.y + v.y + cut.top, width: v.width - cut.left, height: v.height - cut.top });
+    if (win.getBounds().y < screen.getDisplayMatching(c).workArea.y) win.setBounds(teamsWin.getBounds());
+  }
+  trace(`opens ${opening}${maximized ? ', maximized' : ''}, the main window ${mainShown ? 'open' : 'closed'}, set ${settings.callMotion}${button ? ', a button pressed' : ''}`);
+  const mainShow = () => trace('main window shown'), mainHide = () => trace('main window hidden');
+  teamsWin.on('show', mainShow); teamsWin.on('hide', mainHide);
+  win.on('show', () => trace('call window shown')); win.on('hide', () => trace('call window hidden'));
+  win.on('minimize', () => trace('call window minimized')); win.on('restore', () => trace('call window restored'));
   // The call over, the window goes with its page: the chats window is left as the user had it (the page that went on there
   // instead, as up to 0.34.2, came over the user's own chat in it, the window blinking).
   let keyAt = 0, clickAt = 0, pointerAt = 0, ended = false; // pointerAt: moved or scrolled over it
@@ -216,42 +291,96 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   // down sends the window session-end, not close.
   const record = () => { if (recorded || Date.now() - since < 60_000) return; recorded = true; state.calls.push({ start: since, end: Date.now(), title, ...(card ? { card: true } : {}) }); };
   win.on('session-end', () => { record(); saveState(); });
-  page.on('before-input-event', (_e, i) => { if (i.type === 'keyDown') keyAt = Date.now(); });
-  page.on('before-mouse-event', (_e, m) => {
+  const keyed = (_e: Electron.Event, i: Electron.Input) => { if (i.type === 'keyDown') keyAt = Date.now(); };
+  const moused = (_e: Electron.Event, m: Electron.MouseInputEvent) => {
     if (m.type === 'mouseDown') clickAt = Date.now(); else if (m.type === 'mouseMove' || m.type === 'mouseWheel') pointerAt = Date.now();
-  });
+  };
+  page.on('before-input-event', keyed);
+  page.on('before-mouse-event', moused);
   endCall = () => {
     if (ended || win.isDestroyed()) return;
     ended = true;
     log('call: ended');
     win.close();
   };
-  // leaving: Teams' own hang-up first, so the others see it at once, then the page goes and its memory with it
-  win.on('close', () => {
-    state.callBounds = win.getNormalBounds(); page.off('page-title-updated', named); record(); saveState();
-    void page.executeJavaScript(`document.querySelector(${JSON.stringify(teamsCalls.LEAVE)})?.click()`).catch(() => {}) // "Leave", seen in a live call
-      .finally(() => setTimeout(() => page.close(), 1000));
+  // leaving: Teams' own hang-up first (teamsCalls.hangUp); then the page goes and its memory with it (closePage), or, its
+  // call gone (wait), it comes back as the chats page (takeBack)
+  const leaveCall = (wait: boolean) => {
+    state.callBounds = win.getNormalBounds(); record(); saveState();
+    page.off('page-title-updated', named); page.off('before-input-event', keyed); page.off('before-mouse-event', moused); page.off('before-mouse-event', looked);
+    plaque = null;
+    void teamsCalls.othersPlaque(page, null).catch(() => {}); // the page may come back as the chats page (takeBack)
+    return teamsCalls.hangUp(page, wait).catch(() => false);
+  };
+  const closePage = () => setTimeout(() => { if (!page.isDestroyed()) page.close(); }, 1000);
+  // The page back in the main window as the chats page (pageLoad.ts backFromCall), on the chat the call came over: no reload
+  // (the user's pick, 2026-12-15). show: the main window comes in its own place at once and the call window goes, neither
+  // with Windows' animation.
+  let adopted = false;
+  const takeBack = (show: boolean) => {
+    adopted = true;
+    win.off('resize', fit);
+    win.contentView.removeChildView(view);
+    adoptTeamsPage(view);
+    teams.readDataIn(null);
+    void backFromCall().catch(e => log('call: back:', errorText(e)));
+    trace(`page back in the main window${show ? ', shown' : ''}`);
+    if (!show) return;
+    noTransitions(teamsWin);
+    showTeams();
+    win.hide();
+    setTimeout(() => noTransitions(teamsWin, false), 200);
+  };
+  // The first 'close' is held till the page is back or gone, Teams' Leave clicked at once; never while the app quits (a held
+  // close would stop the quit). The page comes back when no chats page loaded during the call ('call') and its call is gone.
+  // The main window open before (reopen): it comes in place at once. Else the call window goes back into the tray icon, or
+  // fades; minimized (the compact view's Leave), or with Windows' animations off, it just goes.
+  let closing = false, closed = false;
+  const leave = async () => {
+    const adopt = leaveCall(status === 'call').then(async back => {
+      trace(back ? 'the call gone from its page: the page comes back' : `the page closes (${status === 'call' ? 'its call still on 2 s after Leave' : 'a chats page loaded during the call'})`);
+      await whereNow().catch(() => {}); // where Teams went after the call
+      return back;
+    });
+    if (reopen && !teamsWin.isVisible() && await adopt) return takeBack(true);
+    const icon = trayBounds();
+    trace(`goes ${win.isMinimized() ? 'minimized' : opening === 'off' ? 'at once' : opening === 'tray' && icon ? 'into the tray icon' : 'with a fade'}`);
+    if (win.isMinimized() || opening === 'off') { /* no motion */ }
+    else if (opening === 'tray' && icon) await playMotion('tray', false, toRect(icon), toRect(win.getContentBounds()), { hide: () => win.hide(), show: () => {} });
+    else await fadeOut(win, 150);
+    if (await adopt) takeBack(false); else closePage();
+  };
+  win.on('close', e => {
+    if (closed) return;
+    if (!closing) trace(`close asked ${ended ? 'by Soroka' : 'by the user'}${quitting ? ', the app quits' : ''}`);
+    if (quitting) { closed = true; void leaveCall(false).finally(closePage); return; }
+    e.preventDefault();
+    if (closing) return;
+    closing = true;
+    void leave().catch(err => log('call: leaving:', errorText(err))).finally(() => { closed = true; if (!win.isDestroyed()) win.close(); });
   });
-  // A weak connection (settings.poorNetVideo): the first time Teams marks it Bad in this call, others' video goes off and
-  // a card says so, with a way back; once a call, whatever came of it, so video the user turned back on stays on.
+  // A weak connection (settings.poorNetVideo): the first time Teams marks it Poor or Bad in this call, or the network drops
+  // in it, others' video goes off and a card says so, with a way back; once a call, whatever came of it, so video the user
+  // turned back on stays on. Off by the user already: nothing to do.
   // 'busy' (a menu open) and the user's hands on the window (handsOff: a key, a click, the pointer) wait for the next look;
   // the first wait for the hands is logged, to tell it from Teams never marking Bad.
   let netDone = false, netBusy = false, netHeld = false;
   const net = setInterval(async () => {
     if (netDone || netBusy || !settings.poorNetVideo) return;
+    if (othersOff) { netDone = true; return; }
     netBusy = true;
     try {
-      if (!(await teamsCalls.callNetBad(page).catch(() => false)) || ended || win.isDestroyed()) return; // closed meanwhile
+      const dropped = netDropAt > since;
+      if ((!dropped && !(await teamsCalls.callNetBad(page).catch(() => false))) || ended || win.isDestroyed()) return; // closed meanwhile
       if (!teamsCalls.handsOff({ now: Date.now(), inputAt: Math.max(keyAt, clickAt, pointerAt), focused: win.isFocused(), minimized: win.isMinimized() })) {
         if (!netHeld) { netHeld = true; log('call: weak network: waiting, the call window is in use'); }
         return;
       }
-      const r = await teamsCalls.setIncomingVideo(page, 'off').catch(e => `failed: ${errorText(e)}`);
+      const r = await othersVideo(true, dropped ? 'the network dropped' : 'weak connection');
       if (r === 'busy') return;
       netDone = true;
-      log(`call: weak network: ${r}`);
       if (r === 'off') toast({ title: t('toast.poorNet'), message: t('toast.poorNetText'), long: true, actions: [{ label: t('toast.poorNetOn'),
-        run: () => { if (callPage === page) void teamsCalls.setIncomingVideo(page, 'on').then(r => log('call: video back:', r), e => log('call: video back:', errorText(e))); } }] });
+        run: () => { if (callPage === page) void othersVideo(false, 'the card'); } }] });
     } finally { netBusy = false; }
   }, 5000);
   // Where the page is, logged when it changes: on the call or away in a chat, and how it came back (teamsCalls.callPlace).
@@ -260,41 +389,71 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   // (2026-12-10, the daily left by the user, the last one in it: the window stood over its chat; why, "call screen …" says next time)
   // Looked at every 2 s, and 0.3 s and 1 s after each click in the window: after the user's "Leave" Teams shows the chat in
   // the call window at once, beside the same chat in the chats window, for up to 2 s (2026-12-11)
-  let away: boolean | undefined;
-  const look = () => void teamsCalls.callPlace(page).then(p => {
+  let away: boolean | undefined, placeSeen = '';
+  // where the page is, traced when it changes: its address, the call screen, the user's last press, Teams' call parts and
+  // what its main area shows
+  const whereNow = () => Promise.all([teamsCalls.callPlace(page), teamsCalls.pageArea(page).catch(() => '?')]).then(([p, area]) => {
+    const seen = `at ${p.at}, call screen ${p.ui || 'none'}, last press ${p.press || 'none'}, area ${area || 'none'}, parts ${p.tids || 'none'}`;
+    if (seen !== placeSeen) { placeSeen = seen; trace(`page: ${seen}`); }
+    return p;
+  });
+  const look = () => void whereNow().then(p => {
     if (ended) return;
     if (p.away !== away) log(`call: page ${p.away ? 'away from the call' : 'on the call'}: at ${p.at}, history ${p.hist}, pip ${p.pip}, hang-up in ${p.hangup || 'none'}; parts ${p.tids || 'none'}; last press ${p.press || 'none'}${p.away ? `; call screen ${p.ui || 'none'}, sound ${page.isCurrentlyAudible()}` : ''}`);
     away = p.away;
     if (teamsCalls.leftByHangup(p)) { log(`call: over, left with Teams' hang-up, ${Date.now() - clickAt} ms after the click`); endCall(); }
+    else if (teamsCalls.leftToSettings(p)) { log('call: over, Teams went to its settings'); endCall(); }
   }, () => {});
   const place = setInterval(look, 2000);
-  page.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseUp' && !ended) { setTimeout(look, 300); setTimeout(look, 1000); } });
+  const looked = (_e: Electron.Event, m: Electron.MouseInputEvent) => { if (m.type === 'mouseUp' && !ended) { setTimeout(look, 300); setTimeout(look, 1000); } };
+  page.on('before-mouse-event', looked);
   win.on('closed', () => {
     clearInterval(net); clearInterval(place);
-    if (callWin === win) { callWin = null; callPage = null; shareKnown = []; log('call: window closed'); }
+    if (callWin === win) { callWin = null; callPage = null; shareKnown = []; othersOff = false; plaque = null; log('call: window closed'); refreshTray(); }
     callEnded = Date.now();
     callKeys(); clearTimeout(keyShown); // callWin is gone: the keys are let go
     miniWin?.close();
     teams.readDataIn(null); // its page goes: the data is read in the chats page again
     teamsWin.off('show', opened);
+    setTimeout(() => { teamsWin.off('show', mainShow); teamsWin.off('hide', mainHide); }, 5000); // the main window's coming back traced too
+    if (adopted) return; // its page is the chats page again (takeBack)
     void chatsBack().catch(e => log('call: chats page:', errorText(e))); // what came during the call comes now
     if (reopen && !teamsWin.isVisible()) showTeams(); // open before the call: back, Teams loading in it
   });
   // as Teams' own: out of screenshots and of a shared screen, a red dot on the taskbar button, the compact view while minimized
   win.setContentProtection(true);
-  void readShare().catch(e => log('share: list:', errorText(e))); // ready for Teams' Share button: the picker opens at once
   callKeys();
   win.setOverlayIcon(CALL_DOT, t('call.on'));
   win.on('minimize', showMini);
   win.on('restore', () => miniWin?.close());
-  win.show();
-  newTeamsPage();
-  teams.readDataIn(page); // the call page is the one the store was reading: its cards come from it (watcher.ts callTick)
-  chatsAway(left);
+  // the page to the call window, a fresh one for the chats; in one go, so nothing loads into the call page meanwhile
+  const handOver = () => {
+    movePage();
+    newTeamsPage();
+    teams.readDataIn(page); // the call page is the one the store was reading: its cards come from it (watcher.ts callTick)
+    chatsAway(left);
+  };
   // One Teams in a call: the chats page waits for a need (pageLoad.ts chatsBack), and the main window goes, so Windows has
-  // nothing to hand the focus to (2026-12-15: minimizing the call window gave it the focus, and the second Teams loaded)
-  if (mainShown) teamsWin.hide();
-  teamsWin.on('show', opened);
+  // nothing to hand the focus to (2026-12-15: minimizing the call window gave it the focus, and the second Teams loaded).
+  // It goes once the call window is up, so the screen never shows a gap between them.
+  const mainGoes = () => { if (mainShown) teamsWin.hide(); teamsWin.on('show', opened); };
+  if (opening === 'tray') await playMotion('tray', true, toRect(trayBounds()!), toRect(win.getContentBounds()), { hide: handOver, show: () => { win.show(); mainGoes(); } });
+  else if (opening === 'button' && button) await playMotion('button', true, toRect(button), toRect(win.getContentBounds()), { hide: handOver, show: () => { win.show(); mainGoes(); } });
+  else {
+    if (mainShown) noTransitions(teamsWin);
+    await handOver();
+    trace('chats page made');
+    if (maximized) win.maximize(); else win.show();
+    mainGoes();
+    if (mainShown) setTimeout(() => noTransitions(teamsWin, false), 200);
+  }
+  // The share list, ready for Teams' Share button so its picker opens at once: read 3 s after the window is up, as Electron
+  // reads it on the main thread, everything else waiting 0.8–2.5 s (2026-12-15: read before, the call window came 2.9 s late)
+  setTimeout(() => {
+    if (callWin !== win) return;
+    const t0 = Date.now();
+    void readShare().then(s => trace(`share list: ${s.length} sources, ${Date.now() - t0} ms`), e => log('share: list:', errorText(e)));
+  }, 3000);
   // opened early: no call in 30 s, none came (taken on another device, or the join failed): the window goes
   if (early) setTimeout(() => {
     if (callWin !== win || ended) return;
@@ -343,7 +502,7 @@ function showMini() {
   let first = true;
   const look = () => void teamsCalls.callView(page).then(v => {
     if (first) { first = false; log(`call: compact view: speaker ${v.speaker ? 'found' : 'none'}, people ${v.people.length}, count ${v.count}; ${v.probe}`); }
-    if (!win.isDestroyed()) win.webContents.send('mini', { ...v, probe: undefined, title: title(), since: callSince, folded: state.miniMode === 'bar', tucked: miniTucked });
+    if (!win.isDestroyed()) win.webContents.send('mini', { ...v, probe: undefined, title: title(), since: callSince, folded: state.miniMode === 'bar', tucked: miniTucked, others: othersOff });
   }, () => {});
   miniLook = look;
   win.webContents.on('did-finish-load', look);
@@ -496,6 +655,7 @@ handle('mini:act', logged('compact view', async (e, what: string) => {
   if (!miniWin || e.sender !== miniWin.webContents || !callWin || !callPage) return;
   if (what === 'fold' || what === 'unfold') { state.miniMode = what === 'fold' ? 'bar' : ''; return saveState(); } // the page folds itself
   if (what === 'leave') return callWin.close(); // as closing the call window: Teams' "Leave", then the page goes
+  if (what === 'others') return void othersVideo(!othersOff, 'the compact view');
   if (what === 'back') { // the tab of the view tucked at an edge: back where it was dropped
     if (miniTucked && miniBefore) miniWin.setBounds(miniBefore);
     miniTucked = '';

@@ -39,7 +39,8 @@ export const within = <T>(p: Promise<T>, ms: number, what: string) => new Promis
 
 // The driver's primitives (run, cdp, click, press, waitFor, exists…) are exported for the teams*.ts files only.
 let wc: WebContents;
-export const cdp = (method: string, params: object = {}) => within(wc.debugger.sendCommand(method, params), 20_000, method);
+// page: another page than the main one (a ring in the call window: teamsCalls.ringClick)
+export const cdp = (method: string, params: object = {}, page = wc) => within(page.debugger.sendCommand(method, params), 20_000, method);
 
 export function attach(contents: WebContents) {
   wc = contents;
@@ -77,8 +78,8 @@ export const pageHidden = (hidden: boolean): Promise<boolean> => (telling = tell
 // Runs fn inside the page. fn is serialized: it must not use anything from this module and must return plain data.
 // A page that never loaded anything waits for a load to run a script, for ever: the fresh page a call leaves behind (popOutCall)
 // loads in its turn in the app's queue, so a task already in it would wait for itself. There it fails at once.
-export const run = (fn: (arg: any) => unknown, arg: unknown = null): Promise<any> => !wc.getURL() ? Promise.reject(fail(503, 'Teams page not loaded yet'))
-  : within(wc.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true), 30_000, 'a script');
+export const run = (fn: (arg: any) => unknown, arg: unknown = null, page = wc): Promise<any> => !page.getURL() ? Promise.reject(fail(503, 'Teams page not loaded yet'))
+  : within(page.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true), 30_000, 'a script');
 // The page Teams' local data is read in when it is not the main one: the call window's during a call (calls.ts), while the
 // chats page waits unloaded; null: the main page. A page gone counts as none.
 let dataWc: WebContents | null = null;
@@ -137,25 +138,26 @@ export async function showChats(stop?: () => boolean) {
 // does not), before the command returns (seen 2026-12-01). Counted, not timed: a user's click meanwhile is one press more.
 let ownPresses = 0;
 export const ownPress = () => ownPresses > 0 && (ownPresses--, true);
+export let ownPressAt = 0; // Soroka's last press, for the log of who changed the chat in sight (pageLoad.ts connect)
 // Real mouse click in the middle of the index-th match (negative index counts from the end). stop: the user went on meanwhile,
 // asked right before the press: a page just back from the page file answers in seconds, and the user's own click comes first.
-export async function click(sel: string, index = 0, stop?: () => boolean) {
+export async function click(sel: string, index = 0, stop?: () => boolean, page = wc) {
   const at = await run(({ sel, index }) => {
     const e = [...document.querySelectorAll(sel)].at(index);
     if (!e) return null;
     e.scrollIntoView({ block: 'center' });
     const r = e.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  }, { sel, index });
+  }, { sel, index }, page);
   if (!at) throw fail(404, `not found: ${sel}`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     const press = type === 'mousePressed';
     if (press) {
       if (stop?.()) throw fail(409, 'the user went on');
-      await run(() => { (globalThis as any).__tbOwnPress = Date.now(); }); // the page's header listener lets it by (teamsUi watchUi)
-      ownPresses++;
+      await run(() => { (globalThis as any).__tbOwnPress = Date.now(); }, null, page); // the page's header listener lets it by (teamsUi watchUi)
+      ownPresses++; ownPressAt = Date.now();
     }
-    try { await cdp('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 }); }
+    try { await cdp('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 }, page); }
     finally { if (press) ownPresses = 0; } // reported by now; one never reported must not take the user's next click
   }
 }
@@ -215,6 +217,9 @@ export async function bind(name: string, fn: (payload: string) => void) {
   await cdp('Runtime.addBinding', { name });
 }
 const BINDING = 'tbChatsChanged', SHOWN = 'tbChatShown';
+// told of each chat (or Teams' settings) that comes into sight, for the log after a load (pageLoad.ts connect)
+let shownHook: ((what: string) => void) | null = null;
+export const onChatShown = (fn: typeof shownHook) => { shownHook = fn; };
 // The channel open in the page, told as it changes: its id ("19:…@thread.tacv2"), '?' for a channel's header in sight but no
 // id found, '' for none. The id is the channels list's selected item's (Teams' data-sid "channel-shown-<id>", "shown" there
 // meaning listed, not open). ponytail: read from Teams' code only (2026-12-16); the log says whether it is found (noteChannel).
@@ -226,9 +231,11 @@ export const onChannelShown = (fn: typeof channelHook) => { channelHook = fn; };
 export async function watchChats(onChange: () => void) {
   await bind(BINDING, () => onChange());
   await bind(CHANNEL, id => { channelInSight = id; channelHook?.(id); });
-  // another chat in sight: where the user is gets read again (leftOff), for a call to go back to (leftBefore)
-  await bind(SHOWN, () => void leftOff().catch(() => {}));
-  await run(([name, shown, h, chanName, [chanTitle, chanItem]]) => {
+  // another chat in sight: where the user is gets read again (leftOff), for a call to go back to (leftBefore). Teams'
+  // settings in sight instead: no chat to go back to, Teams' own way back stands (2026-12-15: a test call, started from the
+  // settings, went back to the chat before them)
+  await bind(SHOWN, what => { shownHook?.(what); if (what !== 'settings') void leftOff().catch(() => {}); else if (!kept) lastLeft = undefined; });
+  await run(([name, shown, h, settings, chanName, [chanTitle, chanItem]]) => {
     const w = window as any;
     w.__tbWatch?.disconnect();
     const unread = () => [...document.querySelectorAll('[role="treeitem"][data-item-type="chat"]')]
@@ -243,11 +250,12 @@ export async function watchChats(onChange: () => void) {
         timer = 0;
         const now = unread(); if (now !== last) { last = now; w[name]?.(''); }
         const c = document.querySelector(h)?.id ?? ''; if (c && c !== chat) { chat = c; w[shown]?.(''); }
+        else if (!c && chat && document.querySelector(settings)) { chat = ''; w[shown]?.('settings'); }
         const ch = openChannel(); if (ch !== channel) { channel = ch; w[chanName]?.(ch); }
       }, 500);
     });
     w.__tbWatch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-labelledby'] });
-  }, [BINDING, SHOWN, HEADER, CHANNEL, CHANNEL_SEL]);
+  }, [BINDING, SHOWN, HEADER, SETTINGS, CHANNEL, CHANNEL_SEL]);
 }
 
 // Teams' own parts, never the inside of a message: a card or formatted text in a message might carry an id or a data-tid
@@ -434,6 +442,8 @@ export async function openActivity(id: string) {
   await click(item);
 }
 const HEADER = `[id^="chat-header-"]${OUT}`;
+// Teams' settings page: its list of sections, or the devices section a test call goes back to
+export const SETTINGS = '[data-tid="settings-list"], [data-tid="AudioSettings"]';
 export const currentChatId =(): Promise<string | undefined> => run(h => document.querySelector(h)?.id.replace('chat-header-', ''), HEADER);
 const header = ([h, id]: string[]) => [...document.querySelectorAll(h)].some(e => e.id === `chat-header-${id}`);
 export const isOpen = (c: ChatRef): Promise<boolean> => run(header, [HEADER, c.id]);

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { handsOff, leftByHangup, endLook, joins, earlyWindow } from '../src/teamsCalls';
+import { handsOff, leftByHangup, leftToSettings, endLook, joins, earlyWindow } from '../src/teamsCalls';
 import { missedCalls } from '../src/storeMap';
 import type { StoreCall } from '../src/storePage';
 
@@ -52,7 +52,7 @@ test('two missed calls from one person: one card with both times; Teams\' seven-
 // The user's own "Leave" in Teams' call bar, and Teams on the chat after it: the call is over for them, whatever Teams still
 // keeps in the page (2026-12-10: the daily left by the user, the last one in it; the call window stood over its chat)
 test('the user left with Teams\' hang-up', () => {
-  const place = { away: true, at: '/', hist: 6, pip: false, hangup: '', tids: '', press: 'hangup-button < ubar-horizontal-end < ubar-toolbar-wrapper', ui: '' };
+  const place = { away: true, at: '/', hist: 6, pip: false, hangup: '', tids: '', press: 'hangup-button < ubar-horizontal-end < ubar-toolbar-wrapper', ui: '', settings: false };
   expect(leftByHangup(place)).toBe(true);
   expect(leftByHangup({ ...place, away: false, ui: 'hangup-button < ubar-horizontal-end' })).toBe(false); // still on the call screen
   expect(leftByHangup({ ...place, away: false })).toBe(true); // Teams' own end screen after a meeting, no chat (2026-12-15)
@@ -60,6 +60,14 @@ test('the user left with Teams\' hang-up', () => {
   expect(leftByHangup({ ...place, away: false, press: 'hangup-main-btn < ubar-horizontal-end < ubar-toolbar-wrapper' })).toBe(true); // a meeting's Leave (2026-12-15)
   expect(leftByHangup({ ...place, press: 'chat-list-item < chat-list' })).toBe(false); // gone to a chat by another way: the plate
   expect(leftByHangup({ ...place, press: '' })).toBe(false);
+});
+// A test call starts from Teams' settings, and Teams goes back there once it ends: the call is over (2026-12-15: the window
+// stood 10 s over the settings)
+test('Teams went to its settings after the call', () => {
+  const place = { away: false, at: '/', hist: 6, pip: false, hangup: '', tids: '', press: '', ui: '', settings: true };
+  expect(leftToSettings(place)).toBe(true);
+  expect(leftToSettings({ ...place, ui: 'hangup-button < ubar-horizontal-end' })).toBe(false); // a call's own device settings, in the call
+  expect(leftToSettings({ ...place, settings: false })).toBe(false);
 });
 
 // A look at the call window's page once its call screen went: Teams' call screen back, the call goes on; only sound, looked

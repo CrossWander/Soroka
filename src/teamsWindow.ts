@@ -71,7 +71,11 @@ export function newTeamsPage() {
   const main = () => page === teamsPage; // the page gone to a call window keeps these handlers: they must not act for it
   page.on('before-input-event', (e, i) => { if (main()) { if (i.type === 'keyDown') touchedAt = Date.now(); hotkey(e, i); } });
   page.on('before-mouse-event', (_e, m) => {
-    if (main() && m.type === 'mouseDown' && !teams.ownPress()) touchedAt = Date.now();
+    if (main() && m.type === 'mouseDown' && !teams.ownPress()) {
+      touchedAt = Date.now();
+      const c = teamsWin.getContentBounds(), v = view.getBounds();
+      pressAt = { x: c.x + v.x + m.x, y: c.y + v.y + m.y, at: touchedAt };
+    }
     else if (main() && m.type === 'mouseWheel') wheelAt = Date.now();
   });
   // its window.open: session.ts openWindow, set for every page (web-contents-created)
@@ -101,12 +105,24 @@ export function newTeamsPage() {
   });
   teams.attach(page);
 }
+// After a call, its page comes back as the main window's (calls.ts takeBack) in place of the unloaded one newTeamsPage left:
+// no load, the same Teams. The handlers newTeamsPage gave it act again, as it is the main page once more (main()).
+export function adoptTeamsPage(view: WebContentsView) {
+  teamsWin.contentView.removeChildView(teamsView);
+  teamsPage.close();
+  teamsWin.contentView.addChildView(view, 0); // under the settings, if they are open
+  teamsView = view; teamsPage = view.webContents;
+  layout();
+  teams.attach(teamsPage);
+}
 const onWatch = () => ({ picture: pickPicture(), title: t('teams.pickTitle'), line: t('teams.pickLine') });
 // The chat in the user's sight when a call took the page, and where in it; what a card opens with the window instead.
 let leftChat: teams.LeftOff | undefined, opening: (() => Promise<unknown>) | undefined;
 // The user's last click or key in the Teams page, and when they last brought the window back: a chat they picked or a text
 // they started since then stays, Soroka's way back waits in the queue and comes too late for it.
 export let touchedAt = 0, cameAt = 0, wheelAt = 0; // wheelAt: a scroll in the page, for the network's catch-up (catchUp)
+// the user's last press in the main window's Teams, on screen: a call started there comes out of it (calls.ts pressedButton)
+export let pressAt: { x: number; y: number; at: number } | null = null;
 // One click on the tray icon: the Teams window, as in the Teams app.
 export function showTeams() {
   cameAt = Date.now();
@@ -221,6 +237,8 @@ export async function readHistory(c: Pick<teams.Chat, 'id' | 'title'>, n: number
 }
 // The chat a call came over (pageLoad.ts chatsAway), unless the window kept one already (hidden: its 'hide')
 export const rememberLeft = (l: teams.LeftOff | undefined) => { leftChat ??= l; };
+// a load in sight (pageLoad.ts connect): no way back, the chat is the user's pick or Teams' own last one; true if one was kept
+export const forgetLeft = () => { const had = !!leftChat; leftChat = undefined; return had; };
 // After a load (pageLoad.ts connect), with what it took when it started: keep, the chat in sight then; since, its start.
 // first: the launch's load
 export async function backAfterLoad(keep: string | undefined, since: number, first: boolean) {

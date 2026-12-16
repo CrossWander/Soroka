@@ -77,21 +77,22 @@ The second Teams during calls is the one large cost.
 - **Log.** Once per call: `call watch: N chats from the call page`, or why not.
 - **Main window.** It hides when the call takes its page, so Windows has nothing to hand the focus to.
   - If it was open before the call, it comes back at the call's end, unless the user opened it during the call: their choice stands.
-  - While Teams loads in it again (12–25 s), it shows its picture from before the call, dimmed a little, and the live Teams takes over once loaded. This is the user's choice, 2026-12-15: as iOS returning to an app.
-  - If it was closed, it stays in the tray, and the chats load at the call's end.
+  - The Teams page that held the call goes back into it and opens the chat from before the call: no reload, no picture (the user's choice after the live look, 2026-12-15). Its cost: the page keeps what the call left in memory until its usual reload.
+  - If it was closed, it stays in the tray, and the same page goes back into it unseen.
+  - If the chats page was loaded during the call (the user opened the main window), the call's page closes as before.
   - The user's call 2026-12-15, with the motion below. A blank window left behind the call was the other way, and it needed a click to load: a page that never loaded has no renderer and gets no input (checked that day).
 
 ## Motion (the user's choice, 2026-12-15, from a demo)
 
 Windows' own open animation of the call window stood out. Windows' transitions go off for that window, and Soroka plays its own motion on a transparent click-through overlay, picked in the settings:
 
-- **«Из главного окна»** (the default, the user's pick, variant A): the call glides from the main window's place to its own, 0.3 s. The main window closed: out of the button, below.
+- **«На месте главного окна»** (the default): the call window takes the main window's place, with no motion; after the call the main window takes it back, with the same Teams page. The user's pick after the live look, 2026-12-15: variant A, a picture gliding, showed the call in the main window for ~2 s, then the main window changing behind it, then Teams laying the call out again. The main window closed: out of the button, below.
 - **«Из кнопки, как в iOS»**: out of the button pressed (the meeting card's «Присоединиться», or the click in Teams), on a calm spring, ~0.45 s.
 - **«Из значка в трее, как в macOS»**: out of the tray icon and back into it, 0.35 s.
 - **«Без анимации»**: also whenever Windows' animations are off.
 
 Closing:
-- When the main window comes back, the call glides back to its place.
+- When the main window comes back, it takes its place back at once, with the same Teams page: no reload, the chat from before.
 - Otherwise the call window fades in 0.15 s.
 - With the tray motion, it goes back into the icon. The demo's other variants (sheet, Dynamic Island, genie, Stage Manager) were turned down: on Windows they tie to nothing, and the genie needs a picture of the window before it shows.
 

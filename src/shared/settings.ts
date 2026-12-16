@@ -102,6 +102,9 @@ export const SCHEMA = {
     { days: WEEKDAYS, from: '13:00', to: '14:00', status: '' }, { days: WEEKDAYS, from: '19:00', to: '09:00', status: '' }] as StatusWindow[] },
   // a weak connection in a call: others' video off, once a call (calls.ts popOutCall)
   poorNetVideo: on(true, { name: 'set.poorNetVideo', note: 'set.poorNetVideoNote' }),
+  // how the call window comes and goes (calls.ts popOutCall, callMotion.ts): in the main window's place, out of the button
+  // the call started from, out of the tray icon, or at once
+  callMotion: choice(keys('set.callMotion.', ['main', 'button', 'tray', 'off'] as const), 'main', { name: 'set.callMotion', note: 'set.callMotionNote' }),
   // a card a minute before a recurring meeting the user joined in 4 weeks (calls.ts meetingLook)
   meetingCard: on(true, { name: 'set.meetingCard', note: 'set.meetingCardNote' }),
   // the microphone and the camera of a call from any program (calls.ts callKeys; set in Keys.vue, CallKey.vue)

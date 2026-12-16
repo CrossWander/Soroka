@@ -5,7 +5,7 @@
 // { isRemoteNsi, networkStrength: Good 0 | Poor 1 | Bad 2 }, a worse level held back 10 s; a company without the indicator
 // gets the receive-side alert "ufd_NetworkRecvCatastrophic…" instead. The switch: View → «Другие видео», which flips.
 
-// Bad on the user's own indicator, or the receive-side alert
+// Poor or Bad on the user's own indicator (Poor too since 2026-12-16: a call lagged, Teams never said Bad), or the receive-side alert
 export const netBad = (): boolean => {
   const props = (e: Element, has: string): Record<string, unknown> | null => {
     const key = Object.keys(e).find(k => k.startsWith('__reactFiber$'));
@@ -13,7 +13,7 @@ export const netBad = (): boolean => {
     for (let i = 0; f && i < 20; i++, f = f.return) { const p = f.memoizedProps; if (p && typeof p === 'object' && has in p) return p; }
     return null;
   };
-  return [...document.querySelectorAll('[data-testid="local-nsi"]')].some(e => { const p = props(e, 'networkStrength'); return !!p && !p.isRemoteNsi && p.networkStrength === 2; })
+  return [...document.querySelectorAll('[data-testid="local-nsi"]')].some(e => { const p = props(e, 'networkStrength'); return !!p && !p.isRemoteNsi && (p.networkStrength === 1 || p.networkStrength === 2); })
     || !!document.querySelector('[data-tid^="ufd_NetworkRecvCatastrophic"]');
 };
 

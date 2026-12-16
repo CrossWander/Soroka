@@ -40,6 +40,8 @@ const who = computed(() => view.value ? view.value.speaker || view.value.title :
 const avatar = computed(() => view.value ? initials(who.value) || '📞' : '');
 // mic and camera: null is not known, drawn as on
 const state = (b: typeof toggles[number]) => b === 'hand' ? { on: view.value?.hand === true } : { off: view.value?.[b] === false };
+// others' video (main calls.ts othersVideo): on, the button turns it off; off, red with a slash, it brings it back
+const othersTip = computed(() => t(view.value?.others ? 'others.back' : 'others.off'));
 
 watch([view, folded], fit, { flush: 'post' });
 onMounted(() => {
@@ -53,6 +55,7 @@ onMounted(() => {
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.75" width="6" height="11.5" rx="3"/><path d="M5.75 11.25a6.25 6.25 0 0 0 12.5 0M12 17.5v3.75"/></symbol>
     <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.75" y="6.25" width="13" height="11.5" rx="2.5"/><path d="M15.75 10.25l4.4-2.6a.7.7 0 0 1 1.1.6v7.5a.7.7 0 0 1-1.1.6l-4.4-2.6"/></symbol>
     <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V6.5a1.25 1.25 0 0 1 2.5 0V12M10.5 11.5V4.75a1.25 1.25 0 0 1 2.5 0v6.75M13 11.5V5.75a1.25 1.25 0 0 1 2.5 0v6.75M15.5 12.5V8.75a1.25 1.25 0 0 1 2.5 0V14a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.9-2.6L3.9 15.3a1.3 1.3 0 0 1 2-1.6L8 16"/></symbol>
+    <symbol id="i-others" viewBox="0 0 24 24"><rect x="2.75" y="4.75" width="18.5" height="14.5" rx="2.5"/><circle cx="12" cy="10.25" r="2.5"/><path d="M7.25 17.25c.9-1.9 2.6-2.9 4.75-2.9s3.85 1 4.75 2.9"/></symbol>
     <symbol id="i-people" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.75"/><path d="M4.75 20.25c0-3.4 3.2-5.75 7.25-5.75s7.25 2.35 7.25 5.75"/></symbol>
     <symbol id="i-end" viewBox="0 0 24 24"><path d="M2.6 13.1c5.2-5 13.6-5 18.8 0 .5.5.5 1.2.1 1.7l-1.6 1.9c-.4.5-1.1.6-1.6.3l-2.6-1.4c-.4-.2-.6-.7-.6-1.1v-1.8a11.6 11.6 0 0 0-5.8 0v1.8c0 .5-.2.9-.6 1.1l-2.6 1.4c-.5.3-1.2.2-1.6-.3l-1.6-1.9c-.4-.5-.4-1.2.1-1.7z"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M10 4.75H6.75a2 2 0 0 0-2 2v10.5a2 2 0 0 0 2 2h10.5a2 2 0 0 0 2-2V14M14 4.75h5.25V10M19.25 4.75L12 12"/></symbol>
@@ -72,7 +75,9 @@ onMounted(() => {
           <svg class="i"><use :href="`#i-${b}`"/><path v-if="b !== 'hand'" class="slash" d="M3.5 3.5l17 17"/></svg>
         </button>
         <button :title="t('mini.people')" :aria-label="t('mini.people')" @click="act('roster')"><svg class="i"><use href="#i-people"/></svg><span>{{ view?.count || '' }}</span></button>
-        <button class="leave" @click="act('leave')"><svg class="i f"><use href="#i-end"/></svg><span>{{ t('mini.leave') }}</span></button>
+        <button data-act="others" :class="{ off: view?.others }" :title="othersTip" :aria-label="othersTip" @click="act('others')"><svg class="i"><use href="#i-others"/><path class="slash" d="M3.5 3.5l17 17"/></svg></button>
+        <!-- without its word since others' video came into the row: six do not fit with it -->
+        <button class="leave" :title="t('mini.leave')" :aria-label="t('mini.leave')" @click="act('leave')"><svg class="i f"><use href="#i-end"/></svg></button>
       </div>
       <!-- last in the card: the page lists its drag areas in this order, each part of the card a drag area of its own, and a
            later one covers an earlier no-drag button. First, the head's drag area took these two but for a sliver (2026-11-26) -->
@@ -86,6 +91,7 @@ onMounted(() => {
       <button v-for="b in toggles" :key="b" :class="state(b)" :title="t(`mini.${b}`)" :aria-label="t(`mini.${b}`)" @click="act(b)">
         <svg class="i"><use :href="`#i-${b}`"/><path v-if="b !== 'hand'" class="slash" d="M3.5 3.5l17 17"/></svg>
       </button>
+      <button data-act="others" :class="{ off: view?.others }" :title="othersTip" :aria-label="othersTip" @click="act('others')"><svg class="i"><use href="#i-others"/><path class="slash" d="M3.5 3.5l17 17"/></svg></button>
       <button class="end" :title="t('mini.leave')" :aria-label="t('mini.leave')" @click="act('leave')"><svg class="i f"><use href="#i-end"/></svg></button>
       <button class="unfold" :title="t('mini.unfold')" :aria-label="t('mini.unfold')" @click="act('unfold')"><svg class="i"><use href="#i-unfold"/></svg></button>
     </div>

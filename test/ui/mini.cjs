@@ -5,7 +5,7 @@ const { run } = require('./lib.cjs');
 
 run('dist/ui/mini/index.html', `!!document.querySelector('button')`, ({ T, sleep, js, load, called, emit, check }) => {
 const SINCE = 1_800_000_000_000;
-const view = (over = {}) => ({ mic: true, video: true, hand: false, count: 3, speaker: '', people: [], title: 'Планування спринту', since: SINCE, folded: false, tucked: '', ...over });
+const view = (over = {}) => ({ mic: true, video: true, hand: false, count: 3, speaker: '', people: [], title: 'Планування спринту', since: SINCE, folded: false, tucked: '', others: false, ...over });
 // `s` seconds into the call, then the call as main sends it (the first one sets the clock's start and whether it is folded)
 const send = async (over, s = 754) => { await js(`Date.now = () => ${SINCE + s * 1000}; 0`); await emit('mini', view(over)); await sleep(100); };
 // a button on screen, by its title or its text
@@ -76,22 +76,34 @@ return {
     check('toggles: mic and camera off with a slash, hand on, null as on, the count on «People»',
       JSON.stringify(off) === '[[true,false,true],[true,false,true],[false,true,null],"3"]' && JSON.stringify(on) === '[[false,false,false],[false,false,false],[false,false,null],""]', JSON.stringify({ off, on }));
   },
+  async others() { // others' video: on, its button offers to turn it off; off, red with a slash, it offers it back
+    await load();
+    const look = () => js(`(() => { const b = [...document.querySelectorAll('.btns button')].find(b => b.dataset.act === 'others');
+      return [b.title, b.getAttribute('aria-label') === b.title, b.classList.contains('off'), getComputedStyle(b.querySelector('.slash')).display !== 'none']; })()`);
+    await send({ others: false });
+    const on = await look();
+    await send({ others: true });
+    const off = await look();
+    check('others: the button\'s title by the state, off red with a slash',
+      JSON.stringify(on) === JSON.stringify([T('others.off'), true, false, false]) && JSON.stringify(off) === JSON.stringify([T('others.back'), true, true, true]), JSON.stringify({ on, off }));
+  },
   async barToggles() { // the folded bar shows the same
     await load();
-    await send({ mic: false, hand: true, folded: true });
+    await send({ mic: false, hand: true, folded: true, others: true });
     const got = await js(`(() => { const f = label => [...document.querySelectorAll('.bar button')].find(b => b.title === label);
-      return [f(${JSON.stringify(T('mini.mic'))}).classList.contains('off'), f(${JSON.stringify(T('mini.video'))}).classList.contains('off'), f(${JSON.stringify(T('mini.hand'))}).classList.contains('on')]; })()`);
-    check('barToggles: the bar\'s mic off, camera not, hand on', JSON.stringify(got) === '[true,false,true]', JSON.stringify(got));
+      return [f(${JSON.stringify(T('mini.mic'))}).classList.contains('off'), f(${JSON.stringify(T('mini.video'))}).classList.contains('off'), f(${JSON.stringify(T('mini.hand'))}).classList.contains('on'),
+        f(${JSON.stringify(T('others.back'))}).classList.contains('off')]; })()`);
+    check('barToggles: the bar\'s mic off, camera not, hand on, others\' video off', JSON.stringify(got) === '[true,false,true,true]', JSON.stringify(got));
   },
   async acts() {
     await load();
     await send({});
-    for (const label of [T('mini.mic'), T('mini.video'), T('mini.hand'), T('mini.people'), T('mini.leave'), T('mini.expand'), T('mini.fold')]) await press(label);
+    for (const label of [T('mini.mic'), T('mini.video'), T('mini.hand'), T('mini.people'), T('others.off'), T('mini.leave'), T('mini.expand'), T('mini.fold')]) await press(label);
     await sleep(100);
-    for (const label of [T('mini.mic'), T('mini.video'), T('mini.hand'), T('mini.leave'), T('mini.unfold')]) await press(label);
+    for (const label of [T('mini.mic'), T('mini.video'), T('mini.hand'), T('others.off'), T('mini.leave'), T('mini.unfold')]) await press(label);
     await sleep(100);
     const got = (await called('mini:act')).map(a => a[0]).join();
-    check('acts: every button of the card and of the bar asks main for its action', got === 'mic,video,hand,roster,leave,expand,fold,mic,video,hand,leave,unfold', got);
+    check('acts: every button of the card and of the bar asks main for its action', got === 'mic,video,hand,roster,others,leave,expand,fold,mic,video,hand,others,leave,unfold', got);
   },
   async fold() {
     await load();

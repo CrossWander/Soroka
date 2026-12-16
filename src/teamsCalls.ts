@@ -1,6 +1,6 @@
 // Calls in Teams' page: the ringing toast and its buttons, joining a meeting, a call going on, the call window's compact view.
 import type { WebContents } from 'electron';
-import { run, bind, click, exists, within, chatList, openChat, openAt, OUT, MSG, dropVeil } from './teams';
+import { run, bind, click, exists, within, sleep, chatList, openChat, openAt, OUT, MSG, SETTINGS, dropVeil } from './teams';
 import { netBad, incomingVideo } from './netPage';
 
 // ---------- calls: an incoming call, or a meeting that started, as Teams shows it in its page ----------
@@ -66,11 +66,12 @@ export async function watchRings(onChange: (ring: Ring | null) => void) {
 }
 // A button of the ringing toast, by its number in Ring.buttons: a real click, so the veil of a summary reading goes first.
 // Teams' toasts are hidden (teamsUi UI_CSS): shown for the press, and left shown if it fails, for the user's own click.
-export async function ringClick(i: number) {
+// page: the call window's during a call, where a second call rings (the chats page waits unloaded then)
+export async function ringClick(i: number, page?: WebContents) {
   await dropVeil();
-  await run(() => document.documentElement.setAttribute('data-tb-press', ''));
-  await click(`[data-tb-ring="${i}"]${OUT}`); // a message could carry one too
-  await run(() => document.documentElement.removeAttribute('data-tb-press'));
+  await run(() => document.documentElement.setAttribute('data-tb-press', ''), null, page);
+  await click(`[data-tb-ring="${i}"]${OUT}`, 0, undefined, page); // a message could carry one too
+  await run(() => document.documentElement.removeAttribute('data-tb-press'), null, page);
 }
 
 // "Join" after Teams' own meeting toast is gone: the meeting chat named in the toast, and its Join button.
@@ -128,6 +129,17 @@ const CALL_SEL = { mic: `#microphone-button${OUT}`, video: `#video-button${OUT}`
   roster: `#roster-button${OUT}`, msg: MSG };
 const runOn = (page: WebContents, fn: (arg: any) => unknown, arg: unknown): Promise<any> =>
   within(page.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true), 5_000, 'a script in the call window');
+// Leaving a call in its window (calls.ts leave): Teams' own Leave, seen in a live call, so the others see it at once; then,
+// wait: the call gone from the page, 2 s at most (Teams drops its screen a moment later). false: the call still on there (a
+// Leave not found), or a page that stopped answering (a hung renderer, 5 s): the page goes with its window, not back.
+export async function hangUp(page: WebContents, wait: boolean) {
+  if (page.isDestroyed() || !(await runOn(page, sel => { (document.querySelector(sel) as HTMLElement | null)?.click(); return true; }, LEAVE).catch(() => false))) return false;
+  for (let i = 0; wait && i < 8; i++, await sleep(250)) {
+    const on = await runOn(page, sel => !!document.querySelector(sel), CALL_UI).catch(() => null);
+    if (on !== true) return on === false;
+  }
+  return false;
+}
 export const callView = (page: WebContents): Promise<CallView> => runOn(page, sel => {
   const seen = (e: Element | null) => e && e.getClientRects().length ? e : null;
   const label = (e: Element | null) => (e?.getAttribute('aria-label') ?? '').trim();
@@ -175,22 +187,31 @@ export const callNetBad = (page: WebContents): Promise<boolean> => runOn(page, n
 // Where the call window's page is: on the call, or away in a chat (a Teams toast clicked there took it, the call shrank into
 // a small plate: 2026-12-08). For the log, to learn Teams' way back before Soroka takes it: what holds the hang-up button,
 // Teams' parts named like a call's, the address without its query, what the user last pressed (data-tid or id, up 6), and
-// what of the call's screen is still in the page (CALL_UI: what keeps the call window open once its call is over).
-export type CallPlace = { away: boolean; at: string; hist: number; pip: boolean; hangup: string; tids: string; press: string; ui: string };
-export const callPlace = (page: WebContents): Promise<CallPlace> => runOn(page, ([hangup, ui]) => {
-  const w = window as any, tag = (e: Element) => e.getAttribute('data-tid') || e.id;
+// what of the call's screen is still in the page (CALL_UI: what keeps the call window open once its call is over), and
+// whether Teams' settings are up (leftToSettings).
+export type CallPlace = { away: boolean; at: string; hist: number; pip: boolean; hangup: string; tids: string; press: string; ui: string; settings: boolean };
+export const callPlace = (page: WebContents): Promise<CallPlace> => runOn(page, ([hangup, ui, settings]) => {
+  // a person's tile is named by their address: it goes to the log as (person), a chat's or a meeting's id stays
+  const w = window as any, tag = (e: Element) => (e.getAttribute('data-tid') || e.id).replace(/[\w.+-]+@(?!unq\.gbl\.spaces|thread\.)[\w-]+(?:\.[\w-]+)+/g, '(person)');
   const chain = (from: Element | null, n: number) => { const a: string[] = []; for (let e = from; e && a.length < n; e = e.parentElement) if (tag(e)) a.push(tag(e)); return a.join(' < '); };
   if (w.__tbPress === undefined) { w.__tbPress = ''; document.addEventListener('pointerdown', e => { w.__tbPress = chain(e.target as Element, 6); }, true); }
   const tids = new Set([...document.querySelectorAll('[data-tid]')].map(e => e.getAttribute('data-tid')!).filter(t => /monitor|pip|stage|return|resume|calling|meeting/i.test(t)));
   return { away: !!document.querySelector('[id^="chat-header-"]'), at: location.pathname + (location.hash.includes('=') ? '#…' : location.hash.split('?')[0].replace(/^(#\/(?:l\/[\w-]+|meet))\/.+/, '$1/…')), // a Teams link's ids name a meeting or a chat
     hist: history.length, pip: !!w.documentPictureInPicture?.window, hangup: chain(document.querySelector(hangup), 8), tids: [...tids].slice(0, 40).join(' '), press: w.__tbPress,
-    ui: chain(document.querySelector(ui), 3) };
-}, [HANGUP, CALL_UI]);
+    ui: chain(document.querySelector(ui), 3), settings: !!document.querySelector(settings) };
+}, [HANGUP, CALL_UI, SETTINGS]);
+// For the call trace (calls.ts): Teams' parts in its main area and any dialog over it, by data-tid, the first 8 — what Teams
+// shows once no call screen is left (its settings after a test call, 2026-12-15)
+export const pageArea = (page: WebContents): Promise<string> => runOn(page, () =>
+  [...new Set([...document.querySelectorAll('[data-tid="app-layout-area--main"] [data-tid], [role="dialog"][data-tid]')].map(e => e.getAttribute('data-tid')!.replace(/[\w.+-]+@(?!unq\.gbl\.spaces|thread\.)[\w-]+(?:\.[\w-]+)+/g, '(person)')))].slice(0, 8).join(' '), null);
 // The user's own "Leave" in Teams' call bar, and Teams on the chat after it: the call is over for them, whatever Teams still
 // keeps in the page (2026-12-10: the daily left by the user, the last one in it, the call window stood over its chat). Or
 // the call screen gone after it, with no chat: Teams' own end screen after a meeting (2026-12-15: the window stood 10 s)
 // Any of Teams' hang-up buttons, as HANGUP finds them: a meeting's is hangup-main-btn (2026-12-15: the window stood 10 s)
 export const leftByHangup = (p: CallPlace) => /hangup/i.test(p.press.split(' < ')[0]) && (p.away || !p.ui);
+// A test call starts from Teams' settings, and Teams goes back there once it ends, its call screen gone: over (2026-12-15:
+// the window stood 10 s over the settings, the first minute's wait)
+export const leftToSettings = (p: CallPlace) => p.settings && !p.ui;
 // A look at the call window's page once its call screen went (calls.ts endIfOver): the call screen back, the call goes on;
 // sound only, looked at again (Teams' end-of-call tone plays a moment after the call: the window stood, 2026-12-10, twice);
 // neither, the call is over
@@ -210,3 +231,49 @@ export const callBack = (page: WebContents): Promise<boolean> => runOn(page, sel
 export const handsOff = ({ now, inputAt, focused, minimized }: { now: number; inputAt: number; focused: boolean; minimized: boolean }) =>
   (!focused || minimized) && now - inputAt > 15_000;
 export const setIncomingVideo = (page: WebContents, want: 'off' | 'on'): Promise<'off' | 'on' | 'already' | 'missing' | 'busy'> => runOn(page, incomingVideo, want);
+
+// Soroka's plaque over the call in the call window: others' video off and back in one click (calls.ts othersVideo; the user's
+// pick of 2026-12-16 over a button in Teams' bar, which packs its own buttons into "More" when narrow). At the top left of
+// what the window shows (left, top: the crop), under Teams' bar when that is at the top; only with a call screen (none at
+// the join screen). Its click calls OTHERS, bound in every Teams page (pageLoad.ts watch). null takes it away.
+export const OTHERS = 'tbOthers';
+export type Plaque = { label: string; tip: string; off: boolean; left: number; top: number };
+export const othersPlaque = (page: WebContents, p: Plaque | null): Promise<void> => runOn(page, ([p, binding, hangup, bar]) => {
+  const w = window as any;
+  clearInterval(w.__tbPlaque);
+  let el = document.getElementById('tb-others');
+  if (!p) return el?.remove();
+  if (!el) {
+    el = document.createElement('button');
+    el.id = 'tb-others';
+    (el as HTMLButtonElement).type = 'button';
+    for (const ev of ['pointerdown', 'mousedown']) el.addEventListener(ev, e => e.stopPropagation()); // not Teams' stage's
+    el.addEventListener('click', e => { e.stopPropagation(); w[binding]?.(''); });
+    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('style', 'width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none');
+    for (const [tag, attrs] of [['rect', { x: '2.75', y: '4.75', width: '18.5', height: '14.5', rx: '2.5' }], ['circle', { cx: '12', cy: '10.25', r: '2.5' }],
+      ['path', { d: 'M7.25 17.25c.9-1.9 2.6-2.9 4.75-2.9s3.85 1 4.75 2.9' }], ['path', { d: 'M3.5 3.5l17 17', 'data-slash': '' }]] as const) {
+      const part = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) part.setAttribute(k, v);
+      svg.append(part);
+    }
+    el.append(svg, document.createElement('span'));
+    document.body.append(el);
+  }
+  el.title = p.tip;
+  el.setAttribute('aria-label', p.tip);
+  el.lastElementChild!.textContent = p.label;
+  (el.querySelector('[data-slash]') as SVGElement).style.display = p.off ? '' : 'none';
+  el.style.cssText = 'position:fixed;z-index:2147483647;display:none;align-items:center;gap:6px;padding:5px 12px 5px 10px;margin:0;border:0;border-radius:16px;'
+    + `background:rgba(30,30,30,.85);color:${p.off ? '#ff9aa2' : '#fff'};outline:1px solid ${p.off ? 'rgba(228,90,100,.6)' : 'rgba(255,255,255,.15)'};`
+    + 'font:600 12px/1.3 "Segoe UI",system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.5);cursor:pointer;appearance:none;'
+    + `left:${p.left + 12}px;top:${p.top + 8}px`;
+  const box = el, place = () => {
+    const r = document.querySelector(bar)?.getBoundingClientRect(), up = !!r && r.height > 0 && r.top < innerHeight / 2;
+    box.style.top = `${(up ? Math.max(p.top, r!.bottom) : p.top) + 8}px`;
+    box.style.display = document.querySelector(hangup) ? 'inline-flex' : 'none';
+  };
+  place();
+  w.__tbPlaque = setInterval(place, 1000);
+}, [p, OTHERS, HANGUP, '[data-tid="ubar-toolbar-wrapper"]']);

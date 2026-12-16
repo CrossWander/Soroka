@@ -15,8 +15,8 @@ export type StripState = { badge: Badge; busy: string; note: string; net: NetVie
 export type RingView = { kind: 'call' | 'meeting'; title: string; message: string; live: boolean; buttons: { label: string; reject: boolean }[]; at?: string };
 // the call as the compact window shows it, each second; mic/video/hand null: not known
 export type MiniView = { mic: boolean | null; video: boolean | null; hand: boolean | null; count: number; speaker: string; people: string[];
-  title: string; since: number; folded: boolean; tucked: '' | 'left' | 'right' }; // tucked: at that screen edge, its tab on screen (src/compact.ts)
-export type MiniAct = 'mic' | 'video' | 'hand' | 'roster' | 'leave' | 'fold' | 'unfold' | 'expand' | 'back'; // back: from the edge
+  title: string; since: number; folded: boolean; tucked: '' | 'left' | 'right'; others: boolean }; // tucked: at that screen edge, its tab on screen (src/compact.ts); others: others' video off (calls.ts othersVideo)
+export type MiniAct = 'mic' | 'video' | 'hand' | 'roster' | 'leave' | 'fold' | 'unfold' | 'expand' | 'back' | 'others'; // back: from the edge; others: others' video off or back
 // The message card as main sends it (src/toast.ts toast()). reply: a message card (its draft n): the AI's variants made
 // already, the quick replies, the chat's messages, whether «In brief» and the agent are offered, what the messages carry
 // (marks); stack: a channel's mentions (key: 'chan:' + the channel); actions: its buttons' labels; life: ms on screen, 0 a

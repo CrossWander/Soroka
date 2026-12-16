@@ -9,12 +9,15 @@ import { tick } from './watcher';
 import { netShown } from './network';
 import { aiReady } from './aiuse';
 import { quietState, hhmm } from './schedule';
+import { callWin, othersOff, othersVideo } from './calls';
 import { showTeams, windowInUse, currentChat } from './teamsWindow';
 import { status } from './pageLoad';
 import { showDrafts, showSettings } from './panel';
 import { pushStrip, ACTIONS } from './titleBar';
 
 let tray: Tray;
+// where the icon is on screen: the call window's motion goes out of it and back into it (callMotion.ts); none before it is made
+export const trayBounds = () => (tray && !tray.isDestroyed() ? tray.getBounds() : null);
 let lastTray = '';
 // Soroka's quiet in the tray: the tooltip says till when (the later end of the hour and the quiet hours); the item is
 // «Тиша на годину», or «Закінчити годину тиші (до …)» while the hour runs. Each label has its own action: the menu is
@@ -51,6 +54,7 @@ export function refreshTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     ...(signInAsked ? [{ label: t('tray.signIn'), click: () => signIn() }, { type: 'separator' as const }] : []),
     { label: t('tray.open'), click: showTeams },
+    ...(callWin ? [{ label: t(othersOff ? 'others.back' : 'others.off'), click: () => void othersVideo(!othersOff, 'the tray') }] : []), // during a call
     { label: t('tray.drafts', { n: count }), enabled: count > 0, click: () => showDrafts(true) },
     { label: t('tray.summary'), enabled: status === 'ready', click: () => void (windowInUse() ? currentChat() : Promise.resolve(undefined)).then(c => showSummary(c?.id)) },
     { label: t('tray.nest'), enabled: status === 'ready', click: () => showSummary('#') },

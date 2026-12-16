@@ -10,7 +10,7 @@ import { log, errorText, state, saveState, serial, settings, lowMemory, APP_ICON
 import { onSignIn } from './signin';
 import { jiraLinks } from './jira';
 import { toast } from './toast';
-import { ring, onRing, onCall } from './calls';
+import { ring, onRing, onCall, measureCrop, othersClick } from './calls';
 import { pageMB } from './memory';
 import { modelFor, aiInfo, mode } from './aiuse';
 import { tick, fromTeamsToast } from './watcher';
@@ -19,8 +19,9 @@ import { refreshTray } from './tray';
 import { onBar, pushStrip, freshPage, ACTIONS } from './titleBar';
 import { showSettings } from './panel';
 import { postToAgent } from './agentuse';
-import { teamsWin, teamsPage, TEAMS_PAGE, showTeams, windowInUse, touchedAt, wheelAt, backAfterLoad, rememberLeft } from './teamsWindow';
+import { teamsWin, teamsPage, TEAMS_PAGE, showTeams, windowInUse, touchedAt, wheelAt, backAfterLoad, rememberLeft, forgetLeft } from './teamsWindow';
 import { linkReady } from './linkHandler';
+import { warmMotion } from './callMotion';
 
 export let status: 'starting' | 'login' | 'ready' | 'call' = 'starting'; // call: the chats page waits unloaded (chatsAway)
 // Teams reports a change of the unread chats: look at once instead of waiting for the timer
@@ -33,6 +34,7 @@ export const watch = () => Promise.all([
     if (x.kind === 'normal-notification' && status === 'ready') void fromTeamsToast(x);
   }),
   teamsCalls.watchCall(onCall),
+  teams.bind(teamsCalls.OTHERS, othersClick), // the plaque over a call in its window (teamsCalls.othersPlaque): the page goes there with it
   teams.watchSignIn(onSignIn),
   jiraLinks(),
   teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar, ref => void postToAgent(ref)).then(freshPage),
@@ -55,6 +57,20 @@ export const pageAge = () => dataAge(loadedAt);
 export function chatsAway(left: Promise<teams.LeftOff | undefined>) {
   status = 'call'; refreshTray();
   void left.then(l => { log(`call: the chat before it ${l ? 'kept' : 'not found'}`); rememberLeft(l); });
+}
+// The call over, its page back as the chats page (calls.ts takeBack): no load, its data and the store as they were; on the
+// chat the call came over (backAfterLoad). Not 'call' from the start, so nothing loads another page meanwhile (chatsBack).
+export function backFromCall() {
+  status = 'starting'; refreshTray();
+  if (store.state() === 'off') store.reset(); // a read that failed in the call window: tried again in this one
+
+  return serial(async () => { await watch(); await backAfterLoad(undefined, Date.now(), false); }).finally(() => {
+    if (status !== 'starting') return; // a new call took the page meanwhile
+    status = 'ready'; refreshTray();
+    log('back from the call: the same page');
+    linkReady();
+    setTimeout(() => void checkTeams(false), 10_000);
+  });
 }
 let chatsComing: Promise<void> | undefined;
 export const chatsBack = () => (status !== 'call' ? Promise.resolve()
@@ -103,6 +119,18 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
   } finally { connecting = false; reloadNow = false; }
   if ((status as string) === 'call') return log('connect: a call took the page meanwhile'); // chatsAway: chatsBack loads the chats page
   await watch();
+  // For 30 s: each chat that comes into sight, and whose doing it was — the user's (a click or a key in the last 3 s), Soroka's
+  // (its own click) or Teams' own (2026-12-16: a chat the user picked while the page loaded in sight was replaced)
+  const loaded = Date.now();
+  teams.onChatShown(what => {
+    const now = Date.now();
+    if (now - loaded > 30_000) return teams.onChatShown(null);
+    const by = now - teams.ownPressAt < 3000 ? 'Soroka' : now - touchedAt < 3000 ? 'the user' : 'Teams itself';
+    log(`after the load: ${what === 'settings' ? 'Teams\' settings' : 'a chat'} in sight, ${now - since} ms after its start, by ${by}`);
+  });
+  // The window in sight while it loaded (opened during a call, or a call ending): the user may have picked a chat meanwhile,
+  // and Teams opens its own last one; Soroka's way back to the chat before the call would pull them away (2026-12-16)
+  if (windowInUse() && forgetLeft()) log('back after the load: not, the window was in sight');
   await backAfterLoad(keep, since, !loadedAt);
   teams.readDataIn(null); // loaded during a call: the data is read here again, not in the call page
   store.reset(); // a new page: its local data is tried afresh
@@ -111,6 +139,8 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
   log('connected');
   linkReady(); // a Teams link that came while Teams was not there yet
   setTimeout(() => void checkTeams(true), 10_000); // once the chat list has drawn
+  setTimeout(() => void measureCrop(), 10_000); // what a call window crops off the page (calls.ts popOutCall)
+  if (!lowMemory) setTimeout(warmMotion, 10_000); // the call window's motion ready (callMotion.ts); low on memory, made at the call
 }
 // A load in the queue, unless the page loaded meanwhile: the 3-hour refresh and a network's catch-up came due together after
 // a night's sleep, and Teams loaded twice while hidden
