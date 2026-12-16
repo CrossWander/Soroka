@@ -72,9 +72,10 @@ export function backFromCall() {
     setTimeout(() => void checkTeams(false), 10_000);
   });
 }
+// Asked again at its turn in the queue: the call's page may have come back as the chats page meanwhile (backFromCall)
 let chatsComing: Promise<void> | undefined;
 export const chatsBack = () => (status !== 'call' ? Promise.resolve()
-  : chatsComing ??= serial(() => connect(false)).finally(() => { chatsComing = undefined; }));
+  : chatsComing ??= serial(() => (status === 'call' ? connect(false) : Promise.resolve())).finally(() => { chatsComing = undefined; }));
 
 // Loads Teams. Without a session it waits for sign-in: at start it opens the window for it, later it only asks with a toast.
 // Teams stuck on its own pages (an error page, a load that never ends) is loaded again, up to 3 times; another site is a

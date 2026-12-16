@@ -2,13 +2,15 @@
 // in the call window turned the store off; kept off, every card would come from the screen until the next load, hours on.
 import { expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ fail: true }));
+const h = vi.hoisted(() => ({ fail: true, queue: Promise.resolve() as Promise<unknown> }));
 vi.mock('electron', () => ({ app: {} }));
+// serial: the app's queue, one task after another (base.ts)
 vi.mock('../src/base', () => ({ log() {}, errorText: String, state: {}, saveState() {}, settings: {}, lowMemory: () => false, APP_ICON_URL: '',
-  serial: (fn: () => unknown) => Promise.resolve().then(fn) }));
+  serial: (fn: () => unknown) => { const r = h.queue.then(fn); h.queue = r.catch(() => {}); return r; } }));
 vi.mock('../src/teams', () => ({
   storeRun: async () => { if (h.fail) throw new Error('the Teams page did not answer in 30 s (a script)'); return { suffix: '', me: '', chats: [], places: {} }; },
   watchChats: async () => {}, watchToasts: async () => {}, bind: async () => {}, watchSignIn: async () => {},
+  get TEAMS_URL(): string { throw new Error('connect ran: Teams loaded again'); }, // a load (pageLoad.ts connect) starts by it
 }));
 vi.mock('../src/teamsCalls', () => ({ watchRings: async () => {}, watchCall: async () => {}, OTHERS: 'tbOthers' }));
 vi.mock('../src/teamsUi', () => ({ watchUi: async () => {} }));
@@ -34,5 +36,24 @@ test('a store turned off in the call window is tried again once the page is back
   expect(store.state()).toBe('unknown');
   expect(await store.chats()).toEqual([]);
   expect(store.state()).toBe('ok');
+  vi.useRealTimers();
+});
+
+// The main window opened during the call asked for the chats page; the call ended before that load's turn came, and its page
+// came back as the chats page: the load waiting in the queue must not load Teams again in it
+test('a chats page asked for during the call does not reload the call\'s page once it is back', async () => {
+  vi.useFakeTimers();
+  h.fail = false;
+  const { serial } = await import('../src/base');
+  const { chatsAway, chatsBack } = await import('../src/pageLoad');
+  let free!: () => void;
+  const busy = serial(() => new Promise<void>(r => { free = r; })); // the queue held (a summary reading, say)
+  chatsAway(Promise.resolve(undefined));
+  const chats = chatsBack(); // queued
+  const back = backFromCall(); // the call over: its page back
+  await vi.advanceTimersByTimeAsync(0); // the queue's first task under way
+  free(); await busy;
+  await expect(chats).resolves.toBeUndefined();
+  await back;
   vi.useRealTimers();
 });
