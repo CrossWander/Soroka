@@ -92,8 +92,10 @@ async function hoverBar(mid: string, sel: string, keepOn = false) {
 // emoticon id → the hover bar's message-actions-<name>. Teams' quick 👍 "Like" is the emoticon "yes"; the picker's "like"
 // ("Мне нравится") is another thumb, the one that went out instead.
 const QUICK: Record<string, string> = { yes: 'like', heart: 'heart', laugh: 'laugh', surprised: 'surprised' };
+// A chat not in sight opens by its id, as in send (2026-12-16: a snoozed card's chat had left the ~25 drawn); its messages
+// are waited for there, as openChat waits for them.
 export async function react(c: ChatRef, emoticon: string, tab: number) {
-  await openChat(c);
+  if (!(await isOpen(c))) { await openAt(c); await exists('[id^="message-body-"]'); }
   const m = await theirLast();
   if (!m) throw fail(404, 'no message from the other side in this chat');
   if (QUICK[emoticon]) { await hoverBar(m.id, `[data-tid="message-actions-${QUICK[emoticon]}"]`, true); return { chat: c.title, reaction: emoticon }; }
@@ -198,7 +200,9 @@ export async function gifSearch(query: string, n: number) {
 
 // With `text` the GIF goes in after it, as one message. The user's own unsent text, picture or file is never sent along or wiped.
 export async function sendGif(c: ChatRef, query: string, src?: string, text?: string) {
-  await openChat(c);
+  // as send: the self-chat or an older one is not in the drawn list (2026-12-16); its box waited for, so the user's text in it
+  // is seen below, and the GIF picker does not take the box missing for no chat open
+  if (!(await isOpen(c))) { await openAt(c); await exists(BOX); }
   if (plain(await boxText()) || await boxQuote() || await boxHasFiles())
     throw Object.assign(fail(409, 'the compose box has your unsent text, not sent'), { boxTaken: true });
   let label: string;

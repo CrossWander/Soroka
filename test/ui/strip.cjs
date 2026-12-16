@@ -112,7 +112,7 @@ return {
   async text() { // what the app says is text, never markup
     const bad = '<img src=x onerror="window.__pwn = 1"><b>x</b>';
     await state({ busy: bad });
-    const busy = await js(`[document.getElementById('status').textContent, document.querySelectorAll('img').length, typeof window.__pwn, document.querySelectorAll('#status *').length]`);
+    const busy = await js(`[document.getElementById('status').textContent, document.querySelectorAll('img').length, typeof window.__pwn, document.querySelectorAll('#status .text *').length]`);
     await state({ note: bad });
     const note = await js(`[document.getElementById('status').textContent, document.querySelectorAll('img').length, typeof window.__pwn]`);
     check('text: busy and note are shown literally', JSON.stringify([busy, note]) === JSON.stringify([[bad, 1, 'undefined', 0], [bad, 1, 'undefined']]), JSON.stringify([busy, note]));

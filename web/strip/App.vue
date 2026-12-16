@@ -37,7 +37,7 @@ if (wco) { wco.addEventListener('geometrychange', measure); addEventListener('re
       <svg v-else viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6.2a9.5 9.5 0 0 1 13 0M3.8 8.6a6.3 6.3 0 0 1 8.4 0M6 11a3 3 0 0 1 4 0M2 2l12 12" /></svg>
       {{ strip.net.text }}
     </span>
-    <span id="status" :class="{ busy: strip.busy }" :title="line">{{ line }}</span>
+    <span id="status" :class="{ busy: strip.busy }" :title="line"><span class="text">{{ line }}</span></span>
     <button id="drafts" class="icon" :title="t('strip.draftsTip')" :aria-label="t('strip.draftsTip')" :aria-pressed="strip.panel" @click="invoke('strip:act', 'drafts')">▤<span v-if="strip.badge.red || strip.badge.dot" class="badge" :class="{ dot: !strip.badge.red }">{{ count }}</span></button>
     <button id="settings" class="icon" :title="t('strip.settingsTip')" :aria-label="t('strip.settingsTip')" :aria-pressed="strip.settings" @click="invoke('strip:act', 'settings')">⚙</button>
   </header>

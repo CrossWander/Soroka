@@ -16,9 +16,10 @@ export function teamsSession() {
   const platform = { win32: 'Windows NT 10.0; Win64; x64', darwin: 'Macintosh; Intel Mac OS X 10_15_7' }[process.platform as string] ?? 'X11; Linux x86_64';
   ses.setUserAgent(`Mozilla/5.0 (${platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome.split('.')[0]}.0.0.0 Safari/537.36`, 'ru-RU,ru');
   // Calls and meetings are taken in this window: Teams' own pages get the microphone, camera and speaker choice, sharing
-  // a screen or a window the user picks (pickShare), and writing to the clipboard (its "Copy link"); reading it they do not get.
-  // Its notifications stay off (the app shows its own).
-  const ALLOWED = ['media', 'speaker-selection', 'fullscreen', 'clipboard-sanitized-write', 'display-capture'];
+  // a screen or a window the user picks (pickShare), writing to the clipboard (its "Copy link"), and the screen kept on in a
+  // call (screen-wake-lock: refused, it could go dark in a long call without video, 2026-12-16); reading the clipboard they do
+  // not get. Its notifications stay off (the app shows its own).
+  const ALLOWED = ['media', 'speaker-selection', 'fullscreen', 'clipboard-sanitized-write', 'display-capture', 'screen-wake-lock'];
   // a refusal goes to the log once a run per permission and host (never the address: it may carry a token), so "it did
   // nothing" (a link that did not copy) shows which page asked for what
   const refused = new Set<string>();

@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { chatHeads, morningDue, morningAgain, nest } from '../src/digest';
+import { chatHeads, morningDue, morningAgain, nest, text } from '../src/digest';
 import type { StoreMessage } from '../src/storePage';
 import { t } from '../src/i18n';
 
@@ -11,6 +11,15 @@ test('the morning card: one line per chat — its name and count — the first f
     '• e', '', 'F · 1 msgs', '', t('dg.note')].join('\n');
   expect(chatHeads(text).split('\n')).toEqual(['Олена Приклад · 2 msgs', `${long.slice(0, 90).trim()}…`, 'C · 1 msgs', 'D · 1 msgs', 'E · 3 msgs']);
   expect(chatHeads(['A · 1 msgs', '• x', '', t('dg.note')].join('\n'))).toBe('A · 1 msgs');
+});
+
+// Several chats without AI: a message that waits for the user and has a date far into a long text was two lines, one cut
+// at its start and one around the date (2026-12-16)
+test('several chats without AI: a long message that waits for the user and names a date is told once', () => {
+  const long = `Олено, глянь, будь ласка, ${'деталі звіту за місяць '.repeat(8)}і відправ до п'ятниці`;
+  const p = { id: 'c', title: 'Іван Петренко', direct: true, msgs: [{ id: '1', author: 'Іван Петренко', mine: false, text: long }] };
+  const lines = text([p], { me: 'Олена Приклад', when: () => '05.12, 10:00', several: true }).split('\n').filter(l => l.startsWith('• '));
+  expect(lines).toHaveLength(1);
 });
 
 const due = { at: '09:00', now: new Date(2026, 11, 7, 9, 1), done: '', retryAt: 0, storeOk: true, pageAge: 5 * 60_000, free: () => true };

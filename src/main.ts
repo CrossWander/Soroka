@@ -31,12 +31,13 @@ import { teamsPage, createTeamsWindow, applyOfficeMenu, showTeams } from './team
 import { callKeys } from './calls';
 import './update';
 import './guide';
-import { accessChanged } from './agentuse';
+import { accessChanged, pickAgent } from './agentuse';
 import './presence';
 
 // ---------- settings & state ----------
 // What only the main process can check: the models the AIs ready offer, the agents found here (shared/settings.ts validate).
 const CONTEXT = { models: usable, agents: () => agents.detectAgents().map(a => a.id) };
+let aiLook: Promise<unknown> = Promise.resolve(); // the AIs looked for again after "Do not use AI" changed (settings:set waits)
 
 export function updateSettings(input: Record<string, unknown>) {
   const next: Record<string, unknown> = { ...settings };
@@ -49,8 +50,12 @@ export function updateSettings(input: Record<string, unknown>) {
   writeJson('settings.json', settings);
   if (settings.autostart !== old.autostart) applyAutostart();
   if (settings.theme !== old.theme) void applyTheme();
-  if (settings.aiOff !== old.aiOff) void refreshAi();
+  if (settings.aiOff !== old.aiOff) aiLook = refreshAi().catch(e => log('ai:', errorText(e)));
   if (old.triage && !settings.triage && unmark(Object.values(state.drafts), Date.now())) draftsChanged(); // switched off, it brings everything back
+  if (settings.aiSkip !== old.aiSkip) { // the cards' transcripts read again under the new list (withContext, triage), not sent as kept (2026-12-16)
+    for (const d of Object.values(state.drafts)) delete d.context;
+    draftsChanged();
+  }
   if (settings.officeMenu !== old.officeMenu) void applyOfficeMenu();
   if (settings.micKey !== old.micKey || settings.cameraKey !== old.cameraKey) callKeys(); // a call going on holds the new ones at once
   if (settings.agentAccess !== old.agentAccess) accessChanged(!!settings.agentAccess); // Soroka's MCP server into the AI programs found, or out
@@ -102,9 +107,11 @@ export let quitting = false;
 // ---------- IPC for the app's own windows ----------
 handle('settings:get', () => settings);
 handle('i18n:get', () => ({ ...i18n.current(), strings: i18n.table() }));
-handle('settings:set', (_e, input) => updateSettings(input));
+// AI switched on or off: answered once the AIs are looked for, or the guide and the settings read «none found» for seconds
+// and the guide's «Next» skipped its step 3 (2026-12-16)
+handle('settings:set', async (_e, input) => { const was = settings.aiOff; updateSettings(input); if (settings.aiOff !== was) await aiLook; return settings; });
 handle('status:get', () => ({ teams: status, ai: aiInfo, ready: aiReady(), aiOff: settings.aiOff, quick: quickReplies(), version: app.getVersion(), check: teamsCheck,
-  spent: state.spent.day === new Date().toDateString() ? state.spent.tokens : 0, triage: trial(Object.values(state.drafts), new Date().toDateString()) }));
+  spent: state.spent.day === new Date().toDateString() ? state.spent.tokens : 0, triage: trial(Object.values(state.drafts), new Date().toDateString()), agent: !!pickAgent() }));
 handle('ai:login', (_e, id: string) => ai.login(String(id)));
 handle('ai:install', (_e, id: string) => { const url = ai.installPage(String(id)); if (url) void shell.openExternal(url); }); // only the pages in the registry
 handle('teams:check', () => checkTeams(false));

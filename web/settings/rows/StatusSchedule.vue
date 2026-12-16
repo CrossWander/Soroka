@@ -77,5 +77,5 @@ const setAllDay = (w: StatusWindow, i: number) => {
 .times.whole > input { visibility: hidden; }
 .whole-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .allday { padding: 2px 8px; border-radius: 4px; color: var(--muted); }
-.allday[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.allday[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--knob); } /* as Days.vue */
 </style>

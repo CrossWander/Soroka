@@ -1,0 +1,43 @@
+// A new message in a chat joins the card waiting there (watcher scan). An AI session's draft (MCP draft_reply) not sent yet
+// keeps its text and its red mark then, and reading the chat does not close it: the agent's words were lost (2026-12-16).
+import { expect, test, vi } from 'vitest';
+import type { Draft } from '../src/shared/drafts';
+
+const h = vi.hoisted(() => ({ chats: [] as any[], drafts: {} as Record<string, any> }));
+vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, file: (n: string) => n,
+  settings: { activity: false, aiSkip: '', muteFrom: '', onlyFrom: '', keywords: '', groups: false },
+  state: { drafts: h.drafts, seen: {}, asked: {}, activitySeen: [] },
+  waiting: () => Object.entries(h.drafts).filter(([, d]) => d.status === 'pending') }));
+vi.mock('../src/filters', async () => ({ ...(await vi.importActual<object>('../src/filters')), quiet: () => false, screenBusy: () => false, setDnd() {} }));
+vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
+vi.mock('../src/handoff', () => ({ marksOf: () => [] }));
+vi.mock('../src/toast', () => ({ toast() {}, ding() {}, carded: () => false, intoCard: () => false, toastQueue: [], toastWin: null, toastDraft: undefined }));
+vi.mock('../src/memory', () => ({ trimRam() {}, trimmedAt: Date.now() }));
+vi.mock('../src/aiuse', () => ({ mode: () => 'notify', aiReady: () => false }));
+vi.mock('../src/agentuse', () => ({ pickAgent: () => null }));
+vi.mock('../src/drafts', () => ({ quickReplies: () => [], draftsChanged() {}, suggest: async () => {} }));
+vi.mock('../src/teamsWindow', () => ({ teamsWin: { isVisible: () => false, isFocused: () => false }, windowInUse: () => false, tellHidden() {},
+  inChat: (_id: unknown, fn: (open?: string) => unknown) => fn(undefined), readsChannel: () => false }));
+vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () => false }));
+vi.mock('../src/network', () => ({ settledNow: () => true }));
+vi.mock('../src/teams', () => ({ myStatus: async () => '', leftOff: async () => {}, showChats: async () => {} }));
+vi.mock('../src/store', () => ({ readChats: async () => h.chats, state: () => 'off' }));
+for (const m of ['triage', 'summary', 'panel']) vi.doMock(`../src/${m}`, () => ({}));
+const { tick } = await import('../src/watcher');
+
+const chat = (preview: string, time: string, unread = true) => ({ id: 'c1', title: 'Олена Приклад', type: 'direct', unread, mention: false, time, preview });
+
+test("an agent's draft: the other side's new message keeps its text and red mark; the chat read does not close it", async () => {
+  const agent: Partial<Draft> = { chatId: 'c1', title: 'Олена Приклад', note: 'Олена Приклад', last: '', text: 'Так, гляну до обіду', kind: 'request',
+    status: 'pending', at: Date.now(), from: 'ai', preview: 'Олена Приклад: Глянеш?' };
+  h.drafts['1'] = agent;
+  h.chats = [chat('?', '10:05')];
+  await tick();
+  expect(agent).toMatchObject({ kind: 'incoming', last: '?', text: 'Так, гляну до обіду', from: 'ai', status: 'pending' });
+  h.chats = [chat('?', '10:05', false)]; // read in Teams
+  await tick();
+  expect(agent.status).toBe('pending');
+  h.chats = [chat('Вы: зараз', '10:06', false)]; // the user wrote there before sending it (requestDone)
+  await tick();
+  expect(agent).toMatchObject({ status: 'pending', text: 'Так, гляну до обіду' });
+});

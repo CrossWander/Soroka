@@ -30,8 +30,9 @@ export const watch = () => Promise.all([
   teamsCalls.watchRings(onRing),
   teams.watchToasts(x => { // what Teams shows in this page, to learn from
     log(`teams toast: ${x.kind} · ${x.title} · ${x.outline}`);
-    // Teams shows them for the channels (a mention, a post in a followed channel), hidden now: Soroka's card stands for it
-    if (x.kind === 'normal-notification' && status === 'ready') void fromTeamsToast(x);
+    // Teams shows them for the channels (a mention, a post in a followed channel), hidden now: Soroka's card stands for it.
+    // In a call too, from the call's page (2026-12-16: a reply in a followed channel then brought no card, then or later)
+    if (x.kind === 'normal-notification' && (status === 'ready' || status === 'call')) void fromTeamsToast(x);
   }),
   teamsCalls.watchCall(onCall),
   teams.bind(teamsCalls.OTHERS, othersClick), // the plaque over a call in its window (teamsCalls.othersPlaque): the page goes there with it
@@ -78,14 +79,15 @@ export const chatsBack = () => (status !== 'call' ? Promise.resolve()
   : chatsComing ??= serial(() => (status === 'call' ? connect(false) : Promise.resolve())).finally(() => { chatsComing = undefined; }));
 
 // Loads Teams. Without a session it waits for sign-in: at start it opens the window for it, later it only asks with a toast.
-// Teams stuck on its own pages (an error page, a load that never ends) is loaded again, up to 3 times; another site is a
-// sign-in (Microsoft's or the company's own), and waits for the user. A reload keeps the chat the user was in.
-// No network (the page failed to load, or Windows says offline): loaded again every 5 minutes for as long as it lasts, and
-// at once when Windows says it is back (network.ts; the tray and the header say it meanwhile). F5 loads it at once, and
-// does not count.
+// Teams stuck on its own pages (an error page, a load that never ends) is loaded again every 90 s, 3 times, then every 5
+// minutes for as long as it lasts — never taken for a sign-in (2026-12-16: an outage of Microsoft's said "session ended" and
+// stopped loading); another site is a sign-in (Microsoft's or the company's own), and waits for the user. A reload keeps the
+// chat the user was in. No network: the same 5 minutes, and at once when Windows says it is back (network.ts; the tray and
+// the header say it meanwhile). F5 loads it at once, and does not count.
 let connecting = false, reloadNow = false;
 // F5 and the tray's reload: while Teams does not load, it loads again at once; one reload waiting in the queue is enough
-export const refresh = () => { if (connecting) reloadNow = true; else void serial(() => connect(false)); };
+// (loadOnce: a second press while the queue was busy loaded Teams twice in a row, 2026-12-16)
+export const refresh = () => { if (connecting) reloadNow = true; else void loadOnce(); };
 // url: a Teams link's page (linkHandler.ts), not Teams' start: then no way back to the chat the user was in
 export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
   const keep = url === teams.TEAMS_URL && status === 'ready' && windowInUse() ? await teams.currentChatId().catch(() => undefined) : undefined, since = Date.now();
@@ -105,9 +107,9 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
     let opened = false, reloads = 0;
     for (let end = Date.now() + 90_000; !(await teams.ready(2000));) {
       const url = teamsPage.getURL(), late = Date.now() > end, own = TEAMS_PAGE.test(url) || !/^https?:/.test(url);
-      if (own && (reloadNow || (late && (reloads < 3 || offline())))) {
+      if (own && (reloadNow || late)) {
         if (reloadNow) reloadNow = false; else reloads++;
-        log(`teams did not load: loading again (${reloads})`); await load(); end = Date.now() + (reloads >= 3 && offline() ? 5 * 60_000 : 90_000); continue;
+        log(`teams did not load: loading again (${reloads}${offline() ? ', offline' : ''})`); await load(); end = Date.now() + (reloads >= 3 ? 5 * 60_000 : 90_000); continue;
       }
       if (!own) reloadNow = false; // F5 on a sign-in page: no reload right after the sign-in
       if (status === 'login' || !(/^https:\/\/login\./.test(url) || late)) continue;
@@ -129,10 +131,14 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
     const by = now - teams.ownPressAt < 3000 ? 'Soroka' : now - touchedAt < 3000 ? 'the user' : 'Teams itself';
     log(`after the load: ${what === 'settings' ? 'Teams\' settings' : 'a chat'} in sight, ${now - since} ms after its start, by ${by}`);
   });
+  // A call answered meanwhile (its ring's card, the launch's way back takes seconds): the page is the call's now, and the
+  // chats page waits for chatsBack; called ready, the call page's data went unread and a second Teams loaded (2026-12-16)
+  if ((status as string) === 'call') return log('connect: a call took the page meanwhile');
   // The window in sight while it loaded (opened during a call, or a call ending): the user may have picked a chat meanwhile,
   // and Teams opens its own last one; Soroka's way back to the chat before the call would pull them away (2026-12-16)
   if (windowInUse() && forgetLeft()) log('back after the load: not, the window was in sight');
   await backAfterLoad(keep, since, !loadedAt);
+  if ((status as string) === 'call') return log('connect: a call took the page meanwhile');
   teams.readDataIn(null); // loaded during a call: the data is read here again, not in the call page
   store.reset(); // a new page: its local data is tried afresh
   status = 'ready'; refreshTray();

@@ -8,6 +8,7 @@ module.exports = {
   states: {
     first: { over: { answers } },
     search: { over: { answers }, act: `(s => { s.value = 'сердечк'; s.dispatchEvent(new Event('input')); })(document.querySelector('#search'))` },
+    none: { over: { answers }, act: `(s => { s.value = 'серце'; s.dispatchEvent(new Event('input')); })(document.querySelector('#search'))` }, // nothing found: said so
     error: { over: { answers, fail: ['react:pick'] }, act: `document.querySelector('#grid .emoji').click()` },
     longName: { over: { answers: { 'react:get': { title: 'Дуже довга назва чату, яка не вміщується в шапку вікна реакцій', recent: [] } } } },
   },

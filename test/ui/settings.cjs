@@ -10,12 +10,15 @@ const unfold = async name => { await js(`__find(${JSON.stringify(T(name))}).clic
 return {
   async agentAccess() {
     await load('ai', { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: 'config locked' } } });
-    const lines = [await shown(T('set.agentAccess')), await shown(`Claude Code — ${T('set.accessDone')}`), await shown('Codex — config locked')];
+    const failed = `Codex — ${T('set.error', { text: 'config locked' })}`; // an error in the warn colour, not as «додано»
+    const lines = [await shown(T('set.agentAccess')), await shown(`Claude Code — ${T('set.accessDone')}`), await shown(failed),
+      await js(`__find(${JSON.stringify(failed)}).classList.contains('warn')`)];
     await js(`document.querySelector('[name="agentAccess"]').click()`);
     await sleep(300);
     const saved = (await sets()).some(p => p.agentAccess === false), asked = (await calls()).filter(c => c[0] === 'access:state').length;
     const added = `Claude Code — ${T('set.accessDone')}`;
-    const offNoAdded = !(await shown(added)) && (await shown('Claude Code')); // switched off: the programs no longer have it
+    // switched off: the programs no longer have it; one that failed to take it out still says so
+    const offNoAdded = !(await shown(added)) && (await shown('Claude Code')) && (await shown(failed));
     await load('ai', { answers: { 'access:state': { claude: '' } } }); // off, after a run that took it out
     const offNames = (await shown('Claude Code')) && !(await shown(added));
     await load('ai', { answers: { 'access:state': { claude: null } } });
@@ -25,7 +28,7 @@ return {
     await load('ai', { settings: { agentAccess: true }, answers: { 'access:state': { claude: '' } } });
     await sleep(200);
     const onShown = await js(`document.querySelector('[name="agentAccess"]').checked`);
-    check('agentAccess: on, each program found with «додано» or its error; the switch saves and asks again; off, names without «додано»; a program not run yet named alone; no program, no row; on shows on',
+    check('agentAccess: on, each program found with «додано» or its error (warn); the switch saves and asks again; off, names without «додано», an error still shown; a program not run yet named alone; no program, no row; on shows on',
       lines.every(Boolean) && saved && asked >= 2 && offNoAdded && offNames && notRun && none && onShown, JSON.stringify({ lines, saved, asked, offNoAdded, offNames, notRun, none, onShown }));
   },
   async triage() {
@@ -374,12 +377,12 @@ return {
       JSON.stringify([mic, camera]) === '[["Ctrl","Alt","M"],["Ctrl","Alt","O"]]' && await shown(T('set.keysNote')), JSON.stringify([mic, camera]));
     await press('set.keyMic', { code: 'KeyJ', ctrlKey: true, altKey: true });
     await sleep(300);
-    await press('set.keyCamera', { code: 'Escape' });
+    await press('set.keyCamera', { code: 'Escape', key: 'Escape' });
     await press('set.keyCamera', { code: 'Backspace' });
     await sleep(300);
-    const s = await sets();
-    check('callKeys: a click and Ctrl+Alt+J saves it; Esc saves nothing; Backspace turns the key off',
-      JSON.stringify(s) === JSON.stringify([{ micKey: 'Ctrl+Alt+J' }, { cameraKey: '' }]), JSON.stringify(s));
+    const s = await sets(), closed = (await calls()).some(c => c[0] === 'settings:close');
+    check('callKeys: a click and Ctrl+Alt+J saves it; Esc saves nothing and leaves the settings open; Backspace turns the key off',
+      JSON.stringify(s) === JSON.stringify([{ micKey: 'Ctrl+Alt+J' }, { cameraKey: '' }]) && !closed, JSON.stringify({ s, closed }));
   },
 };
 });

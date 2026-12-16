@@ -19,7 +19,9 @@ export const state = reactive({
 export function show(s: Settings, keep: Element | null = null) { state.settings = s; state.keep = keep; state.shown++; }
 // false: refused — the footer says why, the settings come again, the field stays as typed
 export async function save(patch: Partial<Settings>, field?: FieldElement) {
-  try { show(await invoke('settings:set', patch)); state.footer = t('set.saved'); return true; }
+  // the status read again before the rows redraw: the AI switched on shows its programs, not «install one», till the next round
+  // (2026-12-16); saved, a status not read is no refusal
+  try { const s = await invoke('settings:set', patch); await refresh().catch(() => {}); show(s); state.footer = t('set.saved'); return true; }
   catch (e) {
     state.footer = t('set.error', { text: errorText(e) });
     void invoke('settings:get').then(s => show(s, field && field.type !== 'checkbox' ? field : null));

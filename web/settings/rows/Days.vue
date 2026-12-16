@@ -23,5 +23,5 @@ const toggle = (d: number) => emit('update:modelValue', props.modelValue.include
 <style scoped>
 .days { display: inline-flex; gap: 2px; }
 .days button { padding: 2px 0; width: 30px; border-radius: 4px; color: var(--muted); }
-.days button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.days button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--knob); } /* the switch knob's colour: dark on the dark theme's light accent (2026-12-16) */
 </style>

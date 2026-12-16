@@ -26,12 +26,13 @@ function show(i: number) {
   grid.value!.scrollTop = 0;
 }
 const open = (i: number) => { box.value!.value = ''; show(i); };
-// by Teams' label (in its language) or the reaction's id, which is English: "heart", "party"
+// by Teams' label (in its language) or the reaction's id, which is English: "heart", "party"; its words run together, so
+// "big eyes" finds "grinningfacewithbigeyes", "man frowning" "man_frowning" (2026-12-16)
 function search() {
   const q = box.value!.value.trim().toLowerCase();
   if (!q) return show(0);
   shown.value = -1;
-  list.value = [...byId.values()].filter(r => r.ru.toLowerCase().includes(q) || r.id.includes(q)).slice(0, 300);
+  list.value = [...byId.values()].filter(r => r.ru.toLowerCase().includes(q) || r.id.replace(/_/g, '').includes(q.replace(/[\s_]+/g, ''))).slice(0, 300);
 }
 
 const status = ref(''), failed = ref(false);
@@ -55,5 +56,5 @@ onMounted(() => box.value!.focus());
   <input id="search" ref="box" :placeholder="t('react.search')" @input="search">
   <div id="tabs"><button v-for="({ cat, icon }, i) in tabs" :key="cat" :class="{ on: shown === i }" :title="t(`react.cat.${cat}`)" @click="open(i)"><Picture :id="icon.id" :glyph="icon.glyph" /></button></div>
   <div id="grid" ref="grid"><button v-for="r in list" :key="r.id" class="emoji" :title="r.label" @click="pick(r)"><Picture :id="r.id" :glyph="r.glyph" /></button></div>
-  <div id="status" :class="{ error: failed }">{{ status }}</div>
+  <div id="status" :class="{ error: failed }">{{ status || (shown === -1 && !list.length ? t('set.notFound') : '') }}</div>
 </template>

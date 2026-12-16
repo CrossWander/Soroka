@@ -45,7 +45,9 @@ export function createTeamsWindow() {
   teamsWin.on('hide', () => {
     closeSettings();
     tellHidden(true, 'hide');
-    if (status === 'ready') serial(async () => { await teams.trimMemory(); trimRam(); }).catch(e => log('hide:', errorText(e))); // trimMemory: ~35 MB of a fresh page
+    // trimMemory: ~35 MB of a fresh page. Not once the window is back, before its turn in the queue or during its garbage
+    // collection: the page in sight stalled, read back from the page file (2026-12-16)
+    if (status === 'ready') serial(async () => { if (windowInUse()) return; await teams.trimMemory(); if (!windowInUse()) trimRam(); }).catch(e => log('hide:', errorText(e)));
   });
   teamsWin.on('minimize', () => tellHidden(true, 'minimize'));
   // back by any way (the taskbar too, which showTeams does not see): the page told, the chats if a call left them unloaded.
@@ -211,15 +213,23 @@ function drawn(page: Electron.WebContents) {
 // over it, till the user picks a chat (its own click took it away). A failure coming back is only logged: the work is done.
 export const inChat = async <T>(chatId: string | undefined, fn: (before?: string) => Promise<T>) => {
   if (!online()) throw new Error(t('net.off')); // nothing queued: the card says so, as for other failures
+  // Teams on its sign-in: queued, a reply went out hours on, after the next sign-in (2026-12-16)
+  if (status === 'login') throw new Error(t('teams.login'));
   await chatsBack(); // a card sent during a call
   return serial(async () => {
     const before = await teams.currentChatId().catch(() => undefined);
+    // no chat in the window in sight: a channel or Activity the user reads, back after the work (2026-12-16: left for good)
+    const view = !before && windowInUse() ? await teams.viewBack().catch(() => undefined) : undefined;
     const covered = !!before && !(await teams.leftOff().catch(() => ({ id: before }))); // leftOff: none under the cover
     // the cover hides the chat area (visibility): a hidden compose box takes no click and no key, and the text typed went
     // nowhere — an agent's note right after the launch (2026-12-13). Off for the work, back after it as before.
     if (covered) await teamsUi.pickHint(null).catch(() => {});
     try { return await teams.keepLeft(() => fn(before)); } finally { // the chat it opens is not where the user was (calls)
-      if (before && before !== chatId) await teams.openChat({ id: before, title: before }).catch(e => log('restore chat:', errorText(e)));
+      if (before && before !== chatId) { // one past the ~25 chats the list draws: as Teams' own notifications open it
+        const c = { id: before, title: before };
+        await teams.openChat(c).catch(() => teams.openAt(c)).catch(e => log('restore chat:', errorText(e)));
+      }
+      else if (view && await teams.currentChatId().catch(() => undefined)) await view().catch(e => log('restore view:', errorText(e))); // a chat took its place
       if (covered && !windowInUse()) await teamsUi.pickHint(onWatch()).catch(() => {});
     }
   });
@@ -275,5 +285,5 @@ export const currentChat = <T = undefined>(more?: () => Promise<T>) => serial(as
 export async function summaryHere() {
   const c = await currentChat();
   if (!c) return toast({ title: t('toast.openChat'), message: t('toast.summaryHere') });
-  showSummary(c.id);
+  showSummary(c.id, undefined, undefined, c.title);
 }

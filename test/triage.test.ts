@@ -43,6 +43,13 @@ test('settle: a verdict that comes after the switch went off marks nothing', () 
   expect(d).toEqual({ last: 'Дякую!', reminded: false });
 });
 
+// 2026-12-16: a mark then took the card down under the divider, the field being typed in lost the focus
+test('settle: a card the user types a reply in gets no verdict: it stays where it is', () => {
+  const d: Pick<Draft, 'last' | 'triage' | 'reminded' | 'kept'> = { last: 'Дякую!', reminded: false, kept: true };
+  expect(settle(d, 'Дякую!', 'skip', 'Fri Dec 04 2026', true)).toBe(false);
+  expect(d).toEqual({ last: 'Дякую!', reminded: false, kept: true });
+});
+
 test('unmark: switched off, the cards still waiting lose the mark and their reminder counts from now; handled ones keep it for the count', () => {
   const day = 'Fri Dec 04 2026';
   const marked = { status: 'pending' as const, triage: { day, answer: false }, reminded: true, at: 1 };

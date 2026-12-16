@@ -3,23 +3,31 @@
 // (the call's and the chats') show it; none for the channel the user reads in the active window.
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ toasts: [] as any[], handed: [] as any[], aiOff: false, sight: '', items: [] as any[], n: 0 }));
-vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, file: (n: string) => n,
-  settings: { activity: true, get aiOff() { return h.aiOff; } }, state: { activitySeen: [] as string[] } }));
+const h = vi.hoisted(() => ({ toasts: [] as any[], handed: [] as any[], aiOff: false, sight: '', items: [] as any[], n: 0, quiet: false,
+  filters: { muteFrom: '', onlyFrom: '', keywords: '' } }));
+vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, file: (n: string) => n, waiting: () => [],
+  settings: { activity: true, get aiOff() { return h.aiOff; }, get muteFrom() { return h.filters.muteFrom; }, get onlyFrom() { return h.filters.onlyFrom; },
+    get keywords() { return h.filters.keywords; } }, state: { activitySeen: [] as string[], asked: {} } }));
 vi.mock('../src/storeMap', () => ({ lastIsMine: () => false }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/store', () => ({ state: () => 'off', activity: async () => h.items }));
-vi.mock('../src/teams', () => ({ activityBadge: async () => false }));
-vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false, hhmm: () => '10:00', listed: () => true, keywordHit: () => false }));
+vi.mock('../src/teams', () => ({ activityBadge: async () => false, myStatus: async () => '', leftOff: async () => {} }));
+// the chat filters as they are: "Never from", "Only from", keywords
+vi.mock('../src/filters', async () => ({ ...(await vi.importActual<object>('../src/filters')), quiet: () => h.quiet, screenBusy: () => false, hhmm: () => '10:00' }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), ding() {}, carded: () => false, intoCard: () => false }));
 vi.mock('../src/agentuse', () => ({ pickAgent: () => ({ id: 'claude' }), toAgent: async (s: unknown) => { h.handed.push(s); return 'Claude'; } }));
-vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, showTeams() {}, openActivity() {},
+vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, showTeams() {}, openActivity() {}, tellHidden() {}, inChat: async () => [],
   readsChannel: (id?: string) => !!id && id === h.sight, noteChannel() {} }));
-for (const m of ['handoff', 'askAnswers', 'memory', 'aiuse', 'triage', 'summary', 'drafts', 'pageLoad', 'panel', 'network']) vi.doMock(`../src/${m}`, () => ({}));
-const { fromTeamsToast } = await import('../src/watcher');
+// a look at the chat list (tick) with no chats in it: its reminders alone
+vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () => false }));
+vi.mock('../src/network', () => ({ settledNow: () => true }));
+vi.mock('../src/aiuse', () => ({ mode: () => 'notify' }));
+for (const m of ['handoff', 'askAnswers', 'memory', 'triage', 'summary', 'drafts', 'panel']) vi.doMock(`../src/${m}`, () => ({}));
+const { fromTeamsToast, tick } = await import('../src/watcher');
 const { state } = await import('../src/base');
 
-afterEach(() => { vi.useRealTimers(); h.toasts.length = h.handed.length = h.items.length = 0; h.aiOff = false; h.sight = ''; state.activitySeen.length = 0; });
+afterEach(() => { vi.useRealTimers(); h.toasts.length = h.handed.length = h.items.length = 0; h.aiOff = h.quiet = false; h.sight = ''; state.activitySeen.length = 0;
+  Object.assign(h.filters, { muteFrom: '', onlyFrom: '', keywords: '' }); });
 const CHANNEL = '19:c1@thread.tacv2', toastId = JSON.stringify({ channelId: CHANNEL, replyChainId: '1765' });
 // each test its own toast (a repeat within a minute is one card): the post's text numbered
 const teamsToast = (over: object = {}) =>
@@ -90,4 +98,55 @@ test('a mention in the channel open in the active window: no card', async () => 
   vi.useFakeTimers();
   await settle(fromTeamsToast(teamsToast({ id: '', title: 'Олена Приклад' })));
   expect(h.toasts).toHaveLength(0);
+});
+
+// "Never from" and "Only from" by the toast's lines but its last, the post's text: the channel and the author (2026-12-16:
+// the card from the toast came for a muted channel or author, and from everyone with "Only from" set)
+test('a toast of a channel or an author on "Never from": no card; a name in the post\'s text does not count', async () => {
+  for (const muted of ['Загальний', 'Олена Приклад']) {
+    h.filters.muteFrom = muted;
+    await toasted();
+  }
+  expect(h.toasts).toHaveLength(0);
+  h.filters.muteFrom = 'Сервіс';
+  await toasted();
+  expect(h.toasts).toHaveLength(1);
+});
+
+test('"Only from": a toast of someone else brings no card, of a listed one or with a keyword it does', async () => {
+  h.filters.onlyFrom = 'Петро';
+  await toasted();
+  expect(h.toasts).toHaveLength(0);
+  h.filters.keywords = 'не відповідає';
+  await toasted();
+  h.filters.keywords = ''; h.filters.onlyFrom = 'Олена';
+  await toasted();
+  expect(h.toasts).toHaveLength(2);
+});
+
+// 2026-12-16: one toasted in the quiet hours was lost — the Activity read after them announces mentions, not posts
+test('a post toasted in the quiet hours: its card once they are over, once', async () => {
+  h.quiet = true;
+  vi.useFakeTimers();
+  await settle(fromTeamsToast(teamsToast()));
+  await tick();
+  expect(h.toasts).toHaveLength(0);
+  h.quiet = false;
+  await tick();
+  await settle();
+  await tick();
+  await settle();
+  expect(h.toasts.map(x => x.message)).toEqual([`Олена Приклад\nСервіс не відповідає ${h.n}`]);
+});
+
+// the toast held, the mention it was for in Activity by then: the card from Activity alone, not that and the toast's
+test('a mention toasted in the quiet hours: one card once they are over', async () => {
+  h.quiet = true;
+  vi.useFakeTimers();
+  await settle(fromTeamsToast(teamsToast({ id: '', title: 'Олена Приклад' })));
+  mention();
+  h.quiet = false;
+  await tick();
+  await settle();
+  expect(h.toasts).toHaveLength(1);
 });

@@ -64,6 +64,9 @@ export function startApi() {
       if (settings.aiOff) return json(res, 403, { error: t('toast.aiOff') }); // "Do not use AI": AI sessions get nothing from Teams either
       const url = new URL(req.url ?? '/', 'http://x');
       const route = `${req.method} ${url.pathname}`;
+      // the caller gone before its answer (`--mcp` cuts a call at 60 s): the reading and the AI stop, not run for nobody (2026-12-16)
+      const gone = new AbortController();
+      res.on('close', () => { if (!res.writableFinished) gone.abort(); });
       // the call window's times (calls.ts): Soroka's own, so neither Teams nor the chats page during a call is woken for
       // them; a call on the "Not to AI" list keeps its times, not its name
       if (route === 'GET /calls') {
@@ -100,14 +103,14 @@ export function startApi() {
         const n = Math.min(Number(url.searchParams.get('n') ?? 20), 500);
         const c = await find(part!);
         notToAi(c.title);
-        return json(res, 200, { chat: c.title, messages: forAi((await readHistory(c, n)).msgs) });
+        return json(res, 200, { chat: c.title, messages: forAi((await readHistory(c, n, { signal: gone.signal })).msgs) });
       }
       if (route === 'GET /summary') { // the same summary the app's window shows
         const part = url.searchParams.get('chat');
         need(part, 'chat');
         const c = await find(part!);
         notToAi(c.title); // the plain summary skips this check for the window, but here it goes to an AI session
-        const r = await windowAnswer(c.id, c.title, `n${Number(url.searchParams.get('n') ?? 100)}`, { plain: url.searchParams.has('plain'), session: true }); // plain: no tokens
+        const r = await windowAnswer(c.id, c.title, `n${Number(url.searchParams.get('n') ?? 100)}`, { plain: url.searchParams.has('plain'), session: true }, gone.signal); // plain: no tokens
         return json(res, 200, { chat: c.title, summary: r.text, count: r.count });
       }
       if (route === 'POST /send') { // goes out once the user confirms it in the app's card (confirmSend)
@@ -118,12 +121,13 @@ export function startApi() {
         return json(res, 200, await inChat(c.id, () => teamsSend.send(c, withLabel(text))));
       }
       if (route === 'POST /draft') { // an answer card the user sends or rejects; nothing leaves without their click
-        const { chat, text, note } = await body(req); // from tb.mjs and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
+        const { chat, text, note, project } = await body(req); // from tb.mjs and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
         const c = await find(chat);
         notToAi(c.title); // an AI session does not get round «Не в ШІ»
         const n = addDraft({ chatId: c.id, title: c.title, note: typeof note === 'string' && note.trim() ? note : c.title, last: '', text, kind: 'request', preview: c.preview, from: 'ai' });
-        toast({ title: t('toast.claudeSuggests'), message: `${c.title}: ${text}`, tone: 'accent', long: true, click: () => showDrafts(true) });
+        // through --mcp any agent (Codex, Gemini, Copilot) with its project, as ask_colleague's toast; tb.mjs is Claude's (2026-12-16)
+        toast({ title: typeof project === 'string' && project ? t('toast.agentSuggests', { project }) : t('toast.claudeSuggests'), message: `${c.title}: ${text}`, tone: 'accent', long: true, click: () => showDrafts(true) });
         return json(res, 200, { draft: n });
       }
       if (route === 'POST /note') { // an agent's note into «(вы)», sent at once: only the user reads it (asks.ts)

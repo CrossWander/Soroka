@@ -13,7 +13,7 @@ const parts = () => (state.settings[props.setting] || '').split('+').filter(Bool
 function key(e: KeyboardEvent) {
   if (!waiting.value) return;
   e.preventDefault();
-  if (e.code === 'Escape') { waiting.value = false; return; }
+  if (e.code === 'Escape') { e.stopPropagation(); waiting.value = false; return; } // only the waiting ends, not the settings (App.vue) (2026-12-16)
   const alone = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
   const value = alone && (e.code === 'Backspace' || e.code === 'Delete') ? '' : callKeyOf(e);
   if (value === null) return;

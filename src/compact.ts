@@ -2,7 +2,8 @@
 // - tucked at a screen edge as the user's NeonTunes player does (WindowEdgePeek): dropped with max(40 px, 16% of the card)
 //   past the left or right edge, where no other screen goes on, it keeps a 32 px strip; its tab brings it back;
 // - Soroka's cards (toast.ts) stand above the view while it is in their way;
-// - the share's state as the view shows it: Teams' page, or the pick just made (Teams takes a moment to show it).
+// - the share's state as the view shows it: Teams' page, or the pick just made (Teams takes a moment to show it);
+// - who speaks, held through a pause in their words.
 // The window is larger than the card: PAD is the transparent margin the page leaves for the card's shadow.
 export type Rect = { x: number; y: number; width: number; height: number };
 export type Side = 'left' | 'right';
@@ -41,6 +42,12 @@ export function cardFloor(area: Rect, column: number, stack: number, box: Rect |
   const left = Math.max(box.x, area.x, area.x + area.width - column), right = Math.min(box.x + box.width, area.x + area.width);
   const top = Math.max(box.y, area.y), low = Math.min(box.y + box.height, bottom);
   return right <= left || low <= top || low <= bottom - stack ? bottom : top;
+}
+// Who speaks, as the view shows it: Teams' "… is speaking" goes between a speaker's words, and the card was rebuilt at each
+// pause (2026-12-16); the last one stays `ms` after it went, another one shows at once
+export function speakerHold(ms: number): (speaker: string, at: number) => string {
+  let last = '', seen = -Infinity;
+  return (speaker, at) => { if (speaker) { last = speaker; seen = at; return speaker; } return at - seen < ms ? last : ''; };
 }
 // Teams' page says so, or the user picked a moment ago (`pickedAt`); a state not read (null) is no share
 export const shareShown = (page: boolean | null, pickedAt: number, now: number) => page === true || now - pickedAt < HINT_MS;

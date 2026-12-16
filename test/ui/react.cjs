@@ -12,7 +12,7 @@ const REACTIONS = vm.runInNewContext(`(${src.slice(src.indexOf('= [') + 2).repla
 const byId = new Map(); // the first of an id is the one the page knows (its tab)
 for (const [, tab, items] of REACTIONS) for (const [id, glyph, ru] of items) if (!byId.has(id)) byId.set(id, { id, glyph, ru, tab });
 const label = id => id.replace(/^[0-9a-f]+(_[0-9a-f]+)*_/, '').replace(/[-_]+/g, ' ');
-const hits = q => [...byId.values()].filter(r => r.ru.toLowerCase().includes(q) || r.id.includes(q)).slice(0, 300);
+const hits = q => [...byId.values()].filter(r => r.ru.toLowerCase().includes(q) || r.id.includes(q.replace(/\s+/g, ''))).slice(0, 300);
 const QUICK = ['yes', 'heart', 'laugh', 'surprised', 'sad', 'angry']; // Teams' six
 const answers = { 'react:get': { title: 'Олена Приклад', recent: ['party', 'clap', 'yes', 'gone_from_teams', 'heart'] } };
 const CDN = 'https://teams.public.onecdn.static.microsoft/evergreen-assets/personal-expressions/v2/assets/emoticons';
@@ -73,14 +73,16 @@ return {
     await open();
     const bad = [];
     const find = async text => { await typeIn('#search', text); await sleep(150); return titles('#grid'); };
-    for (const [text, q] of [['СЕРДЕЧК', 'сердечк'], ['heart', 'heart'], ['  Party ', 'party'], ['a', 'a']]) { // Teams' label in any case, the id, trimmed
+    for (const [text, q] of [['СЕРДЕЧК', 'сердечк'], ['heart', 'heart'], ['  Party ', 'party'], ['Big Eyes', 'big eyes'], ['a', 'a']]) { // Teams' label in any case, the id (its words run together), trimmed
       const got = await find(text);
-      if (!same(got, hits(q).map(r => label(r.id)))) bad.push(`${text}: ${got.length} of ${hits(q).length}`);
+      if (!same(got, hits(q).map(r => label(r.id))) || !got.length) bad.push(`${text}: ${got.length} of ${hits(q).length}`);
     }
     const limit = hits('a').length, marked = await on(); // the last search still shows: no category marked
+    const none = [await find('серце'), (await status())[0]]; // nothing found: said so
     const cleared = await find('   ');
-    check('search: by Teams\' label in any case and by id, trimmed, at most 300, no category marked; blank brings the first category back',
-      !bad.length && limit === 300 && !marked.length && same(cleared, REACTIONS[0][2].map(i => label(i[0]))) && same(await on(), [0]), `${bad} ${limit} ${marked}`);
+    check('search: by Teams\' label in any case and by id, trimmed, at most 300, no category marked; nothing found says so; blank brings the first category back',
+      !bad.length && limit === 300 && !marked.length && same(none, [[], T('set.notFound')]) && same(cleared, REACTIONS[0][2].map(i => label(i[0]))) && same(await on(), [0]) && (await status())[0] === '',
+      `${bad} ${limit} ${marked} ${JSON.stringify(none)}`);
   },
   async searchThenCategory() {
     await open();

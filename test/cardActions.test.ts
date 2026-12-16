@@ -1,0 +1,48 @@
+// What a card does on the user's click (src/drafts.ts): "Later" on a card held by the quiet hours, "Nudge" with the window
+// hidden, "Ask" about a group's messages with someone on «Не в ШІ» among them.
+import { afterEach, expect, test, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
+  shown: [] as unknown[], jira: [] as string[][] }));
+vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {} }));
+vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, built: String, preload: '', APP_ICON: '', serial: (fn: () => unknown) => fn(),
+  handle: (ch: string, fn: (...a: any[]) => any) => { h.handlers[ch] = fn; }, logged: (_w: string, fn: unknown) => fn,
+  settings: { aiSkip: 'Петро Тест', aiOff: false, quickReplies: '' }, state: { drafts: h.drafts, nextDraft: 1 }, pending: () => [] }));
+vi.mock('../src/i18n', () => ({ t: (k: string) => k, current: () => ({ name: 'Ukrainian' }) }));
+vi.mock('../src/jira', () => ({ jiraBrief: async (texts: string[]) => { h.jira.push(texts); return ''; } }));
+vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), toastDraft: undefined, keepCard() {} }));
+vi.mock('../src/aiuse', () => ({ askAi: async () => 'відповідь', withContext: async () => {}, variants: async () => ['Так'] }));
+vi.mock('../src/summary', () => ({ showSummary() {}, asked: (q: string, prompt: string) => ({ system: q, prompt }) }));
+vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false }));
+vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean) => h.shown.push(show), toPanel() {} }));
+vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
+vi.mock('../src/tray', () => ({ refreshTray() {} }));
+for (const m of ['teams', 'teamsSend', 'store']) vi.doMock(`../src/${m}`, () => ({}));
+const { suggestThenShow } = await import('../src/drafts');
+
+afterEach(() => { for (const k of Object.keys(h.drafts)) delete h.drafts[k]; h.toasts.length = h.shown.length = h.jira.length = 0; });
+const card = (over: object = {}) => ({ chatId: 'c1', title: 'Команда', note: 'Команда', last: '', text: '', kind: 'incoming', status: 'pending', at: Date.now(), ...over });
+
+// 2026-12-16: the card came back at once when the quiet hours ended, and again at its time
+test('"Later" on a card held by the quiet hours: it waits for its time, not for them to end', () => {
+  h.drafts['1'] = card({ hushed: true });
+  h.handlers['draft:snooze']({}, '1', 180);
+  expect(h.drafts['1'].hushed).toBeUndefined();
+  expect(h.drafts['1'].remindAt).toBeGreaterThan(Date.now());
+});
+
+// 2026-12-16: "Nudge" on a card with the window hidden said "writing…" and nothing after
+test('variants made with the window hidden: a card says so, its click opens "Replies"', async () => {
+  h.drafts['1'] = card({ kind: 'nudge' });
+  await suggestThenShow('1');
+  expect(h.toasts.map(x => x.message)).toEqual(['drafts.busy', 'toast.replyReady']);
+  h.toasts[1].click();
+  expect(h.shown.at(-1)).toBe(true);
+});
+
+// 2026-12-16: the issues a person on «Не в ШІ» named went to the AI with "Ask", their words left out
+test('"Ask": the issue keys of a person kept from the AI do not go to it', async () => {
+  h.drafts['1'] = card({ msgs: [{ who: 'Петро', text: 'глянь POS20-12345', time: '10:00' }, { who: 'Олена', text: 'і DEMO-12', time: '10:01' }] });
+  await h.handlers['draft:ask']({}, '1', 'Що від мене хочуть?');
+  expect(h.jira).toEqual([['і DEMO-12']]);
+});

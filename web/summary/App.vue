@@ -21,7 +21,9 @@ const PERIODS = ['d0', 'd1', 'd7', 'd30', 'n20', 'n50', 'n100', 'me', 'q'];
 const stored = () => { try { return localStorage.getItem('period') || 'd7'; } catch { return 'd7'; } }; // storage unavailable: the default
 
 const list = ref<ChatItem[]>([]), chats = ref<Choice[]>([]), chat = ref(''), period = ref(stored()), ticked = ref<string[]>([]);
-const running = ref(false), mine = ref<'go' | 'plain' | null>(null), spin = ref(false);
+const running = ref(false), mine = ref<'go' | 'plain' | null>(null);
+// the spinner: while any run is on — a side one (AI chat, the agent, a reply) ending during a summary put it out (2026-12-16)
+const spin = computed(() => running.value || handoffBusy.value || agentBusy.value || replyBusy.value);
 // talk: the questions asked about this chat and period, and the answers; a follow-up goes with them. Another chat, another
 // period or a summary starts it over.
 const talk = ref<Talk[]>([]), talkShown = ref(false), outText = ref(''), outEl = ref<HTMLElement>();
@@ -29,12 +31,16 @@ const status = ref(t('summary.hint')), statusError = ref(false), jiraText = ref(
 const ready = ref(true), aiOff = ref(false), agentsFound = ref(false), agentBusy = ref(false), handoffBusy = ref(false);
 const question = ref(''), copyLabel = ref(t('summary.copy'));
 const calm = ref(false); // nothing missed, nothing today: the magpie on watch over the result
+// status:get answered: the buttons and the question are drawn after it — drawn before, they changed then, and all under
+// them jumped (2026-12-16)
+const known = ref(false);
 // «дивитись код»: the question goes to Claude Code with the project's code (not remembered between openings); resume: the
 // session of the last code answer, for «Продовжити в Claude»
 const code = ref(false), codeOk = ref(false), resume = ref('');
 
 const plainTalk = () => talk.value.map(({ q, a }) => ({ q, a })); // to the app: plain objects, not Vue's
 const say = (text: string, error = false) => { status.value = text; statusError.value = error; };
+const aside = (text: string, error = false) => { if (!running.value) say(text, error); }; // a side run leaves a summary's status be (2026-12-16)
 const setOut = (text: string, nothing = false) => { outText.value = text; talkShown.value = false; calm.value = nothing; };
 const showTalk = () => { talkShown.value = true; calm.value = false; void nextTick(() => { if (outEl.value) outEl.value.scrollTop = outEl.value.scrollHeight; }); };
 // Issue keys in the summary open in Jira (only when its address is set)
@@ -81,6 +87,9 @@ function apply() {
   if (!preset.value || !chats.value.length) return false;
   if (running.value) return true; // a run is on screen: the preset waits for it to end (run's finally)
   const p = preset.value; preset.value = null;
+  // a chat the list has not (older than its 14 days, the self-chat, new since the page loaded) joins it: unpicked, every
+  // button did nothing (2026-12-16)
+  if (p.chatId && !chats.value.some(c => c.id === p.chatId)) chats.value.push({ id: p.chatId, title: p.title || p.chatId });
   if (p.chatId) chat.value = p.chatId;
   if (p.period) period.value = p.period; // by question, not remembered as the user's choice
   talk.value = p.history ?? [];
@@ -97,7 +106,7 @@ function show(r: Summary, c: Choice, asked?: string) {
     : c.id === '*' ? t('summary.digestDone', { n: r.count || '' }).replace(/:\s*$/, '')
     : c.id.length === 1 ? (r.count ? t('summary.chatsDone', { title: c.title.replace(/^★\s*|…$/g, ''), n: r.count }) : '')
     : r.count ? t('summary.done', { title: c.title, count: plural(r.count), from: r.from }) : t('summary.quoted', { title: c.title }));
-  copyShown.value = !!r.text;
+  copyShown.value = !!r.text && !calm.value; // the magpie on watch: only «nothing missed» to copy (2026-12-16)
   agentHot.value = !!r.marks?.length;
 }
 // The picked chat, or the ticked ones under "Several chats" (their names make the title of the toast and the status line)
@@ -112,7 +121,7 @@ function target(): (Choice & { ask: SummaryAsk }) | undefined {
 async function run(asked?: string, plain = false) {
   const c = target();
   if (!c) return;
-  mine.value = plain ? 'plain' : 'go'; spin.value = true; running.value = true; copyShown.value = false; jiraText.value = ''; // the one clicked turns into «Stop»
+  mine.value = plain ? 'plain' : 'go'; running.value = true; copyShown.value = false; jiraText.value = ''; // the one clicked turns into «Stop»
   if (!asked) { talk.value = []; resume.value = ''; setOut(''); } // a question adds to the talk on screen
   const coded = !!asked && code.value && codeShown.value;
   say(t(plain ? 'summary.reading' : coded ? 'summary.askingCode' : asked ? 'summary.asking' : 'summary.running', { title: c.title }) + (props.summaryBackground ? ` ${t('summary.canClose')}` : ''));
@@ -120,17 +129,18 @@ async function run(asked?: string, plain = false) {
     show(await invoke('summary:run', c.id, c.title, period.value, { ...c.ask, question: asked, plain, history: asked ? plainTalk() : undefined, code: coded || undefined }), c, asked);
     if (asked) question.value = '';
   } catch (e) { say(errorText(e), true); }
-  finally { running.value = false; spin.value = false; mine.value = null; void checkAi(); apply(); }
+  finally { running.value = false; mine.value = null; void checkAi(); apply(); }
 }
 // Without AI the summary without AI is the main button, and the question and the AI's own summary go
 async function checkAi() {
   const s = await invoke('status:get');
   aiOff.value = !!s.aiOff;
   codeOk.value = !s.aiOff && s.ai.some(a => a.id === 'claude' && a.ready);
+  agentsFound.value = s.agent; // as the cards: one only sending at once, not chosen, is no agent there (2026-12-16)
   if (!running.value) ready.value = s.ready;
+  known.value = true;
 }
 void checkAi();
-void invoke('agents:list').then(l => { agentsFound.value = l.length > 0; });
 addEventListener('focus', checkAi);
 const go = (plain: boolean) => (running.value ? invoke('summary:stop') : run(undefined, plain));
 // «Ask»: a question about the same chat and period instead of a summary
@@ -139,19 +149,19 @@ const ask = () => { const q = question.value.trim(); if (q && !running.value && 
 async function handoff() {
   const c = target();
   if (!c) return;
-  handoffBusy.value = spin.value = true; say(t('summary.reading', { title: c.title }));
-  try { await invoke('summary:handoff', c.id, c.title, period.value, { ...c.ask, question: question.value.trim() || undefined }); say(t('summary.handoffDone')); }
-  catch (e) { say(errorText(e), true); }
-  finally { handoffBusy.value = spin.value = false; }
+  handoffBusy.value = true; aside(t('summary.reading', { title: c.title }));
+  try { await invoke('summary:handoff', c.id, c.title, period.value, { ...c.ask, question: question.value.trim() || undefined }); aside(t('summary.handoffDone')); }
+  catch (e) { aside(errorText(e), true); }
+  finally { handoffBusy.value = false; }
 }
 // "Look into it in the agent": this chat and period, with the talk so far, to the user's AI agent in the project folder
 async function agent() {
   const c = target();
   if (!c || c.id.length < 2) return;
-  agentBusy.value = spin.value = true; say(t('summary.reading', { title: c.title }));
-  try { say(t('card.agentDone', { name: await invoke('summary:agent', c.id, c.title, period.value, { history: plainTalk(), question: question.value.trim() || undefined }) })); }
-  catch (e) { say(errorText(e), true); }
-  finally { agentBusy.value = spin.value = false; }
+  agentBusy.value = true; aside(t('summary.reading', { title: c.title }));
+  try { aside(t('card.agentDone', { name: await invoke('summary:agent', c.id, c.title, period.value, { history: plainTalk(), question: question.value.trim() || undefined }) })); }
+  catch (e) { aside(errorText(e), true); }
+  finally { agentBusy.value = false; }
 }
 // «Продовжити в Claude»: the code answer's session in a terminal, in the project folder
 async function carryOn() { try { await invoke('summary:resume', resume.value); } catch (e) { say(errorText(e), true); } }
@@ -161,10 +171,10 @@ const replyBusy = ref(false); // one run at a time: a second click would make a 
 async function reply() {
   if (replyBusy.value) return;
   const c = chats.value.find(x => x.id === chat.value), title = c?.title ?? '';
-  replyBusy.value = spin.value = true; say(t('summary.replying', { title }));
-  try { await invoke('summary:reply', chat.value, title, talk.value.at(-1)!.a); say(t('summary.answer', { title })); }
-  catch (e) { say(errorText(e), true); }
-  finally { replyBusy.value = spin.value = false; }
+  replyBusy.value = true; aside(t('summary.replying', { title }));
+  try { await invoke('summary:reply', chat.value, title, talk.value.at(-1)!.a); aside(t('summary.answer', { title })); }
+  catch (e) { aside(errorText(e), true); }
+  finally { replyBusy.value = false; }
 }
 async function copy() {
   await navigator.clipboard.writeText(talk.value.length ? talk.value.map(x => `${x.q}\n${x.a}`).join('\n\n') : outText.value);
@@ -185,7 +195,7 @@ async function copy() {
       </select>
     </div>
     <Nest v-if="chat === '#'" :jira-url="jiraUrl" />
-    <template v-else>
+    <template v-else-if="known && chats.length">
     <fieldset id="pick" :hidden="chat !== '+'" :disabled="running"><p>{{ t('summary.pickHint') }}</p><div id="picklist">
       <label v-for="c in list" :key="c.id"><input type="checkbox" :value="c.id" :checked="ticked.includes(c.id)" @change="tick($event, c.id)">{{ c.title }}</label>
     </div></fieldset>

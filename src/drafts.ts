@@ -44,11 +44,13 @@ export async function suggestHere() {
   await suggestThenShow(n);
 }
 // The answer window opens once the variants (or the error) are there, without taking the focus: the user may be typing.
-// Meanwhile the strip shows Claude at work; with the Teams window hidden, a toast says so.
+// Meanwhile the strip shows Claude at work; with the Teams window hidden, a toast says so, and another when they are done,
+// its click opening them ("Nudge" on a card looked dead: the panel opened in the hidden window, 2026-12-16).
 export async function suggestThenShow(n: string, hint = '') {
   if (!windowInUse()) toast({ title: state.drafts[n]?.title ?? '', message: t('drafts.busy') });
   await suggest(n, { hint });
   showDrafts();
+  if (!windowInUse()) toast({ title: state.drafts[n]?.title ?? '', message: t(state.drafts[n]?.error ? 'toast.replyFailed' : 'toast.replyReady'), long: true, click: () => showDrafts(true) });
 }
 // «Відповісти в чат» (the summary tab): an answer about one chat becomes reply variants — on that chat's request card, or a
 // new one, with the answer as what the reply must say.
@@ -154,6 +156,7 @@ function snooze(n: string, minutes: number) {
   morning.setHours(9, 0, 0, 0);
   d.remindAt = minutes < 0 ? morning.getTime() : Date.now() + minutes * 60_000;
   delete d.back; // put off again: it waits for its time, not for the user's click
+  delete d.hushed; // nor for the quiet hours to end: it came at once after them, and again at its time (2026-12-16)
   draftsChanged();
 }
 
@@ -253,13 +256,14 @@ handle('draft:ask', logged('card question', async (_e, n: string, question: unkn
   if (settings.aiOff) throw new Error(t('toast.aiOff'));
   notToAi(d.title);
   const msgs = await wholeMsgs(String(n)).catch(() => d.msgs ?? []);
-  const text = await working(t('summary.asking', { title: d.title }), async () => askAi(asked(q, cardChat(d, msgs) + await jiraBrief(msgs.map(m => m.text))), 'summaryModel', AbortSignal.timeout(60_000)));
+  const told = msgs.filter(m => !m.who || !skippedAuthor(m.who)); // the issues they name stay out too, as their words (2026-12-16)
+  const text = await working(t('summary.asking', { title: d.title }), async () => askAi(asked(q, cardChat(d, msgs) + await jiraBrief(told.map(m => m.text))), 'summaryModel', AbortSignal.timeout(60_000)));
   return { text: text.trim(), msgs };
 }));
 // "Carry on in Summary": the card's question and answer go on in the summary tab, by question
 handle('draft:continue', (_e, n: string, talk: unknown) => {
   const d = state.drafts[String(n)], { q, a } = (talk ?? {}) as { q?: unknown; a?: unknown };
-  if (d) showSummary(d.chatId, undefined, { period: 'q', history: [{ q: String(q ?? '').slice(0, 2000), a: String(a ?? '').slice(0, 2000) }] });
+  if (d) showSummary(d.chatId, undefined, { period: 'q', history: [{ q: String(q ?? '').slice(0, 2000), a: String(a ?? '').slice(0, 2000) }] }, d.title);
 });
 handle('draft:open', (_e, n: string) => state.drafts[n] && openInTeams(state.drafts[n].chatId));
 handle('draft:snooze', (_e, n: string, minutes: number) => snooze(String(n), [30, 60, 180, -1].includes(Number(minutes)) ? Number(minutes) : 60));

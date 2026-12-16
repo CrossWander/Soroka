@@ -34,8 +34,9 @@ return {
     const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...mark } : d.n === '2' ? { ...d, ...mark, text: 'Гляну ввечері', kept: true } : d));
     await load(undefined, { drafts });
     const order = await js(`[...document.querySelectorAll('#list > article, #list > p.group')].map(e => e.tagName === 'P' ? e.textContent : e.querySelector('.note span').textContent)`);
-    const want = [...fixture.drafts.filter(d => d.n !== '1').map(d => d.note), T('card.noAnswer'), fixture.drafts[0].note];
-    check('marked: the cards marked «No answer needed» at the bottom, under their own line; one holding the user\'s own text stays in place',
+    const low = d => d.n === '1' || d.n === '2';
+    const want = [...fixture.drafts.filter(d => !low(d)).map(d => d.note), T('card.noAnswer'), ...fixture.drafts.filter(low).map(d => d.note)];
+    check('marked: the cards marked «No answer needed» at the bottom, under their own line; one holding the user\'s own text stays there too: typing in it does not move it',
       JSON.stringify(order) === JSON.stringify(want), JSON.stringify(order));
   },
   async head() {

@@ -98,7 +98,7 @@ export const SEALED = ['claude', 'codex', 'ollama'];
 const PROVIDERS: Provider[] = [
   { id: 'claude', name: 'Claude Code', install: 'https://claude.com/claude-code', web: 'claude', login: ['auth', 'login'],
     exe: claude.find,
-    info: async () => { const c = await claude.info(); return { ...c, api: !!c.authMethod && c.authMethod !== 'claude.ai' }; },
+    info: async () => { const c = await claude.info(); return { ...c, api: !!c.loggedIn && !!c.authMethod && c.authMethod !== 'claude.ai' }; }, // signed out: "none"
     // ponytail: the aliases Claude Code knows, each the family's newest model; a new family name needs a line here
     models: async () => Object.fromEntries((await Promise.all(['opus', 'sonnet', 'haiku', 'fable'].map(f => claude.probe(f)))).map(r => [r.id, r.error ?? 'ok'])),
     ask: (_exe, system, prompt, model, signal) => claude.ask(system, prompt, model || 'sonnet', work, signal) },

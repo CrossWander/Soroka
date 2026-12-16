@@ -18,6 +18,9 @@ test('a call is named by its page title', () => {
   expect(callName('(3) Щоденна нарада | Microsoft Teams')).toBe('Щоденна нарада');
   expect(callName('Олена Приклад')).toBe('Олена Приклад');
   expect([callName('Microsoft Teams'), callName('(2) Microsoft Teams'), callName('')]).toEqual(['', '', '']); // names no call
+  // Teams' Chat app before the name (2026-12-16: the compact view said «Чат | Echo»); a name with a bar of its own keeps it
+  expect([callName('Чат | Echo | Microsoft Teams'), callName('(1) Chat | POS team | Microsoft Teams'), callName('POS | Backend | Microsoft Teams')])
+    .toEqual(['Echo', 'POS team', 'POS | Backend']);
 });
 
 // a series as storePage picks it from threadProperties.meeting (seen 2026-12-05); 2026-07-06 is a Monday, 12-08 a Tuesday, 12-05 a Saturday
@@ -89,9 +92,16 @@ test('a held key presses once', () => { // a press, a second held with Windows r
 // joined before the card, or Teams' end of it came late) brings none — it popped up right after an early leave (final review)
 test('meetingCardDue: a started meeting the user was not in; none after their call window closed past its start', () => {
   const started = Date.UTC(2026, 11, 11, 7, 29);
-  expect(meetingCardDue(started, 0)).toBe(true);
-  expect(meetingCardDue(started, started - 3_600_000)).toBe(true); // a call an hour before
-  expect(meetingCardDue(started, started + 20 * 60_000)).toBe(false); // they were in it and left early
-  expect(meetingCardDue(started, started)).toBe(false);
-  expect(meetingCardDue(undefined, 0)).toBe(false); // not started yet
+  expect(meetingCardDue(started, 0, 0)).toBe(true);
+  expect(meetingCardDue(started, started - 3_600_000, started - 3_700_000)).toBe(true); // a call an hour before
+  expect(meetingCardDue(started, started + 20 * 60_000, started + 60_000)).toBe(false); // they were in it and left early
+  expect(meetingCardDue(started, started + 20 * 60_000, started - 40_000)).toBe(false); // the first one in: its join screen before the start
+  expect(meetingCardDue(started, started, started)).toBe(false);
+  expect(meetingCardDue(undefined, 0, 0)).toBe(false); // not started yet
+});
+// Another call of the user's across the start is not this meeting: a one-on-one from 09:25 to 09:33, the daily's first one in
+// at 09:30 — its card still comes after that call (2026-12-16)
+test('meetingCardDue: a call begun well before the start is another call', () => {
+  const started = Date.UTC(2026, 11, 11, 7, 30);
+  expect(meetingCardDue(started, started + 3 * 60_000, started - 5 * 60_000)).toBe(true);
 });

@@ -9,7 +9,7 @@ import { aiSkipped, skippedAuthor, authorOf, forAi, notToAi, quiet, screenBusy }
 import { askAi, aiReady, line, when, type Request } from './aiuse';
 import { toast } from './toast';
 import { jiraBrief } from './jira';
-import { showTeams, teamsWin, inChat, readHistory, windowInUse } from './teamsWindow';
+import { showTeams, teamsWin, inChat, readHistory } from './teamsWindow';
 import { status, pageAge, chatsBack } from './pageLoad';
 import { openPanel, panelTab } from './panel';
 import { working } from './titleBar';
@@ -20,10 +20,12 @@ import { codeAnswer } from './agentuse';
 
 // The panel's summary tab, with the chat picked; the user chooses the period and starts it. With a result: shows a summary
 // made already (the morning card's, or one that went on after the panel was closed). From the tray or a toast the window comes up.
-// talk: a question asked in a card goes on here — its period and the talk so far; resume: a code answer's session
-export function showSummary(chatId?: string, result?: Summary, talk?: { period: string; history: Talk[]; resume?: string }) {
-  if (!windowInUse()) showTeams();
-  const page = openPanel('summary'), preset = { chatId, result, ...talk };
+// talk: a question asked in a card goes on here — its period and the talk so far; resume: a code answer's session.
+// title: the chat's name, for a chat the tab's list has not (older than its 14 days, the self-chat; 2026-12-16).
+// The window comes up every time, as for the answers: one behind other programs or under the settings hid the tab (2026-12-16).
+export function showSummary(chatId?: string, result?: Summary, talk?: { period: string; history: Talk[]; resume?: string }, title?: string) {
+  showTeams();
+  const page = openPanel('summary'), preset = { chatId, title, result, ...talk };
   if (page.isLoading()) page.once('did-finish-load', () => page.send('summary:preset', preset)); else page.send('summary:preset', preset);
 }
 export const summaryRuns = new Map<number, AbortController>(); // per summary page: the run it started
@@ -48,7 +50,7 @@ export async function windowSummary(page: Electron.WebContents, chatId: string, 
     log(`${what} ${title}: ${r.count} ${chatId.length === 1 ? 'chats' : 'messages'}`);
     if (unseen()) toast({ title: t(ask.question ? 'toast.answerReady' : 'toast.summaryReady', { title }), message: r.text.replace(/\s+/g, ' ').slice(0, 160),
       tone: 'accent', long: true, click: () => (ask.question // an answer opens with the talk it belongs to, a follow-up goes with it
-        ? showSummary(chatId, undefined, { period, history: [...(ask.history ?? []), { q: ask.question, a: r.text }], resume: r.resume }) : showSummary(chatId, r)) });
+        ? showSummary(chatId, undefined, { period, history: [...(ask.history ?? []), { q: ask.question, a: r.text }], resume: r.resume }, title) : showSummary(chatId, r, undefined, title)) });
     return r;
   } catch (e) {
     log(`${what} ${title}:`, run.signal.aborted ? 'stopped' : errorText(e));

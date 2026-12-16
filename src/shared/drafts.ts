@@ -49,8 +49,8 @@ export type ChatItem = { id: string; title: string; type: string };
 // code: «дивитись код» ticked — Claude Code answers with the project's code
 export type SummaryAsk = { chats?: { id: string; title: string }[]; question?: string; plain?: boolean; history?: Talk[]; code?: boolean };
 // What the summary tab opens with (summary:preset): the chat, a result made already, or a card's question with its talk;
-// resume: a code answer's session, for «Продовжити в Claude»
-export type Preset = { chatId?: string; result?: Summary; period?: string; history?: Talk[]; resume?: string };
+// resume: a code answer's session, for «Продовжити в Claude»; title: the chat's name, for one not in chats:list
+export type Preset = { chatId?: string; title?: string; result?: Summary; period?: string; history?: Talk[]; resume?: string };
 // An issue key's name and status from Jira as the user, or that Jira asks for a sign-in; null: no address, no such issue
 export type JiraIssue = { summary: string; status: string } | { login: true } | null;
 // One thing in the nest (summary:nest): an issue, a file or a link of the last days. label: the issue key, the file's name, the

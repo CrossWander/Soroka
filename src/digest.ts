@@ -69,7 +69,9 @@ export function text(parts: Part[], o: Opts) {
     ? parts.filter(p => p.msgs.length || p.preview).flatMap(p => {
       if (!p.msgs.length) return [p.title, `• ${cut(p.preview ?? '')}`, ''];
       const keys = [...new Set(p.msgs.map(m => m.text).join('\n').match(JIRA) ?? [])].slice(0, 6).join(' · ');
-      const lines = [...waiting(p, o, named).slice(-3).map(m => item(m, o)), ...dues(p.msgs, o).slice(-2)]; // a message can be both
+      // a message can be both: told once, as waiting — a long one's two cuts (its start, around its date) differ (2026-12-16)
+      const wait = waiting(p, o, named).slice(-3);
+      const lines = [...wait.map(m => item(m, o)), ...dues(p.msgs.filter(m => !wait.includes(m)), o).slice(-2)];
       return [`${p.title} · ${t('dg.count', { n: p.msgs.length })}`, ...new Set(lines),
         ...(keys ? [`• ${keys}`] : []), ''];
     })

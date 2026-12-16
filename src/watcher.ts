@@ -23,12 +23,12 @@ import { settledNow } from './network';
 // "AI marks what needs no answer": the card came already; the triage model reads the message — whole, with the 5 before it:
 // drafts mode's context, read for the card already, else Teams' local data when its newest is the card's; else as the card has
 // it — and a card that waits for nothing from the user gets the mark: 4 s on screen, the bottom of "Replies", no "still waiting"
-// reminder. Never an @mention or a keyword hit, nor a message that joins a card up already (not sorted again; a mark it had
+// reminder. Never an @mention or a keyword hit, nor an AI session's draft, nor a message that joins a card up already (not sorted again; a mark it had
 // leaves with it: announce). Only on its own model: a stand-in would be the first one ready. No verdict leaves the card as it is.
 let sorting = 0; // ponytail: 3 at once, a burst's rest stays unmarked (the safe outcome); a queue if busy hours lose too many
 const sortable = (n: string) => {
   const d = state.drafts[n];
-  return settings.triage && aiReady() && modelFor('triageModel', true) === settings.triageModel && sorting < 3 && !d.urgent && !carded(n) && !skipDraft(d);
+  return settings.triage && d.from !== 'ai' && aiReady() && modelFor('triageModel', true) === settings.triageModel && sorting < 3 && !d.urgent && !carded(n) && !skipDraft(d);
 };
 async function triage(n: string) {
   const d = state.drafts[n], last = d.last, at = Date.now(), card = d.msgs?.at(-1);
@@ -75,7 +75,7 @@ function announce(n: string, why?: string) {
     hint: why ?? (d.error ? t('toast.replyFailed') : ready ? t('toast.replyReady') : undefined),
     reply: { n, variants: d.variants ?? [], ai: aiReady(), quick: quickReplies(), msgs, brief: aiReady() && !aiSkipped(d.title),
       agent: !settings.aiOff && !!pickAgent(), marks: marksOf(msgs), noAnswer: mark },
-    actions: [{ label: `📝 ${t('act.summary')}`, run: () => showSummary(d.chatId) }] });
+    actions: [{ label: `📝 ${t('act.summary')}`, run: () => showSummary(d.chatId, undefined, undefined, d.title) }] });
 }
 
 // Snoozed cards whose time came, and messages still without an answer after the time set in the settings.
@@ -88,6 +88,7 @@ function remind() {
   else if (hushed.length) toast({ title: t('toast.hushed', { n: hushed.length }), message: [...new Set(hushed.map(([, d]) => d.title))].join(', '), tone: 'accent', long: true,
     actions: [{ label: `📝 ${t('act.summary')}`, run: () => showSummary('!') }], click: () => showDrafts(true) });
   if (hushed.length) saveState();
+  for (const x of heldToasts.splice(0)) if (settings.activity) void afterToast(x); // a channel's posts Teams toasted meanwhile
   for (const [n, d] of waiting()) {
     if (d.remindAt && d.remindAt <= Date.now()) { delete d.remindAt; d.reminded = d.back = true; draftsChanged(); announce(n, t('toast.snoozed')); continue; } // not "awaiting" right after
     if (d.kind === 'incoming' && !d.reminded && !d.remindAt && settings.remindAfter && Date.now() - d.at >= Number(settings.remindAfter) * 60_000) {
@@ -140,7 +141,7 @@ function closeAnswered(chats: teams.Chat[], openId?: string) {
     const c = chats.find(x => x.id === d.chatId);
     if (!c || d.busy) continue;
     let why: string;
-    if (d.kind === 'request' || d.kind === 'improve') {
+    if (d.kind === 'request' || d.kind === 'improve' || d.from === 'ai') { // an AI draft stays one after a message joins it (scan)
       if (d.preview === undefined) { d.preview = c.preview; changed = true; continue; } // a card from before 0.29
       const done = requestDone(d, c.preview, mine(c), Date.now());
       if (!done) continue;
@@ -228,9 +229,10 @@ async function scan(openId?: string, given?: teams.Chat[]) {
     const msgs = c.type === 'direct' || fyi || up || quietly ? [...(d.msgs ?? []), msg].slice(-30) : [{ ...msg, me: true }];
     // the card is an incoming one now, a request's or a nudge's too (an answer that came while the reminder was being written)
     const kind: Draft['kind'] = (up || quietly ? d.kind === 'fyi' : fyi) ? 'fyi' : 'incoming';
-    Object.assign(d, { last, context, variants: quietly ? undefined : d.variants, text: d.kept ? d.text : '', kind, msgs, opened: d.opened || opened,
+    // an AI session's draft not sent yet keeps its text and its red (2026-12-16: the next message wiped the agent's words)
+    Object.assign(d, { last, context, variants: quietly ? undefined : d.variants, text: d.kept || d.from === 'ai' ? d.text : '', kind, msgs, opened: d.opened || opened,
       ...(up || quietly ? {} : { note, urgent }), ...(quietly ? {} : { at: Date.now(), remindAt: undefined, reminded: false, triage: undefined,
-        back: undefined, from: undefined, ready: undefined }) }); // an incoming card now: no red, no dot (src/badge.ts)
+        back: undefined, ready: undefined }) }); // an incoming card now: no reminder's red, no dot (src/badge.ts)
     draftsChanged();
     if (!quietly) found.push(old);
   }
@@ -253,7 +255,8 @@ export async function tick() {
     // drafts mode opens chats on screen: not under the user's hands (from Teams' local data it opens none)
     if (mode() === 'drafts' && teamsWin.isFocused() && store.state() !== 'ok') return;
     const found = await inChat(undefined, async before => {
-      if (!windowInUse()) await teams.showChats(); // the chat list is not there while Teams shows Activity
+      // read on screen: the chat list is not there while Teams shows Activity or a channel; from the local data the view stays
+      if (!windowInUse() && store.state() !== 'ok') await teams.showChats();
       return scan(before);
     });
     announceFound(found);
@@ -358,15 +361,31 @@ export async function fromTeamsToast(x: teams.TeamsToast) {
   const channel = channelOf(x.id);
   noteChannel(channel);
   if (readsChannel(channel)) return log('activity: a toast of the channel in sight, no card');
+  // "Never from" and "Only from" by its lines but the last, the post's text: the channel and the author ('direct': no author
+  // read out of the text); a keyword anywhere (2026-12-16: muted channels and authors came)
+  if (!listed({ type: 'direct', title: x.lines.slice(0, -1).join(' · ') || x.title, preview: x.lines.at(-1) ?? '' } as teams.Chat)) return;
+  await afterToast(x);
+}
+// Its Activity item takes the toast (byToast), else the card from its lines. Told at once: the Activity read right after
+// held ones come back (remind, then tick) claims them too.
+async function afterToast(x: teams.TeamsToast) {
   const told = { title: x.title, at: Date.now() };
   toasted.push(told);
-  const look = async () => { activityAt = 0; await checkActivity().catch(e => log('activity:', errorText(e))); };
+  // in a call, from the call page's data alone: a look on screen would load the chats page (2026-12-16)
+  const look = async () => { activityAt = 0; await checkActivity(status === 'call').catch(e => log('activity:', errorText(e))); };
   if (store.state() === 'ok') for (let i = 0; i < 15 && toasted.includes(told); i++) { await new Promise(r => setTimeout(r, 1000)); await look(); }
   else { await new Promise(r => setTimeout(r, 5000)); await look(); }
   const i = toasted.indexOf(told);
   if (i < 0) return;
   toasted.splice(i, 1);
-  if (quiet() || screenBusy(true) || readsChannel(channel)) return;
+  if (quiet() || screenBusy(true)) heldToasts.splice(0, heldToasts.push(x) - 20); else toastCard(x); // a noisy night: its last 20
+}
+// Toasted in the quiet hours or over a full-screen app: their cards once those end (remind). The Activity read then announces
+// mentions, not posts (2026-12-16: a post toasted at night was lost).
+const heldToasts: teams.TeamsToast[] = [];
+function toastCard(x: teams.TeamsToast) {
+  const channel = channelOf(x.id);
+  if (readsChannel(channel)) return;
   log('activity: from Teams\' toast');
   ding(false); // a channel's: whose, its text does not say for sure
   const title = x.lines[0] ?? x.title, message = x.lines.slice(1).join('\n');

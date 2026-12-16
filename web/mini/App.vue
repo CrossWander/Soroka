@@ -27,13 +27,13 @@ const clock = () => {
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 };
 const initials = (name: string) => name.split(/\s+/).filter(w => /^\p{L}/u.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
-// who speaks on the second line; nobody seen speaking: the meeting there, and the first line without it
+// who speaks on the second line; nobody seen speaking: the meeting there, and the first line without it. The clock apart, after
+// it: a long name is cut, never the time (2026-12-16: hidden under "…" while someone spoke)
 const kind = computed(() => {
   const v = view.value;
   if (!v) return '';
   const parts = v.speaker ? [v.title] : [];
   if (v.count) parts.push(people(v.count));
-  parts.push(clock());
   return parts.filter(Boolean).join(' · ');
 });
 const who = computed(() => view.value ? view.value.speaker || view.value.title : '');
@@ -68,13 +68,13 @@ onMounted(() => {
     <div class="card" :class="{ speaking: !!view?.speaker }" :hidden="folded">
       <div class="head">
         <div class="avatar">{{ avatar }}</div>
-        <div class="lines"><div class="kind" :title="kind">{{ kind }}</div><div class="name"><span class="dots" :hidden="!view?.speaker"><i></i><i></i><i></i></span><span :title="who">{{ who }}</span></div></div>
+        <div class="lines"><div class="kind" :title="kind ? `${kind} · ${clock()}` : clock()"><span v-if="kind">{{ kind }}</span><span class="clock">{{ kind ? ' · ' : '' }}{{ clock() }}</span></div><div class="name"><span class="dots" :hidden="!view?.speaker"><i></i><i></i><i></i></span><span :title="who">{{ who }}</span></div></div>
       </div>
       <div class="btns">
         <button v-for="b in toggles" :key="b" :class="state(b)" :title="t(`mini.${b}`)" :aria-label="t(`mini.${b}`)" @click="act(b)">
           <svg class="i"><use :href="`#i-${b}`"/><path v-if="b !== 'hand'" class="slash" d="M3.5 3.5l17 17"/></svg>
         </button>
-        <button :title="t('mini.people')" :aria-label="t('mini.people')" @click="act('roster')"><svg class="i"><use href="#i-people"/></svg><span>{{ view?.count || '' }}</span></button>
+        <button :title="t('mini.people')" :aria-label="t('mini.people')" @click="act('roster')"><svg class="i"><use href="#i-people"/></svg><span class="count">{{ view?.count || '' }}</span></button>
         <button data-act="others" :class="{ off: view?.others }" :title="othersTip" :aria-label="othersTip" @click="act('others')"><svg class="i"><use href="#i-others"/><path class="slash" d="M3.5 3.5l17 17"/></svg></button>
         <!-- without its word since others' video came into the row: six do not fit with it -->
         <button class="leave" :title="t('mini.leave')" :aria-label="t('mini.leave')" @click="act('leave')"><svg class="i f"><use href="#i-end"/></svg></button>

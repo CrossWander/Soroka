@@ -4,7 +4,7 @@
 // "Improve my text" cleared the box, which left the user's text wiped.
 import { beforeEach, expect, test } from 'vitest';
 import { attach, BOX } from '../src/teams';
-import { send } from '../src/teamsSend';
+import { send, react, sendGif } from '../src/teamsSend';
 
 const SUGGESTION = '#autocomplete-picker-list [role="option"]', HEADER = '[id^="chat-header-"]';
 const EMOJI: Record<string, string> = { robot: 'smilerobot', smile: 'smile' };
@@ -21,7 +21,7 @@ const options = () => {
 const appBar = () => ({ __reactFiber$x: { memoizedProps: { value: { entityCommanding: { chat: { chatById: (id: string) => { page.byId.push(id); page.open = id; } } } } }, return: null } });
 const doc = {
   querySelector: (s: string) => (s === BOX ? box() : s === '#autocomplete-picker-list' ? (page.list.length ? {} : null) : s.includes('chiclet') ? (page.attached ? {} : null)
-    : s === '[data-tid="app-bar-wrapper"]' ? appBar() : null),
+    : s === '[data-tid="app-bar-wrapper"]' ? appBar() : s === '[id^="message-body-"]' ? {} : null),
   querySelectorAll: (s: string) => (s === SUGGESTION ? options() : s.startsWith(HEADER) ? [{ id: `chat-header-${page.open}` }] : s === BOX ? [box()] : []),
   get activeElement() { return { closest: (s: string) => (s === BOX && !page.lost ? box() : null) }; },
 };
@@ -86,6 +86,15 @@ test("with the compose box's focus gone, nothing is typed anywhere else", async 
 test('a chat not drawn in the list (the self-chat «(вы)», an old one): opened by id as Teams\' notifications open it, then sent', async () => {
   await send({ id: '48:notes', title: 'Я (вы)' }, '📝 нотатка'); // found live 2026-12-13: «not found: [role="treeitem"]…|48:notes»
   expect([page.byId, page.sent]).toEqual([['48:notes'], ['📝 нотатка']]);
+});
+
+// A snoozed card back after 25 other chats moved, or a GIF to the self-chat: the reaction and the GIF open the chat as sending
+// does (2026-12-16; they clicked the list: «not found: [role="treeitem"]…»). Here past the opening they stop at the next check.
+test('a reaction and a GIF to a chat not drawn in the list: opened by id too', async () => {
+  await expect(react({ id: '48:notes', title: 'Я (вы)' }, 'yes', 0)).rejects.toThrow('no message from the other side');
+  page.open = 'c1'; page.box = 'my draft';
+  await expect(sendGif({ id: '19:old', title: 'Старий' }, 'cat')).rejects.toThrow('the compose box has your unsent text');
+  expect(page.byId).toEqual(['48:notes', '19:old']);
 });
 
 test('the chat in sight already: not opened again', async () => {

@@ -26,7 +26,7 @@ function ask() { menu.value = ''; void openAsk(); }
     @click.stop="toAgent('q')">↗</button><button id="agent-more" :title="t('card.agentPeriod')" :disabled="busy" @click.stop="toggle('agent')">▾</button>
     <span id="agent-menu" class="menu" :hidden="menu !== 'agent'"><button v-for="p in PERIODS" :key="p" :data-period="p" :disabled="busy" @click.stop="toAgent(p)">{{ t(`summary.${p}`) }}</button></span></span>
   <span class="more"><button id="more" :title="t('card.more')" :disabled="busy" @click.stop="toggle('more')">⋯</button>
-    <span id="menu" class="menu" :hidden="menu !== 'more'"><button id="m-ask" :hidden="!askOne" :disabled="busy" @click.stop="ask">{{ t('card.ask') }}</button><button id="m-react"
+    <span id="menu" class="menu" :hidden="menu !== 'more'"><button id="m-ask" :hidden="!askOne" :disabled="busy" @click.stop="ask">💬 {{ t('card.ask') }}</button><button id="m-react"
       :disabled="busy" @click.stop="invoke('react:open', n); leave()">{{ t('card.reactions') }}</button><span id="m-actions"><button v-for="(a, i) in view?.actions" :key="i"
       :disabled="busy" @click.stop="act(i)">{{ a }}</button></span><button id="m-later" :disabled="busy" @click.stop="invoke('draft:snooze', n, 60); leave()">{{ t('card.later') }}</button></span></span>
 </template>

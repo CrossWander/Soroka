@@ -11,10 +11,11 @@ html.ready.leaving { opacity: 0; transition: opacity .12s ease-in; }
 /* at the window's top (web/shared/frame.ts): the band that moves the window, in the strip's colours, as on the settings */
 .framed body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--frame-top); app-region: drag; background: #ebebeb; }
 @media (prefers-color-scheme: dark) { .framed body::before { background: #1f1f1f; } }
-.dim { position: fixed; inset: 0; top: var(--frame-top, 0px); background: var(--dim); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; overflow-y: auto; }
-.card { width: 100%; max-width: 520px; max-height: 100%; overflow-y: auto; box-sizing: border-box; background: var(--card); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.24);
+/* the card's top and width the same on every step: it grows down only, so ✕ stays put between steps and the rows stay put
+   when the status line shows under them (centred, both moved under the pointer) (2026-12-16) */
+.dim { position: fixed; inset: 0; top: var(--frame-top, 0px); background: var(--dim); display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px; box-sizing: border-box; overflow-y: auto; }
+.card { width: 100%; max-width: 580px; max-height: 100%; overflow-y: auto; box-sizing: border-box; background: var(--card); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.24);
   padding: 24px 28px 20px; display: flex; flex-direction: column; gap: 12px; }
-.card.wide { max-width: 580px; }
 .head { display: flex; align-items: center; gap: 10px; }
 .head span { font-size: 13px; color: var(--muted); }
 #close { margin-left: auto; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 18px; }

@@ -15,7 +15,7 @@ import { quiet, screenBusy } from './filters';
 import { showTeams, openInTeams, teamsView, teamsWin, teamsPage, newTeamsPage, adoptTeamsPage, pressAt } from './teamsWindow';
 import { status, chatsAway, chatsBack, backFromCall } from './pageLoad';
 import { closeSettings } from './panel';
-import { card, tuck, tucked, untucked, type Rect, type Side } from './compact';
+import { card, speakerHold, tuck, tucked, untucked, type Rect, type Side } from './compact';
 import { linkReady } from './linkHandler';
 import { noTransitions, playMotion, fadeOut, toRect } from './callMotion';
 import { motionKind, type Motion } from './shared/motion';
@@ -24,7 +24,7 @@ import { quitting } from './main';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
-// 5 minutes, and "Join" then goes through the meeting chat. Accepting or joining shows the Teams window with the call.
+// 5 minutes (not during a call), and "Join" then goes through the meeting chat. Accepting or joining shows the Teams window with the call.
 // live: Teams still shows its toast. at, chatId: Soroka's own meeting card (meetingLook). ponytail: calling() (pageLoad.ts) and
 // trimRam (memory.ts) take the card for a ring too, so a reload or a trim waits until it goes (10 minutes after it came
 // at most); ring && !ring.chatId there if that matters
@@ -45,6 +45,9 @@ export function onRing(r: teamsCalls.Ring | null) {
   if (!ring?.live) return;
   log(`ring over: ${ring.kind}`);
   if (ring.kind === 'call') return closeRing(); // answered, declined, missed or taken on another device
+  // during a call a meeting's Join works only on Teams' toast, in the call's page: kept, it would open the meeting's chat in
+  // the chats page, which waits unloaded (the second Teams), or join unseen in the hidden window (2026-12-16)
+  if (callWin) return closeRing();
   ring.live = false;
   showRing();
   ringTimer = setTimeout(closeRing, 5 * 60_000);
@@ -112,7 +115,9 @@ async function ringAction(i: number) {
 // Gone 10 minutes on, with ✕, or when the call window opens.
 // ponytail: once per occurrence in memory; a restart while the meeting goes on shows it again
 const meetingsShown = new Set<string>();
-let callEnded = 0; // when the last call window closed (meetingCardDue)
+// when the last call window closed (meetingCardDue); its call began at Teams' call screen (callJoined: a meeting's join
+// screen is no call yet, it may open minutes early), or at a ring taken in it on the card (took: a meeting joined during a call)
+let callEnded = 0, callJoined = 0;
 async function meetingLook() {
   if (!settings.meetingCard || status !== 'ready' || callWin || ring) return;
   const now = Date.now();
@@ -121,7 +126,7 @@ async function meetingLook() {
     if (!o || now < o.start - 15 * 60_000 || now >= o.end || meetingsShown.has(key) || !joinedLately(c.meeting!, c.title, state.calls, now)) continue;
     const started = callStarted(await store.callsIn(c.id, o.start - 15 * 60_000) ?? []);
     if (started === undefined || callWin || ring) continue; // not yet, or a call came meanwhile
-    if (!meetingCardDue(started, callEnded)) { meetingsShown.add(key); continue; } // the user was in it: left early, or its end came late
+    if (!meetingCardDue(started, callEnded, Math.max(callJoined, took.at))) { meetingsShown.add(key); continue; } // the user was in it: left early, or its end came late
     meetingsShown.add(key);
     const at = new Date(started).toTimeString().slice(0, 5);
     log(`meeting card: shown, started ${at}`);
@@ -146,7 +151,7 @@ export function onCall(on: string) { // either page may report: the main one a c
   // second call window and closed the one with the call (2026-12-08)
   if (on && !callWin) void teamsCalls.inCall().catch(() => false)
     .then(main => (main ? (callWin ? undefined : popOutCall(on)) : log(`call: ${on} not in the chats window's page: left`))).catch(e => log('call:', errorText(e)));
-  else if (on) log(`call trace: Teams' call screen there (${on})`);
+  else if (on) { log(`call trace: Teams' call screen there (${on})`); if (!callJoined && !on.startsWith('prejoin-')) callJoined = Date.now(); }
   // looked at again 10 s on in a call's first minute: between the join screen and the call itself neither may be in the page
   // for a moment, and Teams took its call screen out of the page for 3.6 s right after a call was taken (2026-12-08: the
   // window closed, the call with it). Later 3 s on, and at once when Teams has gone to the chat, as after every call's end:
@@ -157,36 +162,44 @@ export function onCall(on: string) { // either page may report: the main one a c
     log(`call trace: Teams' call screen gone, looked at again ${late ? 3 : 10} s on`);
     clearTimeout(endTimer); endTimer = setTimeout(endIfOver, late ? 3_000 : 10_000); // one look at a time
     if (late && page && settledNow()) void teamsCalls.afterCall(page).then(chat => {
-      if (chat && callPage === page) { log('call: over, Teams went to the chat'); endCall(); }
+      if (chat && callPage === page && !joining()) { log('call: over, Teams went to the chat'); endCall(); }
     }, () => {});
   }
 }
 let endTimer: NodeJS.Timeout | undefined;
+// A ring taken on the card during this call (a meeting joined): Teams goes to the meeting's chat in the call's page, its join
+// screen ~10 s on — not the call's end for 30 s (2026-12-14: the window closed, the join with it)
+const joining = () => took.at > callSince && Date.now() - took.at < 30_000;
 // No network, or just back: Teams' call screen may go while the call reconnects; looked at again once it has settled
-// (network.ts, 30 s for Teams to join again)
+// (network.ts, 30 s for Teams to join again). A look of a call whose window closed meanwhile ends nothing: the next call's
+// window may be up, its call screen not yet (2026-12-16).
 function endIfOver() {
   if (!callWin) return;
   if (!settledNow()) { endTimer = setTimeout(endIfOver, 10_000); return; }
+  if (joining()) { endTimer = setTimeout(endIfOver, 5_000); return; }
   const page = callPage;
   void Promise.race([page?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`).then(ui => teamsCalls.endLook(!!ui, !!page?.isCurrentlyAudible())),
     new Promise<'over'>(r => setTimeout(() => r('over'), 5000))]).then(look => {
-    if (look === 'again') { if (callPage === page) endTimer = setTimeout(endIfOver, 5_000); }
+    if (callPage !== page) return;
+    if (look === 'again') endTimer = setTimeout(endIfOver, 5_000);
     else if (look !== 'on') { log('call: over, no call screen in its page (or no answer in 5 s)'); endCall(); } // or no page to look at
-  }, () => { log('call: over, its page did not answer'); endCall(); });
+  }, () => { if (callPage === page) { log('call: over, its page did not answer'); endCall(); } });
 }
 let endCall = () => { callWin?.close(); }; // the call window's own, set by popOutCall
 // ---------- others' video in the call ----------
 // Off and back from the compact view, the tray's menu or the call's own bar, in one click; off by itself on a weak
 // connection (popOutCall). othersOff: as Soroka last left it, for the button's look. Teams' own View → «Другие видео» flips
-// it unseen: a press finding it so already takes Teams' word, the state follows. Each call starts with it on.
+// it unseen: a press finding it so already takes Teams' word, the state follows. Each call starts with it on. A call with no
+// such switch in Teams (its test call) says so on a card to the user's press, not to the weak connection's own try (auto).
 export let othersOff = false;
-export async function othersVideo(off: boolean, why: string) {
+export async function othersVideo(off: boolean, why: string, auto = false) {
   const page = callPage;
   if (!page) return 'missing';
   const r = await teamsCalls.setIncomingVideo(page, off ? 'off' : 'on').catch(e => `failed: ${errorText(e)}`);
   if (callPage !== page) return r;
   if (r === 'off' || r === 'on' || r === 'already') othersOff = off;
   log(`call: others' video ${off ? 'off' : 'on'} (${why}): ${r}`);
+  if (r === 'missing' && !auto) toast({ title: t('others.missing'), message: '' });
   refreshTray();
   miniLook?.();
   plaque?.();
@@ -208,8 +221,9 @@ export const measureCrop = (page = teamsPage) => page.executeJavaScript(`(() => 
     e => (log(`call: crop not measured (${errorText(e)}): kept ${crop.left}×${crop.top}`), crop));
 async function popOutCall(what: string, early = false, before?: teams.LeftOff) { // early: from the card, before Teams has the call (ringAction); before: the chat read before its join
   log(`call: to its own window (${what})`);
-  if (ring?.chatId) closeRing(); // the meeting card: its call came
+  if (ring && !ring.live) closeRing(); // a meeting card, Teams' toast gone: its call came, or its Join would miss (onRing)
   const since = callSince = Date.now();
+  callJoined = what.startsWith('prejoin-') ? 0 : since;
   othersOff = false;
   // The call window's steps and where its page is, in the log with the ms since the call came, no texts: what happened is
   // read from the log alone (the user's ask, 2026-12-15)
@@ -324,6 +338,9 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
     win.contentView.removeChildView(view);
     adoptTeamsPage(view);
     teams.readDataIn(null);
+    // a Teams button the call left focused showed its tooltip over the main window once it came ("Свернуть панель
+    // приложения (Ctrl+\)", 2026-12-16): the focus goes
+    void page.executeJavaScript(`document.activeElement?.tagName === 'BUTTON' && document.activeElement.blur()`).catch(() => {});
     void backFromCall().catch(e => log('call: back:', errorText(e)));
     trace(`page back in the main window${show ? ', shown' : ''}`);
     if (!show) return;
@@ -378,7 +395,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
         if (!netHeld) { netHeld = true; log('call: weak network: waiting, the call window is in use'); }
         return;
       }
-      const r = await othersVideo(true, dropped ? 'the network dropped' : 'weak connection');
+      const r = await othersVideo(true, dropped ? 'the network dropped' : 'weak connection', true);
       if (r === 'busy') return;
       netDone = true;
       if (r === 'off') toast({ title: t('toast.poorNet'), message: t('toast.poorNetText'), long: true, actions: [{ label: t('toast.poorNetOn'),
@@ -411,6 +428,8 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   page.on('before-mouse-event', looked);
   win.on('closed', () => {
     clearInterval(net); clearInterval(place);
+    clearTimeout(endTimer); // its call's look: the next call's window may come before its call screen (endIfOver)
+    shareWin?.close(); // the picker over all windows: nothing left to share to; Teams gets null ('closed')
     if (callWin === win) { callWin = null; callPage = null; shareKnown = []; othersOff = false; plaque = null; log('call: window closed'); refreshTray(); }
     callEnded = Date.now();
     callKeys(); clearTimeout(keyShown); // callWin is gone: the keys are let go
@@ -493,7 +512,8 @@ const miniToCards = () => setMiniBox(miniWin && !miniWin.isDestroyed() && miniWi
 function showMini() {
   if (miniWin || !callPage) return;
   const page = callPage;
-  const title = () => page.getTitle().replace(/^\(\d+\)\s*/, '').replace(/\s*\|\s*Microsoft Teams\s*$/i, '');
+  const title = () => callName(page.getTitle()) || 'Microsoft Teams';
+  const speaker = speakerHold(3000); // held through a pause in their words: the card is not rebuilt at each (compact.ts)
   // transparent like the app's cards: the page draws the card with its shadow and asks for its size (mini:size). Not on the
   // taskbar: the minimized call window has the call's button there already (two for one call, 2026-12-15)
   const win = miniWin = new BrowserWindow({ width: 360, height: 160, show: false, frame: false, transparent: true, hasShadow: false, resizable: false,
@@ -504,7 +524,7 @@ function showMini() {
   let first = true;
   const look = () => void teamsCalls.callView(page).then(v => {
     if (first) { first = false; log(`call: compact view: speaker ${v.speaker ? 'found' : 'none'}, people ${v.people.length}, count ${v.count}; ${v.probe}`); }
-    if (!win.isDestroyed()) win.webContents.send('mini', { ...v, probe: undefined, title: title(), since: callSince, folded: state.miniMode === 'bar', tucked: miniTucked, others: othersOff });
+    if (!win.isDestroyed()) win.webContents.send('mini', { ...v, speaker: speaker(v.speaker, Date.now()), probe: undefined, title: title(), since: callSince, folded: state.miniMode === 'bar', tucked: miniTucked, others: othersOff });
   }, () => {});
   miniLook = look;
   win.webContents.on('did-finish-load', look);
@@ -561,14 +581,14 @@ async function callKey(what: 'mic' | 'video') {
     keyShown = setTimeout(() => { if (!callWin?.isMinimized()) miniWin?.close(); }, 3000);
   } catch (e) { log('call key:', errorText(e)); }
 }
-// The page's size: where the user left it, its right and bottom edges kept (tucked: still at its edge); the first time at the
-// bottom right of the call's screen
+// The page's size: where the user left it, its right and bottom edges kept (tucked: still at its edge), its card on the screen
+// (the bar unfolded at the top went past it, 2026-12-16); the first time at the bottom right of the call's screen
 handle('mini:size', (e, width: number, height: number) => {
   if (!miniWin || e.sender !== miniWin.webContents) return;
   const size = { width: Math.ceil(width), height: Math.ceil(height) };
   if (miniWin.isVisible()) {
-    const b = miniWin.getBounds(), next = { ...size, x: b.x + b.width - size.width, y: b.y + b.height - size.height };
-    miniWin.setBounds(miniTucked ? tucked(miniTucked, next, screen.getDisplayMatching(b).workArea) : next);
+    const b = miniWin.getBounds(), next = { ...size, x: b.x + b.width - size.width, y: b.y + b.height - size.height }, wa = screen.getDisplayMatching(b).workArea;
+    miniWin.setBounds(miniTucked ? tucked(miniTucked, next, wa) : untucked(next, wa));
     return miniToCards();
   }
   const at = state.miniAt, wa = screen.getDisplayNearestPoint(at ?? screen.getCursorScreenPoint()).workArea;

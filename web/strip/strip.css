@@ -16,10 +16,13 @@ button:hover:not(:disabled), button[aria-expanded="true"], button[aria-pressed="
 button:disabled { opacity: .45; cursor: default; }
 #name { font-weight: 600; }
 .icon { width: 32px; height: 28px; font-size: 14px; }
-.badge { position: absolute; top: 0; right: -3px; background: #c4314b; color: #fff; border-radius: 9px; font-size: 10px; font-weight: 600; line-height: 14px; padding: 0 5px; }
-.badge.dot { top: 3px; right: 3px; width: 8px; height: 8px; padding: 0; background: var(--dot); } /* a result asked for, not seen yet */
+/* left: grows to the right, off ▤ ("9+" from the right edge covered its top line, 2026-12-16), over ⚙'s pressed background;
+   one digit where it was; clicks through it: over ⚙ they are ⚙'s */
+.badge { position: absolute; z-index: 1; pointer-events: none; top: 0; left: 19px; background: #c4314b; color: #fff; border-radius: 9px; font-size: 10px; font-weight: 600; line-height: 14px; padding: 0 5px; }
+.badge.dot { top: 3px; left: 21px; width: 8px; height: 8px; padding: 0; background: var(--dot); } /* a result asked for, not seen yet */
 .grow { flex: 1; }
 #status { color: var(--muted); font-size: 12px; margin-right: 6px; padding-left: 4px; display: flex; /* padding: room for the dot's halo */ align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; min-width: 0; }
+#status .text { overflow: hidden; text-overflow: ellipsis; min-width: 0; } /* a flex item of its own: the bare text cut mid-letter, no "…" */
 #status.busy::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--dot) 25%, transparent); border-top-color: var(--dot); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* no network (Wi-Fi struck through, its minutes) or connecting again (a spinner): titleBar.ts netView */

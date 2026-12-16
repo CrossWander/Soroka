@@ -38,7 +38,10 @@ function fill() {
 // Through settings:set, as the settings page: its own checks, its own error in the status line, nothing half-saved.
 // address: the Jira field's own save, which turns it red when refused
 const status = reactive({ text: '', warn: false });
-async function save(patch: Partial<Settings>, address = false) {
+// «Next» waits for the last save: the steps follow what it changed — the AI switched on, once found, brings step 3 (2026-12-16)
+let saving: Promise<void> = Promise.resolve();
+const save = (patch: Partial<Settings>, address = false) => (saving = saveNow(patch, address));
+async function saveNow(patch: Partial<Settings>, address: boolean) {
   try {
     await invoke('settings:set', patch);
     if (address) urlBad.value = false;
@@ -70,7 +73,12 @@ function show(at: number) {
   if (at === 2) fill();
   void nextTick(() => main.value!.focus());
 }
-const next = () => { const l = steps(); show(l[l.indexOf(step.value) + 1] ?? 4); };
+const next = async () => {
+  const at = step.value;
+  await saving.catch(() => {});
+  if (step.value !== at) return; // clicked twice while it saved: one step on
+  const l = steps(); show(l[l.indexOf(at) + 1] ?? 4);
+};
 const asked = Number(new URLSearchParams(location.search).get('at'));
 const first = [1, 2, 3, 4].includes(asked) ? asked : 1;
 show(steps().includes(first) ? first : 4);
@@ -78,7 +86,7 @@ show(steps().includes(first) ? first : 4);
 
 <template>
   <div class="dim">
-    <div class="card" :class="{ wide: step === 2 }" role="dialog" aria-modal="true" aria-labelledby="title">
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="title">
       <div class="head">
         <img :src="icon" width="28" height="28" alt="">
         <span>{{ t('guide.of', { n: list.indexOf(step) + 1, total: list.length }) }}</span>

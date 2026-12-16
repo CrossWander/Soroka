@@ -12,7 +12,7 @@ article { overflow-wrap: anywhere; background: var(--card); border: 1px solid va
 .note .link { font: 400 12px "Segoe UI", system-ui, sans-serif; color: var(--accent); cursor: pointer; white-space: nowrap; border: 0; padding: 0; background: none; }
 .note .link:hover { text-decoration: underline; }
 .links { display: flex; gap: 10px; align-items: baseline; }
-select.later { font: 12px "Segoe UI", system-ui, sans-serif; color: var(--accent); background: transparent; border: 0; padding: 0; cursor: pointer; }
+select.later { font: 12px "Segoe UI", system-ui, sans-serif; color: var(--accent); background: transparent; border: 0; padding: 0; cursor: pointer; field-sizing: content; } /* as wide as "⏰ Later": its arrow by it, not by the next link (2026-12-16) */
 select.later option { color: var(--fg); background: var(--card); }
 .jira { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .jira:empty { display: none; }

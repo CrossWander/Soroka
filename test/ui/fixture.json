@@ -50,6 +50,7 @@
     "teams": "ready",
     "ready": true,
     "aiOff": false,
+    "agent": true,
     "quick": [],
     "version": "0.0.0",
     "spent": 12000,

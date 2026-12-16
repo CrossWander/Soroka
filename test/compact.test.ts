@@ -2,7 +2,7 @@
 // max(40 px, 16% of the card), a 32 px strip), the cards' stack standing above it, and the share's state as the view shows it.
 // A screen of 1920×1040; the window 384×150 is the card 360×126 with its transparent margin (PAD).
 import { expect, test } from 'vitest';
-import { cardFloor, shareEnded, shareShown, tuck, tucked, untucked } from '../src/compact';
+import { cardFloor, shareEnded, shareShown, speakerHold, tuck, tucked, untucked } from '../src/compact';
 
 const area = { x: 0, y: 0, width: 1920, height: 1040 };
 const none = { left: false, right: false };
@@ -45,6 +45,16 @@ test('shareShown: the page, or the hint right after a pick', () => {
   expect(shareShown(false, 1000, 5999)).toBe(true);
   expect(shareShown(false, 1000, 6000)).toBe(false);
   expect(shareShown(null, 0, 99_999)).toBe(false);
+});
+// Teams' "… is speaking" goes between a speaker's words: the card held the last one, not rebuilt at each pause (2026-12-16)
+test('speakerHold: the last speaker stays through a pause, then goes', () => {
+  const speaker = speakerHold(3000);
+  expect(speaker('Олена', 1000)).toBe('Олена');
+  expect(speaker('', 2000)).toBe('Олена');
+  expect(speaker('', 3999)).toBe('Олена');
+  expect(speaker('', 4000)).toBe('');
+  expect(speaker('Петро', 4500)).toBe('Петро'); // another one at once
+  expect(speakerHold(3000)('', 0)).toBe(''); // nobody yet
 });
 test('shareEnded: an unknown state is no end', () => {
   expect(shareEnded(true, false)).toBe(true);

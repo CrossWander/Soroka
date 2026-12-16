@@ -107,7 +107,9 @@ const ACTIVITY = '[data-tid="14d6962d-6eeb-4f48-8890-de55454bb136"]', CHAT_APP =
 // that feature has stopped working. null: cannot tell from the current view (no chat open, or Activity shown).
 export const selfCheck = (): Promise<Record<string, boolean | null>> => run(() => {
   const has = (s: string) => !!document.querySelector(s);
-  const listShown = has('[role="tree"]'), pane = document.querySelector('[data-tid="message-pane-list-viewport"]') as HTMLElement | null;
+  // a tree with chats: the Teams app's channels are a tree too, and the list fills a moment after the load (2026-12-16: "list
+  // MISSING" at start). ponytail: a renamed item type reads "–", not MISSING; Teams' Chat button state would tell them apart
+  const listShown = has('[role="treeitem"][data-item-type="chat"]'), pane = document.querySelector('[data-tid="message-pane-list-viewport"]') as HTMLElement | null;
   const chatOpen = !!pane && pane.innerText.trim().length > 40; // an empty new chat has no messages to find
   const items = [...document.querySelectorAll('[role="treeitem"][data-item-type="chat"]')];
   return {
@@ -127,11 +129,13 @@ export const selfCheck = (): Promise<Record<string, boolean | null>> => run(() =
   };
 });
 
-// Back to the chat list from Activity or Teams (the user's, or the app's own visit to Activity).
+// Back to the chat list from Activity or Teams (the user's, or the app's own visit to Activity). The list is a tree with chats:
+// the Teams app's channels are a tree too, and it stayed there (2026-12-16)
+const CHAT_ITEM = '[role="treeitem"][data-item-type="chat"]';
 export async function showChats(stop?: () => boolean) {
-  if (await exists('[role="tree"]', 0)) return;
+  if (await exists(CHAT_ITEM, 0)) return;
   await click(CHAT_APP, 0, stop);
-  if (!(await exists('[role="tree"]', 10_000))) throw fail(502, 'the chat list did not open');
+  if (!(await exists(CHAT_ITEM, 10_000))) throw fail(502, 'the chat list did not open');
 }
 
 // Soroka's own presses on their way: Electron reports each once to the page's 'before-mouse-event' like the user's (its keys it
@@ -440,6 +444,14 @@ export async function openActivity(id: string) {
   const item = `[data-tid="activity-feed-item-media-${id}"]`;
   if (!(await exists(item, 10_000))) throw fail(404, 'the item is no longer in Activity');
   await click(item);
+}
+// The view in sight with no chat open, before Soroka's work in a chat replaces it (teamsWindow.ts inChat): a channel or Activity,
+// and the way back there — its app's button on the rail, the Teams app keeping its channel open. ponytail: the Teams app's
+// button by Teams' own app id, not seen live (2026-12-16); a miss is logged ("restore view").
+const TEAMS_APP = '[data-tid="2a84919f-59d8-4441-a975-2a8c2643b741"]';
+export async function viewBack() {
+  const app = channelInSight ? TEAMS_APP : await exists('[data-tid="activity-feed-list-item"]', 0) ? ACTIVITY : '';
+  return app ? () => click(app) : undefined;
 }
 const HEADER = `[id^="chat-header-"]${OUT}`;
 // Teams' settings page: its list of sections, or the devices section a test call goes back to

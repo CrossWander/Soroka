@@ -18,9 +18,9 @@ async function render() {
 }
 on('drafts', render);
 void render();
-// "AI marks…": at the bottom, under their own line; a card holding the user's own text stays where it is (a card moved loses
-// the focus of the field being typed in)
-const marked = (d: Card) => d.triage?.answer === false && !d.kept;
+// "AI marks…": at the bottom, under their own line. A card moved loses the focus of the field being typed in: typing does not
+// move a marked one (2026-12-16), and one typed in gets no mark (src/triage.ts settle)
+const marked = (d: Card) => d.triage?.answer === false;
 const list = computed(() => [...(cards.value ?? [])].sort((a, b) => Number(marked(a)) - Number(marked(b))));
 const firstMarked = computed(() => list.value.find(marked)?.n);
 </script>

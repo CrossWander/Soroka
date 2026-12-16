@@ -2,8 +2,9 @@
    video (an icon), accept (green) and decline (red), each pressing Teams' own button. Slides down in the top right
    corner and stays while Teams rings. */
 :root { color-scheme: light dark; --card: #ffffff; --fg: #1d1d1b; --muted: #616161; --line: rgba(0,0,0,.08); --accent: #5b5fc7; --btn: rgba(0,0,0,.05); --btn-hover: rgba(0,0,0,.1);
-  --yes: #0e7a0b; --no: #c4314b; } /* white text on them at 4.5:1 or more */
-@media (prefers-color-scheme: dark) { :root { --card: #2b2b2b; --fg: #f3f3f3; --muted: #b3b3b3; --line: rgba(255,255,255,.08); --accent: #9ea2ff; --btn: rgba(255,255,255,.07); --btn-hover: rgba(255,255,255,.13); } }
+  --yes: #0e7a0b; --no: #c4314b; --error: #c4314b; } /* white text on them at 4.5:1 or more */
+/* --error: an error's text, light on the dark card as in the other windows (--no stays the Decline button's fill) */
+@media (prefers-color-scheme: dark) { :root { --card: #2b2b2b; --fg: #f3f3f3; --muted: #b3b3b3; --line: rgba(255,255,255,.08); --accent: #9ea2ff; --btn: rgba(255,255,255,.07); --btn-hover: rgba(255,255,255,.13); --error: #ff8a9e; } }
 html, body { margin: 0; background: transparent; overflow: hidden; font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fg); user-select: none; }
 [hidden] { display: none !important; }
 .card { margin: 12px 16px 20px; padding: 14px; display: grid; gap: 12px; position: relative;
@@ -18,7 +19,7 @@ html, body { margin: 0; background: transparent; overflow: hidden; font: 14px/1.
 @keyframes halo { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 @media (prefers-reduced-motion: reduce) { .live .avatar { animation: none; } }
 .kind { color: var(--muted); font-size: 12px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* who started it: two lines */
-.kind.error { color: var(--no); }
+.kind.error { color: var(--error); }
 .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Teams' labels are whole, however long: what does not fit in one row goes to the next (Join, Decline, Message did not fit) */
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }

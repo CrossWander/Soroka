@@ -42,11 +42,13 @@ return {
     const heads = await js(`[...document.querySelectorAll('#nest h3')].map(h => h.textContent)`);
     const ai = [await seen(T('summary.go')), await seen(T('summary.plain')), await seen(T('summary.handoff')), await seen(T('summary.agent')), await js(`!!document.querySelector('${ask}')`)];
     const issue = await has(`DEMO-12 · ${fixture.jiraIssue.status} · ${fixture.jiraIssue.summary} ×3`);
-    const you = (await js(`[...document.querySelectorAll('#nest .where')].map(e => e.textContent)`)).some(s => s.endsWith(` · ${T('nest.you')}`));
-    check('nest: picked, it builds itself — issues, files, links; the user\'s own as «ви»; no AI, no period, no run',
-      JSON.stringify(heads) === JSON.stringify([T('nest.tasks'), T('nest.files'), T('nest.links')]) && ai.every(x => !x) && issue && you
+    // who wrote it, unless the chat's name says so: a one-on-one («Олена Приклад»), the self-chat («Марко (ви)»)
+    const where = await js(`[...document.querySelectorAll('#nest .where')].map(e => e.textContent)`);
+    const who = where.every(s => s.split(' · ').length === (/^(Олена Приклад|Марко \(ви\)) · /.test(s) ? 2 : 3));
+    check('nest: picked, it builds itself — issues, files, links; who wrote it unless the chat\'s name says so; no AI, no period, no run',
+      JSON.stringify(heads) === JSON.stringify([T('nest.tasks'), T('nest.files'), T('nest.links')]) && ai.every(x => !x) && issue && who && where.length === 4
       && (await js(`document.querySelectorAll('select')[1].disabled`)) && (await called('summary:nest')).length === 1 && !(await called('summary:run')).length,
-      JSON.stringify({ heads, ai, issue, you }));
+      JSON.stringify({ heads, ai, issue, where }));
   },
   async nestPass() { // the arrow keys in the closed picker change the chat at once: passing over the nest reads nothing
     await load(undefined, { answers: { 'summary:nest': fixture.nest } });
@@ -143,6 +145,28 @@ return {
     const during = await chat();
     await sleep(1100);
     check('presetWaits: during a run a preset waits for its end', during === 'c1' && (await chat()) === 'c5', `${during} ${await chat()}`);
+  },
+  async presetUnlisted() { // a chat the list has not (older than its 14 days, the self-chat): every button did nothing (2026-12-16)
+    await load(undefined, { preset: { chatId: '48:notes', title: 'Марко (ви)' } });
+    const shown = await js(`(s => s.options[s.selectedIndex]?.textContent ?? '')(document.querySelector('select'))`);
+    await click(T('summary.go'));
+    await sleep(100);
+    const [args] = await called('summary:run');
+    check('presetUnlisted: a chat not in the list joins it, picked, and its summary runs', (await chat()) === '48:notes' && shown === 'Марко (ви)'
+      && args?.[0] === '48:notes' && args?.[1] === 'Марко (ви)', JSON.stringify({ shown, args }));
+  },
+  async sideRun() { // «AI chat» done during a summary put the spinner out and said «copied» over it (2026-12-16)
+    await load();
+    await click(T('summary.go'));
+    await sleep(100);
+    await click(T('summary.handoff'));
+    await sleep(300);
+    const during = [await js(`!!document.querySelector('.spin')?.checkVisibility()`), await has(T('summary.handoffDone'))];
+    check('sideRun: AI chat done during a summary leaves its spinner and status be', during[0] && !during[1], JSON.stringify(during));
+  },
+  async agentAsCards() { // only agents that send at once, none chosen: the cards have no «↗ Агент», nor has this tab (2026-12-16)
+    await load(undefined, { status: { agent: false } });
+    check('agentAsCards: no agent the cards would use, no «Агент»', !(await seen(T('summary.agent'))));
   },
   async noAi() {
     await load(undefined, { status: { ready: false } });

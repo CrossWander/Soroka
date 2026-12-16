@@ -55,7 +55,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
       </template>
     </main>
     <aside>
-      <div class="large"><img v-if="current" :src="current.thumb" alt=""></div>
+      <div class="large" :class="{ empty: !current }"><img v-if="current" :src="current.thumb" alt=""></div>
       <div class="what">{{ current?.name ?? '' }}</div>
       <footer><button @click="close">{{ t('share.cancel') }}</button><button class="primary" :disabled="!current || current.gone" @click="go">{{ t('share.go') }}</button></footer>
     </aside>

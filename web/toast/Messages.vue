@@ -60,7 +60,7 @@ function carryOn() { // the talk goes on there
 <template>
   <div id="subline" class="subline" :hidden="msgs.length < 2 && !askable"><span id="sub" class="sub">{{ msgs.length > 1 ? plural(msgs.length) : '' }}</span><button
     id="brief" class="link brief" :hidden="!briefable" :title="readFirst" :disabled="busy" @click.stop="brief">{{ t('card.brief') }}</button><button
-    id="ask-open" class="link brief" :hidden="!askable" :title="readFirst" @click.stop="openAsk">{{ t('card.ask') }}</button></div>
+    id="ask-open" class="link brief" :hidden="!askable || askOpen" :title="readFirst" @click.stop="openAsk">{{ t('card.ask') }}</button></div>
   <!-- the text to confirm (full): scrolling it is no answer -->
   <div id="message" :class="['message', { full: view?.full }]" :hidden="many" @click="view?.full && $event.stopPropagation()">{{ view?.message || '' }}</div>
   <div id="talk" ref="talk" class="talk" :hidden="!many || !!sum">

@@ -8,9 +8,10 @@ export const dayOf = (at: number) => { const d = new Date(at); return `${d.getFu
 // the calls that started on a day of the computer's calendar
 export const callsOn = (calls: readonly CallRecord[], day: string) => calls.filter(c => dayOf(c.start) === day)
   .map(c => ({ start: hm(c.start), end: hm(c.end), minutes: Math.round((c.end - c.start) / 60_000), title: c.title }));
-// as the call page's title names it: Teams' unread count and its own name off; Teams' name alone names no call
+// as the call page's title names it: Teams' unread count, its Chat app before the name («Чат | Echo», 2026-12-16) and its own
+// name off; Teams' name alone names no call
 export const callName = (title: string) => {
-  const name = title.replace(/^\(\d+\)\s*/, '').replace(/\s*\|\s*Microsoft Teams\s*$/i, '');
+  const name = title.replace(/^\(\d+\)\s*/, '').replace(/^(Чат|Chat)\s*\|\s*/i, '').replace(/\s*\|\s*Microsoft Teams\s*$/i, '');
   return /^Microsoft Teams$/i.test(name) ? '' : name;
 };
 
@@ -45,9 +46,12 @@ export function joinedLately(m: StoreMeeting, title: string, calls: readonly Cal
 }
 // A meeting's call going on: when it started, if the last of its events in the meeting chat (oldest first) is a start
 export const callStarted = (events: readonly StoreCallEvent[]) => { const e = events.at(-1); return e && !e.ended ? e.at : undefined; };
-// The meeting card (calls.ts meetingLook) only for a started meeting the user is not in: none once a call window of theirs
-// closed after its start (they joined before the card and left early, or Teams' end of the meeting came late). callEnded: 0 none.
-export const meetingCardDue = (started: number | undefined, callEnded: number) => started !== undefined && callEnded < started;
+// The meeting card (calls.ts meetingLook) only for a started meeting the user is not in: none once a call of theirs closed
+// after its start (they joined before the card and left early, or Teams' end of the meeting came late). A call begun more than
+// a minute before the start is another one (a one-on-one across it: the card never came, 2026-12-16); the first one in opens
+// its join screen a moment before. callEnded, callBegan: the user's last call, 0 none.
+export const meetingCardDue = (started: number | undefined, callEnded: number, callBegan: number) =>
+  started !== undefined && (callEnded < started || callBegan < started - 60_000);
 // A key's presses from its events: the first is one; an event within gap ms of the one before (a press, or a held key's
 // repeat) is none, and pushes the gap on.
 export function keyGate(gap: number): (at: number) => boolean {

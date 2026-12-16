@@ -65,7 +65,8 @@ export async function info(): Promise<ClaudeInfo> {
   if (!exe) return {};
   try {
     const version = (await exec(exe, ['--version'], undefined, 20_000)).split(' ')[0];
-    const auth = JSON.parse(await exec(exe, ['auth', 'status'], undefined, 20_000));
+    // signed out, it exits with 1 and still prints its JSON (2026-12-16): «Увійти», not an error
+    const auth = JSON.parse(await exec(exe, ['auth', 'status'], undefined, 20_000).catch(events()));
     return { path: exe, version, loggedIn: !!auth.loggedIn, expiresAt: auth.loginExpiresAt, authMethod: auth.authMethod, plan: auth.subscriptionType };
   } catch (e) { return { path: exe, error: (e as Error).message.split('\n')[0] }; }
 }

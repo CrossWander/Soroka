@@ -34,7 +34,8 @@ const label = (i: NestItem) => {
   return `${j && 'summary' in j && j.summary ? `${i.label} · ${j.status} · ${j.summary}` : i.label}${i.n > 1 ? ` ×${i.n}` : ''}`;
 };
 const date = (at: number) => new Date(at).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-const under = (i: NestItem) => `${i.chat} · ${date(i.at)} · ${i.mine ? t('nest.you') : i.author}`;
+// who, unless the chat's name says it: a one-on-one's person, the self-chat «Марко (ви)» (2026-12-16: the name twice in a line)
+const under = (i: NestItem) => `${i.chat} · ${date(i.at)}${i.author === i.chat || (i.mine && i.chat.startsWith(`${i.author} (`)) ? '' : ` · ${i.mine ? t('nest.you') : i.author}`}`;
 const groups = computed(() => GROUPS.map(([kind, name]) => ({ name: t(name), list: (items.value ?? []).filter(i => i.kind === kind) })).filter(g => g.list.length));
 const canOpen = (i: NestItem) => !!i.url || (i.kind === 'task' && !!props.jiraUrl);
 const open = (i: NestItem) => (i.kind === 'task' && props.jiraUrl ? invoke('open:jira', i.label) : invoke('open:link', i.url));
