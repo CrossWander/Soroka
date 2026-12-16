@@ -68,3 +68,14 @@ test('toMessages: reactions named by the people\'s messages, unknown ones unname
   expect(toMessages(all.slice(1), all)[0].reactions).toEqual([{ key: 'like', who: 'Олена Приклад', at: 5 }, { key: 'heart', who: '', at: 6 }]);
   expect('reactions' in toMessages(all.slice(0, 1), all)[0]).toBe(false);
 });
+
+// The user's own reaction on their message is no colleague's answer to it (asks.ts reads reactions as answers)
+test('toMessages: the user\'s own reactions left out', () => {
+  const s = (id: string, from: string, mine: boolean, reactions?: { key: string; from: string; at: number }[]) =>
+    ({ id, at: Number(id), author: mine ? 'Вы' : 'Олена Приклад', from, mine, text: 't', images: [], ...(reactions ? { reactions } : {}) });
+  const all = [s('1', '8:orgid:a', false), s('2', '8:orgid:me', true, [{ key: 'like', from: '8:orgid:me', at: 5 }, { key: 'heart', from: '8:orgid:a', at: 6 }]),
+    s('3', '8:orgid:me', true, [{ key: 'laugh', from: '8:orgid:me', at: 7 }])];
+  const got = toMessages(all.slice(1), all);
+  expect(got[0].reactions).toEqual([{ key: 'heart', who: 'Олена Приклад', at: 6 }]);
+  expect('reactions' in got[1]).toBe(false);
+});
