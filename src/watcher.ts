@@ -277,10 +277,12 @@ function announceFound(found: string[]) {
 }
 // During a call the chats page waits unloaded (pageLoad.ts chatsAway): a look every 10 s at Teams' local data in the call's
 // own page (teams.dataPage), the same scan and cards, nothing on screen, no DOM in the call page. The store off (it could not
-// read there): no cards until the chats page loads. Logged once a call page: how many chats, how long the read took.
+// read there): no cards until the chats page loads. Logged once a call: how many chats, how long the read took (the same page
+// serves the next call once it came back as the chats page: no page between, told again).
 let watchedPage = -1;
 async function callTick() {
   const page = teams.dataPage();
+  if (!page) watchedPage = -1;
   if (status !== 'call' || !page || ticking || !settledNow()) return;
   ticking = true;
   try {
