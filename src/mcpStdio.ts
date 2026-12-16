@@ -38,7 +38,10 @@ export function lineReader(onLine: (line: string) => void) {
 // signed to that nonce, or another program holds the port. The API's own error text comes back as the error.
 // timeoutMs: a program on the port that takes the call and never answers would hold this one and every call after it.
 // No body: a GET (the reading routes), its query in the signed path.
-export async function forward(urlPath: string, body: unknown, { token, port, fetchFn = fetch, timeoutMs = 60_000 }: { token: string; port: number; fetchFn?: typeof fetch; timeoutMs?: number }) {
+// chat_summary makes the AI read up to 500 messages: minutes (cut at 60 s, review of Q56). A client with a shorter limit of its
+// own (Codex: 60 s) cuts the call, and Soroka stops the summary with it (api.ts).
+export const timeoutFor = (urlPath: string) => (urlPath.startsWith('/summary') ? 170_000 : 60_000);
+export async function forward(urlPath: string, body: unknown, { token, port, fetchFn = fetch, timeoutMs = timeoutFor(urlPath) }: { token: string; port: number; fetchFn?: typeof fetch; timeoutMs?: number }) {
   const sign = (...parts: string[]) => crypto.createHmac('sha256', token).update(parts.join('\n')).digest('hex');
   const nonce = crypto.randomBytes(16).toString('hex'), ts = String(Date.now()), signal = AbortSignal.timeout(timeoutMs);
   const method = body === undefined ? 'GET' : 'POST';

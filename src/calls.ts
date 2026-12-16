@@ -15,7 +15,7 @@ import { quiet, screenBusy } from './filters';
 import { showTeams, openInTeams, teamsView, teamsWin, teamsPage, newTeamsPage, adoptTeamsPage, pressAt } from './teamsWindow';
 import { status, chatsAway, chatsBack, backFromCall } from './pageLoad';
 import { closeSettings } from './panel';
-import { card, speakerHold, tuck, tucked, untucked, type Rect, type Side } from './compact';
+import { card, speakerHold, tuck, tucked, untucked, onScreens, type Rect, type Side } from './compact';
 import { linkReady } from './linkHandler';
 import { noTransitions, playMotion, fadeOut, toRect } from './callMotion';
 import { motionKind, type Motion } from './shared/motion';
@@ -80,7 +80,7 @@ async function ringAction(i: number) {
   const r = ring;
   const b = r?.buttons[i];
   if (!r || !b) return closeRing();
-  if (!b.reject) took = { title: r.title, at: Date.now() };
+  if (!b.reject && (r.chatId || teamsCalls.joins(b.label))) took = { title: r.title, at: Date.now() }; // a join, not a reply by message
   if (!b.reject && ringWin && !ringWin.isDestroyed()) cardPress = { rect: ringWin.getBounds(), at: Date.now() }; // the call comes out of it
   let joined = false, before: teams.LeftOff | undefined;
   try {
@@ -158,11 +158,11 @@ export function onCall(on: string) { // either page may report: the main one a c
   // the call window else stood as a second chats window (8 s, 2026-12-09). Sound alone is looked at again (teamsCalls.endLook):
   // Teams' end-of-call tone plays a moment after the call. A page that does not answer in 5 s counts as ended.
   else if (!on && callWin) {
-    const late = Date.now() - callSince > 60_000, page = callPage;
+    const late = Date.now() - callSince > 60_000, page = callPage, win = callWin;
     log(`call trace: Teams' call screen gone, looked at again ${late ? 3 : 10} s on`);
     clearTimeout(endTimer); endTimer = setTimeout(endIfOver, late ? 3_000 : 10_000); // one look at a time
     if (late && page && settledNow()) void teamsCalls.afterCall(page).then(chat => {
-      if (chat && callPage === page && !joining()) { log('call: over, Teams went to the chat'); endCall(); }
+      if (chat && callWin === win && !joining()) { log('call: over, Teams went to the chat'); endCall(); }
     }, () => {});
   }
 }
@@ -177,13 +177,14 @@ function endIfOver() {
   if (!callWin) return;
   if (!settledNow()) { endTimer = setTimeout(endIfOver, 10_000); return; }
   if (joining()) { endTimer = setTimeout(endIfOver, 5_000); return; }
-  const page = callPage;
+  // this call's window, not its page: the page comes back as the chats page and may go to the next call (takeBack)
+  const page = callPage, win = callWin;
   void Promise.race([page?.executeJavaScript(`!!document.querySelector(${JSON.stringify(teamsCalls.CALL_UI)})`).then(ui => teamsCalls.endLook(!!ui, !!page?.isCurrentlyAudible())),
     new Promise<'over'>(r => setTimeout(() => r('over'), 5000))]).then(look => {
-    if (callPage !== page) return;
+    if (callWin !== win) return;
     if (look === 'again') endTimer = setTimeout(endIfOver, 5_000);
     else if (look !== 'on') { log('call: over, no call screen in its page (or no answer in 5 s)'); endCall(); } // or no page to look at
-  }, () => { if (callPage === page) { log('call: over, its page did not answer'); endCall(); } });
+  }, () => { if (callWin === win) { log('call: over, its page did not answer'); endCall(); } });
 }
 let endCall = () => { callWin?.close(); }; // the call window's own, set by popOutCall
 // ---------- others' video in the call ----------
@@ -582,13 +583,13 @@ async function callKey(what: 'mic' | 'video') {
   } catch (e) { log('call key:', errorText(e)); }
 }
 // The page's size: where the user left it, its right and bottom edges kept (tucked: still at its edge), its card on the screen
-// (the bar unfolded at the top went past it, 2026-12-16); the first time at the bottom right of the call's screen
+// (the bar unfolded at the top went past it, 2026-12-16), across two screens as it was put; the first time at the bottom right of the call's screen
 handle('mini:size', (e, width: number, height: number) => {
   if (!miniWin || e.sender !== miniWin.webContents) return;
   const size = { width: Math.ceil(width), height: Math.ceil(height) };
   if (miniWin.isVisible()) {
     const b = miniWin.getBounds(), next = { ...size, x: b.x + b.width - size.width, y: b.y + b.height - size.height }, wa = screen.getDisplayMatching(b).workArea;
-    miniWin.setBounds(miniTucked ? tucked(miniTucked, next, wa) : untucked(next, wa));
+    miniWin.setBounds(miniTucked ? tucked(miniTucked, next, wa) : onScreens(next, screen.getAllDisplays().map(d => d.workArea)) ? next : untucked(next, wa));
     return miniToCards();
   }
   const at = state.miniAt, wa = screen.getDisplayNearestPoint(at ?? screen.getCursorScreenPoint()).workArea;

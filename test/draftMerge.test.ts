@@ -41,3 +41,14 @@ test("an agent's draft: the other side's new message keeps its text and red mark
   await tick();
   expect(agent).toMatchObject({ status: 'pending', text: 'Так, гляну до обіду' });
 });
+
+// A card marked «No answer needed», the user typing in it (kept): a new message in its chat keeps the mark, so the card does
+// not jump up from under their hands (review of Q11)
+test('a marked card being typed in keeps its mark when a message joins it', async () => {
+  const typed: Partial<Draft> = { chatId: 'c2', title: 'Марія Взірець', note: 'Марія Взірець', last: 'Дякую!', text: 'Будь ласка', kind: 'incoming',
+    status: 'pending', at: Date.now(), kept: true, triage: { day: new Date().toDateString(), answer: false } };
+  h.drafts['2'] = typed;
+  h.chats = [{ ...chat('Ще одне', '10:07'), id: 'c2', title: 'Марія Взірець' }];
+  await tick();
+  expect(typed).toMatchObject({ last: 'Ще одне', text: 'Будь ласка', triage: { answer: false } });
+});

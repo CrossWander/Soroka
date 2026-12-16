@@ -14,7 +14,7 @@ import { showSummary } from './summary';
 import { online } from './network';
 import { overlay, caption, onBar, pushStrip, pushPage, hotkey } from './titleBar';
 import { layout, panelBg, closeSettings } from './panel';
-import { status, watch, chatsBack } from './pageLoad';
+import { status, watch, chatsBack, teamsStuck } from './pageLoad';
 import { quitting } from './main';
 
 export let teamsWin: BrowserWindow; // its own page is the strip; Teams is the view below it
@@ -213,10 +213,12 @@ function drawn(page: Electron.WebContents) {
 // over it, till the user picks a chat (its own click took it away). A failure coming back is only logged: the work is done.
 export const inChat = async <T>(chatId: string | undefined, fn: (before?: string) => Promise<T>) => {
   if (!online()) throw new Error(t('net.off')); // nothing queued: the card says so, as for other failures
-  // Teams on its sign-in: queued, a reply went out hours on, after the next sign-in (2026-12-16)
+  // Teams on its sign-in, or not loading for an outage: queued, a reply went out hours on, after the next load (2026-12-16)
   if (status === 'login') throw new Error(t('teams.login'));
+  if (teamsStuck()) throw new Error(t('teams.stuck'));
   await chatsBack(); // a card sent during a call
   return serial(async () => {
+    const since = Date.now(); // a click or a key of the user's after it: their pick stays, nothing comes back over it
     const before = await teams.currentChatId().catch(() => undefined);
     // no chat in the window in sight: a channel or Activity the user reads, back after the work (2026-12-16: left for good)
     const view = !before && windowInUse() ? await teams.viewBack().catch(() => undefined) : undefined;
@@ -225,7 +227,8 @@ export const inChat = async <T>(chatId: string | undefined, fn: (before?: string
     // nowhere — an agent's note right after the launch (2026-12-13). Off for the work, back after it as before.
     if (covered) await teamsUi.pickHint(null).catch(() => {});
     try { return await teams.keepLeft(() => fn(before)); } finally { // the chat it opens is not where the user was (calls)
-      if (before && before !== chatId) { // one past the ~25 chats the list draws: as Teams' own notifications open it
+      if (touchedAt > since) log('inChat: the user picked a view meanwhile, it stays');
+      else if (before && before !== chatId) { // one past the ~25 chats the list draws: as Teams' own notifications open it
         const c = { id: before, title: before };
         await teams.openChat(c).catch(() => teams.openAt(c)).catch(e => log('restore chat:', errorText(e)));
       }

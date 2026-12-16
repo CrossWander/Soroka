@@ -88,7 +88,7 @@ function remind() {
   else if (hushed.length) toast({ title: t('toast.hushed', { n: hushed.length }), message: [...new Set(hushed.map(([, d]) => d.title))].join(', '), tone: 'accent', long: true,
     actions: [{ label: `📝 ${t('act.summary')}`, run: () => showSummary('!') }], click: () => showDrafts(true) });
   if (hushed.length) saveState();
-  for (const x of heldToasts.splice(0)) if (settings.activity) void afterToast(x); // a channel's posts Teams toasted meanwhile
+  for (const { x, at } of heldToasts.splice(0)) if (settings.activity) void afterToast(x, at); // a channel's posts Teams toasted meanwhile
   for (const [n, d] of waiting()) {
     if (d.remindAt && d.remindAt <= Date.now()) { delete d.remindAt; d.reminded = d.back = true; draftsChanged(); announce(n, t('toast.snoozed')); continue; } // not "awaiting" right after
     if (d.kind === 'incoming' && !d.reminded && !d.remindAt && settings.remindAfter && Date.now() - d.at >= Number(settings.remindAfter) * 60_000) {
@@ -231,8 +231,9 @@ async function scan(openId?: string, given?: teams.Chat[]) {
     const kind: Draft['kind'] = (up || quietly ? d.kind === 'fyi' : fyi) ? 'fyi' : 'incoming';
     // an AI session's draft not sent yet keeps its text and its red (2026-12-16: the next message wiped the agent's words)
     Object.assign(d, { last, context, variants: quietly ? undefined : d.variants, text: d.kept || d.from === 'ai' ? d.text : '', kind, msgs, opened: d.opened || opened,
-      ...(up || quietly ? {} : { note, urgent }), ...(quietly ? {} : { at: Date.now(), remindAt: undefined, reminded: false, triage: undefined,
-        back: undefined, ready: undefined }) }); // an incoming card now: no reminder's red, no dot (src/badge.ts)
+      ...(up || quietly ? {} : { note, urgent }), ...(quietly ? {} : { at: Date.now(), remindAt: undefined, reminded: false, triage: d.kept ? d.triage : undefined,
+        back: undefined, ready: undefined }) }); // an incoming card now: no reminder's red, no dot (src/badge.ts); one typed in keeps
+    // its «No answer needed»: it does not jump up from under the user's hands
     draftsChanged();
     if (!quietly) found.push(old);
   }
@@ -367,8 +368,8 @@ export async function fromTeamsToast(x: teams.TeamsToast) {
   await afterToast(x);
 }
 // Its Activity item takes the toast (byToast), else the card from its lines. Told at once: the Activity read right after
-// held ones come back (remind, then tick) claims them too.
-async function afterToast(x: teams.TeamsToast) {
+// held ones come back (remind, then tick) claims them too. came: when Teams toasted it, the post's time on its card.
+async function afterToast(x: teams.TeamsToast, came = Date.now()) {
   const told = { title: x.title, at: Date.now() };
   toasted.push(told);
   // in a call, from the call page's data alone: a look on screen would load the chats page (2026-12-16)
@@ -378,19 +379,19 @@ async function afterToast(x: teams.TeamsToast) {
   const i = toasted.indexOf(told);
   if (i < 0) return;
   toasted.splice(i, 1);
-  if (quiet() || screenBusy(true)) heldToasts.splice(0, heldToasts.push(x) - 20); else toastCard(x); // a noisy night: its last 20
+  if (quiet() || screenBusy(true)) heldToasts.splice(0, heldToasts.push({ x, at: came }) - 20); else toastCard(x, came); // a noisy night: its last 20
 }
 // Toasted in the quiet hours or over a full-screen app: their cards once those end (remind). The Activity read then announces
 // mentions, not posts (2026-12-16: a post toasted at night was lost).
-const heldToasts: teams.TeamsToast[] = [];
-function toastCard(x: teams.TeamsToast) {
+const heldToasts: { x: teams.TeamsToast; at: number }[] = [];
+function toastCard(x: teams.TeamsToast, came: number) {
   const channel = channelOf(x.id);
   if (readsChannel(channel)) return;
   log('activity: from Teams\' toast');
   ding(false); // a channel's: whose, its text does not say for sure
   const title = x.lines[0] ?? x.title, message = x.lines.slice(1).join('\n');
   toast({ title, message, tone: 'accent', long: true, channel, click: showTeams,
-    actions: [{ label: t('act.openTeams'), run: showTeams }, ...agentAction(title, [{ text: message, time: hhmm() }])] });
+    actions: [{ label: t('act.openTeams'), run: showTeams }, ...agentAction(title, [{ text: message, time: hhmm(came) }])] });
 }
 
 let callTimer: NodeJS.Timeout | undefined;

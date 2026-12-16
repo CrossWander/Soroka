@@ -34,6 +34,11 @@ export function untucked(win: Rect, area: Rect): Rect {
   const x = Math.max(area.x, Math.min(c.x, area.x + area.width - c.width));
   return around({ ...c, x, y: within(c.y, c.height, area) }, win);
 }
+// the card wholly on the screens, one or several: across two monitors it is where the user put it
+export const onScreens = (win: Rect, areas: Rect[]) => {
+  const c = card(win), xs = [c.x, c.x + c.width - 1], ys = [c.y, c.y + c.height - 1];
+  return xs.every(x => ys.every(y => areas.some(a => x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height)));
+};
 // The y the cards' stack stands on: the screen's bottom, or the view's top while its card, as far as it is on this screen,
 // crosses the cards' column (the right `column` px) within the stack's height from the bottom
 export function cardFloor(area: Rect, column: number, stack: number, box: Rect | null): number {

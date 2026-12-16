@@ -42,11 +42,12 @@ return {
     const heads = await js(`[...document.querySelectorAll('#nest h3')].map(h => h.textContent)`);
     const ai = [await seen(T('summary.go')), await seen(T('summary.plain')), await seen(T('summary.handoff')), await seen(T('summary.agent')), await js(`!!document.querySelector('${ask}')`)];
     const issue = await has(`DEMO-12 · ${fixture.jiraIssue.status} · ${fixture.jiraIssue.summary} ×3`);
-    // who wrote it, unless the chat's name says so: a one-on-one («Олена Приклад»), the self-chat («Марко (ви)»)
+    // who wrote it, unless the chat's name says so: a one-on-one («Олена Приклад»), the self-chat («Марко (ви)»); the user's own
+    // in another chat: «ви»
     const where = await js(`[...document.querySelectorAll('#nest .where')].map(e => e.textContent)`);
-    const who = where.every(s => s.split(' · ').length === (/^(Олена Приклад|Марко \(ви\)) · /.test(s) ? 2 : 3));
+    const who = where.every(s => s.split(' · ').length === (/^(Олена Приклад|Марко \(ви\)) · /.test(s) ? 2 : 3)) && where.filter(s => s.endsWith(` · ${T('nest.you')}`)).length === 1;
     check('nest: picked, it builds itself — issues, files, links; who wrote it unless the chat\'s name says so; no AI, no period, no run',
-      JSON.stringify(heads) === JSON.stringify([T('nest.tasks'), T('nest.files'), T('nest.links')]) && ai.every(x => !x) && issue && who && where.length === 4
+      JSON.stringify(heads) === JSON.stringify([T('nest.tasks'), T('nest.files'), T('nest.links')]) && ai.every(x => !x) && issue && who && where.length === 5
       && (await js(`document.querySelectorAll('select')[1].disabled`)) && (await called('summary:nest')).length === 1 && !(await called('summary:run')).length,
       JSON.stringify({ heads, ai, issue, where }));
   },
@@ -163,6 +164,15 @@ return {
     await sleep(300);
     const during = [await js(`!!document.querySelector('.spin')?.checkVisibility()`), await has(T('summary.handoffDone'))];
     check('sideRun: AI chat done during a summary leaves its spinner and status be', during[0] && !during[1], JSON.stringify(during));
+  },
+  async sideFails() { // a side run failing during a summary: its error said once the summary is done, not lost (review of Q45)
+    await load(undefined, { fail: ['summary:handoff'] });
+    await click(T('summary.go'));
+    await sleep(100);
+    await click(T('summary.handoff'));
+    await sleep(1300);
+    const r = await js(`[document.getElementById('status').textContent, document.getElementById('status').classList.contains('error')]`);
+    check('sideFails: AI chat failing during a summary says so once the summary is done', r[0].includes('stub: failed') && r[1], JSON.stringify(r));
   },
   async agentAsCards() { // only agents that send at once, none chosen: the cards have no «↗ Агент», nor has this tab (2026-12-16)
     await load(undefined, { status: { agent: false } });

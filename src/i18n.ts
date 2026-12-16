@@ -9,6 +9,7 @@ const S: Record<string, [string, string, string]> = {
   // tray, strip, toasts
   'teams.starting': ['Підключаюся до Teams…', 'Connecting to Teams…', 'Подключаюсь к Teams…'],
   'teams.login': ['Потрібно увійти в Teams', 'Teams sign-in required', 'Нужен вход в Teams'],
+  'teams.stuck': ['Teams не завантажується, спробуйте пізніше', 'Teams is not loading, try again later', 'Teams не загружается, попробуйте позже'],
   'teams.ready': ['Teams підключено', 'Teams connected', 'Teams подключён'],
   'net.off': ['Немає зв’язку', 'No connection', 'Нет связи'],
   'net.offFor': ['Немає зв’язку · {n} хв', 'No connection · {n} min', 'Нет связи · {n} мин'],

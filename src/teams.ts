@@ -108,7 +108,7 @@ const ACTIVITY = '[data-tid="14d6962d-6eeb-4f48-8890-de55454bb136"]', CHAT_APP =
 export const selfCheck = (): Promise<Record<string, boolean | null>> => run(() => {
   const has = (s: string) => !!document.querySelector(s);
   // a tree with chats: the Teams app's channels are a tree too, and the list fills a moment after the load (2026-12-16: "list
-  // MISSING" at start). ponytail: a renamed item type reads "–", not MISSING; Teams' Chat button state would tell them apart
+  // MISSING" at start). No chats there after Soroka pressed Chat (showChats: listLost): MISSING, a renamed item type
   const listShown = has('[role="treeitem"][data-item-type="chat"]'), pane = document.querySelector('[data-tid="message-pane-list-viewport"]') as HTMLElement | null;
   const chatOpen = !!pane && pane.innerText.trim().length > 40; // an empty new chat has no messages to find
   const items = [...document.querySelectorAll('[role="treeitem"][data-item-type="chat"]')];
@@ -127,15 +127,17 @@ export const selfCheck = (): Promise<Record<string, boolean | null>> => run(() =
     menu: has('[data-tid="more-options-header"]'),
     bar: has('[data-tb-group]'), // Soroka's ▤ ⚙ in Teams' header (teamsUi.watchUi)
   };
-});
+}).then((r: Record<string, boolean | null>) => (r.list === null && listLost ? { ...r, list: false } : r));
 
 // Back to the chat list from Activity or Teams (the user's, or the app's own visit to Activity). The list is a tree with chats:
 // the Teams app's channels are a tree too, and it stayed there (2026-12-16)
 const CHAT_ITEM = '[role="treeitem"][data-item-type="chat"]';
+let listLost = false; // Chat pressed and no chats came (selfCheck)
 export async function showChats(stop?: () => boolean) {
-  if (await exists(CHAT_ITEM, 0)) return;
+  if (await exists(CHAT_ITEM, 0)) { listLost = false; return; }
   await click(CHAT_APP, 0, stop);
-  if (!(await exists(CHAT_ITEM, 10_000))) throw fail(502, 'the chat list did not open');
+  listLost = !(await exists(CHAT_ITEM, 10_000));
+  if (listLost) throw fail(502, 'the chat list did not open');
 }
 
 // Soroka's own presses on their way: Electron reports each once to the page's 'before-mouse-event' like the user's (its keys it
@@ -292,9 +294,20 @@ export async function watchToasts(onToast: (toast: TeamsToast) => void) {
         if (seen.has(e) || !e.getClientRects().length) continue;
         seen.add(e);
         const content = e.querySelector('[data-testid$="-notification"], [data-testid$="-compact-layout"]') ?? e;
-        const lines: string[] = [];
+        // a line per block: a post's @mention or bold word is a text node of its own, not a line (review of Q12: its pieces
+        // were taken for the channel and the author)
+        const parts: string[] = [];
         const walk = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
-        for (let n = walk.nextNode(); n && lines.length < 4; n = walk.nextNode()) if (!n.parentElement?.closest('button') && n.textContent!.trim()) lines.push(n.textContent!.trim().slice(0, 300));
+        const blockOf = (n: Node) => { let el = n.parentElement; while (el && el !== content && getComputedStyle(el).display.startsWith('inline')) el = el.parentElement; return el; };
+        let block: Element | null | undefined;
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (n.parentElement?.closest('button') || !n.textContent!.trim()) continue;
+          const b = blockOf(n);
+          if (b === block) { parts[parts.length - 1] += n.textContent; continue; }
+          if (parts.length === 4) break;
+          block = b; parts.push(n.textContent!);
+        }
+        const lines = parts.map(l => l.replace(/\s+/g, ' ').trim().slice(0, 300));
         w[name]?.(JSON.stringify({ kind: content.getAttribute('data-testid') || '', title: (lines[0] ?? '').slice(0, 80), lines,
           outline: [...e.querySelectorAll('[data-testid]')].map(x => x.getAttribute('data-testid')).join(' ').slice(0, 300),
           id: (e.querySelector(`[id^="${idPrefix}"]`)?.id ?? '').slice(idPrefix.length) }));

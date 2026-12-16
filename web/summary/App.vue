@@ -40,7 +40,9 @@ const code = ref(false), codeOk = ref(false), resume = ref('');
 
 const plainTalk = () => talk.value.map(({ q, a }) => ({ q, a })); // to the app: plain objects, not Vue's
 const say = (text: string, error = false) => { status.value = text; statusError.value = error; };
-const aside = (text: string, error = false) => { if (!running.value) say(text, error); }; // a side run leaves a summary's status be (2026-12-16)
+// a side run leaves a summary's status be (2026-12-16); its error is said once the summary is done
+let heldError = '';
+const aside = (text: string, error = false) => { if (!running.value) say(text, error); else if (error) heldError = text; };
 const setOut = (text: string, nothing = false) => { outText.value = text; talkShown.value = false; calm.value = nothing; };
 const showTalk = () => { talkShown.value = true; calm.value = false; void nextTick(() => { if (outEl.value) outEl.value.scrollTop = outEl.value.scrollHeight; }); };
 // Issue keys in the summary open in Jira (only when its address is set)
@@ -129,7 +131,7 @@ async function run(asked?: string, plain = false) {
     show(await invoke('summary:run', c.id, c.title, period.value, { ...c.ask, question: asked, plain, history: asked ? plainTalk() : undefined, code: coded || undefined }), c, asked);
     if (asked) question.value = '';
   } catch (e) { say(errorText(e), true); }
-  finally { running.value = false; mine.value = null; void checkAi(); apply(); }
+  finally { running.value = false; mine.value = null; void checkAi(); apply(); if (heldError) { say(heldError, true); heldError = ''; } }
 }
 // Without AI the summary without AI is the main button, and the question and the AI's own summary go
 async function checkAi() {

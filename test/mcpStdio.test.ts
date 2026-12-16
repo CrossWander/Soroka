@@ -1,7 +1,7 @@
 // `Soroka.exe --mcp` over stdio: the lines read from fd 0, and the call forwarded to the running Soroka signed as tb.mjs signs it.
 import crypto from 'node:crypto';
 import { expect, test } from 'vitest';
-import { forward, lineReader, mcpPort } from '../src/mcpStdio';
+import { forward, lineReader, mcpPort, timeoutFor } from '../src/mcpStdio';
 
 test('mcpPort: SOROKA_PORT, never PORT — an agent\'s environment often sets PORT for its own dev server', () => {
   expect(mcpPort({ PORT: '3000' })).toBe(8765);
@@ -12,6 +12,12 @@ test('mcpPort: SOROKA_PORT, never PORT — an agent\'s environment often sets PO
 test('forward: a stand-in that never answers ends in a timeout, not a wait forever', async () => {
   const silent = ((_u: string, init: RequestInit) => new Promise((_ok, no) => init.signal?.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch;
   await expect(forward('/draft', {}, { token: 'ab'.repeat(24), port: 8765, fetchFn: silent, timeoutMs: 50 })).rejects.toThrow('Soroka did not answer');
+});
+
+// chat_summary of 300–500 messages takes the AI past a minute: it was cut at 60 s with «Soroka did not answer» (review of Q56)
+test('forward: a summary has minutes, the other calls a minute', () => {
+  expect(timeoutFor('/summary?chat=x&n=500&via=mcp')).toBeGreaterThanOrEqual(170_000);
+  expect(timeoutFor('/messages?chat=x&via=mcp')).toBe(60_000);
 });
 
 test('lines: split, joined, blank skipped', () => {

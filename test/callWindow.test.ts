@@ -36,10 +36,10 @@ const h = vi.hoisted(() => {
   }
   // a Teams page: its call screen as `callUi` says, no sound
   const page = () => ({ on() {}, off() {}, close() {}, isDestroyed: () => false, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
-    executeJavaScript: async (code: string) => (code.startsWith('!!document.querySelector') ? h.callUi : null) });
+    executeJavaScript: (code: string) => (code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null)) });
   const makeView = () => ({ webContents: page(), setBounds() {}, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
   const h = { AREA, Win, makeView, view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[],
-    handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, afterCall: false, incoming: 'off', netBad: false,
+    handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '' } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
   return h;
@@ -48,7 +48,7 @@ vi.mock('electron', () => {
   const display = { id: 1, bounds: h.AREA, workArea: h.AREA };
   return { BaseWindow: h.Win, BrowserWindow: h.Win, desktopCapturer: { getSources: async () => [] }, globalShortcut: { register: () => true, unregister() {} },
     nativeImage: { createFromBitmap: () => ({}) }, powerMonitor: { getSystemIdleState: () => 'active' },
-    screen: { getDisplayMatching: () => display, getPrimaryDisplay: () => display, getAllDisplays: () => [display], getDisplayNearestPoint: () => display,
+    screen: { getDisplayMatching: () => display, getPrimaryDisplay: () => display, getAllDisplays: () => [display, ...h.more], getDisplayNearestPoint: () => display,
       getCursorScreenPoint: () => ({ x: 0, y: 0 }) },
     systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: true }) } };
 });
@@ -57,12 +57,13 @@ vi.mock('../src/teams', () => ({ TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft
 vi.mock('../src/teamsUi', () => ({ stopUi: async () => {} }));
 vi.mock('../src/teamsCalls', () => ({
   CALL_UI: 'call-ui', inCall: async () => true, afterCall: async () => h.afterCall, endLook: (ui: boolean, audible: boolean) => (ui ? 'on' : audible ? 'again' : 'over'),
-  callBack: async () => true, othersPlaque: async () => {}, hangUp: async () => false,
+  callBack: async () => true, othersPlaque: async () => {}, hangUp: async () => h.back,
   callPlace: async () => ({ away: false, at: '/', hist: 1, pip: false, hangup: '', tids: '', press: '', ui: h.callUi ? 'hangup-button' : '', settings: false }),
   pageArea: async () => '', leftByHangup: () => false, leftToSettings: () => false,
   setIncomingVideo: async () => h.incoming, netDropped: () => false, callNetBad: async () => h.netBad, handsOff: () => true,
   callView: async () => ({ mic: true, video: false, hand: false, count: 2, speaker: '', people: [], probe: '' }), callPress: async () => true,
-  ringClick: async () => {}, joinById: async () => false, joinMeeting: async () => false, earlyWindow: () => false, joins: () => true }));
+  ringClick: async () => {}, joinById: async () => false, joinMeeting: async () => false, earlyWindow: () => false,
+  joins: (label: string) => /^(прийняти|приєднатися|accept|join)/i.test(label) }));
 vi.mock('../src/base', () => ({ built: (n: string) => n, handle: (c: string, f: (...a: any[]) => unknown) => { h.handlers[c] = f; }, logged: (_w: string, f: unknown) => f,
   log: (...a: unknown[]) => h.logs.push(a.join(' ')), errorText: String, serial: (f: () => unknown) => f(), state: h.state, saveState() {}, settings: h.settings,
   APP_ICON: {}, preload: '' }));
@@ -73,7 +74,7 @@ vi.mock('../src/store', () => ({ meetings: () => h.meetings, callsIn: async () =
 vi.mock('../src/storeMap', () => ({ missedCalls: () => [] }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
 vi.mock('../src/teamsWindow', () => ({ showTeams() {}, openInTeams() {}, get teamsView() { return h.view; }, teamsWin: h.main, get teamsPage() { return h.view.webContents; },
-  newTeamsPage() { h.view = h.makeView(); }, adoptTeamsPage() {}, pressAt: null }));
+  newTeamsPage() { h.view = h.makeView(); }, adoptTeamsPage(v: typeof h.view) { h.view = v; }, pressAt: null }));
 vi.mock('../src/pageLoad', () => ({ status: 'ready', chatsAway() {}, chatsBack: async () => {}, backFromCall: async () => {} }));
 vi.mock('../src/panel', () => ({ closeSettings() {} }));
 vi.mock('../src/linkHandler', () => ({ linkReady() {} }));
@@ -92,7 +93,7 @@ async function openCall() { // Teams' call screen in the chats window's page: th
   return callWindow();
 }
 beforeEach(() => {
-  Object.assign(h, { logs: [], toasts: [], callUi: false, afterCall: false, incoming: 'off', netBad: false });
+  Object.assign(h, { logs: [], toasts: [], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false });
   h.settings.poorNetVideo = false;
 });
 afterEach(async () => {
@@ -118,6 +119,23 @@ test('a look armed in one call never ends the next one', async () => {
   expect(h.logs.filter(l => l.startsWith('call: over'))).toEqual([]);
 });
 
+// The same: that look's page not answering (5 s), the next call already up in the same page — Teams' page comes back to the
+// main window after a call and goes to the next one (review of Q06)
+test('a look that timed out in one call never ends the next one in the same page', async () => {
+  const a = await openCall();
+  await vi.advanceTimersByTimeAsync(61_000);
+  h.hang = true;
+  calls.onCall('');
+  await vi.advanceTimersByTimeAsync(3_100); // the look started, its page silent
+  Object.assign(h, { hang: false, back: true }); // the call gone from its page: the page comes back as the chats page
+  a.close();
+  await vi.advanceTimersByTimeAsync(100);
+  const b = await openCall();
+  h.callUi = true;
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(b.isDestroyed()).toBe(false);
+});
+
 // A meeting rings during a call and the user joins it on the card: Teams goes to the meeting's chat in the call's page, its
 // join screen ~10 s on. That is not the call's end: the window closed, the join with it (2026-12-14)
 test('a meeting joined from the card during a call: Teams on its chat is not the call\'s end', async () => {
@@ -134,6 +152,22 @@ test('a meeting joined from the card during a call: Teams on its chat is not the
   await vi.advanceTimersByTimeAsync(30_000);
   expect(a.isDestroyed()).toBe(false);
   expect(h.logs.filter(l => l.startsWith('call: over'))).toEqual([]);
+});
+
+// A second call rings during a call and the user answers it by message: no join, so the call's end that follows is its end
+// at once, not held 30 s as a join's (review of Q16: the window stood as a second chats window)
+test('a ring answered by message during a call does not hold the call\'s end', async () => {
+  const a = await openCall();
+  h.callUi = true;
+  await vi.advanceTimersByTimeAsync(61_000);
+  calls.onRing({ kind: 'call', title: 'Олена Приклад', message: '', outline: '',
+    buttons: [{ label: 'Прийняти', reject: false }, { label: 'Відхилити', reject: true }, { label: 'Повідомлення', reject: false }] });
+  await h.handlers['ring:click']({}, 2);
+  calls.onRing(null);
+  Object.assign(h, { callUi: false, afterCall: true }); // the other side hung up: Teams on the chat
+  calls.onCall('');
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(a.isDestroyed()).toBe(true);
 });
 
 // A started meeting's card is kept 5 minutes after Teams' toast; its Join then opens the meeting's chat in the chats page,
@@ -211,4 +245,18 @@ test('a meeting entered from its join screen opened early and left early: no car
   expect(calls.ring).toBe(null);
   Object.assign(h, { meetings: [], events: [] });
   h.settings.meetingCard = false;
+});
+
+// Put across two monitors on purpose (no tuck there: the other screen is beside it): unfolded it stays across them, not pulled
+// onto one (review of Q52)
+test('the compact view across two screens stays there when unfolded', async () => {
+  h.more = [{ id: 2, bounds: { x: 1920, y: 0, width: 1920, height: 1040 }, workArea: { x: 1920, y: 0, width: 1920, height: 1040 } }];
+  const a = await openCall();
+  a.minimize();
+  const mini = h.wins.at(-1)!;
+  await h.handlers['mini:size']({ sender: mini.webContents }, 360, 60);
+  mini.setBounds({ x: 1800, y: 500 });
+  await h.handlers['mini:size']({ sender: mini.webContents }, 360, 160);
+  expect(mini.getBounds().x).toBe(1800);
+  h.more = [];
 });

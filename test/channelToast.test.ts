@@ -13,7 +13,8 @@ vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/store', () => ({ state: () => 'off', activity: async () => h.items }));
 vi.mock('../src/teams', () => ({ activityBadge: async () => false, myStatus: async () => '', leftOff: async () => {} }));
 // the chat filters as they are: "Never from", "Only from", keywords
-vi.mock('../src/filters', async () => ({ ...(await vi.importActual<object>('../src/filters')), quiet: () => h.quiet, screenBusy: () => false, hhmm: () => '10:00' }));
+vi.mock('../src/filters', async () => ({ ...(await vi.importActual<object>('../src/filters')), quiet: () => h.quiet, screenBusy: () => false,
+  hhmm: (at = Date.now()) => new Date(at).toTimeString().slice(0, 5) }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), ding() {}, carded: () => false, intoCard: () => false }));
 vi.mock('../src/agentuse', () => ({ pickAgent: () => ({ id: 'claude' }), toAgent: async (s: unknown) => { h.handed.push(s); return 'Claude'; } }));
 vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, showTeams() {}, openActivity() {}, tellHidden() {}, inChat: async () => [],
@@ -34,7 +35,7 @@ const teamsToast = (over: object = {}) =>
   ({ kind: 'normal-notification', title: 'Загальний', outline: '', id: toastId, lines: ['Загальний', 'Олена Приклад', `Сервіс не відповідає ${++h.n}`], ...over });
 const settle = async (...done: Promise<void>[]) => { await vi.advanceTimersByTimeAsync(5000); await Promise.all(done); };
 const toasted = async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ now: new Date(2027, 0, 5, 10, 0) });
   await settle(fromTeamsToast(teamsToast()));
   return h.toasts[0];
 };
@@ -149,4 +150,18 @@ test('a mention toasted in the quiet hours: one card once they are over', async 
   await tick();
   await settle();
   expect(h.toasts).toHaveLength(1);
+});
+
+// held through the quiet hours, the post keeps the time it came at, not the morning's (review of Q60)
+test('a post held through the quiet hours keeps the time it came at', async () => {
+  h.quiet = true;
+  vi.useFakeTimers({ now: new Date(2027, 0, 5, 7, 40) });
+  await settle(fromTeamsToast(teamsToast()));
+  vi.setSystemTime(new Date(2027, 0, 5, 9, 0));
+  h.quiet = false;
+  await tick();
+  await settle();
+  h.toasts.at(-1).actions.find((a: { label: string }) => a.label === 'card.agent').run();
+  await vi.waitFor(() => expect(h.handed).toHaveLength(1));
+  expect(h.handed[0].msgs[0].time).toBe('07:40');
 });

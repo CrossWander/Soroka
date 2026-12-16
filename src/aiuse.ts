@@ -50,9 +50,10 @@ export const mode = () => (aiReady() && (settings.wakeMode !== 'drafts' || model
 export async function refreshAi() {
   const found = settings.aiOff ? [] : await ai.detect();
   aiInfo = settings.aiOff ? [] : found; // "Do not use AI" switched on while it looked
-  // an AI ready for the first time lists its models at once; Claude Code's come from "Refresh", which spends a little
+  // an AI ready for the first time lists its models at once, not waited for (Codex's list took up to 60 s and held the
+  // settings' answer); Claude Code's come from "Refresh", which spends a little
   const fresh = aiInfo.filter(i => i.ready && i.id !== 'claude' && !Object.keys(state.models).some(m => ai.providerOf(m) === i.id)).map(i => i.id);
-  if (fresh.length) await checkModels(fresh).catch(e => log('models:', errorText(e)));
+  if (fresh.length) void checkModels(fresh).catch(e => log('models:', errorText(e)));
   refreshTray();
   toPanel('drafts'); // the cards enable or grey out "Suggest reply"
   return aiInfo;
