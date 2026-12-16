@@ -14,7 +14,7 @@ vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false, 
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), ding() {}, carded: () => false, intoCard: () => false }));
 vi.mock('../src/agentuse', () => ({ pickAgent: () => ({ id: 'claude' }), toAgent: async (s: unknown) => { h.handed.push(s); return 'Claude'; } }));
 vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, showTeams() {}, openActivity() {},
-  channelInSight: (id?: string) => !!id && id === h.sight, noteChannel() {} }));
+  readsChannel: (id?: string) => !!id && id === h.sight, noteChannel() {} }));
 for (const m of ['handoff', 'askAnswers', 'memory', 'aiuse', 'triage', 'summary', 'drafts', 'pageLoad', 'panel', 'network']) vi.doMock(`../src/${m}`, () => ({}));
 const { fromTeamsToast } = await import('../src/watcher');
 const { state } = await import('../src/base');

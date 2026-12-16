@@ -167,9 +167,9 @@ async function messageIn(chatId: string, text: string) {
 export const windowInUse = () => teamsWin.isVisible() && !teamsWin.isMinimized();
 // The channel the user reads: open in the window, the window active (Teams itself mutes its toasts this way, for a chat only).
 // Its cards go when it comes into sight there, or its window comes to the front (watcher: none come for it meanwhile).
-export const channelInSight = (id?: string) => !!id && id === teams.channelInSight && windowInUse() && teamsWin.isFocused();
+export const readsChannel = (id?: string) => !!id && id === teams.channelInSight && windowInUse() && teamsWin.isFocused();
 function channelRead() {
-  const n = channelInSight(teams.channelInSight) ? dropChannel(teams.channelInSight) : 0;
+  const n = readsChannel(teams.channelInSight) ? dropChannel(teams.channelInSight) : 0;
   if (n) log(`activity: ${n} card(s) gone, their channel in sight`);
 }
 teams.onChannelShown(channelRead);
