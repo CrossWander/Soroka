@@ -262,8 +262,8 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   // the header; with no room above (the main window at the top of the screen), the main window's own bounds; maximized,
   // maximized on that window's screen.
   noTransitions(win);
-  const button = pressedButton();
-  let opening = motionKind(settings.callMotion as Motion, systemPreferences.getAnimationSettings().prefersReducedMotion, mainShown, !!button);
+  const button = pressedButton(), still = systemPreferences.getAnimationSettings().prefersReducedMotion;
+  let opening = motionKind(settings.callMotion as Motion, still, mainShown, !!button);
   if (opening === 'tray' && !trayBounds()) opening = 'off';
   const maximized = opening === 'main' && teamsWin.isMaximized();
   if (maximized) win.setBounds(teamsWin.getNormalBounds());
@@ -344,8 +344,9 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
     });
     if (reopen && !teamsWin.isVisible() && await adopt) return takeBack(true);
     const icon = trayBounds();
-    trace(`goes ${win.isMinimized() ? 'minimized' : opening === 'off' ? 'at once' : opening === 'tray' && icon ? 'into the tray icon' : 'with a fade'}`);
-    if (win.isMinimized() || opening === 'off') { /* no motion */ }
+    const atOnce = opening === 'off' || still; // Windows' animations off: no fade either ('main' stays 'main' then)
+    trace(`goes ${win.isMinimized() ? 'minimized' : atOnce ? 'at once' : opening === 'tray' && icon ? 'into the tray icon' : 'with a fade'}`);
+    if (win.isMinimized() || atOnce) { /* no motion */ }
     else if (opening === 'tray' && icon) await playMotion('tray', false, toRect(icon), toRect(win.getContentBounds()), { hide: () => win.hide(), show: () => {} });
     else await fadeOut(win, 150);
     if (await adopt) takeBack(false); else closePage();

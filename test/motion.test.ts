@@ -35,5 +35,9 @@ test('which motion plays', () => {
   expect(motionKind('button', false, true, false)).toBe('tray');
   expect(motionKind('tray', false, true, true)).toBe('tray');
   expect(motionKind('off', false, true, true)).toBe('off');
-  expect(motionKind('main', true, true, true)).toBe('off'); // Windows' animations off, or quitting
+  // Windows' animations off: the main window's place is a place, not a motion, and stays; the others play nothing
+  expect(motionKind('main', true, true, true)).toBe('main');
+  expect(motionKind('main', true, false, true)).toBe('off');
+  expect(motionKind('button', true, true, true)).toBe('off');
+  expect(motionKind('tray', true, false, false)).toBe('off');
 });

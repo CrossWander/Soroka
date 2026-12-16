@@ -38,11 +38,12 @@ export function motionFrame(kind: Moving, open: boolean, t: number, from: Rect, 
   return settled ? end(to, 1) : { rect: between(from, to, x), opacity: 1, radius: lerp(12, 0, clamp(x)), done: false };
 }
 
-// What plays: nothing when Windows' animations are off or the app quits (still); the main window's place only while it is
-// up, else out of the button pressed, else (a call that came in by itself) out of the tray icon
+// What plays: the main window's place only while it is up (a place, no motion: with Windows' animations off too), else out
+// of the button pressed, else (a call that came in by itself) out of the tray icon; nothing when Windows' animations are off
+// (still)
 export function motionKind(choice: Motion, still: boolean, mainShown: boolean, button: boolean): Motion {
-  if (still || choice === 'off' || choice === 'tray') return still ? 'off' : choice;
   if (choice === 'main' && mainShown) return 'main';
+  if (still || choice === 'off' || choice === 'tray') return still ? 'off' : choice;
   return button ? 'button' : 'tray';
 }
 
