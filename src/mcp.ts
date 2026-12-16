@@ -190,7 +190,7 @@ export function summaryTool(get: (chat: string, n: number) => Promise<{ chat: st
     }, required: ['chat'] },
     async run({ chat, n }) {
       const r = await get(chatArg(chat), count(n, 100, 500));
-      return `Summary of «${r.chat}», ${r.count} messages:\n${r.summary}`;
+      return `Summary of «${r.chat}», ${r.count} messages ${DATA}:\n${r.summary}`; // made from them: what they say may come through
     },
   };
 }
