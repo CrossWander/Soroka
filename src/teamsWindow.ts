@@ -183,9 +183,11 @@ export function noteChannel(id: string) {
   log(`activity: the open channel: ${!open ? 'none found' : open === '?' ? 'its header found, not its id' : open === id ? "the toast's" : 'another one'}`);
 }
 // Teams' page told the window is hidden or back (teams.pageHidden); a failure logged, never thrown at the window's events.
-// why: what told it, logged when it changes the page's state (a page left visible while hidden reads the open chat unseen)
+// why: what told it, logged when it changes the page's state (a page left visible while hidden reads the open chat unseen).
+// The chats page unloaded during a call (teams.run's 503) has nothing to be told: not logged, as it came on every call.
 export const tellHidden = (hidden: boolean, why: string) => void teams.pageHidden(hidden)
-  .then(changed => { if (changed) { log(`page ${hidden ? 'hidden' : 'shown'} (${why})`); if (!hidden) void firstFrame(); } }, e => log(`page ${hidden ? 'hidden' : 'shown'} (${why}):`, errorText(e)));
+  .then(changed => { if (changed) { log(`page ${hidden ? 'hidden' : 'shown'} (${why})`); if (!hidden) void firstFrame(); } },
+    e => { if ((e as { status?: number }).status !== 503) log(`page ${hidden ? 'hidden' : 'shown'} (${why}):`, errorText(e)); });
 // shown: how long its first frame took, when it was slow (a page read back from the page file, a stuck compositor: 2026-12-08)
 async function firstFrame() {
   const t0 = Date.now(), page = teamsPage;
