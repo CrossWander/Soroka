@@ -48,7 +48,10 @@ section > h3.sec { font-size: 15px; font-weight: 600; margin: 18px 0 2px; }
 .text, .row > .name { flex: 1; min-width: 0; }
 .text > span { display: block; }
 .note { color: var(--muted); font-size: 12px; }
-.group > .note { padding: 8px 14px; } /* under the rows: the AIs found, the self-check */
+.group > .note { padding: 8px 14px; }
+.note.leave { display: flex; gap: 8px; align-items: baseline; } /* an agent's leave for today and «Забрати дозвіл» (AgentAccess.vue) */
+.note.leave .link { font: inherit; color: var(--accent); border: 0; padding: 0; background: none; cursor: pointer; }
+.note.leave .link:hover { text-decoration: underline; } /* under the rows: the AIs found, the self-check */
 .note:empty { display: none; }
 .note.warn { color: var(--warn); }
 .ctl { flex: none; display: flex; align-items: center; gap: 8px; max-width: 60%; min-width: 0; }

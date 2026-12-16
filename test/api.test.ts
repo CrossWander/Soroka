@@ -4,18 +4,19 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { afterAll, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn() }));
+const h = vi.hoisted(() => ({ signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
+  drafts: [] as any[], sent: [] as string[] }));
 vi.mock('../src/base', () => ({ TOKEN: 'k', log: () => {}, errorText: (e: Error) => e.message, serial: (f: () => unknown) => f(),
-  settings: { agentAccess: true, aiOff: false }, state: { calls: [], drafts: {} } }));
+  settings: { agentAccess: true, aiOff: false }, saveState() {}, state: { calls: [], drafts: {}, get autoSend() { return h.autoSend; }, set autoSend(v) { h.autoSend = v; } } }));
 vi.mock('../src/teams', () => ({ findChat: (_p: string, chats: unknown[]) => chats[0] }));
 vi.mock('../src/teamsSend', () => ({}));
-vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: '' }] }));
+vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: '', type: h.type }] }));
 vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: () => false, authorOf: () => '', skipDraft: () => false,
   wanted: () => true, notToAi: () => {}, forAi: (m: unknown) => m }));
-vi.mock('../src/teamsWindow', () => ({ inChat: vi.fn(), readHistory: vi.fn() }));
+vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.push(id); }, readHistory: vi.fn(), openInTeams() {} }));
 vi.mock('../src/pageLoad', () => ({ status: 'ready', chatsBack: async () => {} }));
 vi.mock('../src/panel', () => ({ showDrafts: () => {} }));
-vi.mock('../src/drafts', () => ({ withLabel: (x: string) => x, addDraft: () => 7 }));
+vi.mock('../src/drafts', () => ({ withLabel: (x: string) => x, addDraft: (d: unknown) => { h.drafts.push(d); return 7; } }));
 vi.mock('../src/summary', () => ({ windowAnswer: (_id: string, _t: string, _p: string, _a: unknown, signal?: AbortSignal) => {
   h.signal = signal; h.asked();
   return new Promise(() => {}); // the AI still thinking
@@ -61,4 +62,21 @@ test('POST /draft: from an agent (its project) the toast names the project; from
   expect(h.toast.mock.lastCall?.[0].title).toBe(t('toast.agentSuggests', { project: 'soroka' }));
   await answered(request('POST', '/draft', { chat: 'Олена', text: 'ok' }));
   expect(h.toast.mock.lastCall?.[0].title).toBe(t('toast.claudeSuggests'));
+});
+
+// The user let this agent write into this one-on-one today (src/autoSend.ts): its reply goes at once, a quiet card says so;
+// another agent, or a group chat, still gets a card (2026-12-16)
+test('POST /draft: an agent with leave for this one-on-one sends at once; another agent or a group gets a card', async () => {
+  const answer = (req: http.ClientRequest) => new Promise<any>(r => req.on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r(JSON.parse(b))); }));
+  h.autoSend = [{ chatId: 'c1', title: 'Олена', project: 'soroka', until: Date.now() + 3_600_000, sent: [] }];
+  h.drafts.length = h.sent.length = 0;
+  expect(await answer(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'Так, о 15:00', project: 'soroka' }))).toEqual({ sent: true });
+  expect([h.sent, h.drafts.length]).toEqual([['c1'], 0]);
+  expect(h.toast.mock.lastCall?.[0].title).toBe(t('toast.agentSent', { project: 'soroka' }));
+  expect(await answer(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'ok', project: 'other' }))).toEqual({ draft: 7 });
+  h.type = 'group';
+  expect(await answer(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'ok', project: 'soroka' }))).toEqual({ draft: 7 });
+  expect(h.sent).toEqual(['c1']);
+  expect(h.drafts.map(d => [d.project, d.direct])).toEqual([['other', true], ['soroka', false]]);
+  h.type = 'direct'; h.autoSend = [];
 });

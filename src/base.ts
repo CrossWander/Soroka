@@ -10,7 +10,7 @@ import * as ai from './ai';
 import * as icon from './icon';
 import { migrate } from './shared/settings';
 import type { Channel, Invoke } from './shared/ipc';
-import type { Draft, Summary } from './shared/drafts';
+import type { AutoSend, Draft, Summary } from './shared/drafts';
 import type { CallRecord } from './callTimes';
 
 // Until 0.9.1 the app was called TeamsBridge: its data (Teams sign-in, settings, token) moves to the new name once.
@@ -78,6 +78,7 @@ export const state = readJson('state.json', { nextDraft: 1, drafts: {} as Record
   statusSet: [] as string[], statusWarned: '', // the status schedule's pieces set (presence.ts); "version|step" last said failed
   quietUntil: 0, // quietUntil: the end of «Тиша на годину» from the tray (ms), 0 when off
   toolsOk: [] as string[], // toolsOk: the AIs with tools of their own the user let read chats
+  autoSend: [] as AutoSend[], // autoSend: the agents the user let write into a one-on-one by itself today (autoSend.ts)
   callBounds: null as Electron.Rectangle | null, // callBounds: where the user left the call window
   miniAt: null as { x: number; y: number } | null, // miniAt: where the user left the call's compact view
   miniMode: '', // miniMode: 'bar' when the user folded the compact view to its buttons

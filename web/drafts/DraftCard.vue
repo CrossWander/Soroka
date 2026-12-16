@@ -26,6 +26,8 @@ const answersNoOne = computed(() => props.d.kind === 'improve' || props.d.kind =
 // an agent's question to a colleague (MCP ask_colleague): nothing that answers the chat — no variants, ✨, 😊, quote, quick replies, ↗
 const asks = computed(() => !!props.d.ask);
 const quick = computed(() => (answersNoOne.value || asks.value ? [] : props.phrases));
+// an agent's reply into a one-on-one: sent, the agent may write there by itself till midnight (src/autoSend.ts)
+const allowable = computed(() => props.d.from === 'ai' && !!props.d.direct && !asks.value);
 
 // issue keys in the message or the variants open in Jira, with their name and status from Jira as the user; the same keys:
 // Jira is not asked again (a sign-in asked for: asked again after it)
@@ -57,7 +59,7 @@ async function act(fn: () => Promise<unknown>) {
   sending.value = true;
   try { await fn(); } catch (e) { err.value = errorText(e); sending.value = false; }
 }
-const send = () => { clearTimeout(keep); void act(() => invoke('draft:send', n, text.value, quote.value)); };
+const send = (allow = false) => { clearTimeout(keep); void act(() => invoke('draft:send', n, text.value, quote.value, allow)); };
 const enter = (e: KeyboardEvent) => { if (e.shiftKey) return; e.preventDefault(); if (!sending.value) send(); }; // as in Teams: Shift+Enter is a new line
 const handoff = () => invoke('draft:handoff', n).then(() => { err.value = t('summary.handoffDone'); errOk.value = true; }, e => { err.value = errorText(e); errOk.value = false; });
 const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(later.value)); }; // the card leaves and comes back as a notification
@@ -81,7 +83,8 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
     <footer>
       <button class="suggest" :hidden="aiOff || asks" :disabled="!!d.busy || !ready" :title="ready ? '' : t('ai.needed')" @click="suggest">{{ t(d.variants?.length ? 'drafts.more' : 'drafts.suggest') }}</button>
       <button class="react" :title="t('drafts.reactTip')" :hidden="answersNoOne || asks" @click="invoke('react:open', n)">😊</button>
-      <span class="decide"><button class="reject" :disabled="sending" @click="act(() => invoke('draft:reject', n))">{{ t('drafts.reject') }}</button><button class="send" :disabled="sending" @click="send">{{ t('drafts.send') }}</button></span>
+      <span class="decide"><button class="reject" :disabled="sending" @click="act(() => invoke('draft:reject', n))">{{ t('drafts.reject') }}</button><button class="send" :disabled="sending" @click="send()">{{ t('drafts.send') }}</button></span>
     </footer>
+    <div class="allow" v-if="allowable"><button class="link" :disabled="sending" :title="t('drafts.allowTip', { project: d.project ?? '' })" @click="send(true)">{{ t('drafts.allow') }}</button></div>
   </article>
 </template>

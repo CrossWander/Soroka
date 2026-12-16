@@ -16,6 +16,7 @@ import { inChat, readHistory, openInTeams, currentChat, windowInUse } from './te
 import { showDrafts, toPanel } from './panel';
 import { working } from './titleBar';
 import { refreshTray } from './tray';
+import { allow as allowAgent, live, revoke } from './autoSend';
 
 // Quick replies: a click puts one into the reply field, the user sends it. None set: the built-in ones of the app's language.
 export const quickReplies = () => (settings.quickReplies.trim() || t('quick.default')).split('\n').map(s => s.trim()).filter(Boolean).slice(0, 5);
@@ -164,7 +165,8 @@ function snooze(n: string, minutes: number) {
 const flat = (s: string) => s.replace(/\s+/g, '');
 // One send per card at a time: a second Enter or click while it goes out is turned down, never a second message.
 const sending = new Set<string>();
-async function sendDraft(n: string, text: string, quote = false) {
+// allow: «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: the agent may write there by itself today
+async function sendDraft(n: string, text: string, quote = false, allow = false) {
   const d = state.drafts[n];
   if (d?.status !== 'pending') throw new Error(t('err.handled'));
   if (!text.trim()) throw new Error(t('err.empty'));
@@ -179,6 +181,11 @@ async function sendDraft(n: string, text: string, quote = false) {
     await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, fromAi ? withLabel(text) : text, d.kind === 'improve' ? { replace: d.last } : { quote }));
     d.status = 'sent';
     if (d.ask) d.ask.sent = Date.now(); // an agent's question: its answers count from now (asks.ts)
+    if (allow && d.from === 'ai' && d.direct && d.project && !d.ask) {
+      state.autoSend = allowAgent(state.autoSend, { chatId: d.chatId, title: d.title, project: d.project }, Date.now());
+      saveState();
+      log(`auto-send: ${d.project} may write into a one-on-one by itself today`);
+    }
     delete d.error; delete d.context; delete d.msgs;
     toast({ title: t('toast.sent'), message: `${d.title}: ${text}` });
   } catch (e) {
@@ -192,11 +199,19 @@ async function sendDraft(n: string, text: string, quote = false) {
 }
 
 handle('drafts:get', () => pending());
+// «Доступ агентів»: the agents' leaves for today, each taken back there (autoSend.ts)
+handle('autosend:list', () => live(state.autoSend, Date.now()));
+handle('autosend:revoke', (_e, chatId: string, project: string) => {
+  state.autoSend = revoke(state.autoSend, String(chatId), String(project));
+  saveState();
+  log(`auto-send: ${project}'s leave taken back`);
+  return live(state.autoSend, Date.now());
+});
 
 // A card stays up while the user is at it, and its chat may be read meanwhile elsewhere (the phone, the Teams window):
 // "read" only closes a card nobody asked anything of. Asked on the card after all, the message waits for its answer again.
 const askedOnCard = (n: unknown) => { const k = String(n), d = state.drafts[k]; if (d?.status === 'read') d.status = 'pending'; return k; };
-handle('draft:send', logged('send', (_e, n: string, text: string, quote: unknown) => sendDraft(askedOnCard(n), text, quote === true)));
+handle('draft:send', logged('send', (_e, n: string, text: string, quote: unknown, allow: unknown) => sendDraft(askedOnCard(n), text, quote === true, allow === true)));
 handle('react:open', (_e, n: string) => showReactions(String(n)));
 handle('react:get', (_e, n: string) => ({ title: state.drafts[String(n)]?.title ?? '', recent: state.reactions }));
 handle('react:pick', logged('react', (_e, n: string, id: string, tab: number, quiet: unknown) => {

@@ -36,12 +36,14 @@ export async function mcpReply(msg: unknown, tools: McpTool[], version: string):
 }
 
 // draft_reply: the agent's reply as an answer card in «Відповіді»; make() asks the running Soroka for it and gives the card's
-// number. Nothing is sent from here: the user sends the card.
-export function draftTool(make: (chat: string, text: string, note?: string) => Promise<string>): McpTool {
+// number. Nothing is sent from here: the user sends the card — or, null, Soroka sent it at once: the user let this agent
+// write into this one-on-one until the end of the day (src/autoSend.ts).
+export function draftTool(make: (chat: string, text: string, note?: string) => Promise<string | null>): McpTool {
   return {
     name: 'draft_reply',
     description: 'Put a reply into a Teams chat as a draft card in Soroka. Call it only when the user asks to put the reply into the chat. '
-      + 'Nothing is sent: the user reads it, may edit it, and sends it with the card\'s Send button.',
+      + 'Nothing is sent: the user reads it, may edit it, and sends it with the card\'s Send button. '
+      + 'Only where the user let this agent write into this one-on-one today is it sent at once; the answer says which.',
     inputSchema: { type: 'object', properties: {
       chat: { type: 'string', description: 'The chat\'s title, as chat.md names it' },
       text: { type: 'string', description: 'The reply, as it should appear in the chat' },
@@ -51,6 +53,7 @@ export function draftTool(make: (chat: string, text: string, note?: string) => P
       if (typeof chat !== 'string' || !chat.trim() || typeof text !== 'string' || !text.trim()) throw new Error('chat and text required');
       if (text.trim().length > 5000) throw new Error('text over 5000 characters');
       const n = await make(chat.trim(), text.trim(), typeof note === 'string' && note.trim() ? note.trim() : undefined);
+      if (n === null) return 'Sent into the chat at once: the user let this agent write into this one-on-one until the end of the day.';
       return `Card #${n} is in Soroka's replies panel. Nothing is sent until the user clicks its Send button.`;
     },
   };

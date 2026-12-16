@@ -61,7 +61,8 @@ if (cmd === 'chats') {
   console.log('waiting for the user to confirm it in Soroka…');
   console.log(`sent to «${s((await post('/send', { chat: a, text: b })).chat)}»`);
 } else if (cmd === 'draft' && a && b) {
-  console.log(`draft #${(await post('/draft', { chat: a, text: b, note: c })).draft} is in the popup, waiting for the user`);
+  const r = await post('/draft', { chat: a, text: b, note: c }); // sent: the user let Claude write into this one-on-one today
+  console.log(r.sent ? 'sent at once: the user let Claude write into this chat until the end of the day' : `draft #${r.draft} is in the popup, waiting for the user`);
 } else if (cmd === 'notify' && a) {
   await post('/notify', { title: a, message: b }); console.log('shown');
 } else if (cmd === 'gifs' && a) { // the labels come from the GIF service

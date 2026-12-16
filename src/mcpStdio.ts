@@ -96,9 +96,9 @@ export function serve() {
   const wait = (n: string, budgetMs: number) => waitAnswer(n, budgetMs, look);
   const tools = [
     draftTool(async (chat, text, note) => {
-      const { draft } = await call('/draft', { chat, text, note });
-      log(`draft #${draft}`);
-      return String(draft);
+      const { draft, sent } = await call('/draft', { chat, text, note });
+      log(sent ? 'draft sent at once' : `draft #${draft}`);
+      return sent ? null : String(draft);
     }),
     noteTool(async text => { await call('/note', { text }); log('note'); }),
     askTool(async (chat, question) => {

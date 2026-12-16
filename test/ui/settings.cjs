@@ -8,6 +8,20 @@ const type = (name, text) => typeIn(`[name="${name}"]`, text);
 const unfold = async name => { await js(`__find(${JSON.stringify(T(name))}).click()`); await sleep(150); }; // a folded row (Fold.vue) opened by its name
 
 return {
+  async autoSend() { // the agents let write into a one-on-one by themselves today, each taken back here (src/autoSend.ts)
+    const leave = { chatId: 'c1', title: 'Олена Приклад', project: 'soroka', until: Date.now() + 3_600_000, sent: [] };
+    await load('ai', { settings: { agentAccess: true }, answers: { 'access:state': { claude: '' }, 'autosend:list': [leave], 'autosend:revoke': [] } });
+    const line = T('set.autoSendLine', { project: 'soroka', chat: 'Олена Приклад' });
+    const was = await shown(line);
+    await js(`__find(${JSON.stringify(line)}).click()`); // its line is not the switch's
+    await sleep(200);
+    const kept = !(await sets()).length;
+    await js(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(T('act.revoke'))}).click()`);
+    await sleep(200);
+    const asked = (await calls()).filter(c => c[0] === 'autosend:revoke').map(c => c.slice(1));
+    check('autoSend: today\'s leaves under «Доступ агентів», each taken back with its button; a click on its line leaves the switch be', was && kept && JSON.stringify(asked) === JSON.stringify([['c1', 'soroka']])
+      && !(await shown(line)), JSON.stringify({ was, kept, asked }));
+  },
   async agentAccess() {
     await load('ai', { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: 'config locked' } } });
     const failed = `Codex — ${T('set.error', { text: 'config locked' })}`; // an error in the warn colour, not as «додано»

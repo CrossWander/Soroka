@@ -2,7 +2,7 @@
 // Types only: the preload is sandboxed and cannot import at run time, so it keeps its literal lists, which tsc checks
 // against these names both ways (Same). A result the page does not use is `unknown`.
 import type { Settings } from './settings';
-import type { Badge, Card, ChatItem, JiraIssue, Msg, NestItem, Preset, Summary, SummaryAsk, Talk } from './drafts';
+import type { AutoSend, Badge, Card, ChatItem, JiraIssue, Msg, NestItem, Preset, Summary, SummaryAsk, Talk } from './drafts';
 import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SignInState, StripState, ToastView } from './windows';
 import type { MotionMsg } from './motion';
 
@@ -26,6 +26,8 @@ export interface Invoke {
   'models:get': () => Record<string, string>;
   'models:check': () => Record<string, string>;
   'agents:list': () => { id: string; name: string; now: boolean }[];
+  'autosend:list': () => AutoSend[]; // the agents let write into a one-on-one by themselves today (autoSend.ts)
+  'autosend:revoke': (chatId: string, project: string) => AutoSend[]; // one taken back: the rest
   'access:state': () => Record<string, string | null>; // «Доступ агентів»: per program found, null = not run yet, '' = added, else the error
   'dir:pick': () => string | undefined;
   'jira:token': () => { user: string; other: boolean; bad: boolean } | null;
@@ -43,7 +45,7 @@ export interface Invoke {
   'panel:close': () => unknown;
   'drafts:get': () => Card[];
   'drafts:badge': () => Badge;
-  'draft:send': (n: string, text: string, quote: boolean) => unknown;
+  'draft:send': (n: string, text: string, quote: boolean, allow?: boolean) => unknown; // allow: the agent's leave for today (autoSend.ts)
   'draft:suggest': (n: string, hint: string) => { variants: string[]; error?: string }; // hint: what the reply must say
   'draft:open': (n: string) => unknown;
   'draft:reject': (n: string) => unknown;

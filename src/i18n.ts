@@ -154,6 +154,9 @@ const S: Record<string, [string, string, string]> = {
   'toast.morning': ['Поки вас не було · непрочитаних чатів: {n}', 'While you were away · unread chats: {n}', 'Пока вас не было · непрочитанных чатов: {n}'],
   'toast.sent': ['Надіслано', 'Sent', 'Отправлено'],
   'toast.notSent': ['Не надіслано', 'Not sent', 'Не отправлено'],
+  'toast.agentSent': ['Агент «{project}» надіслав сам', 'Agent «{project}» sent it itself', 'Агент «{project}» отправил сам'],
+  'set.autoSendLine': ['До кінця дня пише сам: «{project}» → {chat}', 'Writes by itself until the end of the day: «{project}» → {chat}', 'До конца дня пишет сам: «{project}» → {chat}'],
+  'act.revoke': ['Забрати дозвіл', 'Take back the leave', 'Забрать разрешение'],
   'toast.claudeSuggests': ['Claude пропонує відповідь', 'Claude suggests a reply', 'Claude предлагает ответ'],
   'toast.expires': ['Вхід у Claude Code скоро спливе', 'Claude Code sign-in expires soon', 'Вход в Claude Code скоро истечёт'],
   'toast.until': ['До {date}.', 'Until {date}.', 'До {date}.'],
@@ -352,6 +355,8 @@ const S: Record<string, [string, string, string]> = {
   'react.cat.symbols': ['Символи', 'Symbols', 'Символы'],
   'drafts.reject': ['Відхилити', 'Dismiss', 'Отклонить'],
   'drafts.send': ['Надіслати', 'Send', 'Отправить'],
+  'drafts.allow': ['Надіслати й дозволити до кінця дня', 'Send and allow until the end of the day', 'Отправить и разрешить до конца дня'],
+  'drafts.allowTip': ['До півночі агент «{project}» пише в цей чат сам, без картки (до 10 повідомлень на годину). Після кожного — картка, у ній можна забрати дозвіл.', 'Until midnight agent «{project}» writes into this chat by itself, without a card (up to 10 messages an hour). A card follows each one, with a way to take the leave back.', 'До полуночи агент «{project}» пишет в этот чат сам, без карточки (до 10 сообщений в час). После каждого — карточка, в ней можно забрать разрешение.'],
   // settings window
   'set.title': ['Сорока — налаштування', 'Soroka — settings', 'Сорока — настройки'],
   'set.nav': ['Налаштування', 'Settings', 'Настройки'],

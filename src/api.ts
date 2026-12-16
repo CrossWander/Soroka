@@ -4,10 +4,10 @@ import crypto from 'node:crypto';
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
 import * as store from './store';
-import { TOKEN, log, errorText, serial, settings, state, type Draft } from './base';
+import { TOKEN, log, errorText, serial, settings, state, saveState, type Draft } from './base';
 import { aiSkipped, skippedAuthor, authorOf, skipDraft, wanted, notToAi, forAi } from './filters';
 import { t } from './i18n';
-import { inChat, readHistory } from './teamsWindow';
+import { inChat, readHistory, openInTeams } from './teamsWindow';
 import { status, chatsBack } from './pageLoad';
 import { showDrafts } from './panel';
 import { withLabel, addDraft } from './drafts';
@@ -17,6 +17,7 @@ import { callsOn, dayOf } from './callTimes';
 import { agentRefused } from './agentAccess';
 import * as asks from './asks';
 import { hideAnswers } from './askAnswers';
+import { allowedFor, takeSlot, revoke } from './autoSend';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
 // tb.mjs signs each request (method, path, time, a one-time nonce) with HMAC-SHA256 under the token; Soroka signs its
@@ -125,7 +126,22 @@ export function startApi() {
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
         const c = await find(chat);
         notToAi(c.title); // an AI session does not get round «Не в ШІ»
-        const n = addDraft({ chatId: c.id, title: c.title, note: typeof note === 'string' && note.trim() ? note : c.title, last: '', text, kind: 'request', preview: c.preview, from: 'ai' });
+        // but where the user let this agent write by itself today (src/autoSend.ts): at once, a card after it says so
+        const who = typeof project === 'string' && project ? project : 'Claude', direct = c.type === 'direct';
+        const leave = direct ? allowedFor(state.autoSend, c.id, who, Date.now()) : undefined;
+        if (leave && takeSlot(leave, Date.now())) {
+          saveState();
+          await inChat(c.id, () => teamsSend.send(c, withLabel(text)));
+          log(`auto-send: ${who} wrote into a chat it has leave for`);
+          toast({ title: t('toast.agentSent', { project: who }), message: `${c.title}: ${text}`, long: true, click: () => openInTeams(c.id),
+            actions: [{ label: t('act.openTeams'), run: () => openInTeams(c.id) }, { label: t('act.revoke'), run: () => {
+              state.autoSend = revoke(state.autoSend, c.id, who); saveState(); log(`auto-send: ${who}'s leave taken back`);
+            } }] });
+          return json(res, 200, { sent: true });
+        }
+        if (leave) log(`auto-send: ${who} past 10 an hour, a card instead`);
+        const n = addDraft({ chatId: c.id, title: c.title, note: typeof note === 'string' && note.trim() ? note : c.title, last: '', text, kind: 'request', preview: c.preview,
+          from: 'ai', project: who, direct });
         // through --mcp any agent (Codex, Gemini, Copilot) with its project, as ask_colleague's toast; tb.mjs is Claude's (2026-12-16)
         toast({ title: typeof project === 'string' && project ? t('toast.agentSuggests', { project }) : t('toast.claudeSuggests'), message: `${c.title}: ${text}`, tone: 'accent', long: true, click: () => showDrafts(true) });
         return json(res, 200, { draft: n });

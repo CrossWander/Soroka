@@ -3,21 +3,22 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
-  shown: [] as unknown[], jira: [] as string[][] }));
+  shown: [] as unknown[], jira: [] as string[][], st: { autoSend: [] as any[] } }));
 vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {} }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, built: String, preload: '', APP_ICON: '', serial: (fn: () => unknown) => fn(),
   handle: (ch: string, fn: (...a: any[]) => any) => { h.handlers[ch] = fn; }, logged: (_w: string, fn: unknown) => fn,
-  settings: { aiSkip: 'Петро Тест', aiOff: false, quickReplies: '' }, state: { drafts: h.drafts, nextDraft: 1 }, pending: () => [] }));
+  settings: { aiSkip: 'Петро Тест', aiOff: false, quickReplies: '' }, state: Object.assign(h.st, { drafts: h.drafts, nextDraft: 1 }), pending: () => [] }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k, current: () => ({ name: 'Ukrainian' }) }));
 vi.mock('../src/jira', () => ({ jiraBrief: async (texts: string[]) => { h.jira.push(texts); return ''; } }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), toastDraft: undefined, keepCard() {} }));
 vi.mock('../src/aiuse', () => ({ askAi: async () => 'відповідь', withContext: async () => {}, variants: async () => ['Так'] }));
 vi.mock('../src/summary', () => ({ showSummary() {}, asked: (q: string, prompt: string) => ({ system: q, prompt }) }));
-vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false }));
+vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: string, fn: () => unknown) => fn() }));
 vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean) => h.shown.push(show), toPanel() {} }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
-for (const m of ['teams', 'teamsSend', 'store']) vi.doMock(`../src/${m}`, () => ({}));
+vi.mock('../src/teamsSend', () => ({ send: async () => {} }));
+for (const m of ['teams', 'store']) vi.doMock(`../src/${m}`, () => ({}));
 const { suggestThenShow } = await import('../src/drafts');
 
 afterEach(() => { for (const k of Object.keys(h.drafts)) delete h.drafts[k]; h.toasts.length = h.shown.length = h.jira.length = 0; });
@@ -45,4 +46,16 @@ test('"Ask": the issue keys of a person kept from the AI do not go to it', async
   h.drafts['1'] = card({ msgs: [{ who: 'Петро', text: 'глянь POS20-12345', time: '10:00' }, { who: 'Олена', text: 'і DEMO-12', time: '10:01' }] });
   await h.handlers['draft:ask']({}, '1', 'Що від мене хочуть?');
   expect(h.jira).toEqual([['і DEMO-12']]);
+});
+
+// «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: sent, and the agent may write there by itself today
+// (src/autoSend.ts); a group's card gives no leave, whatever the page asks (2026-12-16)
+test('send with leave: given for an agent\'s one-on-one card, never for a group\'s', async () => {
+  h.drafts['1'] = card({ kind: 'request', from: 'ai', project: 'soroka', direct: true, text: 'Так' });
+  await h.handlers['draft:send']({}, '1', 'Так', false, true);
+  h.drafts['2'] = card({ chatId: 'c2', kind: 'request', from: 'ai', project: 'soroka', direct: false, text: 'Так' });
+  await h.handlers['draft:send']({}, '2', 'Так', false, true);
+  expect(h.st.autoSend.map(a => [a.chatId, a.project, a.until > Date.now()])).toEqual([['c1', 'soroka', true]]);
+  expect([h.drafts['1'].status, h.drafts['2'].status]).toEqual(['sent', 'sent']);
+  h.st.autoSend = [];
 });

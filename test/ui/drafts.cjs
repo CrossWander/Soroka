@@ -29,6 +29,17 @@ return {
     check('ask: an agent\'s question shows the whole question, Send, Reject, the chat and later — no ✨, 😊, quote, variants, quick replies, ↗',
       gone.every(v => !v) && left.every(Boolean) && text.endsWith('в цей спринт.') && whole, JSON.stringify({ gone, left, text, whole }));
   },
+  async allow() { // an agent's card in a one-on-one: «Send and allow until the end of the day»; none on a group's or the user's own
+    const agent = { kind: 'request', from: 'ai', project: 'soroka', text: 'Так, о 15:00' };
+    const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...agent, direct: true } : d.n === '2' ? { ...d, ...agent, direct: false } : d));
+    await load(undefined, { drafts });
+    const seen = [await visible(button('1', T('drafts.allow'))), await visible(button('2', T('drafts.allow'))), await visible(button('3', T('drafts.allow')))];
+    await js(`${button('1', T('drafts.allow'))}.click()`);
+    await sleep(100);
+    const [sent] = (await called('draft:send')).slice(-1);
+    check('allow: an agent\'s one-on-one card sends with leave for today; a group\'s card and the user\'s own have no such button',
+      JSON.stringify(seen) === JSON.stringify([true, false, false]) && sent?.[0] === '1' && sent?.[3] === true, JSON.stringify({ seen, sent }));
+  },
   async marked() {
     const mark = { triage: { day: 'Fri Dec 04 2026', answer: false } };
     const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...mark } : d.n === '2' ? { ...d, ...mark, text: 'Гляну ввечері', kept: true } : d));
@@ -85,7 +96,7 @@ return {
     await key('Enter');
     await sleep(200);
     const sent = JSON.stringify(await called('draft:send')); // a key event alone types nothing: no new line from Shift+Enter
-    check('enterSends: Enter sends (with the quote box), Shift+Enter does not', none === 0 && sent === JSON.stringify([['1', 'Дякую, гляну', false]]), sent);
+    check('enterSends: Enter sends (with the quote box), Shift+Enter does not', none === 0 && sent === JSON.stringify([['1', 'Дякую, гляну', false, false]]), sent); // the last: no leave for an agent
   },
   async keepTyped() {
     await load();

@@ -54,6 +54,13 @@ test('draftTool: chat and text required, text at most 5000; the card number in t
   expect(made).toHaveLength(1);
 });
 
+test('draftTool: sent at once where the user let this agent write today: the answer says so, no card', async () => {
+  const answer = await draftTool(async () => null).run({ chat: 'Олена', text: 'Готово' });
+  expect(answer).toMatch(/^Sent/);
+  expect(answer).not.toContain('#');
+  expect(answer).not.toMatch(/[а-яіїєґ]/i);
+});
+
 // The reading tools: what Soroka's API gives (the «Not to AI» chats without text), as text for the agent
 const chats = [
   { title: 'Техсинк', type: 'group', time: '10:42', unread: true, mention: true, preview: 'Олена: глянь MR' },
