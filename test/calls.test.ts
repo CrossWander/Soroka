@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { handsOff, leftByHangup, leftToSettings, endLook, joins, earlyWindow } from '../src/teamsCalls';
+import { handsOff, netDropped, leftByHangup, leftToSettings, endLook, joins, earlyWindow } from '../src/teamsCalls';
 import { missedCalls } from '../src/storeMap';
 import type { StoreCall } from '../src/storePage';
 
@@ -12,6 +12,16 @@ test('the call window under the user\'s hands is left alone', () => {
   expect(handsOff({ now, inputAt: 0, focused: true, minimized: true })).toBe(true);
   expect(handsOff({ now, inputAt: now - 5_000, focused: false, minimized: false })).toBe(false);
   expect(handsOff({ now, inputAt: now - 16_000, focused: false, minimized: false })).toBe(true);
+});
+
+// A network drop in the call turns others' video off once it is back, but not for the rest of the call: the user's hands on
+// the window held it, and 2 minutes on it is past
+test('a network drop counts for 2 minutes, in this call only', () => {
+  const since = 1_000_000;
+  expect(netDropped(0, since, since + 5_000)).toBe(false); // none
+  expect(netDropped(since - 1, since, since + 5_000)).toBe(false); // before the call
+  expect(netDropped(since + 10_000, since, since + 60_000)).toBe(true);
+  expect(netDropped(since + 10_000, since, since + 131_000)).toBe(false);
 });
 
 const NOW = new Date(2026, 11, 5, 15, 0).getTime();

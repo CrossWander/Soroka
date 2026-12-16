@@ -230,6 +230,9 @@ export const callBack = (page: WebContents): Promise<boolean> => runOn(page, sel
 // focus or minimized, and no key or click in it for 15 s
 export const handsOff = ({ now, inputAt, focused, minimized }: { now: number; inputAt: number; focused: boolean; minimized: boolean }) =>
   (!focused || minimized) && now - inputAt > 15_000;
+// The network dropped in this call (at: when, since: the call's start) and lately: it may turn others' video off for 2
+// minutes, not for the rest of the call (the user's hands on the window may hold the switch that long)
+export const netDropped = (at: number, since: number, now: number) => at > since && now - at < 120_000;
 export const setIncomingVideo = (page: WebContents, want: 'off' | 'on'): Promise<'off' | 'on' | 'already' | 'missing' | 'busy'> => runOn(page, incomingVideo, want);
 
 // Soroka's plaque over the call in the call window: others' video off and back in one click (calls.ts othersVideo; the user's

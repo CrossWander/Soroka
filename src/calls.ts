@@ -371,7 +371,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
     if (othersOff) { netDone = true; return; }
     netBusy = true;
     try {
-      const dropped = netDropAt > since;
+      const dropped = teamsCalls.netDropped(netDropAt, since, Date.now());
       if ((!dropped && !(await teamsCalls.callNetBad(page).catch(() => false))) || ended || win.isDestroyed()) return; // closed meanwhile
       if (!teamsCalls.handsOff({ now: Date.now(), inputAt: Math.max(keyAt, clickAt, pointerAt), focused: win.isFocused(), minimized: win.isMinimized() })) {
         if (!netHeld) { netHeld = true; log('call: weak network: waiting, the call window is in use'); }
