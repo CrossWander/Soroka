@@ -6,7 +6,14 @@ const h = vi.hoisted(() => ({ made: [] as any[] }));
 vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => '.' },
   screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }) },
-  BrowserWindow: class { protection: boolean[] = []; constructor(public opts: unknown) { h.made.push(this); } setContentProtection(on: boolean) { this.protection.push(on); } },
+  BrowserWindow: class {
+    protection: boolean[] = []; sent: any[] = []; closed = false; on_: Record<string, () => void> = {};
+    webContents = { once: (_e: string, fn: () => void) => fn(), send: (_c: string, p: unknown) => this.sent.push(p), isLoading: () => false };
+    constructor(public opts: unknown) { h.made.push(this); }
+    setContentProtection(on: boolean) { this.protection.push(on); }
+    loadFile() {} on(ev: string, fn: () => void) { this.on_[ev] = fn; }
+    close() { this.closed = true; this.on_.closed?.(); }
+  },
 }));
 vi.mock('../src/base', () => ({ built: (n: string) => n, handle() {}, log() {}, errorText: String, settings: {}, APP_ICON: '', APP_ICON_URL: '', preload: '' }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
@@ -15,7 +22,7 @@ vi.mock('../src/handoff', () => ({ marksOf: () => [] }));
 vi.mock('../src/main', () => ({ quitting: false }));
 vi.mock('../src/panel', () => ({ showDrafts() {} }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
-const { cardWindow, corner, setMiniBox } = await import('../src/toast');
+const { cardWindow, corner, setMiniBox, toast, toastQueue, dropChannel } = await import('../src/toast');
 
 test('cardWindow: out of a share and of screenshots', () => {
   const win = cardWindow() as any;
@@ -33,3 +40,17 @@ test('corner: the view in the corner lifts the card', () =>
   expect(placed({ x: 1544, y: 906, width: 360, height: 118 })).toEqual({ width: 392, height: 200, x: 1528, y: 706 }));
 test('corner: no view, the floor is the bottom', () => expect(placed(null).y).toBe(840));
 test('corner: a view high up leaves the card down', () => expect(placed({ x: 1544, y: 100, width: 360, height: 118 }).y).toBe(840));
+
+// The user opened a channel in the active window: its cards that wait go, its card on screen closes, the next one comes
+test('dropChannel: the channel in sight takes its cards away', () => {
+  toast({ title: 'a', message: '', channel: 'C1' });
+  const win = h.made.at(-1);
+  toast({ title: 'b', message: '', channel: 'C1' });
+  toast({ title: 'c', message: '', channel: 'C2' });
+  toast({ title: 'd', message: '' });
+  expect(dropChannel('C1')).toBe(2);
+  expect(win.closed).toBe(true);
+  expect(h.made.at(-1).sent.at(-1).title).toBe('c');
+  expect(toastQueue.map(x => x.title)).toEqual(['d']);
+  expect(h.made.at(-1).sent.at(-1).channel).toBeUndefined(); // the page gets no channel
+});

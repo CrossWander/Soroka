@@ -73,7 +73,7 @@ const KINDS: Record<string, string> = {
 };
 // where: a chat's title, or a channel's team and name as the Activity feed writes them
 export const toActivity = (items: StoreActivity[], where: (thread: string) => string): Activity[] =>
-  items.map(a => ({ id: a.id, kind: KINDS[`${a.type}/${a.subtype}`] ?? `${a.type}/${a.subtype}`, title: a.author, text: a.text, where: where(a.thread) }));
+  items.map(a => ({ id: a.id, kind: KINDS[`${a.type}/${a.subtype}`] ?? `${a.type}/${a.subtype}`, title: a.author, text: a.text, where: where(a.thread), thread: a.thread }));
 
 // The last message announced per chat (watcher.ts scan): "<its id>|time|preview" from the local data, "time|preview" from the
 // drawn list. A look on either path knows what the other announced (a look the two disagree on reads the list): by the id

@@ -15,7 +15,7 @@ import { verdict, triageRequest, sameNewest, settle } from './triage';
 import { showSummary } from './summary';
 import { pickAgent, toAgent } from './agentuse';
 import { quickReplies, addDraft, draftsChanged, suggest, suggestThenShow } from './drafts';
-import { teamsWin, windowInUse, tellHidden, inChat, openInTeams, openActivity, showTeams } from './teamsWindow';
+import { teamsWin, windowInUse, tellHidden, inChat, openInTeams, openActivity, showTeams, channelInSight, noteChannel } from './teamsWindow';
 import { status, reloadIfNeeded } from './pageLoad';
 import { showDrafts } from './panel';
 import { settledNow } from './network';
@@ -316,6 +316,7 @@ async function checkActivity(dataOnly = false) {
     const like = { title: a.where, preview: `${a.title}: ${a.text}`, type: 'group' } as teams.Chat, told = byToast(a);
     if (first || !listed(like) || !(told || ANNOUNCED.includes(a.kind) || keywordHit(like))) continue;
     if (chatTitles.has(a.where)) continue; // a mention in a chat: its own card came from the chat list already
+    if (channelInSight(a.thread)) { log('activity: in the channel in sight, no card'); continue; }
     log(`activity: ${a.kind} in ${a.where}`);
     ding(a.kind === 'iconsMention'); // the user mentioned; everyone or a group of theirs: not important
     // One card per channel: a mention while its card is up or waits its turn goes into it; the card opens the latest one
@@ -324,7 +325,7 @@ async function checkActivity(dataOnly = false) {
     if (c && carded(key)) { c.msgs.push(msg); c.msgs.splice(0, c.msgs.length - 30); c.id = a.id; intoCard(key, c.msgs); continue; } // the last 30, as a chat's
     const card = { msgs: [msg], id: a.id };
     channelCards.set(key, card);
-    toast({ title: a.where, message: a.text, tone: 'accent', long: true, stack: { key, msgs: card.msgs }, click: () => openActivity(card.id),
+    toast({ title: a.where, message: a.text, tone: 'accent', long: true, stack: { key, msgs: card.msgs }, channel: a.thread, click: () => openActivity(card.id),
       actions: [{ label: t('act.openTeams'), run: () => openActivity(card.id) }, ...agentAction(a.where, card.msgs)] });
   }
   state.activitySeen.splice(200);
@@ -342,8 +343,19 @@ const byToast = (a: { title: string }) => { // the toast this item came with: ta
   const i = toasted.findIndex(x => Date.now() - x.at < 60_000 && !!a.title && x.title.includes(a.title));
   return i >= 0 && !!toasted.splice(i, 1).length;
 };
+// One card a toast: during a call two Teams show it, the call's and the chats' (its id and lines → when, for a minute). None for
+// the channel the user reads in the active window, when the toast comes or after the wait for its card.
+const toastSeen = new Map<string, number>();
+const channelOf = (id: string) => { try { return String(JSON.parse(id)?.channelId ?? ''); } catch { return ''; } }; // a chat's id: ''
 export async function fromTeamsToast(x: teams.TeamsToast) {
   if (!settings.activity || !x.title) return;
+  const now = Date.now(), seen = `${x.id}\n${x.lines.join('\n')}`;
+  for (const [k, at] of toastSeen) if (now - at > 60_000) toastSeen.delete(k);
+  if (toastSeen.has(seen)) return;
+  toastSeen.set(seen, now);
+  const channel = channelOf(x.id);
+  noteChannel(channel);
+  if (channelInSight(channel)) return log('activity: a toast of the channel in sight, no card');
   const told = { title: x.title, at: Date.now() };
   toasted.push(told);
   const look = async () => { activityAt = 0; await checkActivity().catch(e => log('activity:', errorText(e))); };
@@ -352,11 +364,11 @@ export async function fromTeamsToast(x: teams.TeamsToast) {
   const i = toasted.indexOf(told);
   if (i < 0) return;
   toasted.splice(i, 1);
-  if (quiet() || screenBusy(true)) return;
+  if (quiet() || screenBusy(true) || channelInSight(channel)) return;
   log('activity: from Teams\' toast');
   ding(false); // a channel's: whose, its text does not say for sure
   const title = x.lines[0] ?? x.title, message = x.lines.slice(1).join('\n');
-  toast({ title, message, tone: 'accent', long: true, click: showTeams,
+  toast({ title, message, tone: 'accent', long: true, channel, click: showTeams,
     actions: [{ label: t('act.openTeams'), run: showTeams }, ...agentAction(title, [{ text: message, time: hhmm() }])] });
 }
 

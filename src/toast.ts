@@ -16,9 +16,10 @@ import { cardFloor, type Rect } from './compact';
 // stack: the mentions of one channel, in one card without a reply (key: 'chan:' + the channel)
 // full: the whole message, lines kept (a text to confirm)
 // sample: the guide's example card (src/guide.ts) — its buttons explain themselves instead of acting (web/toast)
+// channel: a channel's card, its id: the channel opened in the active window takes it away (dropChannel)
 // The page gets the card as ToastView (src/shared/windows.ts): the click, the actions' runs and gone stay here
 type Toast = Omit<ToastView, 'actions' | 'icon' | 'life' | 'closeLabel'> & { long?: boolean; stay?: boolean; click?: (msg?: number) => void; gone?: () => void;
-  actions?: { label: string; run: () => void }[] };
+  actions?: { label: string; run: () => void }[]; channel?: string };
 // The cards (a message, the sign-in, a call): transparent, the page draws the card with its shadow and asks for its height.
 const CARD = 392;
 // Out of a shared screen, as the call window: a message coming during a share showed its text to everyone in the call (Teams'
@@ -101,7 +102,7 @@ export function toast(item: Toast, fromQueue = false) {
   if (toastOn) { if (toastQueue.length < 5 || item.stay) toastQueue.push(item); else toastMissed++; return; } // a question to the user is never dropped
   toastOn = true; toastDraft = item.reply?.n ?? item.stack?.key; toastNow = item;
   if (!item.stay) toastGuard = setTimeout(nextToast, 60_000); // the card never reported back (its page crashed): don't block the rest
-  const { click, long, stay, gone, actions = [], ...card } = item;
+  const { click, long, stay, gone, actions = [], channel: _, ...card } = item;
   toastHandlers = [click, ...actions.map(a => a.run)];
   toastGone = gone;
   const payload: ToastView = { ...card, actions: actions.map(a => a.label), icon: APP_ICON_URL, life: stay ? 0 : long ? 10_000 : 4_000, // 10 s for what the user should act on
@@ -150,6 +151,14 @@ export function confirmSend(title: string, text: string) {
     }, 3 * 60_000);
     toast(card);
   });
+}
+// The user reads the channel in the active window (teamsWindow channelRead): its cards waiting go, its card on screen closes
+// and the next one comes. How many went.
+export function dropChannel(id: string) {
+  let n = 0;
+  for (let i = toastQueue.length - 1; i >= 0; i--) if (toastQueue[i].channel === id) { toastQueue.splice(i, 1); n++; }
+  if (toastNow?.channel === id && toastWin) { n++; toastDraft = undefined; toastWin.close(); }
+  return n;
 }
 // One card per chat or channel: its card on screen takes the next message, and stays on for it
 export function intoCard(key: string, msgs: Msg[]) {

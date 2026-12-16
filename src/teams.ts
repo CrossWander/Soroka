@@ -215,27 +215,39 @@ export async function bind(name: string, fn: (payload: string) => void) {
   await cdp('Runtime.addBinding', { name });
 }
 const BINDING = 'tbChatsChanged', SHOWN = 'tbChatShown';
+// The channel open in the page, told as it changes: its id ("19:…@thread.tacv2"), '?' for a channel's header in sight but no
+// id found, '' for none. The id is the channels list's selected item's (Teams' data-sid "channel-shown-<id>", "shown" there
+// meaning listed, not open). ponytail: read from Teams' code only (2026-12-16); the log says whether it is found (noteChannel).
+const CHANNEL = 'tbChannelShown';
+const CHANNEL_SEL = ['[data-tid="channelTitle-text"]', '[role="treeitem"][aria-selected="true"] [data-tid="channel-list-item"]'];
+export let channelInSight = '';
+let channelHook: ((id: string) => void) | null = null;
+export const onChannelShown = (fn: typeof channelHook) => { channelHook = fn; };
 export async function watchChats(onChange: () => void) {
   await bind(BINDING, () => onChange());
+  await bind(CHANNEL, id => { channelInSight = id; channelHook?.(id); });
   // another chat in sight: where the user is gets read again (leftOff), for a call to go back to (leftBefore)
   await bind(SHOWN, () => void leftOff().catch(() => {}));
-  await run(([name, shown, h]) => {
+  await run(([name, shown, h, chanName, [chanTitle, chanItem]]) => {
     const w = window as any;
     w.__tbWatch?.disconnect();
     const unread = () => [...document.querySelectorAll('[role="treeitem"][data-item-type="chat"]')]
       .filter(e => (e.getAttribute('aria-labelledby') || '').includes('chat_list_unread_text'))
       .map(e => `${e.getAttribute('data-fui-tree-item-value')} ${e.querySelector('[id^="message-preview-chat-list-item_"]')?.textContent}`).join('\n');
-    let last = unread(), chat = '', timer = 0;
+    const openChannel = () => !document.querySelector(chanTitle) ? ''
+      : (document.querySelector(chanItem)?.getAttribute('data-sid') ?? '').replace(/^channel-(shown|hidden)-/, '') || '?';
+    let last = unread(), chat = '', channel = '', timer = 0;
     w.__tbWatch = new MutationObserver(() => { // Teams changes the page constantly: compare at most twice a second
       if (timer) return;
       timer = window.setTimeout(() => {
         timer = 0;
         const now = unread(); if (now !== last) { last = now; w[name]?.(''); }
         const c = document.querySelector(h)?.id ?? ''; if (c && c !== chat) { chat = c; w[shown]?.(''); }
+        const ch = openChannel(); if (ch !== channel) { channel = ch; w[chanName]?.(ch); }
       }, 500);
     });
     w.__tbWatch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-labelledby'] });
-  }, [BINDING, SHOWN, HEADER]);
+  }, [BINDING, SHOWN, HEADER, CHANNEL, CHANNEL_SEL]);
 }
 
 // Teams' own parts, never the inside of a message: a card or formatted text in a message might carry an id or a data-tid
@@ -247,15 +259,17 @@ export const BOX = `[id^="new-message-"]${OUT}`;
 // Teams' own toasts in this page, of any kind, reported once each: logged, and a channel's brings Soroka's card (watcher fromTeamsToast).
 // Each sits in a notification-wrapper; its content's data-testid is the kind (normal-notification for a message,
 // calling-notification, meeting-notification, calling-notification-compact-layout). title: the content's first text line.
-// lines: its text lines outside its buttons (the first is the title), 4 at most
-export type TeamsToast = { kind: string; title: string; outline: string; lines: string[] };
-const TOASTS = 'tbToasts';
+// lines: its text lines outside its buttons (the first is the title), 4 at most. id: Teams' own, from its title's element id
+// (cn-normal-notification-toast-title-<id>): a chat's id, or a channel's {"channelId","replyChainId"} as JSON; '' for none
+export type TeamsToast = { kind: string; title: string; outline: string; lines: string[]; id: string };
+const TOASTS = 'tbToasts', TOAST_ID = 'cn-normal-notification-toast-title-';
 export async function watchToasts(onToast: (toast: TeamsToast) => void) {
   await bind(TOASTS, payload => {
     const x = JSON.parse(payload);
-    onToast({ kind: String(x.kind ?? ''), title: String(x.title ?? ''), outline: String(x.outline ?? ''), lines: Array.isArray(x.lines) ? x.lines.map(String) : [] });
+    onToast({ kind: String(x.kind ?? ''), title: String(x.title ?? ''), outline: String(x.outline ?? ''), lines: Array.isArray(x.lines) ? x.lines.map(String) : [],
+      id: String(x.id ?? '') });
   });
-  await run(([name, sel]) => {
+  await run(([name, sel, idPrefix]) => {
     const w = window as any;
     w.__tbToasts?.disconnect();
     const seen = new WeakSet<Element>();
@@ -270,13 +284,14 @@ export async function watchToasts(onToast: (toast: TeamsToast) => void) {
         const walk = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
         for (let n = walk.nextNode(); n && lines.length < 4; n = walk.nextNode()) if (!n.parentElement?.closest('button') && n.textContent!.trim()) lines.push(n.textContent!.trim().slice(0, 300));
         w[name]?.(JSON.stringify({ kind: content.getAttribute('data-testid') || '', title: (lines[0] ?? '').slice(0, 80), lines,
-          outline: [...e.querySelectorAll('[data-testid]')].map(x => x.getAttribute('data-testid')).join(' ').slice(0, 300) }));
+          outline: [...e.querySelectorAll('[data-testid]')].map(x => x.getAttribute('data-testid')).join(' ').slice(0, 300),
+          id: (e.querySelector(`[id^="${idPrefix}"]`)?.id ?? '').slice(idPrefix.length) }));
       }
     };
     w.__tbToasts = new MutationObserver(() => { if (!timer) timer = window.setTimeout(look, 500); });
     w.__tbToasts.observe(document.body, { subtree: true, childList: true });
     look();
-  }, [TOASTS, `[data-testid="notification-wrapper"]${OUT}`]);
+  }, [TOASTS, `[data-testid="notification-wrapper"]${OUT}`, TOAST_ID]);
 }
 
 // ---------- Teams asking to sign in again ----------
@@ -391,8 +406,8 @@ export async function setLanguage(locale: string) {
 
 // ---------- Activity: mentions in channels ----------
 // kind: the icon Teams gives the item — iconsMention (you), everyoneMentionIcon, tagIcon, followChannelIcon (a new post)…
-// title: who did what, in Teams' words; where: the channel or chat.
-export type Activity = { id: string; kind: string; title: string; text: string; where: string };
+// title: who did what, in Teams' words; where: the channel or chat; thread: its id, from Teams' local data only.
+export type Activity = { id: string; kind: string; title: string; text: string; where: string; thread?: string };
 // A number on the Activity button: something new there. ponytail: its badge was never seen unread; the caller also reads on a timer
 export const activityBadge = (): Promise<boolean> => run(s => {
   const b = document.querySelector(s) as HTMLElement | null;

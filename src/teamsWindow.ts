@@ -7,7 +7,7 @@ import * as store from './store';
 import { pickPicture } from './icon';
 import { t } from './i18n';
 import { built, log, errorText, serial, settings, preload, APP_ICON, APP_ICON_URL, type Msg } from './base';
-import { toast } from './toast';
+import { toast, dropChannel } from './toast';
 import { teamsSession, flushSession } from './session';
 import { trimRam, memoryBack } from './memory';
 import { showSummary } from './summary';
@@ -51,7 +51,7 @@ export function createTeamsWindow() {
   // back by any way (the taskbar too, which showTeams does not see): the page told, the chats if a call left them unloaded.
   // Not on focus: Windows hands it over when the call window is minimized, and the second Teams loaded (2026-12-15)
   teamsWin.on('restore', () => { cameAt = Date.now(); if (windowInUse()) tellHidden(false, 'restore'); void chatsBack().catch(e => log('chats:', errorText(e))); });
-  teamsWin.on('focus', () => { if (windowInUse()) tellHidden(false, 'focus'); comeBack(); memoryBack(); });
+  teamsWin.on('focus', () => { if (windowInUse()) tellHidden(false, 'focus'); comeBack(); memoryBack(); channelRead(); });
   newTeamsPage();
 }
 export let teamsView: WebContentsView;
@@ -149,6 +149,23 @@ async function messageIn(chatId: string, text: string) {
   return (await store.history({ id: chatId }, 200))?.msgs.findLast(x => heads.some(h => teams.plain(x.text).startsWith(h)))?.id;
 }
 export const windowInUse = () => teamsWin.isVisible() && !teamsWin.isMinimized();
+// The channel the user reads: open in the window, the window active (Teams itself mutes its toasts this way, for a chat only).
+// Its cards go when it comes into sight there, or its window comes to the front (watcher: none come for it meanwhile).
+export const channelInSight = (id?: string) => !!id && id === teams.channelInSight && windowInUse() && teamsWin.isFocused();
+function channelRead() {
+  const n = channelInSight(teams.channelInSight) ? dropChannel(teams.channelInSight) : 0;
+  if (n) log(`activity: ${n} card(s) gone, their channel in sight`);
+}
+teams.onChannelShown(channelRead);
+// Once a run, at a channel's toast with the window active: was the open channel told, and is it the toast's (the way it is
+// found is read from Teams' code only)
+let channelNoted = false;
+export function noteChannel(id: string) {
+  if (channelNoted || !id || !windowInUse() || !teamsWin.isFocused()) return;
+  channelNoted = true;
+  const open = teams.channelInSight;
+  log(`activity: the open channel: ${!open ? 'none found' : open === '?' ? 'its header found, not its id' : open === id ? "the toast's" : 'another one'}`);
+}
 // Teams' page told the window is hidden or back (teams.pageHidden); a failure logged, never thrown at the window's events.
 // why: what told it, logged when it changes the page's state (a page left visible while hidden reads the open chat unseen)
 export const tellHidden = (hidden: boolean, why: string) => void teams.pageHidden(hidden)
