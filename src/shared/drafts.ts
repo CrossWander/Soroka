@@ -27,9 +27,11 @@ export type Msg = { who?: string; text: string; time: string; me?: boolean };
 // ask: a question an agent asks a colleague through Soroka (MCP ask_colleague): from which project, the question as asked, when;
 // sent: when the user sent the card; seen: the chat's list entry at the last read on screen; answers: found so far, kept
 // so a later message in the chat or a restart does not lose them (src/asks.ts)
-export type Asked = { project: string; question: string; at: number; sent?: number; seen?: string; answers?: Answer[] };
-// A colleague's message after the question: its Teams id, its author; hidden: the author is on the «Не в ШІ» list, no text
-export type Answer = { id: string; who: string; text: string; hidden?: boolean };
+// carded: the reactions to it the user got a card for (asks.ts watchReactions)
+export type Asked = { project: string; question: string; at: number; sent?: number; seen?: string; answers?: Answer[]; carded?: string[] };
+// A colleague's message after the question: its Teams id, its author; hidden: the author is on the «Не в ШІ» list, no text;
+// reaction: a reaction to the question instead, its emoji
+export type Answer = { id: string; who: string; text: string; hidden?: boolean; reaction?: string };
 
 // marks: for one chat, what its messages carry for a look into code ("Look into it in the agent" stands out then);
 // resume: the Claude Code session a code question ran, which «Продовжити в Claude» opens

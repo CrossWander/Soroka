@@ -1,6 +1,6 @@
 // An agent's question to a colleague: the notes' hourly limit, the answers found in the chat, the question's state.
 import { expect, test } from 'vitest';
-import { answersIn, askToast, hideAnswers, mergeAnswers, noteAllowed, noteGate, questionView, readNow, replyCard } from '../src/askAnswers';
+import { agreed, answersIn, askToast, hideAnswers, mergeAnswers, newReactions, noteAllowed, noteGate, questionView, reactionTitle, readNow, replyCard, watched } from '../src/askAnswers';
 import { agentRefused } from '../src/agentAccess';
 import type { Draft } from '../src/shared/drafts';
 
@@ -108,4 +108,40 @@ test('askToast: a snoozed question comes back as a plain toast that opens «Ві
   const t = askToast(card({}, { question: 'Коли реліз?' }));
   expect(t).toEqual({ title: card({}).note, message: 'Коли реліз?', tone: 'accent', long: true });
   expect('reply' in t).toBe(false);
+});
+
+// A reaction to the question (Teams' local data; store.history names who put it): an answer too, in time order with the
+// messages. Only on the user's own messages from the question on, put after it (5 s of drift as for messages).
+test('answersIn: a colleague\'s reaction to the question is an answer, its emoji named; one before it or on another\'s message is not', () => {
+  const sent = 1_000_000;
+  const q = { ...m(sent + 50, 'Вы', 'Коли реліз?', true), reactions: [
+    { key: 'like', who: 'Олена Приклад', at: sent + 3000 }, { key: '1f44d_thumbsup', who: '', at: sent + 4000 }, { key: 'heart', who: 'Петро', at: sent - 6000 }] };
+  const theirs = { ...m(sent + 9000, 'Олена Приклад', 'у четвер'), reactions: [{ key: 'laugh', who: 'Петро', at: sent + 9500 }] };
+  expect(answersIn([q, theirs], sent, () => false, 'Олена Приклад')).toEqual([
+    { id: `${sent + 50}:like:${sent + 3000}`, who: 'Олена Приклад', text: '👍 (reaction: a yes)', reaction: '👍' },
+    { id: `${sent + 50}:1f44d_thumbsup:${sent + 4000}`, who: 'Олена Приклад', text: '👍 (reaction: a yes)', reaction: '👍' },
+    { id: String(sent + 9000), who: 'Олена Приклад', text: 'у четвер' }]);
+});
+
+test('answersIn: a reaction by someone unnamed in a group; a person on «Не в ШІ» without it; an unknown kind by its name', () => {
+  const sent = 1_000_000;
+  const q = { ...m(sent + 50, 'Вы', 'Хто бере?', true), reactions: [{ key: 'heart', who: '', at: sent + 100 }, { key: 'surprised', who: 'Петро', at: sent + 200 },
+    { key: 'yes', who: 'Іван', at: sent + 300 }] };
+  expect(answersIn([q], sent, who => who === 'Петро')).toEqual([
+    { id: `${sent + 50}:heart:${sent + 100}`, who: '(someone)', text: '❤️ (reaction: a yes)', reaction: '❤️' },
+    { id: `${sent + 50}:surprised:${sent + 200}`, who: 'Петро', text: '', hidden: true },
+    { id: `${sent + 50}:yes:${sent + 300}`, who: 'Іван', text: 'yes (reaction: not a plain yes)', reaction: 'yes' }]);
+});
+
+// A reaction brings the user a card of its own (watched a day after the question went): each reaction once, the card
+// naming who and with what
+test('reaction cards: the reactions not carded yet; a day of watching; who with what in the title', () => {
+  const r = (id: string, who: string, reaction?: string) => ({ id, who, text: reaction ? `${reaction} (reaction)` : 'ok', ...(reaction ? { reaction } : {}) });
+  // 👍 and ❤️ are a yes, no card (the user, 2026-12-16), whatever the skin tone or the heart's form; any other: a card to look
+  expect(newReactions([r('1', 'Олена', '😮'), r('2', 'Петро'), r('3', 'Іван', '😢'), r('4', 'Іра', '👍'), r('5', 'Ліна', '❤'), r('6', 'Оля', '👍🏽')], ['1']).map(a => a.id)).toEqual(['3']);
+  expect([agreed('👍'), agreed('👍🏻'), agreed('❤️'), agreed('❤'), agreed('😆'), agreed('yes')]).toEqual([true, true, true, true, false, false]);
+  expect(reactionTitle([r('1', 'Олена Приклад', '😮'), r('3', 'Петро', '😢')])).toBe('Олена Приклад 😮 · Петро 😢');
+  const day = 86_400_000;
+  expect([watched({ project: 'p', question: 'q', at: 0 }, 10), watched({ project: 'p', question: 'q', at: 0, sent: 5 }, day), watched({ project: 'p', question: 'q', at: 0, sent: 5 }, day + 6)])
+    .toEqual([false, true, false]);
 });

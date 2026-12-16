@@ -4,15 +4,15 @@
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
 import * as store from './store';
-import { log, saveState, serial, state } from './base';
+import { log, errorText, saveState, serial, state } from './base';
 import { t } from './i18n';
-import { aiSkipped, skippedAuthor } from './filters';
-import { inChat, readHistory } from './teamsWindow';
+import { aiSkipped, skippedAuthor, quiet, screenBusy } from './filters';
+import { inChat, readHistory, openInTeams } from './teamsWindow';
 import { status } from './pageLoad';
 import { addDraft } from './drafts';
-import { toast } from './toast';
+import { toast, ding } from './toast';
 import { showDrafts } from './panel';
-import { answersIn, mergeAnswers, noteGate, questionView, readNow, type Question } from './askAnswers';
+import { answersIn, mergeAnswers, newReactions, noteGate, questionView, reactionTitle, readNow, watched, type Question } from './askAnswers';
 
 const notes = noteGate(); // 20 notes a rolling hour at most: a looping agent must not flood «(вы)»
 export async function note(text: string, project: string) {
@@ -51,7 +51,7 @@ export async function answers(q: string | undefined, project: string): Promise<Q
     const key = `${c.time}|${c.preview}`;
     if (!readNow(ask, key, store.state() === 'ok')) continue;
     const { msgs } = await readHistory(c, 30); // Teams' local data, else the screen (the chat opened, marked read)
-    const found = mergeAnswers(ask.answers ?? [], answersIn(msgs, ask.sent, skippedAuthor));
+    const found = mergeAnswers(ask.answers ?? [], answersIn(msgs, ask.sent, skippedAuthor, c.type === 'direct' ? c.title : ''));
     if (found.length !== (ask.answers?.length ?? 0)) log(`question #${n}: ${found.length} answers`);
     changed ||= found.length !== (ask.answers?.length ?? 0) || ask.seen !== key;
     Object.assign(ask, { answers: found, seen: key });
@@ -59,3 +59,33 @@ export async function answers(q: string | undefined, project: string): Promise<Q
   if (changed) saveState();
   return mine.map(([n, d]) => questionView(n, d, Date.now(), inCall, who => aiSkipped(d.title) || skippedAuthor(who)));
 }
+
+// A colleague's reaction to an agent's question other than 👍 or ❤️ (a yes, askAnswers agreed): a card for the user to look at
+// (the user's asks, 2026-12-16), opening the chat. Looked
+// at each minute for a day after the question went, from Teams' local data only (no chat opened on screen) and with Teams
+// ready (not during a call); the answers the agent gets take them too. Quiet hours or a full-screen app: the card comes at
+// the first look after them. The card shows everyone, «Не в ШІ» or not: it is the user's own.
+async function watchReactions() {
+  const now = Date.now(), asked = Object.entries(state.drafts).filter(([, d]) => d.ask && watched(d.ask, now));
+  if (!asked.length || status !== 'ready' || store.state() !== 'ok') return;
+  const chats = await serial(store.readChats);
+  let changed = false;
+  for (const [n, d] of asked) {
+    const ask = d.ask!, c = chats.find(x => x.id === d.chatId);
+    if (!c) continue;
+    const { msgs } = await readHistory(c, 30, { local: true }), other = c.type === 'direct' ? c.title : '';
+    const answers = mergeAnswers(ask.answers ?? [], answersIn(msgs, ask.sent!, skippedAuthor, other));
+    if (answers.length !== (ask.answers?.length ?? 0)) { log(`question #${n}: ${answers.length} answers`); ask.answers = answers; changed = true; }
+    const fresh = newReactions(answersIn(msgs, ask.sent!, () => false, other), ask.carded ?? []);
+    if (!fresh.length || quiet() || screenBusy(true)) continue;
+    ask.carded = [...(ask.carded ?? []), ...fresh.map(a => a.id)].slice(-50);
+    changed = true;
+    log(`question #${n}: a card for ${fresh.length} reaction(s)`);
+    ding(true); // an answer to the user's own question
+    const open = () => openInTeams(c.id);
+    toast({ title: reactionTitle(fresh), message: t('ask.reacted', { question: ask.question }), tone: 'accent', long: true, click: open,
+      actions: [{ label: t('act.openTeams'), run: open }] });
+  }
+  if (changed) saveState();
+}
+setInterval(() => void watchReactions().catch(e => log('question reactions:', errorText(e))), 60_000);

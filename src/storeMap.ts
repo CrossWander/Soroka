@@ -57,8 +57,13 @@ export const mergeChats = (screen: Chat[], data: Chat[]): Chat[] => {
   return data.map(d => { const s = drawn.get(d.id); return s && FLAGS.some(k => s[k] !== d[k]) ? s : d; });
 };
 
-export const toMessages = (msgs: StoreMessage[]): Message[] => msgs.map(m => ({ id: m.id, author: m.author, mine: m.mine, text: m.text,
-  ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), ...(m.images.length ? { images: m.images } : {}) }));
+// reactions: who by their own messages among `all` (the whole read), '' when none of theirs is there; their ids stay here
+export const toMessages = (msgs: StoreMessage[], all: StoreMessage[] = msgs): Message[] => {
+  const names = new Map(all.filter(m => m.from && m.author).map(m => [m.from, m.author]));
+  return msgs.map(m => ({ id: m.id, author: m.author, mine: m.mine, text: m.text,
+    ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), ...(m.images.length ? { images: m.images } : {}),
+    ...(m.reactions?.length ? { reactions: m.reactions.map(r => ({ key: r.key, who: names.get(r.from) ?? '', at: r.at })) } : {}) }));
+};
 
 // the icon names checkActivity knows from the screen (watcher.ts ANNOUNCED), by the item's type/subtype
 const KINDS: Record<string, string> = {

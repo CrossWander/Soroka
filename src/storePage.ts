@@ -17,7 +17,9 @@ export type StoreMeeting = { startTime?: string; endTime?: string; isCancelled?:
 // with rich (the nest): every other reader keeps today's messages, and nothing new runs for them
 // subject: a channel post's own, when it has one
 export type StoreMessage = { id: string; at: number; author: string; from: string; mine: boolean; text: string; replyTo?: string; quote?: string; images: string[];
-  links?: { url: string; text: string }[]; files?: { name: string; url: string }[]; subject?: string };
+  links?: { url: string; text: string }[]; files?: { name: string; url: string }[]; subject?: string; reactions?: StoreReaction[] };
+// a reaction on a message: its kind (like, heart… or an emoji's code), who put it by their id, when
+export type StoreReaction = { key: string; from: string; at: number };
 export type StoreActivity = { id: string; type: string; subtype: string; at: number; thread: string; author: string; text: string };
 export type StoreArg =
   | { op: 'conversations'; manager?: string }
@@ -90,6 +92,14 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
         url: String(f?.fileInfo?.shareUrl || f?.shareUrl || f?.objectUrl || '') })).filter(f => f.name && /^https:\/\//i.test(f.url));
     } catch { return []; }
   };
+  // a message's reactions (Teams' own code, 2026-12-16): properties.emotions, [{ key, users: [{ mri, time }] }], an array or its JSON
+  const reacted = (m: any): StoreReaction[] => {
+    try {
+      const raw = m.properties?.emotions, list = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      return (Array.isArray(list) ? list : []).flatMap((e: any) => (Array.isArray(e?.users) ? e.users : [])
+        .map((u: any) => ({ key: String(e.key ?? ''), from: String(u?.mri ?? ''), at: Number(u?.time) || 0 }))).filter((r: StoreReaction) => r.key);
+    } catch { return []; }
+  };
   const SYSTEM = /^(ThreadActivity|Event)\//;
 
   if (arg.op === 'conversations') {
@@ -144,10 +154,10 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
           replyTo: text(/<[a-z]+\b[^>]*itemprop="mri"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<strong\b[^>]*>([\s\S]*?)<\/strong>/i.exec(box)?.[1] ?? ''),
           quote: text(/<[a-z]+\b[^>]*itemprop="preview"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(box)?.[1] ?? ''),
         };
-        const rest = html.replace(QUOTE, ''), subject = String(m.properties?.subject ?? '');
+        const rest = html.replace(QUOTE, ''), subject = String(m.properties?.subject ?? ''), reactions = reacted(m);
         return { id: String(m.id), at: Number(m.originalArrivalTime) || Number(m.id), author: String(m.imDisplayName ?? ''), from: String(m.creator ?? ''),
           mine: !!m.isSentByCurrentUser, text: text(rest), ...quote, images: pictures(rest), ...(rich ? { links: anchors(rest), files: attached(m) } : {}),
-          ...(subject ? { subject } : {}) };
+          ...(subject ? { subject } : {}), ...(reactions.length ? { reactions } : {}) };
       })
       .filter(m => m.id) // a file or a card alone has no text: kept, as the screen keeps it (the user's own one counts as theirs)
       .sort((a, b) => a.at - b.at);

@@ -23,10 +23,30 @@ export function noteGate() {
 }
 
 // The colleague's messages after the question: not the user's, their Teams id (the server's time in ms) past the send less
-// 5 s of clock drift — a message in the 5 s before the click is taken too. In a group every such message counts. The last 20.
-export function answersIn(msgs: { id: string; author: string; mine: boolean; text: string }[], sent: number, hidden: (who: string) => boolean): Answer[] {
-  return msgs.filter(m => !m.mine && Number(m.id) > sent - 5000).slice(-20)
-    .map(m => (hidden(m.author) ? { id: m.id, who: m.author, text: '', hidden: true } : { id: m.id, who: m.author, text: m.text }));
+// 5 s of clock drift — a message in the 5 s before the click is taken too. In a group every such message counts. A reaction
+// too (the user's ask, 2026-12-16): on the question or the user's later message, put after the same moment; who unnamed is
+// `other` (a one-on-one's other person), else "(someone)". In time order, the last 20.
+type Read = { id: string; author: string; mine: boolean; text: string; reactions?: { key: string; who: string; at: number }[] };
+export function answersIn(msgs: Read[], sent: number, hidden: (who: string) => boolean, other = ''): Answer[] {
+  const after = sent - 5000;
+  const said = msgs.filter(m => !m.mine && Number(m.id) > after).map(m => ({ at: Number(m.id), id: m.id, who: m.author, text: m.text }));
+  const reacted = msgs.filter(m => m.mine && Number(m.id) > after).flatMap(m => (m.reactions ?? []).filter(r => r.at > after)
+    .map(r => { const e = emoji(r.key); return { at: r.at, id: `${m.id}:${r.key}:${r.at}`, who: r.who || other || '(someone)', text: `${e} (reaction: ${agreed(e) ? 'a yes' : 'not a plain yes'})`, reaction: e }; }));
+  return [...said, ...reacted].sort((a, b) => a.at - b.at).slice(-20)
+    .map(({ at: _, ...a }): Answer => (hidden(a.who) ? { id: a.id, who: a.who, text: '', hidden: true } : a));
+}
+// A reaction brings the user a card of its own (asks.ts watchReactions): it changes nothing in the chat list, so no chat card
+// comes for it. Watched a day after the question went; each reaction carded once; the title says who, with what. 👍 and ❤️
+// are a yes (the user, 2026-12-16): no card, the agent reads them so; any other the user should look at.
+export const watched = (ask: Asked, now: number) => !!ask.sent && now - ask.sent <= 86_400_000;
+export const agreed = (e: string) => ['👍', '❤'].includes(e.replace(/[\u{1F3FB}-\u{1F3FF}️]/gu, '')); // any skin tone, either heart
+export const newReactions = (found: Answer[], carded: string[]) => found.filter(a => a.reaction && !agreed(a.reaction) && !carded.includes(a.id));
+export const reactionTitle = (list: Answer[]) => list.map(a => `${a.who} ${a.reaction}`).join(' · ');
+// a reaction's kind as its emoji: Teams' names for its six, an emoji's code ("1f44d_thumbsup"), else the name itself
+const NAMED: Record<string, string> = { like: '👍', heart: '❤️', laugh: '😆', surprised: '😮', sad: '😢', angry: '😡' };
+function emoji(key: string) {
+  const code = /^([0-9a-f]{4,6}(?:-[0-9a-f]{4,6})*)_/i.exec(key)?.[1];
+  return NAMED[key] ?? (code ? String.fromCodePoint(...code.split('-').map(h => parseInt(h, 16))) : key);
 }
 
 // The answers kept so far and those found now, by id: one that scrolled out of the read stays; the last 20, as found

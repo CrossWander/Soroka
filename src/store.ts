@@ -68,7 +68,7 @@ export const history = (c: Pick<teams.Chat, 'id'>, n: number, { since = 0, after
   const from = Math.max(since, afterMine ? mine + 1 : 0);
   const got = msgs.filter(m => m.at >= from).slice(-n);
   const short = got.length < n && oldest !== null && oldest > since && !(afterMine && mine);
-  return { msgs: toMessages(got), ...(short ? { cacheFrom: oldest } : {}) };
+  return { msgs: toMessages(got, msgs), ...(short ? { cacheFrom: oldest } : {}) };
 });
 
 // The nest's read: every chat, meeting and the self-chat with a message since then, each read rich, only its messages since

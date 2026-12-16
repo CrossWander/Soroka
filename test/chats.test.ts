@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { recentChats, mergeChats, disputeKey, compareChats, askedText, lastIsMine, toChats } from '../src/storeMap';
+import { recentChats, mergeChats, disputeKey, compareChats, askedText, lastIsMine, toChats, toMessages } from '../src/storeMap';
 import type { Chat } from '../src/teams';
 
 const DAY = 86_400_000, now = Date.UTC(2026, 11, 3, 12);
@@ -58,4 +58,13 @@ test("a group chat with no stored preview names the last message's author", () =
     lastFromName: 'Іван Петренко', lastText: 'секретний текст', lastKind: 'RichText/Html', horizon: 9, mentionsMe: false };
   const [group, direct] = toChats({ me: '8:orgid:a', chats: [sc, { ...sc, id: '8:orgid:a_8:orgid:b@unq.gbl.spaces', title: 'Іван Петренко' }] }, now);
   expect([group.preview, direct.preview]).toEqual(['Іван Петренко: секретний текст', 'секретний текст']);
+});
+
+// The reactions go on as kinds, times and names: who by their own messages in the read (their id is not handed on)
+test('toMessages: reactions named by the people\'s messages, unknown ones unnamed, no ids', () => {
+  const s = (id: string, from: string, author: string, mine: boolean, reactions?: { key: string; from: string; at: number }[]) =>
+    ({ id, at: Number(id), author, from, mine, text: 't', images: [], ...(reactions ? { reactions } : {}) });
+  const all = [s('1', '8:orgid:a', 'Олена Приклад', false), s('2', '8:orgid:me', 'Вы', true, [{ key: 'like', from: '8:orgid:a', at: 5 }, { key: 'heart', from: '8:orgid:z', at: 6 }])];
+  expect(toMessages(all.slice(1), all)[0].reactions).toEqual([{ key: 'like', who: 'Олена Приклад', at: 5 }, { key: 'heart', who: '', at: 6 }]);
+  expect('reactions' in toMessages(all.slice(0, 1), all)[0]).toBe(false);
 });

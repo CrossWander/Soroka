@@ -107,3 +107,18 @@ test("storePage thread: only the asked post's chain, oldest first, the post with
   const { msgs } = await storePage({ op: 'thread', suffix: 's', id: '19:ch@thread.tacv2', root: '1000' }) as { msgs: StoreMessage[] };
   expect(msgs.map(x => [x.id, x.text, x.subject])).toEqual([['1000', 'Сервіс не відповідає', 'Тема поста'], ['1001', 'перша', undefined], ['1002', 'друга', undefined]]);
 });
+
+// Reactions on a message (2026-12-16, Teams' own code: properties.emotions, { key, users: [{ mri, time }] }, an array or its
+// JSON): each with its kind, who by their id, and when; none, no field
+test('storePage: a message\'s reactions, as an array or as JSON; none without', async () => {
+  const at = 1796461200000, msg = (id: string, emotions?: unknown) => ({ id, originalArrivalTime: Number(id), messageType: 'RichText/Html', imDisplayName: 'Марко',
+    creator: '8:orgid:me', isSentByCurrentUser: true, content: '<p>питання</p>', ...(emotions ? { properties: { emotions } } : {}) });
+  Object.assign(globalThis, { IDBKeyRange: { bound: () => null }, indexedDB: fakeIdb({ 'Teams:replychain-manager:s': { 'replychains-2': [{ messageMap: {
+    a: msg(String(at), [{ key: 'like', users: [{ mri: '8:orgid:a', time: at + 5 }, { mri: '8:orgid:b', time: at + 9 }] }]),
+    b: msg(String(at + 60_000), JSON.stringify([{ key: 'heart', users: [{ mri: '8:orgid:a', time: at + 60_005 }] }])),
+    c: msg(String(at + 120_000)) } }] } }) });
+  const msgs = (await storePage({ op: 'messages', suffix: 's', id: 'c', since: 0, max: 10 }) as { msgs: StoreMessage[] }).msgs;
+  expect(msgs.map(m => m.reactions)).toEqual([[{ key: 'like', from: '8:orgid:a', at: at + 5 }, { key: 'like', from: '8:orgid:b', at: at + 9 }],
+    [{ key: 'heart', from: '8:orgid:a', at: at + 60_005 }], undefined]);
+  expect('reactions' in msgs[2]).toBe(false);
+});
