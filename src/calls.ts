@@ -204,7 +204,8 @@ let crop = { left: 68, top: 48 };
 export const measureCrop = (page = teamsPage) => page.executeJavaScript(`(() => {
   const r = document.querySelector('[data-tid="app-layout-area--nav"]')?.getBoundingClientRect(), h = document.querySelector('[data-tid="title-bar"]')?.getBoundingClientRect();
   return r && h && r.width && h.height ? { left: Math.round(r.right), top: Math.round(h.bottom) } : null; })()`)
-  .then((c: typeof crop | null) => (c ? (crop = c) : crop), () => crop);
+  .then((c: typeof crop | null) => (c ? (crop = c) : (log(`call: crop not measured, no rail or header in the page: kept ${crop.left}×${crop.top}`), crop)),
+    e => (log(`call: crop not measured (${errorText(e)}): kept ${crop.left}×${crop.top}`), crop));
 async function popOutCall(what: string, early = false, before?: teams.LeftOff) { // early: from the card, before Teams has the call (ringAction); before: the chat read before its join
   log(`call: to its own window (${what})`);
   if (ring?.chatId) closeRing(); // the meeting card: its call came
