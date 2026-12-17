@@ -229,7 +229,12 @@ export const inChat = async <T>(chatId: string | undefined, fn: (before?: string
     // nowhere — an agent's note right after the launch (2026-12-13). Off for the work, back after it as before.
     if (covered) await teamsUi.pickHint(null).catch(() => {});
     try { return await teams.keepLeft(() => fn(before)); } finally { // the chat it opens is not where the user was (calls)
+      // the work changed the view only by Soroka's own press or Teams' command (teams.ownNavAt); without either, the chat in
+      // sight is the user's: `before` may be read a moment before Teams drew a chat they had just clicked (2026-12-17: the
+      // look at the chat list ran as the chat they opened turned read, and the old one came back over their typing)
+      const moved = teams.ownPressAt >= since || teams.ownNavAt >= since; // the same ms counts: the work began then
       if (touchedAt > since) log('inChat: the user picked a view meanwhile, it stays');
+      else if (!moved) { /* nothing of Soroka's to undo */ }
       else if (before && before !== chatId) { // one past the ~25 chats the list draws: as Teams' own notifications open it
         const c = { id: before, title: before };
         await teams.openChat(c).catch(() => teams.openAt(c)).catch(e => log('restore chat:', errorText(e)));

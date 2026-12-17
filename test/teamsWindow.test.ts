@@ -3,7 +3,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, status: 'ready', stuck: false, trims: [] as string[],
-  current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
+  navAt: 0, current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
   win: undefined as undefined | { handlers: Record<string, () => void> }, page: {} as Record<string, (...a: any[]) => void> }));
 vi.mock('electron', () => {
   class BrowserWindow {
@@ -20,7 +20,8 @@ vi.mock('electron', () => {
 vi.mock('../src/base', () => ({ built: () => '', log() {}, errorText: String, settings: {}, preload: '', APP_ICON: '', APP_ICON_URL: '',
   serial: (fn: () => unknown) => { const r = h.queue.then(fn); h.queue = r.catch(() => {}); return r; } }));
 vi.mock('../src/teams', () => ({
-  TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft\//, channelInSight: '', onChannelShown() {}, attach() {}, ownPress: () => false,
+  TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft\//, channelInSight: '', onChannelShown() {}, attach() {}, ownPress: () => false, ownPressAt: 0,
+  get ownNavAt() { return h.navAt; },
   pageHidden: async () => false,
   trimMemory: async () => { h.trims.push('gc'); if (h.backInGc) h.visible = true; },
   currentChatId: async () => h.current, leftOff: async () => (h.current ? { id: h.current } : undefined), keepLeft: (fn: () => unknown) => fn(),
@@ -42,7 +43,7 @@ const tw = await import('../src/teamsWindow');
 const { serial } = await import('../src/base');
 tw.createTeamsWindow();
 
-afterEach(() => { h.visible = h.backInGc = h.stuck = false; h.status = 'ready'; h.trims.length = h.opened.length = h.done.length = 0; h.current = h.view = undefined; });
+afterEach(() => { h.visible = h.backInGc = h.stuck = false; h.status = 'ready'; h.trims.length = h.opened.length = h.done.length = 0; h.current = h.view = undefined; h.navAt = 0; });
 
 // Closed with ✕ and opened again a second later, the queue busy (a tick, a send): the trim came on the window in sight and
 // the page stalled, read back from the page file (2026-12-16)
@@ -81,7 +82,7 @@ test('work in a chat is refused at once while Teams does not load', async () => 
 test("a channel or Activity in sight comes back after Soroka's work in a chat", async () => {
   h.visible = true;
   h.view = async () => { h.opened.push('view'); };
-  await tw.inChat('c', async () => { h.current = 'c'; }); // the reply opened its chat
+  await tw.inChat('c', async () => { h.current = 'c'; h.navAt = Date.now(); }); // the reply opened its chat
   expect(h.opened).toEqual(['view']);
 });
 
@@ -100,6 +101,15 @@ test("the user's own pick during Soroka's work stays", async () => {
 // The user's chat found by search, past the ~25 the list draws: opened again as Teams' notifications open one
 test("a chat past the drawn list comes back after Soroka's work in another", async () => {
   h.current = 'old';
-  await tw.inChat('c', async () => { h.current = 'c'; });
+  await tw.inChat('c', async () => { h.current = 'c'; h.navAt = Date.now(); });
   expect(h.opened).toEqual(['list old', 'at old']);
+});
+
+// 2026-12-17 («почему у меня чаты прыгают пока я начал писать в другом»): the user opened an unread chat, which made the look at
+// the chat list run; the chat in sight was read before Teams drew the new one's header, so the old one came "back" over the
+// user's typing. Soroka opened nothing in that work: nothing is put back.
+test("work that opened nothing puts no chat back: the one in sight is the user's", async () => {
+  h.current = 'old'; // the header not redrawn yet: the user clicked another chat a moment before
+  await tw.inChat(undefined, async () => { h.current = 'theirs'; });
+  expect(h.opened).toEqual([]);
 });
