@@ -67,8 +67,11 @@ const ATTACHED = '[data-tid="chat-pane-compose-message-footer"] :is([data-tid*="
 const theirLast = async () => (await lastMessages(30)).reverse().find(m => !m.mine);
 // Rests the mouse on a message, so Teams shows its hover bar, and clicks a button of that bar. keepOn: a toggle (a quick
 // reaction) already on is left alone — a click would take the user's reaction off.
-// ponytail: "on" read from aria-pressed / aria-checked, as Fluent's toggle buttons mark it; not yet seen on a reacted message
-async function hoverBar(mid: string, sel: string, keepOn = false) {
+// "On": aria-pressed, Teams' isCurrentReaction on its quick reactions (its code, 2026-12-17); aria-checked as Fluent's toggles.
+// The button is pressed where it is: centring it scrolled the message from under the mouse and the bar went with the press
+// (2026-12-17: a toast's 👍 went nowhere, unseen).
+const pressed = (s: string) => { const b = document.querySelector(s); return b?.getAttribute('aria-pressed') === 'true' || b?.getAttribute('aria-checked') === 'true'; };
+async function hoverBar(mid: string, sel: string, keepOn = false): Promise<'on already' | 'clicked'> {
   for (let attempt = 1; ; attempt++) {
     const at = await run(id => {
       const e = document.getElementById(`message-body-${id}`);
@@ -81,8 +84,9 @@ async function hoverBar(mid: string, sel: string, keepOn = false) {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); // the bar shows on entering the message
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     if (await exists(sel, 3000)) {
-      if (keepOn && await run(s => { const b = document.querySelector(s); return b?.getAttribute('aria-pressed') === 'true' || b?.getAttribute('aria-checked') === 'true'; }, sel)) return;
-      return click(sel);
+      if (keepOn && await run(pressed, sel)) return 'on already';
+      await click(sel, 0, undefined, undefined, false);
+      return 'clicked';
     }
     if (attempt === 3) throw fail(502, 'Teams did not show the message actions');
   }
@@ -98,7 +102,13 @@ export async function react(c: ChatRef, emoticon: string, tab: number) {
   if (!(await isOpen(c))) { await openAt(c); await exists('[id^="message-body-"]'); }
   const m = await theirLast();
   if (!m) throw fail(404, 'no message from the other side in this chat');
-  if (QUICK[emoticon]) { await hoverBar(m.id, `[data-tid="message-actions-${QUICK[emoticon]}"]`, true); return { chat: c.title, reaction: emoticon }; }
+  if (QUICK[emoticon]) { // read back on: the bar gone with the press is shown again; still off, pressed once more, then said
+    const sel = `[data-tid="message-actions-${QUICK[emoticon]}"]`, first = await hoverBar(m.id, sel, true);
+    if (first === 'on already') return { chat: c.title, reaction: emoticon, how: first };
+    const on = await waitFor(pressed, sel, 2000) || await hoverBar(m.id, sel, true) === 'on already' || await waitFor(pressed, sel, 2000);
+    if (!on) throw fail(502, 'Teams did not take the reaction');
+    return { chat: c.title, reaction: emoticon, how: 'taken' };
+  }
   await hoverBar(m.id, '[data-tid="expanded-reactions-picker-entry"]');
   const button = `[data-tid="emoticon-button-${emoticon}"]`;
   if (!(await exists('[data-tid^="emoji-categories-tab-"]', 5000))) throw fail(502, 'the reactions picker did not open');

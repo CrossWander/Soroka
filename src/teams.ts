@@ -149,14 +149,15 @@ export let ownPressAt = 0; // Soroka's last press, for the log of who changed th
 export let ownNavAt = 0;
 // Real mouse click in the middle of the index-th match (negative index counts from the end). stop: the user went on meanwhile,
 // asked right before the press: a page just back from the page file answers in seconds, and the user's own click comes first.
-export async function click(sel: string, index = 0, stop?: () => boolean, page = wc) {
-  const at = await run(({ sel, index }) => {
+// scroll false: pressed where it is — a message's hover bar goes once the message moves from under the mouse
+export async function click(sel: string, index = 0, stop?: () => boolean, page = wc, scroll = true) {
+  const at = await run(({ sel, index, scroll }) => {
     const e = [...document.querySelectorAll(sel)].at(index);
     if (!e) return null;
-    e.scrollIntoView({ block: 'center' });
+    if (scroll) e.scrollIntoView({ block: 'center' });
     const r = e.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  }, { sel, index }, page);
+  }, { sel, index, scroll }, page);
   if (!at) throw fail(404, `not found: ${sel}`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     const press = type === 'mousePressed';

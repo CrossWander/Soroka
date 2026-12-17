@@ -142,7 +142,8 @@ let reactWin: BrowserWindow | null = null;
 async function react(n: string, emoticon: string, tab: number, quiet = false) { // quiet: the card it came from says so itself
   const d = state.drafts[n];
   if (!d) throw new Error(t('err.handled'));
-  await inChat(d.chatId, () => teamsSend.react({ id: d.chatId, title: d.title }, emoticon, tab));
+  const r = await inChat(d.chatId, () => teamsSend.react({ id: d.chatId, title: d.title }, emoticon, tab));
+  log(`react: ${emoticon}, ${'how' in r ? r.how : 'from the picker'}`); // a failure is logged by the handler (logged)
   d.reminded = true;
   state.reactions = [emoticon, ...state.reactions.filter(x => x !== emoticon)].slice(0, 12);
   saveState();
