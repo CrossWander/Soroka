@@ -19,30 +19,53 @@ export const netBad = (): boolean => {
 
 // Others' video to `want`, through View (under More when the bar is narrow). It flips, so the state is read first.
 // 'busy': a menu or popup is open, the user's maybe: the next look tries again. The menus it opened close; the focus goes back.
-export const incomingVideo = async (want: 'off' | 'on'): Promise<'off' | 'on' | 'already' | 'missing' | 'busy'> => {
+// Teams' unified call bar (2026-12, its code read 2026-12-17) keeps a control's id in its React props only: More and the
+// switch had no id in the page in that day's meeting, and every press said 'missing'. Not found says at which step and
+// what the bar and its open menus hold (ids only, an address masked), for the log.
+export const incomingVideo = async (want: 'off' | 'on'): Promise<'off' | 'on' | 'already' | 'busy' | `missing ${string}`> => {
   const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
   const shown = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].find(e => e.getClientRects().length);
-  const wait = async (sel: string) => { for (let i = 0; i < 15; i++) { const e = shown(sel); if (e) return e; await sleep(100); } return undefined; };
   const props = (e: Element, has: string): Record<string, unknown> | null => {
     const key = Object.keys(e).find(k => k.startsWith('__reactFiber$'));
     let f = key ? (e as unknown as Record<string, any>)[key] : null;
     for (let i = 0; f && i < 20; i++, f = f.return) { const p = f.memoizedProps; if (p && typeof p === 'object' && has in p) return p; }
     return null;
   };
+  // the bar's control an element is part of: the nearest props with an id and Teams' itemType or rendererType — the nearest,
+  // since a menu's items are portals whose fibers go on up to the button that opened the menu
+  const control = (e: Element): Record<string, unknown> | null => {
+    const key = Object.keys(e).find(k => k.startsWith('__reactFiber$'));
+    let f = key ? (e as unknown as Record<string, any>)[key] : null;
+    for (let i = 0; f && i < 25; i++, f = f.return) {
+      const p = f.memoizedProps;
+      if (p && typeof p === 'object' && typeof p.id === 'string' && ('itemType' in p || 'rendererType' in p)) return p;
+    }
+    return null;
+  };
+  const ITEMS = 'button, [role^="menuitem"]';
+  const find = (id: string) => shown(`#${id}`) ?? [...document.querySelectorAll<HTMLElement>(ITEMS)].find(e => e.getClientRects().length && control(e)?.id === id);
+  const wait = async (id: string) => { for (let i = 0; i < 15; i++) { const e = find(id); if (e) return e; await sleep(100); } return undefined; };
+  const held = () => [...new Set([...document.querySelectorAll<HTMLElement>(ITEMS)]
+    .filter(e => e.getClientRects().length && e.closest('[data-tid="ubar-toolbar-wrapper"], .fui-MenuPopover'))
+    .map(e => (e.getAttribute('data-tid') || e.id || String(control(e)?.id ?? '?')).replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '(person)')))].slice(0, 25).join(' ');
   // an open menu or popup by its button or surface: Teams' video stage itself is a shown [role="menu"] (only-videos-wrapper)
   if (shown('[aria-haspopup][aria-expanded="true"], .fui-MenuPopover')) return 'busy';
   const focus = document.activeElement as HTMLElement | null, opened: HTMLElement[] = [];
   try {
-    let item = shown('#incoming-video-button');
+    let item = find('incoming-video-button'), step = 'more';
     if (!item) {
-      let view = shown('#view-mode-button');
-      const more = view ? undefined : shown('#callingButtons-showMoreBtn');
-      if (more) { more.click(); opened.push(more); view = await wait('#view-mode-button'); }
-      if (view) { view.click(); opened.push(view); item = await wait('#incoming-video-button'); }
+      let view = find('view-mode-button');
+      const more = view ? undefined : find('callingButtons-showMoreBtn');
+      if (more) { more.click(); opened.push(more); step = 'view'; view = await wait('view-mode-button'); }
+      if (view) { view.click(); opened.push(view); step = 'switch'; item = await wait('incoming-video-button'); }
     }
-    const p = item && props(item, 'isIncomingVideoOn');
-    if (!item || !p) return 'missing';
-    if (!!p.isIncomingVideoOn === (want === 'on')) return 'already';
+    if (!item) return `missing ${step}: ${held()}`;
+    // its state: the switch's own props (isIncomingVideoOn), else its control's uiStatus, which Teams sets 'off' while
+    // others' video is on (the button turns it off)
+    const p = props(item, 'isIncomingVideoOn'), status = control(item)?.uiStatus;
+    const on = p ? !!p.isIncomingVideoOn : status === 'off' ? true : status === 'on' ? false : undefined;
+    if (on === undefined) return `missing state: ${held()}`;
+    if (on === (want === 'on')) return 'already';
     item.click();
     return want;
   } finally {

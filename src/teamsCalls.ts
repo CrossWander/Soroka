@@ -234,7 +234,7 @@ export const handsOff = ({ now, inputAt, focused, minimized }: { now: number; in
 // The network dropped in this call (at: when, since: the call's start) and lately: it may turn others' video off for 2
 // minutes, not for the rest of the call (the user's hands on the window may hold the switch that long)
 export const netDropped = (at: number, since: number, now: number) => at > since && now - at < 120_000;
-export const setIncomingVideo = (page: WebContents, want: 'off' | 'on'): Promise<'off' | 'on' | 'already' | 'missing' | 'busy'> => runOn(page, incomingVideo, want);
+export const setIncomingVideo = (page: WebContents, want: 'off' | 'on'): ReturnType<typeof incomingVideo> => runOn(page, incomingVideo, want);
 
 // Soroka's plaque over the call in the call window: others' video off and back in one click (calls.ts othersVideo; the user's
 // pick of 2026-12-16 over a button in Teams' bar, which packs its own buttons into "More" when narrow). At the top left of

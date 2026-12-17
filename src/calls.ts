@@ -200,7 +200,7 @@ export async function othersVideo(off: boolean, why: string, auto = false) {
   if (callPage !== page) return r;
   if (r === 'off' || r === 'on' || r === 'already') othersOff = off;
   log(`call: others' video ${off ? 'off' : 'on'} (${why}): ${r}`);
-  if (r === 'missing' && !auto) toast({ title: t('others.missing'), message: '' });
+  if (r.startsWith('missing') && !auto) toast({ title: t('others.missing'), message: '' }); // the log has where it stopped
   refreshTray();
   miniLook?.();
   plaque?.();
