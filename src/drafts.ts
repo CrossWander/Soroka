@@ -1,5 +1,5 @@
 // What a card can do: suggest, improve, send, react, snooze, reject, brief, ask, its whole texts, the hand-off to an AI site; the IPC that serves it
-import { BrowserWindow, clipboard, screen } from 'electron';
+import { BrowserWindow, screen } from 'electron';
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
 import { t } from './i18n';
@@ -16,7 +16,6 @@ import { inChat, readHistory, openInTeams, openPostInTeams, currentChat, windowI
 import { showDrafts, toPanel } from './panel';
 import { working } from './titleBar';
 import { refreshTray } from './tray';
-import { channelSends } from './channelPost';
 import { newer, shownTo } from './later';
 import { allow as allowAgent, live, revoke } from './autoSend';
 
@@ -191,12 +190,6 @@ async function sendDraft(n: string, text: string, quote = false, allow = false) 
         log(`send held: ${fresh.length} new in the chat since the card showed it`);
         throw new Error(t('drafts.laterNew'));
       }
-    }
-    if (d.post && !channelSends()) { // channels watched only (channelPost.ts): the user pastes it into the thread
-      clipboard.writeText(out);
-      openPostInTeams(d.chatId, d.post);
-      log('post: watch only, the reply copied and its post opened');
-      throw new Error(t('post.watchOnly'));
     }
     if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
     else await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));

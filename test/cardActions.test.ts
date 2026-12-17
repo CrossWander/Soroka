@@ -5,7 +5,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 const h = vi.hoisted(() => ({ sentTo: [] as unknown[][], copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
   shown: [] as unknown[], jira: [] as string[][], st: { autoSend: [] as any[] }, newer: [] as unknown[][], looked: [] as unknown[][] }));
 vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {}, clipboard: { writeText: (x: string) => { h.copied.push(x); } } }));
-vi.mock('../src/channelPost', () => ({ channelSends: () => h.live }));
 vi.mock('../src/later', () => ({ newer: async (d: { chatId: string }, after: number) => { h.looked.push([d.chatId, after]); return h.newer.shift() ?? []; },
   shownTo: (d: { since?: number; later?: { at: number }[] }) => Math.max(d.since ?? 0, ...(d.later ?? []).map(m => m.at)) }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, built: String, preload: '', APP_ICON: '', serial: (fn: () => unknown) => fn(),
@@ -75,16 +74,6 @@ test('send: a post\'s card goes into the post\'s thread', async () => {
   expect([h.drafts['3'].status, h.st.autoSend ?? []]).toEqual(['sent', []]);
 });
 
-// Until the test in a channel where the user is alone (2026-12-17: «пока просто просматривай работу каналов или логируй»): the
-// card sends nothing into the channel — its text is copied and the post opened, for the user to paste; the card stays
-test('send, channels watched only: a post\'s card copies its text and opens the post; nothing sent, the card stays', async () => {
-  h.sentTo.length = 0; h.copied.length = 0; h.opened.length = 0; h.live = false;
-  h.drafts['4'] = card({ chatId: '19:pos@thread.tacv2', post: '1766000000000', title: 'POS 2.0 · General', kind: 'request', from: 'ai', project: 'soroka', text: 'Так' });
-  await expect(h.handlers['draft:send']({}, '4', 'Так', false, false)).rejects.toThrow();
-  expect([h.sentTo, h.copied, h.opened]).toEqual([[], ['Так'], [['19:pos@thread.tacv2', '1766000000000']]]);
-  expect(h.drafts['4'].status).toBe('pending');
-  h.live = true;
-});
 
 // 2026-12-17 («перед тем как выдавать ответ, нужно проанализировать а не было ли после меня сообщений», chats too): an agent's
 // reply looks at its chat first; a message newer than the card shows holds the click and joins the card, the next click sends.

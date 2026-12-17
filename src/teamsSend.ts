@@ -149,25 +149,17 @@ export async function replyInThread(p: { conv: string; mid: string; title: strin
   const here = () => run(mid => !!document.querySelector(`[data-mid="${mid}"]`), p.mid).catch(() => false);
   if (!(await waitFor(([mid, box]) => !!document.querySelector(`[data-mid="${mid}"]`) && !!document.querySelector(box), [p.mid, BOX], 10_000)))
     throw fail(502, 'no reply box in the post\'s thread, not sent');
-  await boxFree();
-  try { return await typeAndSend({ id: p.conv, title: p.title }, text, false, here); } finally {
+  try {
+    // the thread's own reply box, certain: one in sight, in the thread's view (its close button). Two would mean the channel's
+    // box too, where a reply goes out as a new post (2026-12-17: sending into channels turned on before a test there)
+    const seen = await run(box => ({ boxes: [...document.querySelectorAll(box)].filter(e => e.getClientRects().length).length,
+      view: !!document.querySelector('[data-tid="close-l2-view-button"]') }), BOX) as { boxes: number; view: boolean };
+    if (seen.boxes !== 1 || !seen.view) throw fail(502, `the thread's reply box not certain (boxes ${seen.boxes}, thread view ${seen.view}), not sent`);
+    await boxFree();
+    return await typeAndSend({ id: p.conv, title: p.title }, text, false, here);
+  } finally {
     await run(() => (document.querySelector('[data-tid="close-l2-view-button"]') as HTMLElement | null)?.click()).catch(() => {});
   }
-}
-// Channels watched only (channelPost.ts channelSends): the post's thread opened and looked at — what a reply would find
-// there, for the log — then closed; nothing clicked in it, nothing typed
-export async function lookInThread(p: { conv: string; mid: string }) {
-  if (!(await openPost(p.conv, p.mid))) return 'no command to open the post';
-  const t0 = Date.now(), seen = await waitFor(mid => !!document.querySelector(`[data-mid="${mid}"]`), p.mid, 10_000);
-  const opened = seen ? `the post in ${Date.now() - t0} ms` : 'no post after 10 s';
-  const found = await run(([mid, box]) => {
-      const tag = (e: Element | null) => { const a: string[] = []; for (let x = e; x && a.length < 4; x = x.parentElement) { const t = x.getAttribute('data-tid'); if (t) a.push(t); } return a.join(' < ') || 'none'; };
-      const boxes = [...document.querySelectorAll(box)].filter(e => e.getClientRects().length);
-      return `post in sight ${!!document.querySelector(`[data-mid="${mid}"]`)}, reply boxes ${boxes.length} (${boxes.map(tag).join('; ') || 'none'}), close ${!!document.querySelector('[data-tid="close-l2-view-button"]')}`;
-  }, [p.mid, BOX]).catch(e => `not looked at: ${e instanceof Error ? e.message : String(e)}`);
-  await run(() => (document.querySelector('[data-tid="close-l2-view-button"]') as HTMLElement | null)?.click()).catch(() => {});
-  const closed = await waitFor(() => !document.querySelector('[data-tid="close-l2-view-button"]'), null, 3_000);
-  return `${opened}; ${found}; closed after ${closed}`;
 }
 // the user's text as "Improve my text" read it, typed back plain, line by line (a new line is Shift+Enter, never Enter)
 async function putBack(text: string) {

@@ -17,7 +17,7 @@ import { skippedAuthor, notToAi, forAi } from './filters';
 import { toast, toastDraft, keepCard } from './toast';
 import * as teamsUi from './teamsUi';
 import * as teamsSend from './teamsSend';
-import { channelSends, claim, postKey, threadSeen } from './channelPost';
+import { markDue, postKey, threadSeen } from './channelPost';
 import { given } from './later';
 import { when } from './aiuse';
 import { askFrom, range } from './summary';
@@ -162,21 +162,28 @@ export async function postToAgent(ref: teamsUi.PostRef) {
   const title = await store.place(ref.conv);
   try {
     if (!title) throw new Error(t('err.postNoData')); // «Не в ШІ» goes by the name: without one nothing goes
-    toast({ title: t('card.agentDone', { name: await toAgent({ title, post: ref }) }), message: title });
-    // «Взяв у роботу» in its thread, unless someone took it (channelPost.ts): the thread as the hand-off just left it in
-    // Teams' local data, nothing opened again; the mark goes without the 🤖 label — the user's own press sent it
-    // channels watched only (channelPost.ts channelSends): the thread looked at and logged instead of the mark
-    const live = channelSends(), send = live ? () => inChat(undefined, () => teamsSend.replyInThread({ conv: ref.conv, mid: ref.mid, title }, t('post.taken')))
-      : () => inChat(undefined, () => teamsSend.lookInThread(ref)).then(seen => log(`post: watch only, the thread: ${seen}`));
-    const read = () => store.postThread(ref.conv, ref.mid, ref.total, async () => async () => {}).then(m => (log(`post: the thread read: ${threadSeen(m)}`), m));
-    const mark = await claim(read, send).catch(e => {
-      if (live) toast({ title, message: `${t('post.takenFailed')}: ${errorText(e)}`, tone: 'error' }); // a look that failed only goes to the log
-      return `failed: ${errorText(e)}`;
-    });
-    log(`post: the «taken» mark ${live || mark !== 'sent' ? mark : 'due, not written (watch only)'}`);
-    given(postKey(ref.conv, ref.mid)); // after the mark: the user's own «Взяв у роботу» is no news to the agent's reply (later.ts)
+    const name = await toAgent({ title, post: ref });
+    // «Взяв у роботу» offered on the hand-off's card, unless someone took the post (channelPost.ts): the thread as the hand-off
+    // just left it in Teams' local data, nothing opened; the user's press writes it into the thread (2026-12-17: variant A)
+    const msgs = await store.postThread(ref.conv, ref.mid, ref.total, async () => async () => {}).catch(() => null);
+    const due = markDue(msgs);
+    log(`post: the thread read: ${threadSeen(msgs)}; the «taken» mark ${due === 'due' ? 'offered' : due}`);
+    toast({ title: t('card.agentDone', { name }), message: title, ...(due === 'due' ? { long: true, actions: [{ label: t('post.offer'), run: () => void writeMark(ref, title) }] } : {}) });
+    given(postKey(ref.conv, ref.mid)); // what is written after this is news to the agent's reply (later.ts)
   } catch (e) { toast({ title: title || 'Teams', message: errorText(e), tone: 'error' }); }
   finally { posting.delete(ref.mid); }
+}
+// The mark's press: into the post's thread without the 🤖 label (the user's own), then no news to the agent's reply (later.ts)
+async function writeMark(ref: teamsUi.PostRef, title: string) {
+  try {
+    await inChat(undefined, () => teamsSend.replyInThread({ conv: ref.conv, mid: ref.mid, title }, t('post.taken')));
+    given(postKey(ref.conv, ref.mid));
+    log('post: the «taken» mark written');
+    toast({ title: t('toast.sent'), message: `${title}: ${t('post.taken')}` });
+  } catch (e) {
+    log('post: the «taken» mark not written:', errorText(e));
+    toast({ title, message: `${t('post.takenFailed')}: ${errorText(e)}`, tone: 'error', long: true });
+  }
 }
 // From a card: by question, or the period picked under ▾
 handle('draft:agent', logged('agent', (_e, n: string, period: unknown) => {

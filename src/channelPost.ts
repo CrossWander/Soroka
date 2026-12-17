@@ -2,11 +2,6 @@
 // (draft_reply's chat, POST /draft), and whether the post is taken already, so Soroka's «Взяв у роботу» is not written over
 // a colleague who took it (the user's ask, 2026-12-17: «если кто-то взял по типу Савич, то ничего не пиши»).
 
-// Channels are only looked at and logged until a test in a channel where the user is alone (2026-12-17: «пока просто
-// просматривай работу каналов или логируй»): no «Взяв у роботу» written, a post's card copies its text and opens the post
-const CHANNEL_SEND = false;
-export const channelSends = () => CHANNEL_SEND;
-
 // a message of the post's thread as Teams' local data gives it (store.postThread)
 type ThreadMsg = { author: string; mine: boolean; text: string };
 // post:<channel id>/<post id> — the channel's id as Teams names it, the post's id its time in ms (teamsUi.postRef)
@@ -31,12 +26,6 @@ export function threadSeen(msgs: ThreadMsg[] | null | undefined) {
   const r = msgs.slice(1).map(m => who(m) + (TOOK.test(m.text) ? '*' : ''));
   return `${r.length} replies${r.length ? `: ${r.slice(-20).join(' ')}` : ''}`;
 }
-// «Взяв у роботу» under a post just handed to the agent: written only where nobody took it. read: the thread as Teams' local
-// data has it (null: none); send: the reply into its thread. No thread to look at: nothing written ('unread').
-export async function claim(read: () => Promise<ThreadMsg[] | null | undefined>, send: () => Promise<unknown>) {
-  const msgs = await read();
-  if (!msgs?.length) return 'unread';
-  if (taken(msgs)) return 'taken';
-  await send();
-  return 'sent';
-}
+// «Взяв у роботу» under a post just handed to the agent: offered only where nobody took it (agentuse.ts postToAgent). msgs: the
+// thread as Teams' local data has it; none: no thread to look at, nothing offered
+export const markDue = (msgs: ThreadMsg[] | null | undefined) => (!msgs?.length ? 'unread' : taken(msgs) ? 'taken' : 'due');
