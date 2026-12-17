@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { answersText, answersTool, askTool, chatsTool, draftTool, mcpReply, noteTool, projectName, readTool, summaryTool, waitAnswer } from './mcp';
+import { answersText, answersTool, askTool, chatsTool, draftTool, gifsTool, mcpReply, noteTool, notifyTool, projectName, readTool, sendGifTool, summaryTool, waitAnswer } from './mcp';
 import type { Question } from './askAnswers';
 
 // Each line answered on its own, as soon as its answer is ready: a question waiting up to 50 s for a colleague holds no other
@@ -40,7 +40,8 @@ export function lineReader(onLine: (line: string) => void) {
 // No body: a GET (the reading routes), its query in the signed path.
 // chat_summary makes the AI read up to 500 messages: minutes (cut at 60 s, review of Q56). A client with a shorter limit of its
 // own (Codex: 60 s) cuts the call, and Soroka stops the summary with it (api.ts).
-export const timeoutFor = (urlPath: string) => (urlPath.startsWith('/summary') ? 170_000 : 60_000);
+// a summary has minutes; a GIF waits for the user's click on its confirm card up to 3 minutes
+export const timeoutFor = (urlPath: string) => (urlPath.startsWith('/summary') ? 170_000 : urlPath.startsWith('/send-gif') ? 190_000 : 60_000);
 export async function forward(urlPath: string, body: unknown, { token, port, fetchFn = fetch, timeoutMs = timeoutFor(urlPath) }: { token: string; port: number; fetchFn?: typeof fetch; timeoutMs?: number }) {
   const sign = (...parts: string[]) => crypto.createHmac('sha256', token).update(parts.join('\n')).digest('hex');
   const nonce = crypto.randomBytes(16).toString('hex'), ts = String(Date.now()), signal = AbortSignal.timeout(timeoutMs);
@@ -113,6 +114,9 @@ export function serve() {
     chatsTool(unread => get(unread ? '/unread' : '/chats')),
     readTool((chat, n) => get('/messages', { chat, n: String(n) })),
     summaryTool((chat, n) => get('/summary', { chat, n: String(n) })),
+    notifyTool(async (title, message) => { await call('/notify', { title, message }); log('notify'); }),
+    gifsTool((query, n) => call('/gif-search', { query, n })),
+    sendGifTool(async (chat, query, src, text) => { await call('/send-gif', { chat, query, src, text }); log('gif sent'); }),
   ];
   const reply = (msg: unknown) => {
     const m = msg as { method?: unknown; params?: { clientInfo?: { name?: unknown }; capabilities?: { roots?: unknown } } };

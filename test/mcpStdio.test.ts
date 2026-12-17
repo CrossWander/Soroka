@@ -18,6 +18,7 @@ test('forward: a stand-in that never answers ends in a timeout, not a wait forev
 test('forward: a summary has minutes, the other calls a minute', () => {
   expect(timeoutFor('/summary?chat=x&n=500&via=mcp')).toBeGreaterThanOrEqual(170_000);
   expect(timeoutFor('/messages?chat=x&via=mcp')).toBe(60_000);
+  expect(timeoutFor('/send-gif?via=mcp'), 'the user has 3 minutes to confirm a GIF').toBeGreaterThanOrEqual(185_000);
 });
 
 test('lines: split, joined, blank skipped', () => {

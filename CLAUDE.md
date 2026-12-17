@@ -12,7 +12,8 @@ Electron + TypeScript + Vue tray app around Teams web. Build, run, checks and th
 - `Soroka.exe --mcp` is its MCP server over stdio (`src/mcpStdio.ts`, tools in `src/mcp.ts`), added to the user's AI programs
   from the settings («Доступ агентів»). Reading chats, summaries and replying go through these tools: `list_chats`,
   `read_chat`, `chat_summary`, `draft_reply` (a chat's title, or a channel post's `post:…` key from the hand-off),
-  `note_to_self`, `ask_colleague`, `answers`.
+  `note_to_self`, `ask_colleague`, `answers`, `notify_user` (a toast for the user), `find_gifs` and `send_gif` (after the user's
+  click on a confirm card).
 
 ## Talking to the running app from a dev session
 
