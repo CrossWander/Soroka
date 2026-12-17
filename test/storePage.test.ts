@@ -122,3 +122,15 @@ test('storePage: a message\'s reactions, as an array or as JSON; none without', 
     [{ key: 'heart', from: '8:orgid:a', at: at + 60_005 }], undefined]);
   expect('reactions' in msgs[2]).toBe(false);
 });
+
+// An Activity item names the message; in a channel the chain it is in is the post's thread (2026-12-17: ↗ on a channel's card
+// handed the text alone, not the post)
+test('storePage activity: an item\'s reply chain comes with it; a message not found brings none', async () => {
+  const feed = (id: string, mid: string) => ({ activityId: id, activityType: 'follow', activitySubtype: 'channelNewMessage', timestamp: Number(mid), sourceThreadId: '19:c@thread.tacv2', sourceMessageId: mid });
+  Object.assign(globalThis, { IDBKeyRange: { bound: () => null }, indexedDB: fakeIdb({
+    'Teams:activity-manager:s': { 'feed-items': [feed('a1', '1770'), feed('a2', '1900')] },
+    'Teams:replychain-manager:s': { 'replychains-2': [{ conversationId: '19:c@thread.tacv2', replyChainId: '1766', messageMap: { r: { id: '1770', imDisplayName: 'Олена', content: '<p>глянь</p>' } } }] },
+  }) });
+  const got = await storePage({ op: 'activity', suffix: 's', max: 5 }) as { id: string; root?: string; text: string }[];
+  expect(got.map(a => [a.id, a.root, a.text])).toEqual([['a2', undefined, ''], ['a1', '1766', 'глянь']]);
+});

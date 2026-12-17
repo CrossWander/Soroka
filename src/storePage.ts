@@ -20,7 +20,8 @@ export type StoreMessage = { id: string; at: number; author: string; from: strin
   links?: { url: string; text: string }[]; files?: { name: string; url: string }[]; subject?: string; reactions?: StoreReaction[] };
 // a reaction on a message: its kind (like, heart… or an emoji's code), who put it by their id, when
 export type StoreReaction = { key: string; from: string; at: number };
-export type StoreActivity = { id: string; type: string; subtype: string; at: number; thread: string; author: string; text: string };
+// root: the reply chain the source message is in — in a channel, the post's id (its thread); '' when not found
+export type StoreActivity = { id: string; type: string; subtype: string; at: number; thread: string; author: string; text: string; root?: string };
 export type StoreArg =
   | { op: 'conversations'; manager?: string }
   | { op: 'messages'; suffix: string; id: string; since: number; max: number; rich?: boolean }
@@ -197,15 +198,17 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
     const items = (await read<any>(dbOf('activity-manager', arg.suffix), 'feed-items')).sort((a, b) => b.timestamp - a.timestamp).slice(0, arg.max);
     const out: StoreActivity[] = [];
     for (const a of items) { // the text and author are the source message's, read from the reply chains of its thread
-      let author = '', body = '';
+      let author = '', body = '', root = '';
       if (a.sourceThreadId && a.sourceMessageId) {
         const chains = await read<any>(dbOf('replychain-manager', arg.suffix), 'replychains-2', 'latestDeliveryTimeByConversationId',
           IDBKeyRange.bound([a.sourceThreadId, Number(a.sourceMessageId) - 1], [a.sourceThreadId, Infinity])).catch(() => []);
-        const m = chains.flatMap(ch => Object.values(ch.messageMap ?? {}) as any[]).find(x => String(x.id) === String(a.sourceMessageId));
-        if (m) { author = String(m.imDisplayName ?? ''); body = text(String(m.content ?? '').replace(QUOTE, '')); }
+        for (const ch of chains) {
+          const m = (Object.values(ch.messageMap ?? {}) as any[]).find(x => String(x.id) === String(a.sourceMessageId));
+          if (m) { author = String(m.imDisplayName ?? ''); body = text(String(m.content ?? '').replace(QUOTE, '')); root = String(ch.replyChainId ?? ''); break; }
+        }
       }
       out.push({ id: String(a.activityId), type: String(a.activityType ?? ''), subtype: String(a.activitySubtype ?? ''), at: Number(a.timestamp) || 0,
-        thread: String(a.sourceThreadId ?? ''), author, text: body });
+        thread: String(a.sourceThreadId ?? ''), author, text: body, ...(root ? { root } : {}) });
     }
     return out;
   }

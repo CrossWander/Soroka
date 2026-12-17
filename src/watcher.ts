@@ -13,7 +13,7 @@ import { trimRam, trimmedAt } from './memory';
 import { aiReady, mode, line, askAi, modelFor } from './aiuse';
 import { verdict, triageRequest, sameNewest, settle } from './triage';
 import { showSummary } from './summary';
-import { pickAgent, toAgent } from './agentuse';
+import { pickAgent, toAgent, postToAgent } from './agentuse';
 import { quickReplies, addDraft, draftsChanged, suggest, suggestThenShow } from './drafts';
 import { teamsWin, windowInUse, tellHidden, inChat, openInTeams, openActivity, showTeams, readsChannel, noteChannel } from './teamsWindow';
 import { status, reloadIfNeeded } from './pageLoad';
@@ -305,7 +305,9 @@ async function callTick() {
 // The first read only remembers what is there.
 const ANNOUNCED = ['iconsMention', 'everyoneMentionIcon', 'tagIcon']; // @you, @everyone, @a tag of yours
 let activityAt = 0;
-const channelCards = new Map<string, { msgs: Msg[]; id: string }>(); // per channel: the mentions in its last card, the latest's Activity id
+// per channel: the mentions in its last card, the latest's Activity id, and the post they are all on (none: posts differ or unknown)
+type ChannelCard = { msgs: Msg[]; id: string; post?: { conv: string; mid: string } };
+const channelCards = new Map<string, ChannelCard>();
 const readActivity = async () => (await store.activity()) ?? inChat(undefined, () => teams.activity()); // the chat open before comes back
 // dataOnly: during a call (callTick), from the local data or not at all: the screen's way needs the chats page
 async function checkActivity(dataOnly = false) {
@@ -327,19 +329,25 @@ async function checkActivity(dataOnly = false) {
     ding(a.kind === 'iconsMention'); // the user mentioned; everyone or a group of theirs: not important
     // One card per channel: a mention while its card is up or waits its turn goes into it; the card opens the latest one
     const key = `chan:${a.where}`, msg: Msg = { who: a.title, text: a.text, time: hhmm(), me: ANNOUNCED.includes(a.kind) };
-    const c = channelCards.get(key);
-    if (c && carded(key)) { c.msgs.push(msg); c.msgs.splice(0, c.msgs.length - 30); c.id = a.id; intoCard(key, c.msgs); continue; } // the last 30, as a chat's
-    const card = { msgs: [msg], id: a.id };
+    const c = channelCards.get(key), post = a.post && a.thread ? { conv: a.thread, mid: a.post } : undefined;
+    if (c && carded(key)) { // the last 30, as a chat's; another post's joins: ↗ hands the text
+      c.msgs.push(msg); c.msgs.splice(0, c.msgs.length - 30); c.id = a.id; if (c.post?.mid !== post?.mid) c.post = undefined; intoCard(key, c.msgs); continue;
+    }
+    const card: ChannelCard = { msgs: [msg], id: a.id, post };
     channelCards.set(key, card);
     toast({ title: a.where, message: a.text, tone: 'accent', long: true, stack: { key, msgs: card.msgs }, channel: a.thread, click: () => openActivity(card.id),
-      actions: [{ label: t('act.openTeams'), run: () => openActivity(card.id) }, ...agentAction(a.where, card.msgs)] });
+      actions: [{ label: t('act.openTeams'), run: () => openActivity(card.id) }, ...agentAction(a.where, card)] });
   }
   state.activitySeen.splice(200);
   saveState();
 }
-// "↗ Agent" on a channel's card, AI on and an agent found: its messages go as they are, a channel has no chat to read
-const agentAction = (title: string, msgs: Msg[]) => settings.aiOff || !pickAgent() ? [] : [{ label: t('card.agent'), run: () => void toAgent({ title, msgs })
-  .then(name => toast({ title: t('card.agentDone', { name }), message: title }), e => toast({ title, message: errorText(e), tone: 'error' })) }];
+// "↗ Agent" on a channel's card, AI on and an agent found: the post it is on as ↗ under the post (its thread, the reply back
+// into it, the «taken» mark: agentuse.ts postToAgent; 2026-12-17: the card handed its text alone), else its messages as they are
+const agentAction = (title: string, card: Pick<ChannelCard, 'msgs' | 'post'>) => settings.aiOff || !pickAgent() ? [] : [{ label: t('card.agent'), run: () => {
+  if (card.post) return void postToAgent({ ...card.post, total: 0 }); // read when pressed: a post of another joined meanwhile
+  void toAgent({ title, msgs: card.msgs })
+    .then(name => toast({ title: t('card.agentDone', { name }), message: title }), e => toast({ title, message: errorText(e), tone: 'error' }));
+} }];
 // Teams' own toasts are hidden (teamsUi UI_CSS); it shows them for the channels: a mention (of the user, everyone, a group)
 // or a post in a channel the user follows, which the Activity check alone found 5 s to 10 min later. Soroka's card comes at
 // once instead: from Teams' local data, read each second for 15 s (on screen: once, after 5 s), the item by its author, of
@@ -353,6 +361,8 @@ const byToast = (a: { title: string }) => { // the toast this item came with: ta
 // the channel the user reads in the active window, when the toast comes or after the wait for its card.
 const toastSeen = new Map<string, number>();
 const channelOf = (id: string) => { try { return String(JSON.parse(id)?.channelId ?? ''); } catch { return ''; } }; // a chat's id: ''
+// the post a channel's toast is about: its reply chain is the post's thread
+const postOf = (id: string) => { try { const j = JSON.parse(id); return j?.channelId && j?.replyChainId ? { conv: String(j.channelId), mid: String(j.replyChainId) } : undefined; } catch { return undefined; } };
 export async function fromTeamsToast(x: teams.TeamsToast) {
   if (!settings.activity || !x.title) return;
   const now = Date.now(), seen = `${x.id}\n${x.lines.join('\n')}`;
@@ -391,7 +401,7 @@ function toastCard(x: teams.TeamsToast, came: number) {
   ding(false); // a channel's: whose, its text does not say for sure
   const title = x.lines[0] ?? x.title, message = x.lines.slice(1).join('\n');
   toast({ title, message, tone: 'accent', long: true, channel, click: showTeams,
-    actions: [{ label: t('act.openTeams'), run: showTeams }, ...agentAction(title, [{ text: message, time: hhmm(came) }])] });
+    actions: [{ label: t('act.openTeams'), run: showTeams }, ...agentAction(title, { msgs: [{ text: message, time: hhmm(came) }], post: postOf(x.id) })] });
 }
 
 let callTimer: NodeJS.Timeout | undefined;
