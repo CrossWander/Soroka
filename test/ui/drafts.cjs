@@ -42,12 +42,16 @@ return {
   async later() { // what was written after the agent got the chat (src/later.ts): on its card above the reply, as text; a thread's says so
     const later = [{ who: 'Іван', text: '<b>Вже</b> не треба', at: 1 }, { who: 'Я', text: 'Ок', at: 2, mine: true }];
     const agent = { kind: 'request', from: 'ai', project: 'soroka', last: '', text: 'Так', since: 0, later };
-    await load(undefined, { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, ...agent } : d.n === '2' ? { ...d, ...agent, post: '1766000000000' } : d)) });
+    const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...agent, error: T('drafts.laterNew') } : d.n === '2' ? { ...d, ...agent, post: '1766000000000' } : d.n === '3' ? { ...d, error: 'x' } : d));
+    await load(undefined, { drafts });
+    // a held send is a look, not a failure: its line under the field in the strip's amber; another error stays an error
+    const warn = n => js(`${card(n)}.querySelector('.err').classList.contains('warn')`);
+    const tones = [await warn('1'), await warn('3')];
     const strip = n => js(`(e => e && e.checkVisibility() ? e.innerText : '')(${card(n)}.querySelector('.newer'))`);
     const [one, two, three] = [await strip('1'), await strip('2'), await strip('3')];
     check('later: an agent\'s card shows what was written after the agent got its chat or thread, the user\'s own as «you», text not markup; none on other cards',
       one.includes(T('drafts.laterChat')) && one.includes('Іван') && one.includes('<b>Вже</b> не треба') && one.includes(T('nest.you')) && !one.includes('Я:')
-      && two.includes(T('drafts.laterThread')) && !three, JSON.stringify({ one, two, three }));
+      && two.includes(T('drafts.laterThread')) && !three && tones[0] && !tones[1], JSON.stringify({ one, two, three, tones }));
   },
   async allow() { // an agent's card in a one-on-one: «Send and allow until the end of the day»; none on a group's or the user's own
     const agent = { kind: 'request', from: 'ai', project: 'soroka', text: 'Так, о 15:00' };

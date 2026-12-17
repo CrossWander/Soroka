@@ -16,6 +16,7 @@ const LATER = [['', 'drafts.later'], ['30', 'drafts.later30'], ['60', 'drafts.la
 const field = ref<HTMLTextAreaElement>();
 const text = ref(''), later = ref(''), quote = ref(false), sending = ref(false);
 const err = ref(''), errOk = ref(false); // errOk: a result, not an error («Open in AI chat» done)
+const held = computed(() => err.value === t('drafts.laterNew')); // Send held for new messages (src/later.ts): a look, not a failure
 let placed = '', keep: ReturnType<typeof setTimeout> | undefined; // placed: the text the app last put in the field
 watch(() => props.d, d => {
   err.value = d.error || '';
@@ -84,7 +85,7 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
     <div class="busy" :hidden="!d.busy"><span class="spin"></span>{{ t('drafts.busy') }}</div>
     <textarea ref="field" v-model="text" :placeholder="t('drafts.placeholder')" @input="typed" @keydown.enter="enter"></textarea>
     <label class="quote" :hidden="answersNoOne || noChat"><input type="checkbox" v-model="quote">{{ t('drafts.quote') }}</label>
-    <div :class="['err', { ok: errOk }]">{{ err }}</div>
+    <div :class="['err', { ok: errOk, warn: held }]">{{ err }}</div>
     <footer>
       <button class="suggest" :hidden="aiOff || noChat" :disabled="!!d.busy || !ready" :title="ready ? '' : t('ai.needed')" @click="suggest">{{ t(d.variants?.length ? 'drafts.more' : 'drafts.suggest') }}</button>
       <button class="react" :title="t('drafts.reactTip')" :hidden="answersNoOne || noChat" @click="invoke('react:open', n)">😊</button>

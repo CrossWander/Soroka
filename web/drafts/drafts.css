@@ -36,6 +36,8 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .err { color: var(--error); font-size: 12px; }
 .err:not(:empty) { margin-top: 4px; }
 .err.ok { color: var(--muted); } /* a result, not an error */
+.err.warn { color: #9a6500; } /* Send held for new messages: the strip's amber, readable on the card */
+@media (prefers-color-scheme: dark) { .err.warn { color: #e0a63a; } }
 footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 footer .react { padding: 5px 8px; }
 footer .decide { display: flex; gap: 8px; margin-left: auto; } /* "Dismiss" and "Send" wrap together in the narrow panel */

@@ -84,6 +84,8 @@ test('send, an agent\'s card: a message newer than the card shows holds the firs
   h.newer = [[{ who: 'Іван', text: 'Вже не треба', at: 300 }], []];
   await expect(h.handlers['draft:send']({}, '5', 'Так', false, false)).rejects.toThrow('drafts.laterNew');
   expect([h.sentTo, h.drafts['5'].later.map((m: { text: string }) => m.text), h.looked]).toEqual([[], ['а', 'Вже не треба'], [['c1', 150]]]);
+  // a look, not a failure (the user, 2026-12-17: «сделай удержание спокойнее»): no «Не надіслано» toast, not marked failed
+  expect([h.toasts.map(x => x.title), h.drafts['5'].failed, h.drafts['5'].error]).toEqual([[], undefined, 'drafts.laterNew']);
   await h.handlers['draft:send']({}, '5', 'Так', false, false);
   expect([h.sentTo.length, h.drafts['5'].status, h.looked.at(-1)]).toEqual([1, 'sent', ['c1', 300]]);
   h.drafts['6'] = card({ text: 'Ок' });
