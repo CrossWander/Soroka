@@ -74,6 +74,9 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
       <button class="link" :title="t('summary.handoffTip')" :hidden="aiOff || noChat" @click="handoff">{{ t('summary.handoff') }}</button>
       <button class="link" @click="invoke('draft:open', n)">{{ t('act.openChat') }}</button>
     </span></div>
+    <!-- what was written after the agent got the chat or the post (src/later.ts), before its reply goes -->
+    <div class="newer" v-if="d.later?.length"><b>{{ t(d.post ? 'drafts.laterThread' : 'drafts.laterChat') }}</b>
+      <p v-for="(m, i) in d.later" :key="i"><span class="who">{{ m.mine ? t('nest.you') : m.who }}:</span> {{ m.text }}</p></div>
     <blockquote :hidden="!d.last">{{ d.last }}</blockquote>
     <div class="jira"><button v-for="k in keys" :key="k" :title="issueTitle(k)" @click="openIssue(k)">{{ issueText(k) }}</button></div>
     <div class="variants"><button v-for="v in noChat ? [] : d.variants ?? []" :key="v" :class="{ on: text === v }" @click="pick(v)">{{ v }}</button></div>

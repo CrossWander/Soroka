@@ -1,0 +1,45 @@
+// What came into a chat or a post's thread after an agent got it (src/later.ts): the agent's card shows it, Send looks again.
+import { beforeEach, expect, test, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ asked: [] as unknown[], msgs: null as { id: string; author: string; mine: boolean; text: string }[] | null }));
+vi.mock('../src/store', () => ({
+  history: async (c: unknown, n: number, o: unknown) => { h.asked.push(['history', c, n, o]); return h.msgs && { msgs: h.msgs }; },
+  postThread: async (conv: string, mid: string, total: number) => { h.asked.push(['thread', conv, mid, total]); return h.msgs; },
+}));
+import { given, newer, shownTo, sinceFor } from '../src/later';
+
+const m = (id: number, author: string, text: string, mine = false) => ({ id: String(id), author, mine, text });
+beforeEach(() => { h.asked = []; h.msgs = null; });
+
+test('newer: a chat\'s messages after the moment, the user\'s own marked; nothing to look in is null', async () => {
+  h.msgs = [m(100, 'Іван', 'старе'), m(205, 'Іван', 'Вже не треба'), m(210, 'Я', 'Ок', true)];
+  expect(await newer({ chatId: 'c1' }, 200)).toEqual([{ who: 'Іван', text: 'Вже не треба', at: 205 }, { who: 'Я', text: 'Ок', at: 210, mine: true }]);
+  expect(h.asked).toEqual([['history', { id: 'c1' }, 10, { since: 201 }]]);
+  h.msgs = null;
+  expect(await newer({ chatId: 'c1' }, 200)).toBeNull();
+});
+
+test('newer: a post\'s thread from the local data, never opened (total 0), the post itself left out', async () => {
+  h.msgs = [m(150, 'Олена', 'Не друкується акт'), m(160, 'Іван', 'Дивлюсь'), m(220, 'Олена', 'Розібралась')];
+  expect(await newer({ chatId: '19:x@thread.tacv2', post: '150' }, 100)).toEqual([{ who: 'Іван', text: 'Дивлюсь', at: 160 }, { who: 'Олена', text: 'Розібралась', at: 220 }]);
+  expect(h.asked).toEqual([['thread', '19:x@thread.tacv2', '150', 0]]);
+});
+
+test('newer: the 10 newest at most', async () => {
+  h.msgs = Array.from({ length: 14 }, (_, i) => m(301 + i, 'Іван', `#${i}`));
+  const got = await newer({ chatId: 'c1' }, 300);
+  expect(got?.map(x => x.text)).toEqual(Array.from({ length: 10 }, (_, i) => `#${i + 4}`));
+});
+
+test('sinceFor: when the agent got the chat; never given, now', () => {
+  vi.useFakeTimers({ now: 1000 });
+  given('c1');
+  vi.setSystemTime(5000);
+  expect([sinceFor('c1'), sinceFor('c2')]).toEqual([1000, 5000]);
+  vi.useRealTimers();
+});
+
+test('shownTo: the hand-off, or the newest message the card lists', () => {
+  expect(shownTo({ since: 100 })).toBe(100);
+  expect(shownTo({ since: 100, later: [{ who: 'Іван', text: 'а', at: 150 }, { who: 'Іван', text: 'б', at: 170 }] })).toBe(170);
+});

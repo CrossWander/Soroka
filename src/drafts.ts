@@ -17,6 +17,7 @@ import { showDrafts, toPanel } from './panel';
 import { working } from './titleBar';
 import { refreshTray } from './tray';
 import { channelSends } from './channelPost';
+import { newer, shownTo } from './later';
 import { allow as allowAgent, live, revoke } from './autoSend';
 
 // Quick replies: a click puts one into the reply field, the user sends it. None set: the built-in ones of the app's language.
@@ -180,6 +181,16 @@ async function sendDraft(n: string, text: string, quote = false, allow = false) 
     if (variant) text = variant;
     const fromAi = !!variant || (text === d.text && !!d.text && d.kind !== 'nudge' && !d.kept);
     const out = fromAi ? withLabel(text) : text;
+    // an agent's reply: what came into its chat since the card last showed it holds this click and joins the card, the next
+    // click sends (later.ts); no local data to look in: it goes
+    if (d.since !== undefined) {
+      const fresh = await newer(d, shownTo(d)).catch(e => { log('send: no look at the chat:', errorText(e)); return null; });
+      if (fresh?.length) {
+        d.later = [...(d.later ?? []), ...fresh].slice(-10);
+        log(`send held: ${fresh.length} new in the chat since the card showed it`);
+        throw new Error(t('drafts.laterNew'));
+      }
+    }
     if (d.post && !channelSends()) { // channels watched only (channelPost.ts): the user pastes it into the thread
       clipboard.writeText(out);
       openPostInTeams(d.chatId, d.post);

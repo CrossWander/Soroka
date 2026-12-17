@@ -3,9 +3,11 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ sentTo: [] as unknown[][], copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
-  shown: [] as unknown[], jira: [] as string[][], st: { autoSend: [] as any[] } }));
+  shown: [] as unknown[], jira: [] as string[][], st: { autoSend: [] as any[] }, newer: [] as unknown[][], looked: [] as unknown[][] }));
 vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {}, clipboard: { writeText: (x: string) => { h.copied.push(x); } } }));
 vi.mock('../src/channelPost', () => ({ channelSends: () => h.live }));
+vi.mock('../src/later', () => ({ newer: async (d: { chatId: string }, after: number) => { h.looked.push([d.chatId, after]); return h.newer.shift() ?? []; },
+  shownTo: (d: { since?: number; later?: { at: number }[] }) => Math.max(d.since ?? 0, ...(d.later ?? []).map(m => m.at)) }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, built: String, preload: '', APP_ICON: '', serial: (fn: () => unknown) => fn(),
   handle: (ch: string, fn: (...a: any[]) => any) => { h.handlers[ch] = fn; }, logged: (_w: string, fn: unknown) => fn,
   settings: { aiSkip: 'Петро Тест', aiOff: false, quickReplies: '' }, state: Object.assign(h.st, { drafts: h.drafts, nextDraft: 1 }), pending: () => [] }));
@@ -82,4 +84,20 @@ test('send, channels watched only: a post\'s card copies its text and opens the 
   expect([h.sentTo, h.copied, h.opened]).toEqual([[], ['Так'], [['19:pos@thread.tacv2', '1766000000000']]]);
   expect(h.drafts['4'].status).toBe('pending');
   h.live = true;
+});
+
+// 2026-12-17 («перед тем как выдавать ответ, нужно проанализировать а не было ли после меня сообщений», chats too): an agent's
+// reply looks at its chat first; a message newer than the card shows holds the click and joins the card, the next click sends.
+// A card with no hand-off moment (the user's own, one from before) is not looked at.
+test('send, an agent\'s card: a message newer than the card shows holds the first click, the second sends', async () => {
+  h.sentTo.length = 0; h.looked.length = 0;
+  h.drafts['5'] = card({ kind: 'request', from: 'ai', project: 'soroka', text: 'Так', since: 100, later: [{ who: 'Іван', text: 'а', at: 150 }] });
+  h.newer = [[{ who: 'Іван', text: 'Вже не треба', at: 300 }], []];
+  await expect(h.handlers['draft:send']({}, '5', 'Так', false, false)).rejects.toThrow('drafts.laterNew');
+  expect([h.sentTo, h.drafts['5'].later.map((m: { text: string }) => m.text), h.looked]).toEqual([[], ['а', 'Вже не треба'], [['c1', 150]]]);
+  await h.handlers['draft:send']({}, '5', 'Так', false, false);
+  expect([h.sentTo.length, h.drafts['5'].status, h.looked.at(-1)]).toEqual([1, 'sent', ['c1', 300]]);
+  h.drafts['6'] = card({ text: 'Ок' });
+  await h.handlers['draft:send']({}, '6', 'Ок', false, false);
+  expect([h.drafts['6'].status, h.looked.length]).toEqual(['sent', 2]);
 });

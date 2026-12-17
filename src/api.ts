@@ -18,7 +18,8 @@ import { agentRefused } from './agentAccess';
 import * as asks from './asks';
 import { hideAnswers } from './askAnswers';
 import { allowedFor, takeSlot, revoke } from './autoSend';
-import { fromPostKey } from './channelPost';
+import { fromPostKey, postKey } from './channelPost';
+import { given, sinceFor, newer } from './later';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
 // tb.mjs signs each request (method, path, time, a one-time nonce) with HMAC-SHA256 under the token; Soroka signs its
@@ -88,8 +89,9 @@ export function startApi() {
       const hide = (c: teams.Chat) => (aiSkipped(c.title) || skippedAuthor(authorOf(c)) ? { ...c, preview: '', lastText: '' } : c);
       // an agent's question: its answers by «Не в ШІ» as now (askAnswers.ts hideAnswers)
       const hideAsk = (d: Draft) => (d.ask?.answers ? { ask: { ...d.ask, answers: hideAnswers(d.ask.answers, who => aiSkipped(d.title) || skippedAuthor(who)) } } : {});
-      const hideDraft = ({ context, ...d }: Draft) => (aiSkipped(d.title) ? { ...d, ...hideAsk(d), last: '', preview: '', msgs: [] } : { ...d, ...hideAsk(d), last: skipDraft(d) ? '' : d.last,
-        preview: skippedAuthor(authorOf({ type: 'group', preview: d.preview ?? '' })) ? '' : d.preview, msgs: d.msgs?.filter(m => !skippedAuthor(m.who ?? '')) });
+      const hideDraft = ({ context, ...d }: Draft) => (aiSkipped(d.title) ? { ...d, ...hideAsk(d), last: '', preview: '', msgs: [], later: [] } : { ...d, ...hideAsk(d), last: skipDraft(d) ? '' : d.last,
+        preview: skippedAuthor(authorOf({ type: 'group', preview: d.preview ?? '' })) ? '' : d.preview, msgs: d.msgs?.filter(m => !skippedAuthor(m.who ?? '')),
+        later: d.later?.filter(m => m.mine || !skippedAuthor(m.who)) });
       if (route === 'GET /chats') return json(res, 200, (await serial(store.readChats)).map(hide));
       if (route === 'GET /unread') return json(res, 200, (await serial(store.readChats)).filter(wanted).map(hide));
       if (route === 'GET /drafts') return json(res, 200, Object.fromEntries(Object.entries(state.drafts).map(([n, d]) => [n, hideDraft(d)])));
@@ -105,7 +107,9 @@ export function startApi() {
         const n = Math.min(Number(url.searchParams.get('n') ?? 20), 500);
         const c = await find(part!);
         notToAi(c.title);
-        return json(res, 200, { chat: c.title, messages: forAi((await readHistory(c, n, { signal: gone.signal })).msgs) });
+        const messages = forAi((await readHistory(c, n, { signal: gone.signal })).msgs);
+        given(c.id); // what is written after this is news to the agent's reply (later.ts)
+        return json(res, 200, { chat: c.title, messages });
       }
       if (route === 'GET /summary') { // the same summary the app's window shows
         const part = url.searchParams.get('chat');
@@ -113,6 +117,7 @@ export function startApi() {
         const c = await find(part!);
         notToAi(c.title); // the plain summary skips this check for the window, but here it goes to an AI session
         const r = await windowAnswer(c.id, c.title, `n${Number(url.searchParams.get('n') ?? 100)}`, { plain: url.searchParams.has('plain'), session: true }, gone.signal); // plain: no tokens
+        given(c.id);
         return json(res, 200, { chat: c.title, summary: r.text, count: r.count });
       }
       if (route === 'POST /send') { // goes out once the user confirms it in the app's card (confirmSend)
@@ -127,13 +132,20 @@ export function startApi() {
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
         const who = typeof project === 'string' && project ? project : 'Claude';
         // a channel post handed over (channelPost.ts): a card for its thread, never at once (the leave is for one-on-ones)
+        // what was written there after the agent got it, on its card (later.ts); no local data: Send still looks
+        const news = async (d: { chatId: string; post?: string }, since: number) => {
+          const got = await newer(d, since).catch(() => null);
+          if (got?.length) log(`draft: ${got.length} new in its chat since the agent got it`);
+          return { since, ...(got?.length ? { later: got } : {}) };
+        };
         const post = fromPostKey(chat);
         if (post) {
           const title = await store.place(post.conv);
           if (!title) throw Object.assign(new Error('no channel post matches'), { status: 404 });
           notToAi(title);
+          const after = await news({ chatId: post.conv, post: post.mid }, sinceFor(postKey(post.conv, post.mid)));
           const n = addDraft({ chatId: post.conv, post: post.mid, title, note: typeof note === 'string' && note.trim() ? note : t('drafts.thread', { title }), last: '', text,
-            kind: 'request', from: 'ai', project: who, direct: false });
+            kind: 'request', from: 'ai', project: who, direct: false, ...after });
           toast({ title: typeof project === 'string' && project ? t('toast.agentSuggests', { project }) : t('toast.claudeSuggests'), message: `${title}: ${text}`, tone: 'accent', long: true, click: () => showDrafts(true) });
           return json(res, 200, { draft: n });
         }
@@ -141,7 +153,11 @@ export function startApi() {
         notToAi(c.title); // an AI session does not get round «Не в ШІ»
         // but where the user let this agent write by itself today (src/autoSend.ts): at once, a card after it says so
         const direct = c.type === 'direct';
-        const leave = direct ? allowedFor(state.autoSend, c.id, who, Date.now()) : undefined;
+        const after = await news({ chatId: c.id }, sinceFor(c.id));
+        const allowed = direct ? allowedFor(state.autoSend, c.id, who, Date.now()) : undefined;
+        // the chat moved on since the agent read it: a card to look at, not a message at once
+        if (allowed && after.later) log(`auto-send: ${who}'s chat moved on since it read it, a card instead`);
+        const leave = after.later ? undefined : allowed;
         if (leave && takeSlot(leave, Date.now())) {
           saveState();
           await inChat(c.id, () => teamsSend.send(c, withLabel(text)));
@@ -154,7 +170,7 @@ export function startApi() {
         }
         if (leave) log(`auto-send: ${who} past 10 an hour, a card instead`);
         const n = addDraft({ chatId: c.id, title: c.title, note: typeof note === 'string' && note.trim() ? note : c.title, last: '', text, kind: 'request', preview: c.preview,
-          from: 'ai', project: who, direct });
+          from: 'ai', project: who, direct, ...after });
         // through --mcp any agent (Codex, Gemini, Copilot) with its project, as ask_colleague's toast; tb.mjs is Claude's (2026-12-16)
         toast({ title: typeof project === 'string' && project ? t('toast.agentSuggests', { project }) : t('toast.claudeSuggests'), message: `${c.title}: ${text}`, tone: 'accent', long: true, click: () => showDrafts(true) });
         return json(res, 200, { draft: n });

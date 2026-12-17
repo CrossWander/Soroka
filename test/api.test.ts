@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { afterAll, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
-  drafts: [] as any[], sent: [] as string[] }));
+  drafts: [] as any[], sent: [] as string[], given: [] as string[], looked: [] as unknown[][], newer: [] as unknown[] }));
 vi.mock('../src/base', () => ({ TOKEN: 'k', log: () => {}, errorText: (e: Error) => e.message, serial: (f: () => unknown) => f(),
   settings: { agentAccess: true, aiOff: false }, saveState() {}, state: { calls: [], drafts: {}, get autoSend() { return h.autoSend; }, set autoSend(v) { h.autoSend = v; } } }));
 vi.mock('../src/teams', () => ({ findChat: (_p: string, chats: unknown[]) => chats[0] }));
@@ -26,6 +26,8 @@ vi.mock('../src/toast', () => ({ toast: h.toast, confirmSend: vi.fn() }));
 vi.mock('../src/callTimes', () => ({ callsOn: () => [], dayOf: () => '' }));
 vi.mock('../src/asks', () => ({}));
 vi.mock('../src/askAnswers', () => ({ hideAnswers: (a: unknown) => a }));
+vi.mock('../src/later', () => ({ given: (k: string) => { h.given.push(k); }, sinceFor: () => 1000,
+  newer: async (d: { chatId: string; post?: string }, after: number) => { h.looked.push([d.chatId, d.post, after]); return h.newer; } }));
 
 const PORT = 40_000 + Math.floor(Math.random() * 10_000);
 process.env.PORT = String(PORT);
@@ -94,4 +96,26 @@ test('POST /draft: a post\'s key makes a card for its thread; never at once; an 
   expect(h.drafts.map(d => [d.chatId, d.post, d.title, d.direct, d.from])).toEqual([['19:pos@thread.tacv2', '1766000000000', 'POS 2.0 · General', false, 'ai']]);
   expect((await answer(request('POST', '/draft?via=mcp', { chat: 'post:19:other@thread.tacv2/1', text: 'x', project: 'soroka' }))).status).toBe(404);
   h.autoSend = [];
+});
+
+// 2026-12-17 («а не было ли после меня сообщений», chats too): an agent's card carries when the agent got the chat and what was
+// written there since; an agent with leave whose chat moved on meanwhile gets a card, not a message sent at once
+test('POST /draft: the card has what came after the agent got the chat or post; with leave, news make it a card', async () => {
+  const answer = (req: http.ClientRequest) => new Promise<any>(r => req.on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r(JSON.parse(b))); }));
+  h.drafts.length = h.sent.length = h.looked.length = 0;
+  h.newer = [{ who: 'Олена', text: 'Вже не треба', at: 1200 }];
+  h.autoSend = [{ chatId: 'c1', title: 'Олена', project: 'soroka', until: Date.now() + 3_600_000, sent: [] }];
+  expect(await answer(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'Так', project: 'soroka' }))).toEqual({ draft: 7 });
+  await answer(request('POST', '/draft?via=mcp', { chat: 'post:19:pos@thread.tacv2/1766000000000', text: 'Так', project: 'soroka' }));
+  expect([h.sent, h.looked]).toEqual([[], [['c1', undefined, 1000], ['19:pos@thread.tacv2', '1766000000000', 1000]]]);
+  expect(h.drafts.map(d => [d.since, d.later])).toEqual([[1000, h.newer], [1000, h.newer]]);
+  h.newer = []; h.autoSend = [];
+});
+
+test('GET /messages: the chat counts as given to the agent from then (later.ts)', async () => {
+  const tw = await import('../src/teamsWindow');
+  vi.mocked(tw.readHistory).mockResolvedValue({ msgs: [] } as never);
+  h.given.length = 0;
+  await new Promise(r => request('GET', '/messages?chat=%D0%9E&via=mcp').on('response', res => { res.resume(); res.on('end', r); }));
+  expect(h.given).toEqual(['c1']);
 });

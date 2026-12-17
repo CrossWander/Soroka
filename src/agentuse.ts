@@ -17,7 +17,8 @@ import { skippedAuthor, notToAi, forAi } from './filters';
 import { toast, toastDraft, keepCard } from './toast';
 import * as teamsUi from './teamsUi';
 import * as teamsSend from './teamsSend';
-import { channelSends, claim, threadSeen } from './channelPost';
+import { channelSends, claim, postKey, threadSeen } from './channelPost';
+import { given } from './later';
 import { when } from './aiuse';
 import { askFrom, range } from './summary';
 import { teamsWin, inChat, readHistory } from './teamsWindow';
@@ -148,6 +149,7 @@ export async function toAgent(src: AgentSource): Promise<string> {
     await agents.launch(agent.id, h.dir, agentPrompt(template, h.file, h.question), h.pictures);
   } catch (e) { fs.rmSync(h.folder, { recursive: true, force: true }); throw e; }
   log(`agent ${agent.id}: ${h.count} messages, ${h.pictures.length} pictures, found ${markNames(h.marks).join('/') || 'nothing'}`);
+  if ('chatId' in src) given(src.chatId); // what is written after this is news to the agent's reply (later.ts); a post's: postToAgent
   // Claude Code stays off in a folder VS Code does not trust (Restricted Mode): the request then goes nowhere, unseen
   return agent.id === 'claude-vscode' ? `${agent.name}. ${t('agent.trust')}` : agent.name;
 }
@@ -172,6 +174,7 @@ export async function postToAgent(ref: teamsUi.PostRef) {
       return `failed: ${errorText(e)}`;
     });
     log(`post: the «taken» mark ${live || mark !== 'sent' ? mark : 'due, not written (watch only)'}`);
+    given(postKey(ref.conv, ref.mid)); // after the mark: the user's own «Взяв у роботу» is no news to the agent's reply (later.ts)
   } catch (e) { toast({ title: title || 'Teams', message: errorText(e), tone: 'error' }); }
   finally { posting.delete(ref.mid); }
 }
