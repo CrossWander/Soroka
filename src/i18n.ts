@@ -356,6 +356,7 @@ const S: Record<string, [string, string, string]> = {
   'react.cat.symbols': ['Символи', 'Symbols', 'Символы'],
   'drafts.reject': ['Відхилити', 'Dismiss', 'Отклонить'],
   'drafts.send': ['Надіслати', 'Send', 'Отправить'],
+  'post.watchOnly': ['У канали Сорока поки не надсилає: текст скопійовано, пост відкрито — вставте відповідь у гілку самі', 'Soroka does not send into channels yet: the text is copied and the post open — paste the reply into its thread yourself', 'В каналы Сорока пока не отправляет: текст скопирован, пост открыт — вставьте ответ в ветку сами'],
   'post.taken': ['👀 Взяв у роботу, відповім у цій гілці', '👀 On it, I\'ll reply in this thread', '👀 Взял в работу, отвечу в этой ветке'],
   'post.takenFailed': ['«Взяв у роботу» не надіслано', '«On it» not sent', '«Взял в работу» не отправлено'],
   'drafts.thread': ['{title} · відповідь у гілку', '{title} · reply in the thread', '{title} · ответ в ветку'],

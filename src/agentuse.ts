@@ -17,7 +17,7 @@ import { skippedAuthor, notToAi, forAi } from './filters';
 import { toast, toastDraft, keepCard } from './toast';
 import * as teamsUi from './teamsUi';
 import * as teamsSend from './teamsSend';
-import { claim } from './channelPost';
+import { channelSends, claim } from './channelPost';
 import { when } from './aiuse';
 import { askFrom, range } from './summary';
 import { teamsWin, inChat, readHistory } from './teamsWindow';
@@ -163,12 +163,14 @@ export async function postToAgent(ref: teamsUi.PostRef) {
     toast({ title: t('card.agentDone', { name: await toAgent({ title, post: ref }) }), message: title });
     // «Взяв у роботу» in its thread, unless someone took it (channelPost.ts): the thread as the hand-off just left it in
     // Teams' local data, nothing opened again; the mark goes without the 🤖 label — the user's own press sent it
-    const mark = await claim(() => store.postThread(ref.conv, ref.mid, ref.total, async () => async () => {}),
-      () => inChat(undefined, () => teamsSend.replyInThread({ conv: ref.conv, mid: ref.mid, title }, t('post.taken')))).catch(e => {
-      toast({ title, message: `${t('post.takenFailed')}: ${errorText(e)}`, tone: 'error' });
+    // channels watched only (channelPost.ts channelSends): the thread looked at and logged instead of the mark
+    const live = channelSends(), send = live ? () => inChat(undefined, () => teamsSend.replyInThread({ conv: ref.conv, mid: ref.mid, title }, t('post.taken')))
+      : () => inChat(undefined, () => teamsSend.lookInThread(ref)).then(seen => log(`post: watch only, the thread: ${seen}`));
+    const mark = await claim(() => store.postThread(ref.conv, ref.mid, ref.total, async () => async () => {}), send).catch(e => {
+      if (live) toast({ title, message: `${t('post.takenFailed')}: ${errorText(e)}`, tone: 'error' }); // a look that failed only goes to the log
       return `failed: ${errorText(e)}`;
     });
-    log(`post: the «taken» mark ${mark}`);
+    log(`post: the «taken» mark ${live || mark !== 'sent' ? mark : 'due, not written (watch only)'}`);
   } catch (e) { toast({ title: title || 'Teams', message: errorText(e), tone: 'error' }); }
   finally { posting.delete(ref.mid); }
 }

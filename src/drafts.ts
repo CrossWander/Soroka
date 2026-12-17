@@ -1,5 +1,5 @@
 // What a card can do: suggest, improve, send, react, snooze, reject, brief, ask, its whole texts, the hand-off to an AI site; the IPC that serves it
-import { BrowserWindow, screen } from 'electron';
+import { BrowserWindow, clipboard, screen } from 'electron';
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
 import { t } from './i18n';
@@ -16,6 +16,7 @@ import { inChat, readHistory, openInTeams, openPostInTeams, currentChat, windowI
 import { showDrafts, toPanel } from './panel';
 import { working } from './titleBar';
 import { refreshTray } from './tray';
+import { channelSends } from './channelPost';
 import { allow as allowAgent, live, revoke } from './autoSend';
 
 // Quick replies: a click puts one into the reply field, the user sends it. None set: the built-in ones of the app's language.
@@ -179,6 +180,12 @@ async function sendDraft(n: string, text: string, quote = false, allow = false) 
     if (variant) text = variant;
     const fromAi = !!variant || (text === d.text && !!d.text && d.kind !== 'nudge' && !d.kept);
     const out = fromAi ? withLabel(text) : text;
+    if (d.post && !channelSends()) { // channels watched only (channelPost.ts): the user pastes it into the thread
+      clipboard.writeText(out);
+      openPostInTeams(d.chatId, d.post);
+      log('post: watch only, the reply copied and its post opened');
+      throw new Error(t('post.watchOnly'));
+    }
     if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
     else await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));
     d.status = 'sent';

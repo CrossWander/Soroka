@@ -2,9 +2,10 @@
 // hidden, "Ask" about a group's messages with someone on «Не в ШІ» among them.
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ sentTo: [] as unknown[][], handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
+const h = vi.hoisted(() => ({ sentTo: [] as unknown[][], copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
   shown: [] as unknown[], jira: [] as string[][], st: { autoSend: [] as any[] } }));
-vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {} }));
+vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {}, clipboard: { writeText: (x: string) => { h.copied.push(x); } } }));
+vi.mock('../src/channelPost', () => ({ channelSends: () => h.live }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, built: String, preload: '', APP_ICON: '', serial: (fn: () => unknown) => fn(),
   handle: (ch: string, fn: (...a: any[]) => any) => { h.handlers[ch] = fn; }, logged: (_w: string, fn: unknown) => fn,
   settings: { aiSkip: 'Петро Тест', aiOff: false, quickReplies: '' }, state: Object.assign(h.st, { drafts: h.drafts, nextDraft: 1 }), pending: () => [] }));
@@ -13,7 +14,8 @@ vi.mock('../src/jira', () => ({ jiraBrief: async (texts: string[]) => { h.jira.p
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), toastDraft: undefined, keepCard() {} }));
 vi.mock('../src/aiuse', () => ({ askAi: async () => 'відповідь', withContext: async () => {}, variants: async () => ['Так'] }));
 vi.mock('../src/summary', () => ({ showSummary() {}, asked: (q: string, prompt: string) => ({ system: q, prompt }) }));
-vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: string, fn: () => unknown) => fn() }));
+vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: string, fn: () => unknown) => fn(),
+  openPostInTeams: (...a: string[]) => { h.opened.push(a); } }));
 vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean) => h.shown.push(show), toPanel() {} }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
@@ -69,4 +71,15 @@ test('send: a post\'s card goes into the post\'s thread', async () => {
   await h.handlers['draft:send']({}, '3', 'Так', false, true);
   expect(h.sentTo).toEqual([['thread', { conv: '19:pos@thread.tacv2', mid: '1766000000000', title: 'POS 2.0 · General' }, 'Так']]);
   expect([h.drafts['3'].status, h.st.autoSend ?? []]).toEqual(['sent', []]);
+});
+
+// Until the test in a channel where the user is alone (2026-12-17: «пока просто просматривай работу каналов или логируй»): the
+// card sends nothing into the channel — its text is copied and the post opened, for the user to paste; the card stays
+test('send, channels watched only: a post\'s card copies its text and opens the post; nothing sent, the card stays', async () => {
+  h.sentTo.length = 0; h.copied.length = 0; h.opened.length = 0; h.live = false;
+  h.drafts['4'] = card({ chatId: '19:pos@thread.tacv2', post: '1766000000000', title: 'POS 2.0 · General', kind: 'request', from: 'ai', project: 'soroka', text: 'Так' });
+  await expect(h.handlers['draft:send']({}, '4', 'Так', false, false)).rejects.toThrow();
+  expect([h.sentTo, h.copied, h.opened]).toEqual([[], ['Так'], [['19:pos@thread.tacv2', '1766000000000']]]);
+  expect(h.drafts['4'].status).toBe('pending');
+  h.live = true;
 });
