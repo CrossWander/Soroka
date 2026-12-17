@@ -148,16 +148,16 @@ export async function replyInThread(p: { conv: string; mid: string; title: strin
 // there, for the log — then closed; nothing clicked in it, nothing typed
 export async function lookInThread(p: { conv: string; mid: string }) {
   if (!(await openPost(p.conv, p.mid))) return 'no command to open the post';
-  await waitFor(mid => !!document.querySelector(`[data-mid="${mid}"]`), p.mid, 10_000);
-  try {
-    return await run(([mid, box]) => {
+  const t0 = Date.now(), seen = await waitFor(mid => !!document.querySelector(`[data-mid="${mid}"]`), p.mid, 10_000);
+  const opened = seen ? `the post in ${Date.now() - t0} ms` : 'no post after 10 s';
+  const found = await run(([mid, box]) => {
       const tag = (e: Element | null) => { const a: string[] = []; for (let x = e; x && a.length < 4; x = x.parentElement) { const t = x.getAttribute('data-tid'); if (t) a.push(t); } return a.join(' < ') || 'none'; };
       const boxes = [...document.querySelectorAll(box)].filter(e => e.getClientRects().length);
       return `post in sight ${!!document.querySelector(`[data-mid="${mid}"]`)}, reply boxes ${boxes.length} (${boxes.map(tag).join('; ') || 'none'}), close ${!!document.querySelector('[data-tid="close-l2-view-button"]')}`;
-    }, [p.mid, BOX]);
-  } finally {
-    await run(() => (document.querySelector('[data-tid="close-l2-view-button"]') as HTMLElement | null)?.click()).catch(() => {});
-  }
+  }, [p.mid, BOX]).catch(e => `not looked at: ${e instanceof Error ? e.message : String(e)}`);
+  await run(() => (document.querySelector('[data-tid="close-l2-view-button"]') as HTMLElement | null)?.click()).catch(() => {});
+  const closed = await waitFor(() => !document.querySelector('[data-tid="close-l2-view-button"]'), null, 3_000);
+  return `${opened}; ${found}; closed after ${closed}`;
 }
 // the user's text as "Improve my text" read it, typed back plain, line by line (a new line is Shift+Enter, never Enter)
 async function putBack(text: string) {

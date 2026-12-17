@@ -17,7 +17,7 @@ import { skippedAuthor, notToAi, forAi } from './filters';
 import { toast, toastDraft, keepCard } from './toast';
 import * as teamsUi from './teamsUi';
 import * as teamsSend from './teamsSend';
-import { channelSends, claim } from './channelPost';
+import { channelSends, claim, threadSeen } from './channelPost';
 import { when } from './aiuse';
 import { askFrom, range } from './summary';
 import { teamsWin, inChat, readHistory } from './teamsWindow';
@@ -166,7 +166,8 @@ export async function postToAgent(ref: teamsUi.PostRef) {
     // channels watched only (channelPost.ts channelSends): the thread looked at and logged instead of the mark
     const live = channelSends(), send = live ? () => inChat(undefined, () => teamsSend.replyInThread({ conv: ref.conv, mid: ref.mid, title }, t('post.taken')))
       : () => inChat(undefined, () => teamsSend.lookInThread(ref)).then(seen => log(`post: watch only, the thread: ${seen}`));
-    const mark = await claim(() => store.postThread(ref.conv, ref.mid, ref.total, async () => async () => {}), send).catch(e => {
+    const read = () => store.postThread(ref.conv, ref.mid, ref.total, async () => async () => {}).then(m => (log(`post: the thread read: ${threadSeen(m)}`), m));
+    const mark = await claim(read, send).catch(e => {
       if (live) toast({ title, message: `${t('post.takenFailed')}: ${errorText(e)}`, tone: 'error' }); // a look that failed only goes to the log
       return `failed: ${errorText(e)}`;
     });

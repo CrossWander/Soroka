@@ -1,7 +1,7 @@
 // A channel post handed to an agent (src/channelPost.ts): the key its reply comes back with, and whether someone has taken
 // the post already, so «Взяв у роботу» is not written over them.
 import { expect, test } from 'vitest';
-import { claim, fromPostKey, postKey, taken } from '../src/channelPost';
+import { claim, fromPostKey, postKey, taken, threadSeen } from '../src/channelPost';
 
 test('postKey: channel and post in, the same out; anything else is no post', () => {
   const conv = '19:abc_DEF-1.2@thread.tacv2';
@@ -30,4 +30,12 @@ test('claim: «Взяв у роботу» only under a post nobody took; no thre
   expect(await claim(async () => null, send)).toBe('unread');
   expect(await claim(async () => [], send)).toBe('unread');
   expect(sent).toEqual([1]);
+});
+
+test('threadSeen: who wrote each reply and who said they took it, with no names or texts in the log', () => {
+  expect(threadSeen(null)).toBe('nothing');
+  expect(threadSeen([post])).toBe('0 replies');
+  const s = threadSeen([post, reply('Іван Петренко', 'А який номер?'), reply('Олена Приклад', 'Замовлення 123'), reply('Дмитро Савіч', 'Взяв у роботу'), reply('Іван Петренко', 'ок'), reply('Я', 'Дивлюсь', true)]);
+  expect(s).toBe('5 replies: O1 P O2* O1 me');
+  expect(s).not.toMatch(/Іван|Олена|Савіч|номер/);
 });
