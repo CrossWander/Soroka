@@ -60,7 +60,7 @@ vi.mock('../src/teamsCalls', () => ({
   callBack: async () => true, othersPlaque: async () => {}, hangUp: async () => h.back,
   callPlace: async () => ({ away: false, at: '/', hist: 1, pip: false, hangup: '', tids: '', press: '', ui: h.callUi ? 'hangup-button' : '', settings: false }),
   pageArea: async () => '', leftByHangup: () => false, leftToSettings: () => false,
-  setIncomingVideo: async () => h.incoming, netDropped: () => false, callNetBad: async () => h.netBad, handsOff: () => true,
+  setIncomingVideo: async () => h.incoming, dropTransferBanner: async () => false, netDropped: () => false, callNetBad: async () => h.netBad, handsOff: () => true,
   callView: async () => ({ mic: true, video: false, hand: false, count: 2, speaker: '', people: [], probe: '' }), callPress: async () => true,
   ringClick: async () => {}, joinById: async () => false, joinMeeting: async () => false, earlyWindow: () => false,
   joins: (label: string) => /^(прийняти|приєднатися|accept|join)/i.test(label) }));

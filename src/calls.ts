@@ -425,10 +425,12 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
     else if (teamsCalls.leftToSettings(p)) { log('call: over, Teams went to its settings'); endCall(); }
   }, () => {});
   const place = setInterval(look, 2000);
+  // Teams' «join on this device» banner in the main window: closed while this window has the call (dropTransferBanner)
+  const banner = setInterval(() => void teamsCalls.dropTransferBanner().then(x => x && log('call: Teams\' "join on this device" banner closed in the main window'), () => {}), 3000);
   const looked = (_e: Electron.Event, m: Electron.MouseInputEvent) => { if (m.type === 'mouseUp' && !ended) { setTimeout(look, 300); setTimeout(look, 1000); } };
   page.on('before-mouse-event', looked);
   win.on('closed', () => {
-    clearInterval(net); clearInterval(place);
+    clearInterval(net); clearInterval(place); clearInterval(banner);
     clearTimeout(endTimer); // its call's look: the next call's window may come before its call screen (endIfOver)
     shareWin?.close(); // the picker over all windows: nothing left to share to; Teams gets null ('closed')
     if (callWin === win) { callWin = null; callPage = null; shareKnown = []; othersOff = false; plaque = null; log('call: window closed'); refreshTray(); }

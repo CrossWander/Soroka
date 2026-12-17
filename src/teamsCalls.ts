@@ -235,6 +235,22 @@ export const handsOff = ({ now, inputAt, focused, minimized }: { now: number; in
 // minutes, not for the rest of the call (the user's hands on the window may hold the switch that long)
 export const netDropped = (at: number, since: number, now: number) => at > since && now - at < 120_000;
 export const setIncomingVideo = (page: WebContents, want: 'off' | 'on'): ReturnType<typeof incomingVideo> => runOn(page, incomingVideo, want);
+// Teams' banner «You're in the meeting on another device. Join on this one?» in the main window's Teams during a call in the
+// call window (2026-12-17): to Teams' server the two pages are two devices. Its Join would join a second time or move the
+// call out of the call window, so it goes with its own ✕. Teams' code (2026-12-15): a banner is [data-tid="banner-notification-id"]
+// whose banner object has bannerScenario "EndpointTransfer"; its ✕ is the transparent icon button. true: one was closed.
+export const dropTransferBanner = (page?: WebContents): Promise<boolean> => run(() => {
+  const fibers = function* (e: Element, n: number) {
+    const key = Object.keys(e).find(k => k.startsWith('__reactFiber$'));
+    let f = key ? (e as unknown as Record<string, any>)[key] : null;
+    for (let i = 0; f && i < n; i++, f = f.return) if (f.memoizedProps && typeof f.memoizedProps === 'object') yield f.memoizedProps as Record<string, any>;
+  };
+  const transfer = (e: Element) => { for (const p of fibers(e, 15)) if (p.bannerScenario === 'EndpointTransfer' || Object.values(p).some(v => v?.bannerScenario === 'EndpointTransfer')) return true; return false; };
+  const close = (b: Element) => [...b.querySelectorAll<HTMLElement>('button')].find(x => { for (const p of fibers(x, 4)) if (p.appearance === 'transparent' && 'icon' in p) return true; return false; });
+  const x = [...document.querySelectorAll('[data-tid="banner-notification-id"]')].filter(transfer).map(close).find(Boolean);
+  x?.click();
+  return !!x;
+}, null, page);
 
 // Soroka's plaque over the call in the call window: others' video off and back in one click (calls.ts othersVideo; the user's
 // pick of 2026-12-16 over a button in Teams' bar, which packs its own buttons into "More" when narrow). At the top left of
