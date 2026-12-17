@@ -68,11 +68,16 @@ return {
     const mark = { triage: { day: 'Fri Dec 04 2026', answer: false } };
     const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...mark } : d.n === '2' ? { ...d, ...mark, text: 'Гляну ввечері', kept: true } : d));
     await load(undefined, { drafts });
-    const order = await js(`[...document.querySelectorAll('#list > article, #list > p.group')].map(e => e.tagName === 'P' ? e.textContent : e.querySelector('.note span').textContent)`);
-    const low = d => d.n === '1' || d.n === '2';
-    const want = [...fixture.drafts.filter(d => !low(d)).map(d => d.note), T('card.noAnswer'), ...fixture.drafts.filter(low).map(d => d.note)];
-    check('marked: the cards marked «No answer needed» at the bottom, under their own line; one holding the user\'s own text stays there too: typing in it does not move it',
-      JSON.stringify(order) === JSON.stringify(want), JSON.stringify(order));
+    // the cards in sight, in order, and the marked ones' line (2026-12-17: «сворачивай помеченные внизу списка»)
+    const order = () => js(`[...document.querySelectorAll('#list > article, #list > p.group')].filter(e => e.checkVisibility()).map(e => e.tagName === 'P' ? e.textContent.trim() : e.querySelector('.note span').textContent)`);
+    const low = d => d.n === '1' || d.n === '2', rest = fixture.drafts.filter(d => !low(d)).map(d => d.note);
+    const folded = await order();
+    await js(`document.querySelector('#marked button').click()`);
+    await sleep(100);
+    const open = await order();
+    const want = [[...rest, `${T('card.noAnswer')} · 2 ▸`], [...rest, `${T('card.noAnswer')} · 2 ▾`, ...fixture.drafts.filter(low).map(d => d.note)]];
+    check('marked: the cards marked «No answer needed» folded at the bottom under their line with their count, shown on its click; one holding the user\'s own text stays there too',
+      JSON.stringify([folded, open]) === JSON.stringify(want), JSON.stringify([folded, open]));
   },
   async head() {
     await load();
