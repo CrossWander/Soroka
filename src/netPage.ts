@@ -60,11 +60,12 @@ export const incomingVideo = async (want: 'off' | 'on'): Promise<'off' | 'on' | 
       if (view) { view.click(); opened.push(view); step = 'switch'; item = await wait('incoming-video-button'); }
     }
     if (!item) return `missing ${step}: ${held()}`;
-    // its state: the switch's own props (isIncomingVideoOn), else its control's uiStatus, which Teams sets 'off' while
-    // others' video is on (the button turns it off)
-    const p = props(item, 'isIncomingVideoOn'), status = control(item)?.uiStatus;
+    // its state: the switch's own props (isIncomingVideoOn), else the nearest uiStatus up from the item — its menu item
+    // renderer's (2026-12-17: only there; the page shows none of it, no aria-checked for on/off) — which Teams sets 'off'
+    // while others' video is on (the item turns it off); 'open'/'closed' there would be a menu's, not the switch's
+    const p = props(item, 'isIncomingVideoOn'), status = props(item, 'uiStatus')?.uiStatus;
     const on = p ? !!p.isIncomingVideoOn : status === 'off' ? true : status === 'on' ? false : undefined;
-    if (on === undefined) return `missing state: ${held()}`;
+    if (on === undefined) return `missing state (uiStatus ${String(status)}): ${held()}`;
     if (on === (want === 'on')) return 'already';
     item.click();
     return want;

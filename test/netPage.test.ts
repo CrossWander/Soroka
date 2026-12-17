@@ -65,6 +65,16 @@ test('incomingVideo: on the unified bar it finds More, View and the switch by th
   expect([moreButton.open, viewItem.open], 'the menus it opened are closed again').toEqual([false, false]);
 });
 
+test('incomingVideo: the switch by its id in the page, its state only in the menu item renderer\'s uiStatus (2026-12-17\'s meeting)', async () => {
+  // the renderer's props: uiStatus 'off' while others' video is on; View's own item above it is 'open'
+  const toggle = el('incoming-video-button', { role: 'menuitem' }, { uiStatus: 'off', kind: 'menuitem' }, { uiStatus: 'open', kind: 'menuitem' });
+  const view = el('view-mode-button');
+  view.opens = () => [toggle];
+  bar([view]);
+  expect(await incomingVideo('off')).toBe('off');
+  expect(toggle.clicks).toBe(1);
+});
+
 test('incomingVideo: the bar before 2026-12, by the ids in the page: already as wanted, nothing clicked', async () => {
   const toggle = el('incoming-video-button', { isIncomingVideoOn: false });
   bar([toggle]);
