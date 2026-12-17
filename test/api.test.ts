@@ -10,7 +10,8 @@ vi.mock('../src/base', () => ({ TOKEN: 'k', log: () => {}, errorText: (e: Error)
   settings: { agentAccess: true, aiOff: false }, saveState() {}, state: { calls: [], drafts: {}, get autoSend() { return h.autoSend; }, set autoSend(v) { h.autoSend = v; } } }));
 vi.mock('../src/teams', () => ({ findChat: (_p: string, chats: unknown[]) => chats[0] }));
 vi.mock('../src/teamsSend', () => ({}));
-vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: '', type: h.type }] }));
+vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: '', type: h.type }],
+  place: async (conv: string) => (conv === '19:pos@thread.tacv2' ? 'POS 2.0 · General' : '') }));
 vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: () => false, authorOf: () => '', skipDraft: () => false,
   wanted: () => true, notToAi: () => {}, forAi: (m: unknown) => m }));
 vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.push(id); }, readHistory: vi.fn(), openInTeams() {} }));
@@ -79,4 +80,18 @@ test('POST /draft: an agent with leave for this one-on-one sends at once; anothe
   expect(h.sent).toEqual(['c1']);
   expect(h.drafts.map(d => [d.project, d.direct])).toEqual([['other', true], ['soroka', false]]);
   h.type = 'direct'; h.autoSend = [];
+});
+
+// A channel post handed to the agent (channelPost.ts): its reply comes back with the post's key and becomes a card for the
+// post's thread — never sent at once, whatever leave there is; a channel Soroka does not know is no post (2026-12-17)
+test('POST /draft: a post\'s key makes a card for its thread; never at once; an unknown channel is 404', async () => {
+  const answer = (req: http.ClientRequest) => new Promise<any>(r => req.on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r({ status: res.statusCode, ...JSON.parse(b) })); }));
+  h.autoSend = [{ chatId: '19:pos@thread.tacv2', title: 'POS 2.0 · General', project: 'soroka', until: Date.now() + 3_600_000, sent: [] }];
+  h.drafts.length = h.sent.length = 0;
+  expect(await answer(request('POST', '/draft?via=mcp', { chat: 'post:19:pos@thread.tacv2/1766000000000', text: 'Це очікувана поведінка', project: 'soroka' })))
+    .toEqual({ status: 200, draft: 7 });
+  expect(h.sent).toEqual([]);
+  expect(h.drafts.map(d => [d.chatId, d.post, d.title, d.direct, d.from])).toEqual([['19:pos@thread.tacv2', '1766000000000', 'POS 2.0 · General', false, 'ai']]);
+  expect((await answer(request('POST', '/draft?via=mcp', { chat: 'post:19:other@thread.tacv2/1', text: 'x', project: 'soroka' }))).status).toBe(404);
+  h.autoSend = [];
 });

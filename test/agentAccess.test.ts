@@ -1,6 +1,6 @@
 // «Доступ агентів до Сороки»: the commands that add Soroka's MCP server to each AI program found, or take it out.
 import { expect, test } from 'vitest';
-import { accessCommands, applyAccess, agentRefused, codeCli, tellsAgent, withoutSoroka, type AccessAgent } from '../src/agentAccess';
+import { accessCommands, applyAccess, agentRefused, codeCli, replyBack, tellsAgent, withoutSoroka, type AccessAgent } from '../src/agentAccess';
 
 test('tellsAgent: the hand-off names draft_reply only to an agent whose program has Soroka', () => {
   expect(tellsAgent('claude-terminal', true, { claude: '', codex: '' }, true)).toBe(true);
@@ -27,6 +27,17 @@ test('the hand-off sentence names no chat title: a title is set by the chat\'s m
     expect(s, l).toContain('chat.md');
     expect(s, l).toContain('draft_reply');
     expect(t('agent.mcpPlan'), l).toContain('Shift+Tab'); // the terminal agent starts in plan mode, which bars a card
+  }
+  setLang('en');
+});
+
+test('replyBack: a channel post\'s hand-off names draft_reply with the post\'s key (2026-12-17); a chat\'s says chat.md', () => {
+  for (const l of LANGS) {
+    setLang(l);
+    const s = replyBack({ conv: '19:pos@thread.tacv2', mid: '1766000000000' });
+    expect(s, l).toContain('draft_reply');
+    expect(s, l).toContain('post:19:pos@thread.tacv2/1766000000000');
+    expect(replyBack(), l).toBe(t('agent.mcp'));
   }
   setLang('en');
 });
@@ -96,7 +107,7 @@ test('apply: a removal that reports (VS Code\'s file it could not read) says why
     .toEqual({ vscode: 'C:\\Users\\u\\AppData\\Roaming\\Code\\User\\mcp.json: not JSON, left as it is', claude: '' });
 });
 
-test('tellsAgent: a channel post or card is no chat a reply can go back to: draft_reply is not named', () => {
+test('tellsAgent: a channel card (from Teams\' toast, no post) is no chat a reply can go back to: draft_reply is not named', () => {
   expect(tellsAgent('claude-terminal', true, { claude: '' }, false)).toBe(false);
 });
 test('tellsAgent: the Gemini CLI agent with Soroka in Gemini', () => {

@@ -18,6 +18,7 @@ import { agentRefused } from './agentAccess';
 import * as asks from './asks';
 import { hideAnswers } from './askAnswers';
 import { allowedFor, takeSlot, revoke } from './autoSend';
+import { fromPostKey } from './channelPost';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
 // tb.mjs signs each request (method, path, time, a one-time nonce) with HMAC-SHA256 under the token; Soroka signs its
@@ -124,10 +125,22 @@ export function startApi() {
       if (route === 'POST /draft') { // an answer card the user sends or rejects; nothing leaves without their click
         const { chat, text, note, project } = await body(req); // from tb.mjs and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
+        const who = typeof project === 'string' && project ? project : 'Claude';
+        // a channel post handed over (channelPost.ts): a card for its thread, never at once (the leave is for one-on-ones)
+        const post = fromPostKey(chat);
+        if (post) {
+          const title = await store.place(post.conv);
+          if (!title) throw Object.assign(new Error('no channel post matches'), { status: 404 });
+          notToAi(title);
+          const n = addDraft({ chatId: post.conv, post: post.mid, title, note: typeof note === 'string' && note.trim() ? note : t('drafts.thread', { title }), last: '', text,
+            kind: 'request', from: 'ai', project: who, direct: false });
+          toast({ title: typeof project === 'string' && project ? t('toast.agentSuggests', { project }) : t('toast.claudeSuggests'), message: `${title}: ${text}`, tone: 'accent', long: true, click: () => showDrafts(true) });
+          return json(res, 200, { draft: n });
+        }
         const c = await find(chat);
         notToAi(c.title); // an AI session does not get round «Не в ШІ»
         // but where the user let this agent write by itself today (src/autoSend.ts): at once, a card after it says so
-        const who = typeof project === 'string' && project ? project : 'Claude', direct = c.type === 'direct';
+        const direct = c.type === 'direct';
         const leave = direct ? allowedFor(state.autoSend, c.id, who, Date.now()) : undefined;
         if (leave && takeSlot(leave, Date.now())) {
           saveState();

@@ -2,7 +2,7 @@
 // hidden, "Ask" about a group's messages with someone on «Не в ШІ» among them.
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
+const h = vi.hoisted(() => ({ sentTo: [] as unknown[][], handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
   shown: [] as unknown[], jira: [] as string[][], st: { autoSend: [] as any[] } }));
 vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {} }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, built: String, preload: '', APP_ICON: '', serial: (fn: () => unknown) => fn(),
@@ -17,7 +17,8 @@ vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: s
 vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean) => h.shown.push(show), toPanel() {} }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
-vi.mock('../src/teamsSend', () => ({ send: async () => {} }));
+vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); },
+  replyInThread: async (...a: unknown[]) => { h.sentTo.push(['thread', ...a]); } }));
 for (const m of ['teams', 'store']) vi.doMock(`../src/${m}`, () => ({}));
 const { suggestThenShow } = await import('../src/drafts');
 
@@ -58,4 +59,14 @@ test('send with leave: given for an agent\'s one-on-one card, never for a group\
   expect(h.st.autoSend.map(a => [a.chatId, a.project, a.until > Date.now()])).toEqual([['c1', 'soroka', true]]);
   expect([h.drafts['1'].status, h.drafts['2'].status]).toEqual(['sent', 'sent']);
   h.st.autoSend = [];
+});
+
+// A reply into a channel post's thread (src/channelPost.ts): the card goes into that post's thread, the agent's text with its
+// label, never into a chat and never with a leave (2026-12-17)
+test('send: a post\'s card goes into the post\'s thread', async () => {
+  h.sentTo.length = 0;
+  h.drafts['3'] = card({ chatId: '19:pos@thread.tacv2', post: '1766000000000', title: 'POS 2.0 · General', kind: 'request', from: 'ai', project: 'soroka', text: 'Так' });
+  await h.handlers['draft:send']({}, '3', 'Так', false, true);
+  expect(h.sentTo).toEqual([['thread', { conv: '19:pos@thread.tacv2', mid: '1766000000000', title: 'POS 2.0 · General' }, 'Так']]);
+  expect([h.drafts['3'].status, h.st.autoSend ?? []]).toEqual(['sent', []]);
 });

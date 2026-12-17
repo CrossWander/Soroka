@@ -45,7 +45,7 @@ export function draftTool(make: (chat: string, text: string, note?: string) => P
       + 'Nothing is sent: the user reads it, may edit it, and sends it with the card\'s Send button. '
       + 'Only where the user let this agent write into this one-on-one today is it sent at once; the answer says which.',
     inputSchema: { type: 'object', properties: {
-      chat: { type: 'string', description: 'The chat\'s title, as chat.md names it' },
+      chat: { type: 'string', description: 'The chat\'s title, as chat.md names it; for a channel post, the post:… key the hand-off gave' },
       text: { type: 'string', description: 'The reply, as it should appear in the chat' },
       note: { type: 'string', description: 'Optional: one line for the card, e.g. what the reply answers' },
     }, required: ['chat', 'text'] },

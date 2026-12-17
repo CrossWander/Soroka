@@ -17,9 +17,10 @@
 export type Draft = { chatId: string; title: string; note: string; last: string; text: string; variants?: string[]; busy?: boolean; error?: string;
   context?: string[]; kind: 'incoming' | 'fyi' | 'request' | 'improve' | 'nudge'; status: 'pending' | 'sent' | 'rejected' | 'answered' | 'read'; at: number;
   remindAt?: number; reminded?: boolean; urgent?: boolean; triage?: { day: string; answer: boolean }; hushed?: boolean; preview?: string; msgs?: Msg[]; kept?: boolean;
-  from?: 'ai'; project?: string; direct?: boolean; back?: boolean; failed?: boolean; ready?: number; opened?: boolean; ask?: Asked };
+  from?: 'ai'; project?: string; direct?: boolean; back?: boolean; failed?: boolean; ready?: number; opened?: boolean; ask?: Asked; post?: string };
 // from: an AI session's draft (POST /draft), project: whose (tb.mjs: «Claude»), direct: into a one-on-one (its card may give the
-// agent leave to write there by itself today: src/autoSend.ts); back: came back by a reminder (its snooze ended, or "still no answer");
+// agent leave to write there by itself today: src/autoSend.ts); post: a reply into this channel post's thread (chatId: the channel;
+// src/channelPost.ts), from an agent the post was handed to; back: came back by a reminder (its snooze ended, or "still no answer");
 // failed: its send failed; ready: when a result the user asked for (variants, improved text) came, or failed (src/badge.ts)
 // opened: the app opened its chat for it (drafts mode, read on screen): the chat read then says nothing of the user
 // msgs: the messages of an incoming card, as they came one by one (the chat list's preview, or the opened chat's text in

@@ -12,7 +12,7 @@ import { jiraBrief } from './jira';
 import { toast, toastDraft, keepCard } from './toast';
 import { line, variantsRequest, handoff, askAi, withContext, variants } from './aiuse';
 import { showSummary, asked } from './summary';
-import { inChat, readHistory, openInTeams, currentChat, windowInUse } from './teamsWindow';
+import { inChat, readHistory, openInTeams, openPostInTeams, currentChat, windowInUse } from './teamsWindow';
 import { showDrafts, toPanel } from './panel';
 import { working } from './titleBar';
 import { refreshTray } from './tray';
@@ -178,10 +178,12 @@ async function sendDraft(n: string, text: string, quote = false, allow = false) 
     const variant = d.variants?.find(v => flat(v) === flat(text));
     if (variant) text = variant;
     const fromAi = !!variant || (text === d.text && !!d.text && d.kind !== 'nudge' && !d.kept);
-    await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, fromAi ? withLabel(text) : text, d.kind === 'improve' ? { replace: d.last } : { quote }));
+    const out = fromAi ? withLabel(text) : text;
+    if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
+    else await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));
     d.status = 'sent';
     if (d.ask) d.ask.sent = Date.now(); // an agent's question: its answers count from now (asks.ts)
-    if (allow && d.from === 'ai' && d.direct && d.project && !d.ask) {
+    if (allow && d.from === 'ai' && d.direct && d.project && !d.ask && !d.post) {
       state.autoSend = allowAgent(state.autoSend, { chatId: d.chatId, title: d.title, project: d.project }, Date.now());
       saveState();
       log(`auto-send: ${d.project} may write into a one-on-one by itself today`);
@@ -280,7 +282,7 @@ handle('draft:continue', (_e, n: string, talk: unknown) => {
   const d = state.drafts[String(n)], { q, a } = (talk ?? {}) as { q?: unknown; a?: unknown };
   if (d) showSummary(d.chatId, undefined, { period: 'q', history: [{ q: String(q ?? '').slice(0, 2000), a: String(a ?? '').slice(0, 2000) }] }, d.title);
 });
-handle('draft:open', (_e, n: string) => state.drafts[n] && openInTeams(state.drafts[n].chatId));
+handle('draft:open', (_e, n: string) => { const d = state.drafts[n]; if (d) void (d.post ? openPostInTeams(d.chatId, d.post) : openInTeams(d.chatId)); });
 handle('draft:snooze', (_e, n: string, minutes: number) => snooze(String(n), [30, 60, 180, -1].includes(Number(minutes)) ? Number(minutes) : 60));
 handle('draft:reject',(_e, n: string) => { const d = state.drafts[n]; if (d?.status === 'pending') { d.status = 'rejected'; delete d.context; delete d.msgs; } draftsChanged(); });
 

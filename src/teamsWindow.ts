@@ -161,6 +161,8 @@ export const openInTeams = (chatId: string, m?: Msg) => {
   showTeams();
 };
 export const openActivity = (id: string) => { opening = () => teams.openActivity(id); showTeams(); };
+// a channel post's thread (a card for a post's thread: channelPost.ts)
+export const openPostInTeams = (conv: string, mid: string) => { opening = () => teams.openPost(conv, mid); showTeams(); };
 async function messageIn(chatId: string, text: string) {
   const heads = [text, text.replace(/^[^:\n]{1,80}: /, '')].map(x => teams.plain(x.replace(/…$/, ''))).filter(Boolean);
   if (!heads.length) return undefined;

@@ -2,6 +2,9 @@
 // their own commands, or taken out of them; nobody edits a config by hand. Claude Code at user scope covers its terminal and
 // its VS Code extension; vscode is Copilot in VS Code, which has a command to add a server and none to remove one: Soroka
 // takes its own entry out of VS Code's mcp.json (withoutSoroka). Node only: it loads in vitest; accessRun.ts runs the commands.
+import { t } from './i18n';
+import { postKey } from './channelPost';
+
 export type AccessAgent = 'claude' | 'codex' | 'gemini' | 'vscode';
 export const ACCESS_AGENTS: AccessAgent[] = ['claude', 'codex', 'gemini', 'vscode'];
 
@@ -54,8 +57,11 @@ export async function applyAccess(on: boolean, { found, launch, run }: { found: 
 // Whether the hand-off to this agent («↗», agents.ts) says how to use draft_reply: only with the switch on and the agent's
 // program found and not failed — null is one added before this run of the app.
 const PROGRAM: Record<string, AccessAgent> = { 'claude-terminal': 'claude', 'claude-vscode': 'claude', codex: 'codex', gemini: 'gemini' };
-// chat: a chat was handed over; a channel's post or card is none, and draft_reply finds chats only
+// chat: a chat or a channel post was handed over; a channel's card (from Teams' toast) is neither: no way back for a reply
 export const tellsAgent = (agentId: string, on: boolean, results: Record<string, string | null>, chat: boolean) => {
   const p = PROGRAM[agentId];
   return chat && on && !!p && p in results && !results[p];
 };
+// How the reply comes back: into the chat (chat.md names it), or into a channel post's thread by the post's key, which
+// Soroka makes from Teams' ids: no colleague's words in it (channelPost.ts, 2026-12-17)
+export const replyBack = (post?: { conv: string; mid: string }) => (post ? t('agent.mcpPost', { key: postKey(post.conv, post.mid) }) : t('agent.mcp'));

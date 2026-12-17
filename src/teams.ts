@@ -502,6 +502,17 @@ export async function openAt(c: ChatRef, mid?: string) {
   if (mid) await backTo({ id: c.id, spot: { mid, at: 40 } }, () => false);
   else await openChat(c);
 }
+// A channel post's thread, opened as Teams' own search and notifications open one (entityCommanding.channel.channelMessagesById
+// with the post as replyChainId, Teams' code 2026-12-15): the channel, the post's replies in their own view. false: no command.
+export const openPost = (conv: string, mid: string): Promise<boolean> => run(({ conv, mid }) => {
+  const el = document.querySelector('[data-tid="app-bar-wrapper"]') as any, key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+  let ec: any;
+  for (let f = key ? el[key] : null; f && !ec; f = f.return) ec = f.memoizedProps?.value?.entityCommanding;
+  if (typeof ec?.channel?.channelMessagesById !== 'function') return false;
+  const entityCommand = { stateTransition: 'new', visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
+  void Promise.resolve(ec.channel.channelMessagesById(conv, { replyChainId: mid, entityCommand })).catch(() => {});
+  return true;
+}, { conv, mid }).catch(() => false);
 // The chat in the user's sight and where in it: the message at the top of the view and how far down it sat (no spot at the
 // newest messages, where Teams opens a chat itself). None under Soroka's "select a chat" (teamsUi.pickHint).
 export type LeftOff = { id: string; spot?: { mid: string; at: number } };

@@ -29,6 +29,16 @@ return {
     check('ask: an agent\'s question shows the whole question, Send, Reject, the chat and later — no ✨, 😊, quote, variants, quick replies, ↗',
       gone.every(v => !v) && left.every(Boolean) && text.endsWith('в цей спринт.') && whole, JSON.stringify({ gone, left, text, whole }));
   },
+  async post() { // an agent's reply into a channel post's thread: no quote, 😊, ✨, variants, quick replies, ↗ — the post opens, Send, Reject
+    const post = { kind: 'request', from: 'ai', project: 'soroka', post: '1766000000000', last: '', text: 'Це очікувана поведінка', variants: ['а'] };
+    await load(undefined, { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, ...post } : d)) });
+    const part = sel => visible(`${card('1')}.querySelector(${JSON.stringify(sel)})`);
+    const gone = [await part('.suggest'), await part('.react'), await part('.quote'), await part('.variants button'), await part('.quick button'),
+      await visible(button('1', T('summary.handoff'))), await visible(button('1', T('drafts.allow')))];
+    const left = [await visible(button('1', T('drafts.send'))), await visible(button('1', T('drafts.reject'))), await visible(button('1', T('act.openChat')))];
+    check('post: a reply into a post\'s thread shows Send, Reject and the post — no quote, 😊, ✨, variants, quick replies, ↗, leave',
+      gone.every(v => !v) && left.every(Boolean), JSON.stringify({ gone, left }));
+  },
   async allow() { // an agent's card in a one-on-one: «Send and allow until the end of the day»; none on a group's or the user's own
     const agent = { kind: 'request', from: 'ai', project: 'soroka', text: 'Так, о 15:00' };
     const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...agent, direct: true } : d.n === '2' ? { ...d, ...agent, direct: false } : d));

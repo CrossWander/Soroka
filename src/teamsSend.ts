@@ -1,5 +1,5 @@
 // What writes into the chats in Teams' page: typing (with Teams' own emoji), the compose box, reactions, sending, GIFs.
-import { run, cdp, click, press, CTRL, SHIFT, waitFor, exists, openChat, openAt, isOpen, lastMessages, selfChat, plain, fail, sleep, BOX, type ChatRef } from './teams';
+import { run, cdp, click, press, CTRL, SHIFT, waitFor, exists, openChat, openAt, openPost, isOpen, lastMessages, selfChat, plain, fail, sleep, BOX, type ChatRef } from './teams';
 
 const insertText = (text: string) => cdp('Input.insertText', { text });
 const typeChar = async (ch: string) => {
@@ -114,12 +114,7 @@ export async function react(c: ChatRef, emoticon: string, tab: number) {
 // or an older chat is not among them (an agent's note, 2026-12-13); without Teams' inner API, the list as before.
 export async function send(c: ChatRef, text: string, { replace, quote }: { replace?: string; quote?: boolean } = {}) {
   if (!(await isOpen(c))) await openAt(c);
-  await click(BOX);
-  const had = plain(await boxText());
-  // which check stops it goes to the log (never the text): a picture or a file would go along
-  const taken = had !== plain(replace ?? '') ? (replace ? 'the text in the compose box has changed' : 'the compose box has your unsent text')
-    : !replace && await boxQuote() ? 'the compose box has a quote' : await boxHasFiles(!!replace) ? 'the compose box has a picture or a file' : '';
-  if (taken) throw Object.assign(fail(409, `${taken}, not sent`), { boxTaken: !replace });
+  await boxFree(replace);
   if (!replace) return typeAndSend(c, text, quote);
   await clearBox();
   try { return await typeAndSend(c, text, quote); } catch (e) {
@@ -128,13 +123,34 @@ export async function send(c: ChatRef, text: string, { replace, quote }: { repla
     throw e;
   }
 }
+// The compose box in sight clicked and checked: the user's unsent text (or, with `replace`, a text other than it), a quote or a
+// file there stops it. Which check stops it goes to the log (never the text): a picture or a file would go along.
+async function boxFree(replace?: string) {
+  await click(BOX);
+  const had = plain(await boxText());
+  const taken = had !== plain(replace ?? '') ? (replace ? 'the text in the compose box has changed' : 'the compose box has your unsent text')
+    : !replace && await boxQuote() ? 'the compose box has a quote' : await boxHasFiles(!!replace) ? 'the compose box has a picture or a file' : '';
+  if (taken) throw Object.assign(fail(409, `${taken}, not sent`), { boxTaken: !replace });
+}
+// A reply into a channel post's thread (a card for a post, «Взяв у роботу»: channelPost.ts): the thread opened by Teams' own
+// command, its reply box checked as a chat's, typed and sent while the post is still the one in sight; its view closed after.
+export async function replyInThread(p: { conv: string; mid: string; title: string }, text: string) {
+  if (!(await openPost(p.conv, p.mid))) throw fail(502, 'Teams did not open the post, not sent');
+  const here = () => run(mid => !!document.querySelector(`[data-mid="${mid}"]`), p.mid).catch(() => false);
+  if (!(await waitFor(([mid, box]) => !!document.querySelector(`[data-mid="${mid}"]`) && !!document.querySelector(box), [p.mid, BOX], 10_000)))
+    throw fail(502, 'no reply box in the post\'s thread, not sent');
+  await boxFree();
+  try { return await typeAndSend({ id: p.conv, title: p.title }, text, false, here); } finally {
+    await run(() => (document.querySelector('[data-tid="close-l2-view-button"]') as HTMLElement | null)?.click()).catch(() => {});
+  }
+}
 // the user's text as "Improve my text" read it, typed back plain, line by line (a new line is Shift+Enter, never Enter)
 async function putBack(text: string) {
   if (!(await clearBox())) return; // the focus elsewhere (a dialog of Teams): the keys would land there
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) { if (i) await press('Enter', SHIFT); if (lines[i]) await insertText(lines[i]); }
 }
-async function typeAndSend(c: ChatRef, text: string, quote?: boolean) {
+async function typeAndSend(c: ChatRef, text: string, quote?: boolean, here = () => isOpen(c)) {
   if (quote) {
     const m = await theirLast();
     if (!m) throw fail(404, 'no message from the other side to quote, not sent');
@@ -155,7 +171,7 @@ async function typeAndSend(c: ChatRef, text: string, quote?: boolean) {
     await clearBox();
     throw fail(500, 'the compose box does not hold the text as typed, not sent');
   }
-  if (!(await isOpen(c))) throw fail(409, 'chat switched before send, not sent');
+  if (!(await here())) throw fail(409, 'chat switched before send, not sent');
   if (!(await ensureBoxFocus())) { await clearBox(); throw fail(500, 'compose box lost the focus, not sent'); } // not left there as "the user's"
   await press('Enter');
   // Teams empties the box as the message goes: then it went, however long the chat takes to show it. Still there: Teams did not

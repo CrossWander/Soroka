@@ -8,7 +8,7 @@ import * as store from './store';
 import * as claude from './claude';
 import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, renderChat, writeHandoff, type ChatLine, type Talk } from './handoff';
 import * as agents from './agents';
-import { applyAccess, tellsAgent } from './agentAccess';
+import { applyAccess, replyBack, tellsAgent } from './agentAccess';
 import { accessFound, runAccess } from './accessRun';
 import { t } from './i18n';
 import * as i18n from './i18n';
@@ -16,6 +16,8 @@ import { log, errorText, handle, logged, state, saveState, serial, settings, typ
 import { skippedAuthor, notToAi, forAi } from './filters';
 import { toast, toastDraft, keepCard } from './toast';
 import * as teamsUi from './teamsUi';
+import * as teamsSend from './teamsSend';
+import { claim } from './channelPost';
 import { when } from './aiuse';
 import { askFrom, range } from './summary';
 import { teamsWin, inChat, readHistory } from './teamsWindow';
@@ -139,8 +141,9 @@ export async function toAgent(src: AgentSource): Promise<string> {
     // with «Доступ агентів» on, an agent that has Soroka's MCP server is told how the reply comes back into the chat; no title
     // here: the chat's members set it, so it stays inside chat.md's fence (handoff.ts), not among the user's own words
     // Claude in a terminal starts in plan mode (agents.ts), which bars a card: the agent says how to leave it
-    const back = !tellsAgent(agent.id, !!settings.agentAccess, accessState(), 'chatId' in src) ? ''
-      : ` ${t('agent.mcp')}${agent.id === 'claude-terminal' ? ` ${t('agent.mcpPlan')}` : ''}`;
+    // a channel post's reply goes back into its thread by the post's key (channelPost.ts)
+    const back = !tellsAgent(agent.id, !!settings.agentAccess, accessState(), 'chatId' in src || 'post' in src) ? ''
+      : ` ${replyBack('post' in src ? src.post : undefined)}${agent.id === 'claude-terminal' ? ` ${t('agent.mcpPlan')}` : ''}`;
     const template = t(h.question ? 'agent.promptAsk' : 'agent.prompt', { file: '{file}', question: '{question}' }) + back;
     await agents.launch(agent.id, h.dir, agentPrompt(template, h.file, h.question), h.pictures);
   } catch (e) { fs.rmSync(h.folder, { recursive: true, force: true }); throw e; }
@@ -158,6 +161,14 @@ export async function postToAgent(ref: teamsUi.PostRef) {
   try {
     if (!title) throw new Error(t('err.postNoData')); // «Не в ШІ» goes by the name: without one nothing goes
     toast({ title: t('card.agentDone', { name: await toAgent({ title, post: ref }) }), message: title });
+    // «Взяв у роботу» in its thread, unless someone took it (channelPost.ts): the thread as the hand-off just left it in
+    // Teams' local data, nothing opened again; the mark goes without the 🤖 label — the user's own press sent it
+    const mark = await claim(() => store.postThread(ref.conv, ref.mid, ref.total, async () => async () => {}),
+      () => inChat(undefined, () => teamsSend.replyInThread({ conv: ref.conv, mid: ref.mid, title }, t('post.taken')))).catch(e => {
+      toast({ title, message: `${t('post.takenFailed')}: ${errorText(e)}`, tone: 'error' });
+      return `failed: ${errorText(e)}`;
+    });
+    log(`post: the «taken» mark ${mark}`);
   } catch (e) { toast({ title: title || 'Teams', message: errorText(e), tone: 'error' }); }
   finally { posting.delete(ref.mid); }
 }
