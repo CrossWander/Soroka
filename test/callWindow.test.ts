@@ -83,7 +83,8 @@ vi.mock('../src/linkHandler', () => ({ linkReady() {} }));
 vi.mock('../src/callMotion', () => ({ noTransitions() {}, playMotion: async () => {}, fadeOut: async () => {}, toRect: (b: unknown) => b }));
 vi.mock('../src/tray', () => ({ trayBounds: () => null, refreshTray() {} }));
 vi.mock('../src/main', () => ({ quitting: false }));
-vi.mock('../src/titleBar', () => ({ pushStrip() {} })); // the call's pill (titleBar.ts callOn)
+const strips = vi.hoisted(() => ({ n: 0 })); // the title bar told of the call's pill (titleBar.ts callOn)
+vi.mock('../src/titleBar', () => ({ pushStrip() { strips.n++; } }));
 
 vi.useFakeTimers();
 const calls = await import('../src/calls');
@@ -104,6 +105,23 @@ afterEach(async () => {
   h.handlers['ring:dismiss']();
   callWindow()?.close();
   await vi.advanceTimersByTimeAsync(2_000);
+});
+
+// 2026-12-18, live: the pill said «Дзвінок триває» 10 s after the user hung up, while the call's end was looked at again
+test('the call\'s pill goes with its call screen, and comes back with it, its time from the join', async () => {
+  await openCall();
+  const joined = calls.callOn();
+  strips.n = 0;
+  calls.onCall('');
+  expect([calls.callOn(), strips.n]).toEqual([0, 1]);
+  await vi.advanceTimersByTimeAsync(1_000);
+  calls.onCall('hangup-button');
+  expect([calls.callOn(), strips.n]).toEqual([joined, 2]);
+  calls.onCall(''); // hung up, its window closed before the look: the next call's pill shows from its start
+  callWindow().close();
+  await vi.advanceTimersByTimeAsync(100);
+  await openCall();
+  expect(calls.callOn()).toBeGreaterThan(joined);
 });
 
 // A call over a minute old, its call screen gone: looked at again 3 s on. The user's Leave closed its window at once, and the

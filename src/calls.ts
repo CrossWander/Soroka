@@ -152,7 +152,11 @@ export function onCall(on: string) { // either page may report: the main one a c
   // second call window and closed the one with the call (2026-12-08)
   if (on && !callWin) void teamsCalls.inCall().catch(() => false)
     .then(main => (main ? (callWin ? undefined : popOutCall(on)) : log(`call: ${on} not in the chats window's page: left`))).catch(e => log('call:', errorText(e)));
-  else if (on) { log(`call trace: Teams' call screen there (${on})`); if (!callJoined && !on.startsWith('prejoin-')) { callJoined = Date.now(); pushStrip(); } }
+  else if (on) {
+    log(`call trace: Teams' call screen there (${on})`);
+    if (!callJoined && !on.startsWith('prejoin-')) callJoined = Date.now();
+    screenGone = false; pushStrip();
+  }
   // looked at again 10 s on in a call's first minute: between the join screen and the call itself neither may be in the page
   // for a moment, and Teams took its call screen out of the page for 3.6 s right after a call was taken (2026-12-08: the
   // window closed, the call with it). Later 3 s on, and at once when Teams has gone to the chat, as after every call's end:
@@ -161,13 +165,14 @@ export function onCall(on: string) { // either page may report: the main one a c
   else if (!on && callWin) {
     const late = Date.now() - callSince > 60_000, page = callPage, win = callWin;
     log(`call trace: Teams' call screen gone, looked at again ${late ? 3 : 10} s on`);
+    screenGone = true; pushStrip(); // the pill goes at once (2026-12-18: «Дзвінок триває» 10 s after the user hung up)
     clearTimeout(endTimer); endTimer = setTimeout(endIfOver, late ? 3_000 : 10_000); // one look at a time
     if (late && page && settledNow()) void teamsCalls.afterCall(page).then(chat => {
       if (chat && callWin === win && !joining()) { log('call: over, Teams went to the chat'); endCall(); }
     }, () => {});
   }
 }
-let endTimer: NodeJS.Timeout | undefined;
+let endTimer: NodeJS.Timeout | undefined, screenGone = false;
 // A ring taken on the card during this call (a meeting joined): Teams goes to the meeting's chat in the call's page, its join
 // screen ~10 s on — not the call's end for 30 s (2026-12-14: the window closed, the join with it)
 const joining = () => took.at > callSince && Date.now() - took.at < 30_000;
@@ -238,7 +243,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   log(`call: to its own window (${what})`);
   if (ring && !ring.live) closeRing(); // a meeting card, Teams' toast gone: its call came, or its Join would miss (onRing)
   const since = callSince = Date.now();
-  callJoined = what.startsWith('prejoin-') ? 0 : since;
+  callJoined = what.startsWith('prejoin-') ? 0 : since; screenGone = false;
   othersOff = false; shareHidden = false;
   // The call window's steps and where its page is, in the log with the ms since the call came, no texts: what happened is
   // read from the log alone (the user's ask, 2026-12-15)
@@ -543,7 +548,7 @@ let callSince = 0;
 export const callStart = () => callJoined || callSince;
 // The call's pill in the title bar (titleBar.ts; 2026-12-18, «светить всегда если действительно в другом окне тимса идет звонок»):
 // the user's join of the call going on in its own window, 0 without one or before its join; a click on it shows that window
-export const callOn = () => (callWin ? callJoined : 0);
+export const callOn = () => (callWin && !screenGone ? callJoined : 0);
 export const showCall = () => { if (callWin && !callWin.isDestroyed()) { callWin.restore(); callWin.focus(); } };
 let miniTucked: '' | Side = '', miniBefore: Rect | null = null, miniLook: (() => void) | null = null;
 // the view's card where it stands, for Soroka's cards (toast.ts): they stand above it while it is in their way
