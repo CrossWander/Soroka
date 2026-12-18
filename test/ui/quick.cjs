@@ -126,8 +126,10 @@ return {
     // no max-width anywhere: the width is the widest text that wraps, never a bubble of pictures (2026-12-18 log: «wrap at 768»)
     const none = (await js(`(() => { document.open(); document.write(${JSON.stringify(TEAMS.replace('max-width: 298px; ', ''))}); document.close(); return ${READ}; })()`))?.vars ?? {};
     check('Teams\' bubbles: theirs and the user\'s colour where painted, the padding as the text sits, the corners, the width text wraps at inside them, not a picture\'s; said for the log',
-      Object.entries(want).every(([k, x]) => v[k] === x) && none['--bub-max'] === undefined && /rgb\(43, 43, 64\).*4 messages/.test(got?.bubbles ?? ''),
-      JSON.stringify({ v, none: none['--bub-max'], bubbles: got?.bubbles }));
+      Object.entries(want).every(([k, x]) => v[k] === x) && none['--bub-max'] === undefined && /rgb\(43, 43, 64\).*4 messages/.test(got?.bubbles ?? '')
+      // for the log: each box from a text up to its message, its width and max-width, and where the width came from (2026-12-18: «wrap at 768»)
+      && /^theirs div#content max 298px 298 < div\.fui-ChatMessage__body 330 < div\.fui-ChatMessage\[chat-pane-message\] \d+; mine .*; wrap from max-width div#content/.test(got?.widths ?? ''),
+      JSON.stringify({ v, none: none['--bub-max'], bubbles: got?.bubbles, widths: got?.widths }));
   },
   async bubbles() { // 2026-12-18, recorded: Teams' bubbles have 6 px corners and wrap at their width; a quote is a framed box as
     // wide as its lines, its author dim and small, its words bold

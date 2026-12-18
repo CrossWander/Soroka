@@ -51,7 +51,7 @@ const READ = `(() => {
       const px = w.endsWith('%') ? x.parentElement.clientWidth * parseFloat(w) / 100 : parseFloat(w);
       max = x !== el && el.contains(x) ? px + b.width - r.width : px - (b.left - r.left);
     }
-    return { how, el, text, bg: s.backgroundColor, radius: s.borderTopLeftRadius, width: b.width, max, pics: !!text.querySelector('img'), wraps: new Set(ls.map(q => Math.round(q.top))).size > 1,
+    return { how, m, el, text, bg: s.backgroundColor, radius: s.borderTopLeftRadius, width: b.width, max, pics: !!text.querySelector('img'), wraps: new Set(ls.map(q => Math.round(q.top))).size > 1,
       kids: text.querySelectorAll('*').length, pad: [t.top + in_('Top') - b.top, t.left + in_('Left') - b.left, b.bottom - t.bottom + in_('Bottom')].map(n => Math.max(0, Math.round(n))) };
   };
   const plainest = list => list.filter(Boolean).sort((a, b) => a.kids - b.kids)[0];
@@ -70,6 +70,19 @@ const READ = `(() => {
   const said = b => (b ? b.how + ' ' + b.el.tagName.toLowerCase() + [...b.el.classList].filter(c => c.startsWith('fui-')).map(c => '.' + c).join('') + ' ' + b.bg
     + ', padding ' + b.pad.join('/') + ', corners ' + b.radius + (b.max ? ', max-width ' + Math.round(b.max) : '') : 'none');
   const bubbles = 'theirs ' + said(theirs) + '; mine ' + said(mine) + '; wrap at ' + (widest >= 120 ? Math.round(widest) : 'not found') + '; ' + msgs.length + ' messages';
+  // for the log (2026-12-18: «wrap at 768» was Teams' bubble of pictures): from a text up to its message each box, its width and
+  // its max-width where it has one, a box inside the text with one first; where the width bubbles wrap at came from. No text in it.
+  const named = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id.split('-')[0] : '') + [...e.classList].filter(c => c.startsWith('fui-')).map(c => '.' + c).join('')
+    + (e.dataset.tid ? '[' + e.dataset.tid + ']' : '');
+  const chain = b => {
+    if (!b) return 'none';
+    const out = [], inner = [...b.text.querySelectorAll('*')].find(x => css(x).maxWidth !== 'none');
+    if (inner) out.push('inside ' + named(inner) + ' max ' + css(inner).maxWidth);
+    for (let x = b.text; x && b.m.contains(x); x = x.parentElement) out.push(named(x) + (css(x).maxWidth !== 'none' ? ' max ' + css(x).maxWidth : '') + ' ' + Math.round(x.getBoundingClientRect().width));
+    return out.join(' < ');
+  };
+  const from = all.find(b => b.max > 0), widths = 'theirs ' + chain(theirs) + '; mine ' + chain(mine) + '; wrap from '
+    + (from ? 'max-width ' + chain(from) : wrapped.length ? 'widest wrapped text ' + chain([...wrapped].sort((a, b) => b.width - a.width)[0]) : 'none');
   const author = css(document.querySelector('[data-tid="message-author-name"]'));
   if (author) { put('--label-size', author.fontSize); put('--label-fg', author.color); }
   // the chat list: a title of a row not open, and the open row's background
@@ -90,12 +103,12 @@ const READ = `(() => {
   // the list's pane: the outermost box of the tree that starts at the rail's edge
   let pane = tree; while (pane?.parentElement && Math.round(pane.parentElement.getBoundingClientRect().left) >= Math.round(r?.right ?? 0) && pane.parentElement.getBoundingClientRect().width < innerWidth / 2) pane = pane.parentElement;
   return r && h && r.width ? { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(Math.max(r.top, h.bottom)), bottom: Math.round(r.bottom),
-    list: pane ? Math.round(pane.getBoundingClientRect().width) : 0, vars: v, head, bubbles } : null;
+    list: pane ? Math.round(pane.getBoundingClientRect().width) : 0, vars: v, head, bubbles, widths } : null;
 })()`;
 export async function keepLook() {
   try {
     type Head = Omit<QuickHead, 'pic'> & { left: number; top: number };
-    const m = await teamsPage.executeJavaScript(READ) as { left: number; right: number; top: number; bottom: number; list: number; vars: Record<string, string>; head?: Head | null; bubbles?: string } | null;
+    const m = await teamsPage.executeJavaScript(READ) as { left: number; right: number; top: number; bottom: number; list: number; vars: Record<string, string>; head?: Head | null; bubbles?: string; widths?: string } | null;
     if (!m) return log('quick view: no rail in Teams to take its look from');
     // stayHidden: the page is not shown for it (a page shown reads its open chat)
     const shot = await teamsPage.capturePage({ x: m.left, y: m.top, width: m.right - m.left, height: m.bottom - m.top }, { stayHidden: true });
@@ -108,6 +121,7 @@ export async function keepLook() {
     look = { rail: shot.isEmpty() ? look?.rail ?? '' : shot.toDataURL(), width: m.right - m.left, list: list || look?.list || 0, vars: { ...look?.vars, ...m.vars }, ...(head ? { head } : {}) };
     log(`quick view: Teams' look kept: rail ${shot.isEmpty() ? 'not drawn' : `${look.width} px`}, list ${list || 'not measured'}, ${Object.keys(m.vars).length} styles, header ${hs && !hs.isEmpty() ? 'taken' : 'not taken'}`);
     if (m.bubbles) log(`quick view: Teams' bubbles: ${m.bubbles}`);
+    if (m.widths) log(`quick view: Teams' bubble widths: ${m.widths}`);
   } catch (e) { log('quick view: Teams\' look:', errorText(e)); }
 }
 
