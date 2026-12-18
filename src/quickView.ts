@@ -28,10 +28,9 @@ const READ = `(() => {
   // the bubbles, another's and the user's (Fluent's ChatMyMessage), read where they are painted (2026-12-18, recorded: read off
   // the text's own boxes they came with no padding or corners, the user's in the chat's colour): the box in a colour not the
   // chat's under a point just left of the text's first line, else the outermost such round the text. From the plainest one (a
-  // quote would be its first line): the padding as the text sits in it, its corners, the text's font; the width bubbles wrap
-  // at: a max-width up from a text (on the text inside one: the bubble's padding on top), else the widest text that wraps,
-  // never a bubble of pictures (live log 2026-12-18: «wrap at 768», pictures' rects read as lines). bubbles: what was found,
-  // for the log, no text in it.
+  // quote would be its first line): the padding as the text sits in it, its corners, the text's font; from any, the width
+  // each side's bubbles wrap at: a max-width up from a text (on the text inside one: the bubble's padding on top). bubbles:
+  // what was found, for the log, no text in it.
   const chatBg = v['--chat'] ?? '', msgs = [...document.querySelectorAll('[data-tid="chat-pane-message"][data-mid]')];
   const bubble = m => {
     const text = m.querySelector('[id^="content-"]'), rg = document.createRange();
@@ -44,14 +43,19 @@ const READ = `(() => {
     if (!el) return null;
     // the text's content box: its lines (Chromium sets a line's rect at the line's top, not amid its leading)
     const b = el.getBoundingClientRect(), s = css(el), t = text.getBoundingClientRect(), ts = css(text), in_ = n => (parseFloat(ts['padding' + n]) || 0) + (parseFloat(ts['border' + n + 'Width']) || 0);
-    let max = 0;
+    // its max-width: px, % or Teams' own calc(100% - 140px) (live log 2026-12-18) of the box it sits in, as a border box; pct: the
+    // % in it, the part that grows with the page
+    let max = 0, pct = 0;
     for (let x = text; x && m.contains(x) && !max; x = x.parentElement) {
-      const w = css(x).maxWidth, r = x.getBoundingClientRect();
-      if (w === 'none') continue;
-      const px = w.endsWith('%') ? x.parentElement.clientWidth * parseFloat(w) / 100 : parseFloat(w);
+      const xs = css(x), k = xs.maxWidth.match(/^(?:calc\\()?(?:([\\d.]+)%)?\\s*([+-])?\\s*(?:([\\d.]+)px)?\\)?$/), r = x.getBoundingClientRect();
+      if (!k || !(k[1] || k[3])) continue;
+      const p = x.parentElement, ps = css(p), sum = (s, a, b) => (parseFloat(s[a]) || 0) + (parseFloat(s[b]) || 0);
+      const px = (k[1] ? (p.clientWidth - sum(ps, 'paddingLeft', 'paddingRight')) * k[1] / 100 : 0) + (k[3] ? (k[2] === '-' ? -k[3] : +k[3]) : 0)
+        + (xs.boxSizing === 'border-box' ? 0 : sum(xs, 'paddingLeft', 'paddingRight') + sum(xs, 'borderLeftWidth', 'borderRightWidth'));
       max = x !== el && el.contains(x) ? px + b.width - r.width : px - (b.left - r.left);
+      pct = +(k[1] ?? 0);
     }
-    return { how, m, el, text, bg: s.backgroundColor, radius: s.borderTopLeftRadius, width: b.width, max, pics: !!text.querySelector('img'), wraps: new Set(ls.map(q => Math.round(q.top))).size > 1,
+    return { how, m, el, text, bg: s.backgroundColor, radius: s.borderTopLeftRadius, max, pct, mine: m.className.includes('ChatMyMessage'),
       kids: text.querySelectorAll('*').length, pad: [t.top + in_('Top') - b.top, t.left + in_('Left') - b.left, b.bottom - t.bottom + in_('Bottom')].map(n => Math.max(0, Math.round(n))) };
   };
   const plainest = list => list.filter(Boolean).sort((a, b) => a.kids - b.kids)[0];
@@ -65,13 +69,17 @@ const READ = `(() => {
     if (bub.pad[1] > 0) put('--bub-pad', bub.pad.join('px ') + 'px');
     if (parseFloat(bub.radius) > 0) put('--bub-radius', bub.radius);
   }
-  const wrapped = all.filter(b => b.wraps && !b.pics), widest = all.find(b => b.max > 0)?.max || (wrapped.length ? Math.max(...wrapped.map(b => b.width)) : 0);
-  if (widest >= 120) put('--bub-max', Math.round(widest) + 'px');
+  // the width each side's bubbles wrap at, by the first with a max-width: a % of it as much of the view's width, so it is as wide off
+  // the page as Teams' at any width; none found, the view's own (2026-12-18 log: «wrap at 768» was the widest text that wrapped)
+  const capped = mine => all.find(b => b.mine === mine && b.max >= 120);
+  const cap = b => (!b ? '' : b.pct ? 'calc(' + b.pct + 'vw - ' + Math.round(b.pct / 100 * innerWidth - b.max) + 'px)' : Math.round(b.max) + 'px');
+  const capT = cap(capped(false)), capM = cap(capped(true));
+  put('--bub-max', capT || capM); put('--mine-max', capM || capT);
   const said = b => (b ? b.how + ' ' + b.el.tagName.toLowerCase() + [...b.el.classList].filter(c => c.startsWith('fui-')).map(c => '.' + c).join('') + ' ' + b.bg
     + ', padding ' + b.pad.join('/') + ', corners ' + b.radius + (b.max ? ', max-width ' + Math.round(b.max) : '') : 'none');
-  const bubbles = 'theirs ' + said(theirs) + '; mine ' + said(mine) + '; wrap at ' + (widest >= 120 ? Math.round(widest) : 'not found') + '; ' + msgs.length + ' messages';
-  // for the log (2026-12-18: «wrap at 768» was Teams' bubble of pictures): from a text up to its message each box, its width and
-  // its max-width where it has one, a box inside the text with one first; where the width bubbles wrap at came from. No text in it.
+  const bubbles = 'theirs ' + said(theirs) + '; mine ' + said(mine) + '; wrap theirs ' + (capT || 'not found') + ', mine ' + (capM || 'not found') + '; ' + msgs.length + ' messages';
+  // for the log (2026-12-18: «wrap at 768»): from a text up to its message each box, its width and its max-width where it has one,
+  // a box inside the text with one first; of the bubble each side's width came from, else its plainest. No text in it.
   const named = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id.split('-')[0] : '') + [...e.classList].filter(c => c.startsWith('fui-')).map(c => '.' + c).join('')
     + (e.dataset.tid ? '[' + e.dataset.tid + ']' : '');
   const chain = b => {
@@ -81,8 +89,7 @@ const READ = `(() => {
     for (let x = b.text; x && b.m.contains(x); x = x.parentElement) out.push(named(x) + (css(x).maxWidth !== 'none' ? ' max ' + css(x).maxWidth : '') + ' ' + Math.round(x.getBoundingClientRect().width));
     return out.join(' < ');
   };
-  const from = all.find(b => b.max > 0), widths = 'theirs ' + chain(theirs) + '; mine ' + chain(mine) + '; wrap from '
-    + (from ? 'max-width ' + chain(from) : wrapped.length ? 'widest wrapped text ' + chain([...wrapped].sort((a, b) => b.width - a.width)[0]) : 'none');
+  const widths = 'theirs ' + chain(capped(false) ?? theirs) + '; mine ' + chain(capped(true) ?? mine);
   const author = css(document.querySelector('[data-tid="message-author-name"]'));
   if (author) { put('--label-size', author.fontSize); put('--label-fg', author.color); }
   // the chat list: a title of a row not open, and the open row's background

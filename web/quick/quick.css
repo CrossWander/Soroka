@@ -52,21 +52,22 @@ body { margin: 0; overflow: hidden; color: var(--fg); font: 14px/20px var(--font
 .head .tab { position: relative; align-self: stretch; display: flex; align-items: center; flex: none; font-weight: 600; margin-left: -1px; }
 .head .tab::after { content: ''; position: absolute; left: 0; right: 0; bottom: 2px; height: 3px; border-radius: 2px; background: var(--tab); }
 /* at the bottom like Teams, scrollable to the top: margin-top:auto (flex-end puts what overflows out of reach) */
-.msgs { flex: 1; overflow-y: auto; padding: 16px 72px; display: flex; flex-direction: column; gap: 2px; }
+.msgs { flex: 1; overflow-y: auto; padding: 16px 72px; display: flex; flex-direction: column; gap: 2px; container-type: inline-size; }
 .msgs > * { flex: none; }
 .msgs > :first-child { margin-top: auto; }
 .day { display: flex; align-items: center; gap: 12px; margin: 16px 0 4px; color: var(--muted); font-size: 12px; }
 .day::before, .day::after { content: ''; flex: 1; border-top: 1px solid var(--list-line); }
-.m { position: relative; display: flex; flex-direction: column; align-items: flex-start; max-width: 80%; }
+.m { position: relative; display: flex; flex-direction: column; align-items: flex-start; }
 .m.first { margin-top: 14px; }
 .m.mine { align-self: flex-end; align-items: flex-end; }
 .m .av { position: absolute; left: -40px; top: 19px; }
 .who { font-size: var(--label-size, 12px); line-height: 16px; color: var(--label-fg, var(--muted)); margin-bottom: 3px; }
 .who span { margin-right: 8px; }
-.bub { background: var(--bub); padding: var(--bub-pad, 8px 16px); border-radius: var(--bub-radius, 6px); max-width: var(--bub-max, none); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+.bub { background: var(--bub); padding: var(--bub-pad, 8px 16px); border-radius: var(--bub-radius, 6px); max-width: var(--bub-max, 80cqw); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
   color: var(--msg-fg, var(--fg)); font-size: var(--msg-size, 14px); line-height: var(--msg-line, 20px); font-weight: var(--msg-weight, 400); }
 .img, .file { font-weight: 400; }
-.m.mine .bub { background: var(--mine); }
+/* the width each side wraps at by Teams' rules (quickView.ts READ: the user's calc(100% - 140px)), else 80% of the column */
+.m.mine .bub { background: var(--mine); max-width: var(--mine-max, 80cqw); }
 .q { position: relative; display: flex; flex-direction: column; width: fit-content; max-width: 100%; border: 1px solid var(--compose-line); border-radius: 4px;
   background: var(--quote); padding: 7px 12px 8px 16px; margin: 3px 0 5px; white-space: normal; }
 /* a quote as Teams frames it (recorded 2026-12-18): as wide as its lines, a bar inside its left edge, the author small and dim, the words bold */

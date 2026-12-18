@@ -19,6 +19,8 @@ const TEAMS = `<div class="fui-FluentProvider" style="font: 14px/20px 'Segoe UI'
       <div style="position: absolute; inset: 0; border-radius: 6px; background: #2b2b40"></div><div id="content-3" style="position: relative; background: #1f1f1f">моє</div></div></div>
     <div data-tid="chat-pane-message" data-mid="4" class="fui-ChatMyMessage"><div class="fui-ChatMyMessage__body" style="display: inline-block; padding: 8px 16px; border-radius: 6px; background: #2b2b40">
       <div id="content-4">варіант 2<img alt="" style="display: block; width: 700px; height: 40px"><img alt="" style="display: block; width: 700px; height: 40px"></div></div></div>
+    <div style="display: flex; justify-content: flex-end"><div id="message-5" data-tid="chat-pane-message" data-mid="5" class="fui-ChatMyMessage__body" style="max-width: calc(100% - 140px); padding: 7px 16px 9px; border-radius: 6px; background: #2b2b40">
+      <div id="content-5">${'Довга відповідь, що переноситься на кілька рядків. '.repeat(20)}</div></div></div>
   </div></div></div>`;
 
 run('dist/ui/quick/index.html', "!!document.querySelector('.row')", ({ T, sleep, js, load, shown, click, called, emit, check }) => {
@@ -121,25 +123,37 @@ return {
   },
   async teamsBubbles() { // Teams' bubbles read where they are painted: colour, padding as the text sits, corners, the width they wrap at
     await load();
-    const got = await js(`(() => { document.open(); document.write(${JSON.stringify(TEAMS)}); document.close(); return ${READ}; })()`);
-    const v = got?.vars ?? {}, want = { '--bub': 'rgb(41, 41, 41)', '--mine': 'rgb(43, 43, 64)', '--bub-pad': '8px 16px 8px', '--bub-radius': '6px', '--bub-max': '330px' };
-    // no max-width anywhere: the width is the widest text that wraps, never a bubble of pictures (2026-12-18 log: «wrap at 768»)
-    const none = (await js(`(() => { document.open(); document.write(${JSON.stringify(TEAMS.replace('max-width: 298px; ', ''))}); document.close(); return ${READ}; })()`))?.vars ?? {};
-    check('Teams\' bubbles: theirs and the user\'s colour where painted, the padding as the text sits, the corners, the width text wraps at inside them, not a picture\'s; said for the log',
-      Object.entries(want).every(([k, x]) => v[k] === x) && none['--bub-max'] === undefined && /rgb\(43, 43, 64\).*4 messages/.test(got?.bubbles ?? '')
-      // for the log: each box from a text up to its message, its width and max-width, and where the width came from (2026-12-18: «wrap at 768»)
-      && /^theirs div#content max 298px 298 < div\.fui-ChatMessage__body 330 < div\.fui-ChatMessage\[chat-pane-message\] \d+; mine .*; wrap from max-width div#content/.test(got?.widths ?? ''),
-      JSON.stringify({ v, none: none['--bub-max'], bubbles: got?.bubbles, widths: got?.widths }));
+    // off: how much narrower than Teams' page the user's long bubble is, at its max-width
+    const got = await js(`(() => { document.open(); document.write(${JSON.stringify(TEAMS)}); document.close(); const r = ${READ};
+      return r && { ...r, off: Math.round(innerWidth - document.getElementById('message-5').getBoundingClientRect().width) }; })()`);
+    const v = got?.vars ?? {}, want = { '--bub': 'rgb(41, 41, 41)', '--mine': 'rgb(43, 43, 64)', '--bub-pad': '8px 16px 8px', '--bub-radius': '6px', '--bub-max': '330px',
+      // Teams' own rule for the user's bubbles (live log 2026-12-18: calc(100% - 140px)): as wide off the page as Teams' at any width
+      '--mine-max': `calc(100vw - ${got?.off}px)` };
+    // no max-width anywhere: none, never the widest text that wraps (2026-12-18 log: «wrap at 768» was a bubble of 740 px of text)
+    const none = (await js(`(() => { document.open(); document.write(${JSON.stringify(TEAMS.replace('max-width: 298px; ', '').replace('max-width: calc(100% - 140px); ', ''))}); document.close(); return ${READ}; })()`))?.vars ?? {};
+    check('Teams\' bubbles: theirs and the user\'s colour where painted, the padding as the text sits, the corners, the width each wraps at by Teams\' rule; said for the log',
+      Object.entries(want).every(([k, x]) => v[k] === x) && got.off > 140 && none['--bub-max'] === undefined && none['--mine-max'] === undefined
+      && /rgb\(43, 43, 64\).*; wrap theirs 330px, mine calc\(100vw - \d+px\); 5 messages$/.test(got?.bubbles ?? '')
+      // for the log: each box from a text up to its message, its width and max-width, for the bubble each width came from
+      && /^theirs div#content max 298px 298 < div\.fui-ChatMessage__body 330 < div\.fui-ChatMessage\[chat-pane-message\] \d+; mine div#content \d+ < div#message\.fui-ChatMyMessage__body\[chat-pane-message\] max calc\(100% - 140px\) \d+$/.test(got?.widths ?? ''),
+      JSON.stringify({ v, off: got?.off, none, bubbles: got?.bubbles, widths: got?.widths }));
   },
   async bubbles() { // 2026-12-18, recorded: Teams' bubbles have 6 px corners and wrap at their width; a quote is a framed box as
     // wide as its lines, its author dim and small, its words bold
     const long = { id: 'l1', at: 3_700_000, author: 'Іван Петренко', mine: false, text: 'Довге повідомлення '.repeat(12), images: 0, files: [], reactions: [] };
-    await load(undefined, { quick: { look: { vars: { '--bub-max': '330px' } } }, quickMsgs: { c2: [...require('./fixture.json').quickMsgs.c2, long] } });
+    const longMine = { ...long, id: 'l2', at: 3_760_000, mine: true };
+    const msgs = { c2: [...require('./fixture.json').quickMsgs.c2, long, longMine] };
+    await load(undefined, { quick: { look: { vars: { '--bub-max': '330px', '--mine-max': 'calc(100vw - 700px)' } } }, quickMsgs: msgs });
     const got = await js(`(q => { const b = q('.m:not(.mine) .bub'), l = q('[data-mid="l1"] .bub'), qt = q('.q'), s = getComputedStyle(qt);
       return { radius: getComputedStyle(b).borderTopLeftRadius, wide: l.getBoundingClientRect().width, narrow: qt.getBoundingClientRect().width < qt.parentElement.getBoundingClientRect().width - 32 - 20,
+        mine: Math.round(innerWidth - q('[data-mid="l2"] .bub').getBoundingClientRect().width),
         frame: s.borderTopWidth + ' ' + s.borderTopLeftRadius, who: getComputedStyle(qt.querySelector('b')).fontSize, words: getComputedStyle(qt.querySelector('span')).fontWeight }; })(s => document.querySelector(s))`);
-    check('bubbles: Teams\' corners, a long one wraps at Teams\' width; a quote framed, as wide as its lines, its author small, its words bold',
-      got.radius === '6px' && got.wide <= 330 && got.wide > 300 && got.narrow && got.frame === '1px 4px' && got.who === '12px' && got.words === '600', JSON.stringify(got));
+    // none read off Teams: 80% of the messages' column (its padding 72 a side), as before
+    await load(undefined, { quickMsgs: msgs });
+    const plain = await js(`(q => ['l1', 'l2'].map(id => Math.round(100 * q('[data-mid="' + id + '"] .bub').getBoundingClientRect().width / (q('.msgs').clientWidth - 144))))(s => document.querySelector(s))`);
+    check('bubbles: Teams\' corners, a long one wraps at Teams\' width, the user\'s by its own rule; none read: at 80%; a quote framed, as wide as its lines, its author small, its words bold',
+      got.radius === '6px' && got.wide <= 330 && got.wide > 300 && got.mine === 700 && plain.every(p => p >= 79 && p <= 80)
+      && got.narrow && got.frame === '1px 4px' && got.who === '12px' && got.words === '600', JSON.stringify({ got, plain }));
   },
   async going() {
     await load();
