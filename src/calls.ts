@@ -371,11 +371,14 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   // The main window open before (reopen): it comes in place at once. Else the call window goes back into the tray icon, or
   // fades; minimized (the compact view's Leave), or with Windows' animations off, it just goes.
   let closing = false, closed = false;
+  // Teams' Leave is waited for either way: a page closed before Teams has left (its call screen goes ~1.2–1.5 s after the
+  // click) left the user in the meeting for the others, «Presenting» in Teams' status (2026-12-18)
   const leave = async () => {
-    const adopt = leaveCall(status === 'call').then(async back => {
-      trace(back ? 'the call gone from its page: the page comes back' : `the page closes (${status === 'call' ? 'its call still on 2 s after Leave' : 'a chats page loaded during the call'})`);
+    const own = status === 'call'; // no chats page loaded during the call: the page may come back as it
+    const adopt = leaveCall(true).then(async gone => {
+      trace(gone ? `the call gone from its page: ${own ? 'the page comes back' : 'the page closes (a chats page loaded during the call)'}` : 'the page closes (its call still on 2 s after Leave)');
       await whereNow().catch(() => {}); // where Teams went after the call
-      return back;
+      return gone && own;
     });
     if (reopen && !teamsWin.isVisible() && await adopt) return takeBack(true);
     const icon = trayBounds();

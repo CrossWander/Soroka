@@ -35,11 +35,11 @@ const h = vi.hoisted(() => {
     removeMenu() {} loadFile() {} setContentProtection() {} setOverlayIcon() {} setAlwaysOnTop() {} maximize() {}
   }
   // a Teams page: its call screen as `callUi` says, no sound
-  const page = () => ({ on() {}, off() {}, close() {}, isDestroyed: () => false, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
+  const page = () => ({ closed: false, on() {}, off() {}, close() { this.closed = true; }, isDestroyed: () => false, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
     executeJavaScript: (code: string) => (code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null)) });
   const makeView = () => ({ webContents: page(), setBounds() {}, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
   const h = { AREA, Win, makeView, view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[],
-    handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], more: [] as unknown[],
+    handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], waits: [] as boolean[], more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '' } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
   return h;
@@ -57,7 +57,7 @@ vi.mock('../src/teams', () => ({ TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft
 vi.mock('../src/teamsUi', () => ({ stopUi: async () => {} }));
 vi.mock('../src/teamsCalls', () => ({
   CALL_UI: 'call-ui', inCall: async () => true, afterCall: async () => h.afterCall, endLook: (ui: boolean, audible: boolean) => (ui ? 'on' : audible ? 'again' : 'over'),
-  callBack: async () => true, othersPlaque: async () => {}, hangUp: async () => h.back,
+  callBack: async () => true, othersPlaque: async () => {}, hangUp: async (_p: unknown, wait: boolean) => (h.waits.push(wait), h.back),
   callPlace: async () => ({ away: false, at: '/', hist: 1, pip: false, hangup: '', tids: '', press: '', ui: h.callUi ? 'hangup-button' : '', settings: false }),
   pageArea: async () => '', leftByHangup: () => false, leftToSettings: () => false,
   watchPeers: async () => {}, callIn: async () => ({ pcs: 1, share: h.share, streams: [] }), netLine: (prev: unknown) => (prev ? 'in 10 kbit/s' : null),
@@ -95,7 +95,7 @@ async function openCall() { // Teams' call screen in the chats window's page: th
   return callWindow();
 }
 beforeEach(() => {
-  Object.assign(h, { logs: [], toasts: [], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] });
+  Object.assign(h, { logs: [], toasts: [], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [], waits: [] });
   h.settings.poorNetVideo = false;
 });
 afterEach(async () => {
@@ -215,6 +215,20 @@ test('the weak connection\'s own try at it tells nothing', async () => {
   await vi.advanceTimersByTimeAsync(5_100);
   expect(h.logs.some(l => l.includes('(weak connection): missing'))).toBe(true);
   expect(h.toasts).toEqual([]);
+});
+
+// The user's Leave, a chats page loaded during the call: the call's page closed 1 s after Teams' Leave, before Teams had
+// left (its call screen goes ~1.2–1.5 s after the click): the others kept the user in the meeting, Teams' status stayed
+// «Presenting» (2026-12-18). The page closes once its call is gone, and never comes back as a second chats page.
+test('leaving with a chats page loaded: Teams\' Leave is waited for, then the page closes', async () => {
+  const callView = h.view;
+  const a = await openCall();
+  h.back = true;
+  a.close();
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(h.waits).toEqual([true]);
+  expect(callView.webContents.closed).toBe(true);
+  expect(h.view).not.toBe(callView);
 });
 
 // What the call brings in, every 20 s from the second look on (the first has nothing to count from), with the shared screen
