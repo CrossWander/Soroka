@@ -11,12 +11,14 @@ const TEAMS = `<div class="fui-FluentProvider" style="font: 14px/20px 'Segoe UI'
   <div data-tid="title-bar" style="height: 48px; background: #0a0a0a"></div>
   <div style="display: flex"><div data-tid="app-layout-area--nav" style="width: 68px; height: 700px; background: #0a0a0a"></div>
   <div data-tid="message-pane-list-viewport" style="flex: 1; height: 700px; padding: 16px 60px; background: #1f1f1f">
-    <div data-tid="chat-pane-message" data-mid="1" class="fui-ChatMessage"><div class="fui-ChatMessage__body" style="display: inline-block; max-width: 330px; padding: 8px 16px; border-radius: 6px; background: #292929">
+    <div data-tid="chat-pane-message" data-mid="1" class="fui-ChatMessage"><div class="fui-ChatMessage__body" style="display: inline-block; padding: 8px 16px; border-radius: 6px; background: #292929">
       <div id="content-1" style="background: #292929"><blockquote style="margin: 3px 0 5px; padding: 7px 12px; border: 1px solid #3d3d3d"><b>Іван</b><p>звіт</p></blockquote>ок</div></div></div>
-    <div data-tid="chat-pane-message" data-mid="2" class="fui-ChatMessage"><div class="fui-ChatMessage__body" style="display: inline-block; max-width: 330px; padding: 8px 16px; border-radius: 6px; background: #292929">
-      <div id="content-2" style="background: #292929">Довге повідомлення, що не влазить в один рядок і переноситься на другий рядок тексту</div></div></div>
+    <div data-tid="chat-pane-message" data-mid="2" class="fui-ChatMessage"><div class="fui-ChatMessage__body" style="display: inline-block; padding: 8px 16px; border-radius: 6px; background: #292929">
+      <div id="content-2" style="max-width: 298px; background: #292929">Довге повідомлення, що не влазить в один рядок і переноситься на другий рядок тексту</div></div></div>
     <div data-tid="chat-pane-message" data-mid="3" class="fui-ChatMyMessage" style="text-align: right"><div style="position: relative; display: inline-block; padding: 8px 16px">
       <div style="position: absolute; inset: 0; border-radius: 6px; background: #2b2b40"></div><div id="content-3" style="position: relative; background: #1f1f1f">моє</div></div></div>
+    <div data-tid="chat-pane-message" data-mid="4" class="fui-ChatMyMessage"><div class="fui-ChatMyMessage__body" style="display: inline-block; padding: 8px 16px; border-radius: 6px; background: #2b2b40">
+      <div id="content-4">варіант 2<img alt="" style="display: block; width: 700px; height: 40px"><img alt="" style="display: block; width: 700px; height: 40px"></div></div></div>
   </div></div></div>`;
 
 run('dist/ui/quick/index.html', "!!document.querySelector('.row')", ({ T, sleep, js, load, shown, click, called, emit, check }) => {
@@ -121,8 +123,11 @@ return {
     await load();
     const got = await js(`(() => { document.open(); document.write(${JSON.stringify(TEAMS)}); document.close(); return ${READ}; })()`);
     const v = got?.vars ?? {}, want = { '--bub': 'rgb(41, 41, 41)', '--mine': 'rgb(43, 43, 64)', '--bub-pad': '8px 16px 8px', '--bub-radius': '6px', '--bub-max': '330px' };
-    check('Teams\' bubbles: theirs and the user\'s colour where painted, the padding as the text sits, the corners, the width they wrap at; said for the log',
-      Object.entries(want).every(([k, x]) => v[k] === x) && /rgb\(43, 43, 64\)/.test(got?.bubbles ?? ''), JSON.stringify({ v, bubbles: got?.bubbles }));
+    // no max-width anywhere: the width is the widest text that wraps, never a bubble of pictures (2026-12-18 log: «wrap at 768»)
+    const none = (await js(`(() => { document.open(); document.write(${JSON.stringify(TEAMS.replace('max-width: 298px; ', ''))}); document.close(); return ${READ}; })()`))?.vars ?? {};
+    check('Teams\' bubbles: theirs and the user\'s colour where painted, the padding as the text sits, the corners, the width text wraps at inside them, not a picture\'s; said for the log',
+      Object.entries(want).every(([k, x]) => v[k] === x) && none['--bub-max'] === undefined && /rgb\(43, 43, 64\).*4 messages/.test(got?.bubbles ?? ''),
+      JSON.stringify({ v, none: none['--bub-max'], bubbles: got?.bubbles }));
   },
   async bubbles() { // 2026-12-18, recorded: Teams' bubbles have 6 px corners and wrap at their width; a quote is a framed box as
     // wide as its lines, its author dim and small, its words bold

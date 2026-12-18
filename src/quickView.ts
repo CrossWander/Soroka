@@ -29,7 +29,9 @@ const READ = `(() => {
   // the text's own boxes they came with no padding or corners, the user's in the chat's colour): the box in a colour not the
   // chat's under a point just left of the text's first line, else the outermost such round the text. From the plainest one (a
   // quote would be its first line): the padding as the text sits in it, its corners, the text's font; the width bubbles wrap
-  // at: a max-width up from one, else the widest, once one wraps. bubbles: what was found, for the log, no text in it.
+  // at: a max-width up from a text (on the text inside one: the bubble's padding on top), else the widest text that wraps,
+  // never a bubble of pictures (live log 2026-12-18: «wrap at 768», pictures' rects read as lines). bubbles: what was found,
+  // for the log, no text in it.
   const chatBg = v['--chat'] ?? '', msgs = [...document.querySelectorAll('[data-tid="chat-pane-message"][data-mid]')];
   const bubble = m => {
     const text = m.querySelector('[id^="content-"]'), rg = document.createRange();
@@ -43,11 +45,13 @@ const READ = `(() => {
     // the text's content box: its lines (Chromium sets a line's rect at the line's top, not amid its leading)
     const b = el.getBoundingClientRect(), s = css(el), t = text.getBoundingClientRect(), ts = css(text), in_ = n => (parseFloat(ts['padding' + n]) || 0) + (parseFloat(ts['border' + n + 'Width']) || 0);
     let max = 0;
-    for (let x = el; x && m.contains(x) && !max; x = x.parentElement) {
-      const w = css(x).maxWidth;
-      if (w !== 'none') max = (w.endsWith('%') ? x.parentElement.clientWidth * parseFloat(w) / 100 : parseFloat(w)) - (b.left - x.getBoundingClientRect().left);
+    for (let x = text; x && m.contains(x) && !max; x = x.parentElement) {
+      const w = css(x).maxWidth, r = x.getBoundingClientRect();
+      if (w === 'none') continue;
+      const px = w.endsWith('%') ? x.parentElement.clientWidth * parseFloat(w) / 100 : parseFloat(w);
+      max = x !== el && el.contains(x) ? px + b.width - r.width : px - (b.left - r.left);
     }
-    return { how, el, text, bg: s.backgroundColor, radius: s.borderTopLeftRadius, width: b.width, max, wraps: new Set(ls.map(q => Math.round(q.top))).size > 1,
+    return { how, el, text, bg: s.backgroundColor, radius: s.borderTopLeftRadius, width: b.width, max, pics: !!text.querySelector('img'), wraps: new Set(ls.map(q => Math.round(q.top))).size > 1,
       kids: text.querySelectorAll('*').length, pad: [t.top + in_('Top') - b.top, t.left + in_('Left') - b.left, b.bottom - t.bottom + in_('Bottom')].map(n => Math.max(0, Math.round(n))) };
   };
   const plainest = list => list.filter(Boolean).sort((a, b) => a.kids - b.kids)[0];
@@ -61,11 +65,11 @@ const READ = `(() => {
     if (bub.pad[1] > 0) put('--bub-pad', bub.pad.join('px ') + 'px');
     if (parseFloat(bub.radius) > 0) put('--bub-radius', bub.radius);
   }
-  const widest = all.find(b => b.max > 0)?.max || (all.some(b => b.wraps) ? Math.max(...all.map(b => b.width)) : 0);
+  const wrapped = all.filter(b => b.wraps && !b.pics), widest = all.find(b => b.max > 0)?.max || (wrapped.length ? Math.max(...wrapped.map(b => b.width)) : 0);
   if (widest >= 120) put('--bub-max', Math.round(widest) + 'px');
   const said = b => (b ? b.how + ' ' + b.el.tagName.toLowerCase() + [...b.el.classList].filter(c => c.startsWith('fui-')).map(c => '.' + c).join('') + ' ' + b.bg
     + ', padding ' + b.pad.join('/') + ', corners ' + b.radius + (b.max ? ', max-width ' + Math.round(b.max) : '') : 'none');
-  const bubbles = 'theirs ' + said(theirs) + '; mine ' + said(mine) + '; wrap at ' + (widest >= 120 ? Math.round(widest) : 'not found');
+  const bubbles = 'theirs ' + said(theirs) + '; mine ' + said(mine) + '; wrap at ' + (widest >= 120 ? Math.round(widest) : 'not found') + '; ' + msgs.length + ' messages';
   const author = css(document.querySelector('[data-tid="message-author-name"]'));
   if (author) { put('--label-size', author.fontSize); put('--label-fg', author.color); }
   // the chat list: a title of a row not open, and the open row's background
