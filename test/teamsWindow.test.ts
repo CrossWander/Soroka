@@ -8,7 +8,9 @@ const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, visi
   // the quick view (quickView.ts): what was opened and closed, whether it is up; the store's state; a call's chats page away
   quick: [] as string[][], bars: [] as unknown[], up: false, storeState: 'ok', away: false, at: [] as unknown[][],
   // the chat Teams is still on, read after each opening (teams.settledChat), in turn; a hook run as Teams opens one
-  settled: [] as (string | undefined)[], onOpen: undefined as undefined | (() => void) }));
+  settled: [] as (string | undefined)[], onOpen: undefined as undefined | (() => void),
+  // where the user stopped in the view's chat (quickView.ts quickSpot), and Teams' scrolls back to a place (teams.backTo)
+  spot: undefined as undefined | { chat: string; mid: string; at: number }, backs: [] as string[] }));
 vi.mock('electron', () => {
   class BrowserWindow {
     handlers: Record<string, () => void> = {};
@@ -33,12 +35,14 @@ vi.mock('../src/teams', () => ({
   openChat: async (c: { id: string }) => { h.opened.push(`list ${c.id}`); throw new Error('not found'); }, // a chat past the drawn list
   openAt: async (c: { id: string }, msg?: string) => { h.opened.push(`at ${c.id}`); h.at.push([c, msg]); h.onOpen?.(); },
   settledChat: async () => { const id = h.settled.shift(); h.opened.push(`still ${id ?? '-'}`); return id; },
-  openActivity: async () => {}, openPost: async () => {}, backTo: async () => true, plain: (s: string) => s,
+  openActivity: async () => {}, openPost: async () => {}, plain: (s: string) => s,
+  backTo: async (c: { id: string; spot?: { mid: string; at: number } }) => { h.backs.push(`${c.id}${c.spot ? ` ${c.spot.mid} ${c.spot.at}` : ''}`); return true; },
 }));
 vi.mock('../src/memory', () => ({ trimRam: () => { h.trims.push('ram'); }, memoryBack() {} }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, teamsStuck: () => h.stuck, watch: async () => {}, chatsBack: async () => {}, chatsAwayInCall: () => h.away }));
 vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickPage: () => undefined, openQuick: (target: string) => { h.quick.push(['open', target]); },
-  closeQuick: (why: string) => { h.quick.push(['close', why]); h.up = false; } }));
+  closeQuick: (why: string) => { h.quick.push(['close', why]); h.up = false; },
+  quickSpot: (chat: string) => (h.spot?.chat === chat ? { mid: h.spot.mid, at: h.spot.at } : undefined) }));
 vi.mock('../src/store', () => ({ state: () => h.storeState, history: async () => ({ msgs: [{ id: 'm9', text: 'Глянь макет' }] }) }));
 vi.mock('../src/network', () => ({ online: () => true }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
@@ -52,7 +56,7 @@ const tw = await import('../src/teamsWindow');
 const { serial } = await import('../src/base');
 tw.createTeamsWindow();
 
-afterEach(() => { h.visible = h.backInGc = h.stuck = h.up = h.away = false; h.status = 'ready'; h.storeState = 'ok'; h.quick.length = h.at.length = 0; h.trims.length = h.opened.length = h.done.length = 0; h.current = h.view = h.onOpen = undefined; h.navAt = 0; h.settled.length = 0; });
+afterEach(() => { h.visible = h.backInGc = h.stuck = h.up = h.away = false; h.status = 'ready'; h.storeState = 'ok'; h.quick.length = h.at.length = 0; h.trims.length = h.opened.length = h.done.length = 0; h.current = h.view = h.onOpen = undefined; h.navAt = 0; h.settled.length = 0; h.backs.length = 0; h.spot = undefined; });
 
 // Closed with ✕ and opened again a second later, the queue busy (a tick, a send): the trim came on the window in sight and
 // the page stalled, read back from the page file (2026-12-16)
@@ -236,4 +240,16 @@ test('Teams never still on the chat: the view goes all the same, the chat opened
   await handOver('X', 'Y', 'Z', 'W');
   expect(h.opened).toEqual(['at P', 'still X', 'at P', 'still Y', 'at P', 'still Z']);
   expect(closed()).toEqual(['Teams ready']);
+});
+
+// 2026-12-18, recorded: the view scrolled up to older messages, Teams opened the chat at its newest — the messages changed
+// under the blur. Teams goes where the user stopped, as after a call (teams.backTo), before the view goes; not for another chat
+test('Teams opens the chat where the user stopped in the view, before the view goes', async () => {
+  h.spot = { chat: 'P', mid: 'm5', at: 30 };
+  await handOver('P');
+  expect([h.backs, closed()]).toEqual([['P m5 30'], ['Teams ready']]);
+  h.quick.length = 0; h.opened.length = 0;
+  h.spot = { chat: 'Q', mid: 'm7', at: 12 }; // a place in another chat than the one Teams is on
+  await handOver('P');
+  expect(h.backs).toEqual(['P m5 30']);
 });

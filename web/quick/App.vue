@@ -21,6 +21,19 @@ async function show(id: string, pick: boolean) {
   box.value?.scrollTo(0, box.value.scrollHeight);
 }
 onMounted(() => { if (open.value) void show(open.value, false); });
+// where the user stopped in the messages: the first one whose bubble is in sight and how far down it sits, as Teams' own
+// place is read (src/teams.ts leftOff), for Teams to open the chat there; none at the newest
+let spotTimer = 0;
+function scrolled() {
+  clearTimeout(spotTimer);
+  spotTimer = window.setTimeout(() => {
+    const b = box.value;
+    if (!b) return;
+    const top = b.getBoundingClientRect().top, bub = (m: Element) => m.querySelector('.bub')!.getBoundingClientRect().top;
+    const m = b.scrollHeight - b.scrollTop - b.clientHeight < 50 ? undefined : [...b.querySelectorAll<HTMLElement>('.m[data-mid]')].find(e => bub(e) >= top);
+    void invoke('quick:spot', open.value, m ? { mid: m.dataset.mid!, at: Math.round(bub(m) - top) } : null);
+  }, 150);
+}
 
 // an avatar: the first letters of the first two words (of one word, its first two), picked by the name (a one-on-one chat
 // and its person share it) from Teams' own: a light shade with its dark letters (the first three measured on the user's Teams)
@@ -68,10 +81,10 @@ const quotedBy = (m: QuickMsg) => (m.replyTo === me.value ? you() : m.replyTo);
         <div class="head"><div v-if="cur" class="av" :style="colour(cur.title)">{{ initials(cur.title) }}</div><b>{{ cur?.title }}</b><span class="tab">{{ t('quick.title') }}</span></div>
         <!-- picture C (2026-12-18): as Teams' own bar under the chat's header, over the messages: nothing moves when it goes -->
         <div class="note" role="status"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" /><path d="M8 7.2v4M8 4.9v.1" /></svg>{{ t('quick.note') }}</div>
-        <div ref="box" class="msgs">
+        <div ref="box" class="msgs" @scroll.passive="scrolled">
           <template v-for="(m, i) in msgs" :key="m.id">
             <div v-if="newDay(i)" class="day"><span>{{ dayLabel(m.at) }}</span></div>
-            <div class="m" :class="{ mine: m.mine, first: starts(i) }">
+            <div class="m" :class="{ mine: m.mine, first: starts(i) }" :data-mid="m.id">
               <div v-if="starts(i) && !m.mine" class="av" :style="colour(m.author)">{{ initials(m.author) }}</div>
               <div v-if="starts(i)" class="who"><span v-if="!m.mine">{{ m.author }}</span>{{ hm(m.at) }}</div>
               <div class="bub">

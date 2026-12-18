@@ -71,6 +71,7 @@ export interface Invoke {
   'quick:get': () => QuickState | null;
   'quick:messages': (id: string) => QuickMsg[] | null; // null: not read, the page keeps what it shows
   'quick:pick': (id: string, title: string) => unknown; // the chat the loaded Teams opens
+  'quick:spot': (chat: string, at: { mid: string; at: number } | null) => unknown; // where the user stopped in its messages; null: at the newest
   // the small windows
   'guide:get': () => GuideState;
   'guide:close': (to?: 'settings' | 'ai') => unknown; // to: the settings in its place

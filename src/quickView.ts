@@ -81,11 +81,16 @@ export const quickUp = () => !!view;
 // own header is there in its place. ponytail: a resize while the view is up leaves the picture at its width.
 let head: QuickHead | null = null;
 export const quickHead = () => head;
+// Where the user stopped in a chat's messages in the view (web/quick: quick:spot): the first message in sight and how far
+// down it sits, for Teams to open the chat there (teamsWindow handOver; 2026-12-18, recorded: scrolled up in the view, Teams
+// opened the chat at its newest). None at the newest.
+let spot: { chat: string; at: { mid: string; at: number } } | null = null;
+export const quickSpot = (chat: string) => (spot?.chat === chat ? spot.at : undefined);
 export const quickPage = () => view?.webContents; // the keyboard's place while it is up (teamsWindow showTeams)
 // target: the chat Teams is about to open (a card's, the one before the call), '' for the newest
 export function openQuick(chat: string) {
   if (view) return;
-  target = chat; cameAt = Date.now(); chats = 0; told = false;
+  target = chat; cameAt = Date.now(); chats = 0; told = false; spot = null;
   head = look?.head && !panelTab && look.head.width === teamsView.getBounds().width ? look.head : null;
   const v = view = new WebContentsView({ webPreferences: { preload } });
   v.setBackgroundColor(panelBg());
@@ -137,3 +142,8 @@ handle('quick:messages', async (_e, id) => {
   return msgs;
 });
 handle('quick:pick', (e, id, title) => { if (live(e)) openWhenLoaded(id, title); });
+handle('quick:spot', (e, chat, at) => {
+  if (!live(e)) return;
+  const ok = typeof chat === 'string' && typeof at?.mid === 'string' && at.mid.length < 200 && Number.isFinite(at.at);
+  spot = ok ? { chat, at: { mid: at.mid, at: Math.round(at.at) } } : null;
+});

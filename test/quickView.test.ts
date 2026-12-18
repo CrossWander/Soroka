@@ -94,3 +94,17 @@ test("Teams' header is kept with the look and drawn while the view is up, at the
   h.gone.at(-1)!();
   expect(qv.quickHead()).toBeNull();
 });
+
+test("where the user stopped in the view's chat: from the live view, for that chat; none at its newest", async () => {
+  qv.openQuick('');
+  const sender = qv.quickPage();
+  await h.handlers['quick:spot']({ sender }, 'P', { mid: 'm5', at: 30.4 });
+  await h.handlers['quick:spot']({ sender: {} }, 'P', { mid: 'x', at: 1 }); // not the view's page
+  expect([qv.quickSpot('P'), qv.quickSpot('Q')]).toEqual([{ mid: 'm5', at: 30 }, undefined]);
+  await h.handlers['quick:spot']({ sender }, 'P', { mid: 5, at: 'far' }); // malformed: none
+  expect(qv.quickSpot('P')).toBeUndefined();
+  await h.handlers['quick:spot']({ sender }, 'P', { mid: 'm5', at: 30 });
+  await h.handlers['quick:spot']({ sender }, 'P', null); // back at the newest
+  expect(qv.quickSpot('P')).toBeUndefined();
+  qv.closeQuick('hidden'); h.gone.at(-1)!();
+});

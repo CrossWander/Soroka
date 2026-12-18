@@ -67,6 +67,21 @@ return {
     check('note: Teams\' bar under the chat\'s header over the messages, the reply line below; no band under Teams\' header, 16 px under the strip',
       got.note === T('quick.note') && got.below && got.over === 'absolute' && got.compose === T('quick.loading') && got.band === 0 && band === 16, JSON.stringify({ got, band }));
   },
+  async spot() { // 2026-12-18: the messages scrolled up — the first one in sight and how far down its bubble sits, for Teams to
+    // open the chat there; back at the newest, none
+    const many = Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, at: 3_600_000 + i * 60_000, author: 'Іван Петренко', mine: false, text: `Повідомлення ${i}`, images: 0, files: [], reactions: [] }));
+    await load(undefined, { quickMsgs: { c2: many } });
+    await js(`document.querySelector('.msgs').scrollTop = 300`);
+    await sleep(400);
+    const [want] = await js(`(b => { const top = b.getBoundingClientRect().top, m = [...b.querySelectorAll('.m')].find(e => e.querySelector('.bub').getBoundingClientRect().top >= top);
+      return [[m.dataset.mid, Math.round(m.querySelector('.bub').getBoundingClientRect().top - top)]]; })(document.querySelector('.msgs'))`);
+    await js(`(b => { b.scrollTop = b.scrollHeight; })(document.querySelector('.msgs'))`);
+    await sleep(400);
+    const sent = (await called('quick:spot')).map(([chat, s]) => [chat, s && s.mid, s && s.at]);
+    const up = sent.find(s => s[1]), last = sent.at(-1);
+    check('spot: scrolled up, the first message in sight and its offset; at the newest, none',
+      !!up && up[0] === 'c2' && up[1] === want[0] && up[2] === want[1] && last[1] === null, JSON.stringify({ sent, want }));
+  },
   async long() { // Review Focus 5: very long titles and previews cut on one line
     const chats = require('./fixture.json').quick.chats.map(c => (c.id === 'c4' ? { ...c, title: 'Д'.repeat(200), preview: 'П'.repeat(300) } : c));
     await load(undefined, { quick: { chats } });

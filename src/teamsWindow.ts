@@ -15,7 +15,7 @@ import { online } from './network';
 import { overlay, caption, onBar, pushStrip, pushPage, hotkey } from './titleBar';
 import { layout, panelBg, closeSettings } from './panel';
 import { status, watch, chatsBack, teamsStuck, chatsAwayInCall } from './pageLoad';
-import { quickUp, quickPage, openQuick, closeQuick } from './quickView';
+import { quickUp, quickPage, openQuick, closeQuick, quickSpot } from './quickView';
 import { quitting } from './main';
 
 export let teamsWin: BrowserWindow; // its own page is the strip; Teams is the view below it
@@ -179,7 +179,10 @@ async function handOver() {
     shown = await teams.settledChat(600, Math.max(1000, end - Date.now()), start + 3000);
     if (!opening && open && want && shown && shown !== want && again++ < 2) { opening = open; openingChat = want; }
   } while (opening && Date.now() < end);
-  log(`quick view: Teams still on ${!shown ? 'no chat' : !want || shown === want ? 'the chat' : 'another chat'}${again ? `, the chat opened again ${again}×` : ''}`);
+  // where the user stopped in the view's chat: Teams there too, as after a call, before the view goes
+  const at = want && shown === want ? quickSpot(want) : undefined;
+  if (at) await teams.backTo({ id: want!, spot: at }, () => false);
+  log(`quick view: Teams still on ${!shown ? 'no chat' : !want || shown === want ? 'the chat' : 'another chat'}${again ? `, the chat opened again ${again}×` : ''}${at ? ', at the user\'s place' : ''}`);
 }
 // The quick view's chat (quickView.ts: its first, or one clicked): the one Teams opens once loaded. Not over a card's own
 // chat, whose way goes to its message; nothing for none.
