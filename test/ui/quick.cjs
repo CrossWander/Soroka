@@ -1,6 +1,23 @@
 // electron test/ui/quick.cjs [page.html]: the quick view of the chats during a call (web/quick) against a stand-in of the app
 // (lib.cjs), the built page by default. Rows are the list's .row, found by their title; the open chat by its header.
 const { run } = require('./lib.cjs');
+const fs = require('fs'), path = require('path');
+// keepLook's script for Teams' page as main has it (the built src/quickView.ts), run on a stand-in of Teams' page below
+const READ = eval(fs.readFileSync(path.join(__dirname, '..', '..', 'dist', 'quickView.js'), 'utf8').match(/const READ = (`[^`]*`);/)[1]);
+// Teams' page, dark, as far as the bubbles go (2026-12-18, recorded: the view's had no padding or corners, the user's none):
+// another's bubble painted by its outer box, an inner box in the same colour with no padding; one with a quote; the user's
+// painted by a layer beside the text's box, which has the chat's colour
+const TEAMS = `<div class="fui-FluentProvider" style="font: 14px/20px 'Segoe UI'; color: #fff; background: #1f1f1f">
+  <div data-tid="title-bar" style="height: 48px; background: #0a0a0a"></div>
+  <div style="display: flex"><div data-tid="app-layout-area--nav" style="width: 68px; height: 700px; background: #0a0a0a"></div>
+  <div data-tid="message-pane-list-viewport" style="flex: 1; height: 700px; padding: 16px 60px; background: #1f1f1f">
+    <div data-tid="chat-pane-message" data-mid="1" class="fui-ChatMessage"><div class="fui-ChatMessage__body" style="display: inline-block; max-width: 330px; padding: 8px 16px; border-radius: 6px; background: #292929">
+      <div id="content-1" style="background: #292929"><blockquote style="margin: 3px 0 5px; padding: 7px 12px; border: 1px solid #3d3d3d"><b>Іван</b><p>звіт</p></blockquote>ок</div></div></div>
+    <div data-tid="chat-pane-message" data-mid="2" class="fui-ChatMessage"><div class="fui-ChatMessage__body" style="display: inline-block; max-width: 330px; padding: 8px 16px; border-radius: 6px; background: #292929">
+      <div id="content-2" style="background: #292929">Довге повідомлення, що не влазить в один рядок і переноситься на другий рядок тексту</div></div></div>
+    <div data-tid="chat-pane-message" data-mid="3" class="fui-ChatMyMessage" style="text-align: right"><div style="position: relative; display: inline-block; padding: 8px 16px">
+      <div style="position: absolute; inset: 0; border-radius: 6px; background: #2b2b40"></div><div id="content-3" style="position: relative; background: #1f1f1f">моє</div></div></div>
+  </div></div></div>`;
 
 run('dist/ui/quick/index.html', "!!document.querySelector('.row')", ({ T, sleep, js, load, shown, click, called, emit, check }) => {
 const row = title => `[...document.querySelectorAll('.row')].find(r => r.querySelector('.n span').textContent === ${JSON.stringify(title)})`;
@@ -26,7 +43,8 @@ return {
     const all = await texts();
     const mine = await js(`(m => getComputedStyle(m).alignSelf)(document.querySelector('.m.mine'))`);
     const quote = await js(`document.querySelector('.q')?.innerText.replace(/\\s+/g, ' ')`);
-    const seen = [quote === 'Ви Звіт допишу після дейлі', await shown('👍 2'), await shown(T('quick.image')), await shown(T('quick.loading')), await shown(T('quick.today'))];
+    // a quote's author as Teams writes it (recorded 2026-12-18): the name, the user's too
+    const seen = [quote === 'Марко Приклад Звіт допишу після дейлі', await shown('👍 2'), await shown(T('quick.image')), await shown(T('quick.loading')), await shown(T('quick.today'))];
     check('the open chat: its title, the 4 messages, the user\'s on the right, a quote, a reaction, a picture, the loading line, the day',
       (await head()) === 'Проєкт · Каса' && all.length === 4 && all[0].includes('Тести на препроді зелені') && all[1].includes('Звіт допишу після дейлі 👍')
       && all[3].includes('Ок. Тоді реліз переносимо на четвер.') && mine === 'flex-end' && seen.every(Boolean), JSON.stringify({ all, mine, seen, quote }));
@@ -98,6 +116,23 @@ return {
     check('look: Teams\' rail picture and widths, its styles; an unsafe value dropped; none taken: an empty rail at 68 and the list at 320',
       got.img === 72 && got.rail === 72 && got.list === 300 && got.bub === 'rgb(1, 2, 3)' && got.weight === '600' && got.chat === ''
       && !plain.img && plain.rail === 68 && plain.list === 320, JSON.stringify({ got, plain }));
+  },
+  async teamsBubbles() { // Teams' bubbles read where they are painted: colour, padding as the text sits, corners, the width they wrap at
+    await load();
+    const got = await js(`(() => { document.open(); document.write(${JSON.stringify(TEAMS)}); document.close(); return ${READ}; })()`);
+    const v = got?.vars ?? {}, want = { '--bub': 'rgb(41, 41, 41)', '--mine': 'rgb(43, 43, 64)', '--bub-pad': '8px 16px 8px', '--bub-radius': '6px', '--bub-max': '330px' };
+    check('Teams\' bubbles: theirs and the user\'s colour where painted, the padding as the text sits, the corners, the width they wrap at; said for the log',
+      Object.entries(want).every(([k, x]) => v[k] === x) && /rgb\(43, 43, 64\)/.test(got?.bubbles ?? ''), JSON.stringify({ v, bubbles: got?.bubbles }));
+  },
+  async bubbles() { // 2026-12-18, recorded: Teams' bubbles have 6 px corners and wrap at their width; a quote is a framed box as
+    // wide as its lines, its author dim and small, its words bold
+    const long = { id: 'l1', at: 3_700_000, author: 'Іван Петренко', mine: false, text: 'Довге повідомлення '.repeat(12), images: 0, files: [], reactions: [] };
+    await load(undefined, { quick: { look: { vars: { '--bub-max': '330px' } } }, quickMsgs: { c2: [...require('./fixture.json').quickMsgs.c2, long] } });
+    const got = await js(`(q => { const b = q('.m:not(.mine) .bub'), l = q('[data-mid="l1"] .bub'), qt = q('.q'), s = getComputedStyle(qt);
+      return { radius: getComputedStyle(b).borderTopLeftRadius, wide: l.getBoundingClientRect().width, narrow: qt.getBoundingClientRect().width < qt.parentElement.getBoundingClientRect().width - 32 - 20,
+        frame: s.borderTopWidth + ' ' + s.borderTopLeftRadius, who: getComputedStyle(qt.querySelector('b')).fontSize, words: getComputedStyle(qt.querySelector('span')).fontWeight }; })(s => document.querySelector(s))`);
+    check('bubbles: Teams\' corners, a long one wraps at Teams\' width; a quote framed, as wide as its lines, its author small, its words bold',
+      got.radius === '6px' && got.wide <= 330 && got.wide > 300 && got.narrow && got.frame === '1px 4px' && got.who === '12px' && got.words === '600', JSON.stringify(got));
   },
   async going() {
     await load();

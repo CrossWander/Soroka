@@ -56,10 +56,6 @@ const starts = (i: number) => {
   const m = msgs.value[i]!, p = msgs.value[i - 1];
   return newDay(i) || !p || p.author !== m.author || p.mine !== m.mine || m.at - p.at > 5 * 60_000;
 };
-// a quote: «Ви» for the user's own message, as Teams writes it
-const me = computed(() => msgs.value.find(m => m.mine)?.author);
-const you = () => { const s = t('nest.you'); return s.charAt(0).toUpperCase() + s.slice(1); };
-const quotedBy = (m: QuickMsg) => (m.replyTo === me.value ? you() : m.replyTo);
 </script>
 
 <template>
@@ -88,7 +84,7 @@ const quotedBy = (m: QuickMsg) => (m.replyTo === me.value ? you() : m.replyTo);
               <div v-if="starts(i) && !m.mine" class="av" :style="colour(m.author)">{{ initials(m.author) }}</div>
               <div v-if="starts(i)" class="who"><span v-if="!m.mine">{{ m.author }}</span>{{ hm(m.at) }}</div>
               <div class="bub">
-                <div v-if="m.quote !== undefined" class="q"><b v-if="m.replyTo">{{ quotedBy(m) }}</b><span>{{ m.quote }}</span></div>{{ m.text }}<div v-if="m.images" class="img">{{ t('quick.image') }}</div>
+                <div v-if="m.quote !== undefined" class="q"><b v-if="m.replyTo">{{ m.replyTo }}</b><span>{{ m.quote }}</span></div>{{ m.text }}<div v-if="m.images" class="img">{{ t('quick.image') }}</div>
                 <div v-for="(f, k) in m.files" :key="k" class="file">📎 {{ f }}</div>
               </div>
               <div v-if="m.reactions.length" class="reacts"><span v-for="r in m.reactions" :key="r.emoji" class="react">{{ r.emoji }} {{ r.count }}</span></div>
