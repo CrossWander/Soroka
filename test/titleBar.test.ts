@@ -1,0 +1,39 @@
+// The title bar (titleBar.ts) while the quick view of the chats is up over the loading Teams (quickView.ts): Teams' header,
+// found mid-load, waits under the strip, which keeps its drag area and shows the call; it comes up once the view goes.
+import { expect, test, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ up: false, handlers: {} as Record<string, (...a: unknown[]) => any> }));
+vi.mock('electron', () => ({ nativeTheme: { shouldUseDarkColors: false } }));
+vi.mock('../src/base', () => ({ log() {}, errorText: String, settings: {}, handle: (c: string, fn: (...a: unknown[]) => unknown) => { h.handlers[c] = fn; } }));
+vi.mock('../src/teamsUi', () => ({ showUi: async () => {} }));
+vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
+vi.mock('../src/aiuse', () => ({ aiReady: () => false, explainAi() {} }));
+vi.mock('../src/agentuse', () => ({ pickAgent: () => null }));
+vi.mock('../src/drafts', () => ({ suggestHere: async () => {}, improveHere: async () => {} }));
+vi.mock('../src/network', () => ({ netShown: () => ({ kind: 'on', since: 0 }) }));
+vi.mock('../src/schedule', () => ({ hhmm: () => '' }));
+vi.mock('../src/teamsWindow', () => ({ teamsPage: {}, summaryHere: async () => {},
+  teamsWin: { isDestroyed: () => false, isFocused: () => true, getContentSize: () => [1000, 800], setTitleBarOverlay() {}, webContents: { send() {} } } }));
+vi.mock('../src/pageLoad', () => ({ status: 'starting', refresh() {} }));
+vi.mock('../src/panel', () => ({ panelPages: {}, panelTab: null, panelView: null, panelGoing: null, settingsView: null, settingsCover: false,
+  layout() {}, badgeNow: () => ({ red: 0, dot: false }), closePanel() {}, showDrafts() {}, showSettings() {}, closeSettings() {} }));
+vi.mock('../src/quickView', () => ({ quickUp: () => h.up }));
+vi.mock('../src/calls', () => ({ callStart: () => 1_800_000_000_000 }));
+const tb = await import('../src/titleBar');
+
+// Review Focus 4: a header raised over the view would leave the strip's chip and the window's drag area under Teams' page
+test("Teams' header found while the quick view is up stays under the strip till it goes", async () => {
+  vi.useFakeTimers();
+  h.up = true;
+  tb.onBar({ height: 48, bg: '#101010', fg: '#ffffff' });
+  await vi.advanceTimersByTimeAsync(1000); // the fallback raise
+  h.handlers['strip:covered'](); // the strip's own answer, had it hidden itself
+  expect(tb.top()).toBe(32);
+  expect(h.handlers['strip:get']()).toMatchObject({ covered: false, quick: 1_800_000_000_000 });
+  h.up = false;
+  tb.quickGone();
+  expect(h.handlers['strip:get']()).toMatchObject({ covered: true, quick: 0 });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(tb.top()).toBe(0);
+  vi.useRealTimers();
+});

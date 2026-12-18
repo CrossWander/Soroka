@@ -18,6 +18,7 @@ import { online, onNetChange, onCatchUp, dataAge } from './network';
 import { refreshTray } from './tray';
 import { onBar, pushStrip, freshPage, ACTIONS } from './titleBar';
 import { showSettings } from './panel';
+import { quickUp, closeQuick } from './quickView';
 import { postToAgent } from './agentuse';
 import { teamsWin, teamsPage, TEAMS_PAGE, showTeams, windowInUse, touchedAt, wheelAt, backAfterLoad, rememberLeft, forgetLeft } from './teamsWindow';
 import { linkReady } from './linkHandler';
@@ -68,6 +69,7 @@ export function backFromCall() {
   return serial(async () => { await watch(); await backAfterLoad(undefined, Date.now(), false); }).finally(() => {
     if (status !== 'starting') return; // a new call took the page meanwhile
     status = 'ready'; refreshTray();
+    if (quickUp()) closeQuick('the call over'); // no load will close it: the call's page is the chats page
     log('back from the call: the same page');
     linkReady();
     setTimeout(() => void checkTeams(false), 10_000);
@@ -77,6 +79,8 @@ export function backFromCall() {
 let chatsComing: Promise<void> | undefined;
 export const chatsBack = () => (status !== 'call' ? Promise.resolve()
   : chatsComing ??= serial(() => (status === 'call' ? connect(false) : Promise.resolve())).finally(() => { chatsComing = undefined; }));
+// the main window's Teams away for a call, or loading back: what the quick view covers meanwhile (teamsWindow showTeams)
+export const chatsAwayInCall = () => status === 'call' || !!chatsComing;
 
 // Loads Teams. Without a session it waits for sign-in: at start it opens the window for it, later it only asks with a toast.
 // Teams stuck on its own pages (an error page, a load that never ends) is loaded again every 90 s, 3 times, then every 5
@@ -116,6 +120,7 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
       if (!own) reloadNow = false; // F5 on a sign-in page: no reload right after the sign-in
       if (status === 'login' || !(/^https:\/\/login\./.test(url) || late)) continue;
       status = 'login'; refreshTray();
+      if (quickUp()) closeQuick('sign-in'); // a call's load under the quick view: the sign-in page in sight
       // shown already (the first run shows the window at once): the sign-in page is in sight, no "session ended" card over it
       if (openForLogin) { if (!teamsWin.isVisible()) { opened = true; showTeams(); } }
       else toast({ title: t('toast.teamsLogin'), message: t('toast.teamsLoginText'), hint: t('toast.teamsLoginHint'), tone: 'error', long: true, click: showTeams });

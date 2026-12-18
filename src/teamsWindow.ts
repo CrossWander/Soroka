@@ -14,7 +14,8 @@ import { showSummary } from './summary';
 import { online } from './network';
 import { overlay, caption, onBar, pushStrip, pushPage, hotkey } from './titleBar';
 import { layout, panelBg, closeSettings } from './panel';
-import { status, watch, chatsBack, teamsStuck } from './pageLoad';
+import { status, watch, chatsBack, teamsStuck, chatsAwayInCall } from './pageLoad';
+import { quickUp, quickPage, openQuick, closeQuick } from './quickView';
 import { quitting } from './main';
 
 export let teamsWin: BrowserWindow; // its own page is the strip; Teams is the view below it
@@ -43,6 +44,7 @@ export function createTeamsWindow() {
   // hidden or minimized, the page is told so at once, as Teams' own app tells its page: new messages in the user's chat stay
   // unread there, and the chat stays open for their return
   teamsWin.on('hide', () => {
+    closeQuick('hidden'); // shown again before Teams is ready, it comes back on the same chat (openingChat)
     closeSettings();
     tellHidden(true, 'hide');
     // trimMemory: ~35 MB of a fresh page. Not once the window is back, before its turn in the queue or during its garbage
@@ -118,51 +120,66 @@ export function adoptTeamsPage(view: WebContentsView) {
   teams.attach(teamsPage);
 }
 const onWatch = () => ({ picture: pickPicture(), title: t('teams.pickTitle'), line: t('teams.pickLine') });
-// The chat in the user's sight when a call took the page, and where in it; what a card opens with the window instead.
-let leftChat: teams.LeftOff | undefined, opening: (() => Promise<unknown>) | undefined;
+// The chat in the user's sight when a call took the page, and where in it; what a card opens with the window instead, and
+// its chat when it opens one (the quick view shows that one first)
+let leftChat: teams.LeftOff | undefined, opening: (() => Promise<unknown>) | undefined, openingChat: string | undefined;
 // The user's last click or key in the Teams page, and when they last brought the window back: a chat they picked or a text
 // they started since then stays, Soroka's way back waits in the queue and comes too late for it.
 export let touchedAt = 0, cameAt = 0, wheelAt = 0; // wheelAt: a scroll in the page, for the network's catch-up (catchUp)
 // the user's last press in the main window's Teams, on screen: a call started there comes out of it (calls.ts pressedButton)
 export let pressAt: { x: number; y: number; at: number } | null = null;
-// One click on the tray icon: the Teams window, as in the Teams app.
-export function showTeams() {
+// One click on the tray icon: the Teams window, as in the Teams app. During a call, while its Teams is away or loading,
+// first the quick view of the chats (quickView.ts) over it, from Teams' saved data: not for a link, an Activity item or a
+// post (showTeamsPlain), which the view cannot show. No parameter: it is a click handler (the tray, cards) as it is.
+export const showTeams = () => show(true);
+export const showTeamsPlain = () => show(false);
+function show(quick: boolean) {
   cameAt = Date.now();
+  if (quick && chatsAwayInCall() && store.state() !== 'off') openQuick(openingChat ?? leftChat?.id ?? '');
   tellHidden(false, 'show'); // before it shows: Teams reads the open chat as the user sees it
   void chatsBack().catch(e => log('chats:', errorText(e))); // waited unloaded during a call
   closeSettings(); // every way here (the tray, a toast, a sign-in, "Open" in the settings) wants the Teams page itself
   if (teamsWin.isMinimized()) teamsWin.restore();
   teamsWin.show();
   teamsWin.focus();
-  teamsPage.focus();
+  (quickPage() ?? teamsPage).focus();
   comeBack(); // also when the focus did not come (a card's click may not give it)
 }
 // No reload here: the user waited for Teams to load each time they opened it; a long-lived page is refreshed while hidden (reloadIfNeeded).
 // What a card opens, or back to the chat a call took the page from; otherwise the user's chat is still open, as in Teams.
-// In the queue, after a load asked before; a second call is a no-op.
+// In the queue, after a load asked before; a second call is a no-op. Teams loaded and on the quick view's chat: the view goes.
 function comeBack() {
   serial(async () => {
-    if (!leftChat && !opening) return;
-    const left = leftChat, open = opening, came = cameAt, theirs = () => touchedAt > came;
-    leftChat = opening = undefined;
-    if (open) { await teamsUi.pickHint(null); await open(); }
-    else if (left) {
-      const back = !theirs() && await teams.backTo(left, theirs);
-      log(`back: ${back ? 'on the chat left' : 'not, the user went on first'}, ${Date.now() - came} ms after the window came`);
-      await teamsUi.pickHint(null); // a cover from before (a call under "select a chat") goes
-    }
+    try {
+      if (!leftChat && !opening) return;
+      const left = leftChat, open = opening, came = cameAt, theirs = () => touchedAt > came;
+      leftChat = opening = openingChat = undefined;
+      if (open) { await teamsUi.pickHint(null); await open(); }
+      else if (left) {
+        const back = !theirs() && await teams.backTo(left, theirs);
+        log(`back: ${back ? 'on the chat left' : 'not, the user went on first'}, ${Date.now() - came} ms after the window came`);
+        await teamsUi.pickHint(null); // a cover from before (a call under "select a chat") goes
+      }
+    } finally { if (quickUp() && status === 'ready') closeQuick('Teams ready'); }
   }).catch(e => log('show:', errorText(e)));
+}
+// The quick view's chat (quickView.ts: its first, or one clicked): the one Teams opens once loaded. Not over a card's own
+// chat, whose way goes to its message; nothing for none.
+export function openWhenLoaded(id: string, title = id) {
+  if (!id || id === openingChat) return;
+  opening = () => teams.openAt({ id, title }); openingChat = id; leftChat = undefined;
 }
 // A card's chat opened at its message, as Teams' own notifications open it (teams.openAt). The message is found among the
 // chat's latest in Teams' local data by its text: a card holds its words, or their beginning where Teams' preview cut them,
 // in a group after the author's name ("Name: text").
 export const openInTeams = (chatId: string, m?: Msg) => {
   opening = async () => teams.openAt({ id: chatId, title: chatId }, m && await messageIn(chatId, m.text));
+  openingChat = chatId;
   showTeams();
 };
-export const openActivity = (id: string) => { opening = () => teams.openActivity(id); showTeams(); };
+export const openActivity = (id: string) => { opening = () => teams.openActivity(id); openingChat = undefined; showTeamsPlain(); };
 // a channel post's thread (a card for a post's thread: channelPost.ts)
-export const openPostInTeams = (conv: string, mid: string) => { opening = () => teams.openPost(conv, mid); showTeams(); };
+export const openPostInTeams = (conv: string, mid: string) => { opening = () => teams.openPost(conv, mid); openingChat = undefined; showTeamsPlain(); };
 async function messageIn(chatId: string, text: string) {
   const heads = [text, text.replace(/^[^:\n]{1,80}: /, '')].map(x => teams.plain(x.replace(/…$/, ''))).filter(Boolean);
   if (!heads.length) return undefined;

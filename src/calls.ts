@@ -537,6 +537,8 @@ const CALL_DOT = (() => { // Teams' red (#c4314b) in BGRA, its edge smoothed
 // brings it back where it was dropped (miniBefore); state.miniAt keeps that place, so the next call shows it whole.
 let miniWin: BrowserWindow | null = null;
 let callSince = 0;
+// when the call began for the user: their join at Teams' call screen, else the call's page going to its window (the strip's clock)
+export const callStart = () => callJoined || callSince;
 let miniTucked: '' | Side = '', miniBefore: Rect | null = null, miniLook: (() => void) | null = null;
 // the view's card where it stands, for Soroka's cards (toast.ts): they stand above it while it is in their way
 const miniToCards = () => setMiniBox(miniWin && !miniWin.isDestroyed() && miniWin.isVisible() ? card(miniWin.getBounds()) : null);

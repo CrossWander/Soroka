@@ -2,7 +2,7 @@
 // in the call window turned the store off; kept off, every card would come from the screen until the next load, hours on.
 import { expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ fail: true, queue: Promise.resolve() as Promise<unknown> }));
+const h = vi.hoisted(() => ({ fail: true, queue: Promise.resolve() as Promise<unknown>, up: false, gone: [] as string[] }));
 vi.mock('electron', () => ({ app: {} }));
 // serial: the app's queue, one task after another (base.ts)
 vi.mock('../src/base', () => ({ log() {}, errorText: String, state: {}, saveState() {}, settings: {}, lowMemory: () => false, APP_ICON_URL: '',
@@ -23,6 +23,7 @@ vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/calls', () => ({ ring: null, onRing() {}, onCall() {}, measureCrop() {}, othersClick() {} }));
 vi.mock('../src/watcher', () => ({ tick: async () => {}, fromTeamsToast: async () => {} }));
 vi.mock('../src/signin', () => ({ onSignIn() {} }));
+vi.mock('../src/quickView', () => ({ quickUp: () => h.up, closeQuick: (why: string) => { h.gone.push(why); h.up = false; } }));
 for (const m of ['toast', 'memory', 'aiuse', 'network', 'panel', 'agentuse', 'callMotion']) vi.doMock(`../src/${m}`, () => ({}));
 const store = await import('../src/store');
 const { backFromCall } = await import('../src/pageLoad');
@@ -55,5 +56,16 @@ test('a chats page asked for during the call does not reload the call\'s page on
   free(); await busy;
   await expect(chats).resolves.toBeUndefined();
   await back;
+  vi.useRealTimers();
+});
+
+// The call ended before the chats page's load had its turn: its page came back as the chats page, no load will close the
+// quick view over it (teamsWindow comeBack waits for 'ready'), the way back does
+test('the quick view goes once the call\'s page is back as the chats page', async () => {
+  vi.useFakeTimers();
+  h.fail = false; h.up = true;
+  const { backFromCall: back } = await import('../src/pageLoad');
+  await back();
+  expect(h.gone).toEqual(['the call over']);
   vi.useRealTimers();
 });

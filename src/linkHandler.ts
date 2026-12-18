@@ -12,7 +12,7 @@ import * as store from './store';
 import { t } from './i18n';
 import { toast } from './toast';
 import { status, connect, calling } from './pageLoad';
-import { showTeams } from './teamsWindow';
+import { showTeamsPlain } from './teamsWindow';
 import { callWin } from './calls';
 
 // by its full path: a reg.exe in the current folder or earlier on PATH is not Windows' own
@@ -39,7 +39,7 @@ const schemeOf = (arg: string) => arg.slice(0, arg.indexOf(':')).toLowerCase();
 export function takeLink(arg: string) {
   const link = teamsLink(arg, TEAMS_URL);
   if (!link) { log(`links: ${schemeOf(arg)} refused`); return card('err.teamsLink', arg); }
-  showTeams();
+  showTeamsPlain(); // a link's page, not a chat: no quick view over its load
   // the same link again (the browser's page fires it at load, and again from its button): the window, not a second load
   if (arg === last.arg && Date.now() - last.at < 30_000) return;
   last = { arg, at: Date.now() };

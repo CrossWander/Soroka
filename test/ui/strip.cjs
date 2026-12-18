@@ -15,6 +15,17 @@ const covers = async () => (await called('strip:covered')).length;
 const opacity = () => js(`['name', 'logo', 'status', 'drafts', 'settings'].map(id => getComputedStyle(document.getElementById(id)).opacity)`);
 
 return {
+  async quick() { // the quick view of the chats up during a call (src/quickView.ts): its chip after the name, the call's time in place of the note
+    await state({ quick: Date.now() - 125_000, note: T('teams.starting') });
+    const chip = await js(`(c => c && c.checkVisibility() && c.textContent.trim())(document.getElementById('quick'))`), line = (await status())[0];
+    await sleep(1100);
+    const later = (await status())[0];
+    await state({ note: T('teams.starting') });
+    const gone = await js(`!document.getElementById('quick')`), plain = (await status())[0];
+    check('quick: the view\'s chip, the call\'s time ticking in place of the note; none without the view',
+      chip === T('quick.chip') && line === T('quick.call', { time: '2:05' }) && later === T('quick.call', { time: '2:06' }) && gone && plain === T('teams.starting'),
+      JSON.stringify({ chip, line, later, gone, plain }));
+  },
   async names() {
     await state({});
     const got = await js(`['name', 'drafts', 'settings'].map(id => { const e = document.getElementById(id); return [e.textContent.trim(), e.title, e.getAttribute('aria-label')]; })`);

@@ -7,6 +7,7 @@ import { magpiePicture } from './icon';
 import { summaryRuns } from './summary';
 import { STRIP, raised, top, below, caption, pushStrip, hotkey } from './titleBar';
 import { teamsWin, teamsPage, teamsView, showTeams } from './teamsWindow';
+import { placeQuick } from './quickView';
 
 // the panel on the right of the Teams page: its tabs' pages (web/drafts, web/summary), one on screen at a time
 export type Tab = 'drafts' | 'summary';
@@ -22,8 +23,9 @@ export const badgeNow = () => badge(pending(), panelTab === 'drafts' ? Infinity 
 const PANEL = 360;
 let arriving: WebContentsView | null = null; // the panel's page sliding in: over Teams, which narrows once it is in (openPanel)
 export const layout = () => {
-  const r = below(top());
-  teamsView.setBounds(panelView && panelView !== arriving ? { ...r, width: r.width - PANEL } : r);
+  const r = below(top()), teams = panelView && panelView !== arriving ? { ...r, width: r.width - PANEL } : r;
+  teamsView.setBounds(teams);
+  placeQuick(teams); // the quick view over Teams while it loads in a call
   if (panelView !== arriving) panelView?.setBounds({ ...r, x: r.width - PANEL, width: PANEL });
   settingsView?.setBounds(settingsPage === 'settings' ? below(raised?.height ?? STRIP) : r); // the settings under the title bar, the guide over all
   caption();

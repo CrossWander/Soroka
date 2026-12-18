@@ -13,7 +13,7 @@ vi.mock('../src/store', () => ({ signedTenant: async () => 't1' }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/toast', () => ({ toast: (o: { title: string }) => h.cards.push(o.title) }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, connect: async (_o: boolean, url: string) => { h.connect.push(url); }, calling: async () => h.calling }));
-vi.mock('../src/teamsWindow', () => ({ showTeams: () => { h.shown++; } }));
+vi.mock('../src/teamsWindow', () => ({ showTeamsPlain: () => { h.shown++; } })); // a link's page: no quick view over it
 vi.mock('../src/calls', () => ({ get callWin() { return h.callWin; } }));
 const { takeLink, linkReady } = await import('../src/linkHandler');
 

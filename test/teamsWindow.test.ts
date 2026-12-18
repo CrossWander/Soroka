@@ -4,17 +4,19 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, status: 'ready', stuck: false, trims: [] as string[],
   navAt: 0, current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
-  win: undefined as undefined | { handlers: Record<string, () => void> }, page: {} as Record<string, (...a: any[]) => void> }));
+  win: undefined as undefined | { handlers: Record<string, () => void> }, page: {} as Record<string, (...a: any[]) => void>,
+  // the quick view (quickView.ts): what was opened and closed, whether it is up; the store's state; a call's chats page away
+  quick: [] as string[][], up: false, storeState: 'ok', away: false, at: [] as unknown[][] }));
 vi.mock('electron', () => {
   class BrowserWindow {
     handlers: Record<string, () => void> = {};
     webContents = { on() {} }; contentView = { addChildView() {} };
     constructor() { h.win = this; }
     on(ev: string, fn: () => void) { this.handlers[ev] = fn; }
-    removeMenu() {} loadFile() {} hide() {}
+    removeMenu() {} loadFile() {} hide() {} show() {} focus() {} restore() {}
     isVisible() { return h.visible; } isMinimized() { return false; } isFocused() { return false; } getContentBounds() { return { x: 0, y: 0 }; }
   }
-  class WebContentsView { webContents = { on: (ev: string, fn: (...a: any[]) => void) => { h.page[ev] = fn; } }; setBackgroundColor() {} getBounds() { return { x: 0, y: 0 }; } }
+  class WebContentsView { webContents = { on: (ev: string, fn: (...a: any[]) => void) => { h.page[ev] = fn; }, focus() {} }; setBackgroundColor() {} getBounds() { return { x: 0, y: 0 }; } }
   return { BrowserWindow, WebContentsView, nativeTheme: { on() {} }, session: { fromPartition: () => ({}) } };
 });
 vi.mock('../src/base', () => ({ built: () => '', log() {}, errorText: String, settings: {}, preload: '', APP_ICON: '', APP_ICON_URL: '',
@@ -27,10 +29,14 @@ vi.mock('../src/teams', () => ({
   currentChatId: async () => h.current, leftOff: async () => (h.current ? { id: h.current } : undefined), keepLeft: (fn: () => unknown) => fn(),
   viewBack: async () => h.view,
   openChat: async (c: { id: string }) => { h.opened.push(`list ${c.id}`); throw new Error('not found'); }, // a chat past the drawn list
-  openAt: async (c: { id: string }) => { h.opened.push(`at ${c.id}`); },
+  openAt: async (c: { id: string }, msg?: string) => { h.opened.push(`at ${c.id}`); h.at.push([c, msg]); },
+  openActivity: async () => {}, openPost: async () => {}, backTo: async () => true, plain: (s: string) => s,
 }));
 vi.mock('../src/memory', () => ({ trimRam: () => { h.trims.push('ram'); }, memoryBack() {} }));
-vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, teamsStuck: () => h.stuck, watch: async () => {}, chatsBack: async () => {} }));
+vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, teamsStuck: () => h.stuck, watch: async () => {}, chatsBack: async () => {}, chatsAwayInCall: () => h.away }));
+vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickPage: () => undefined, openQuick: (target: string) => { h.quick.push(['open', target]); },
+  closeQuick: (why: string) => { h.quick.push(['close', why]); h.up = false; } }));
+vi.mock('../src/store', () => ({ state: () => h.storeState, history: async () => ({ msgs: [{ id: 'm9', text: 'Глянь макет' }] }) }));
 vi.mock('../src/network', () => ({ online: () => true }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/teamsUi', () => ({ pickHint: async () => {}, UI_CSS: '' }));
@@ -38,12 +44,12 @@ vi.mock('../src/panel', () => ({ layout() {}, panelBg: () => '', closeSettings()
 vi.mock('../src/session', () => ({ teamsSession() {}, flushSession() {} }));
 vi.mock('../src/titleBar', () => ({ overlay: () => ({}), caption() {}, onBar() {}, pushStrip() {}, pushPage() {}, hotkey() {} }));
 vi.mock('../src/main', () => ({ quitting: false }));
-for (const m of ['store', 'icon', 'toast', 'summary']) vi.doMock(`../src/${m}`, () => ({}));
+for (const m of ['icon', 'toast', 'summary']) vi.doMock(`../src/${m}`, () => ({}));
 const tw = await import('../src/teamsWindow');
 const { serial } = await import('../src/base');
 tw.createTeamsWindow();
 
-afterEach(() => { h.visible = h.backInGc = h.stuck = false; h.status = 'ready'; h.trims.length = h.opened.length = h.done.length = 0; h.current = h.view = undefined; h.navAt = 0; });
+afterEach(() => { h.visible = h.backInGc = h.stuck = h.up = h.away = false; h.status = 'ready'; h.storeState = 'ok'; h.quick.length = h.at.length = 0; h.trims.length = h.opened.length = h.done.length = 0; h.current = h.view = undefined; h.navAt = 0; });
 
 // Closed with ✕ and opened again a second later, the queue busy (a tick, a send): the trim came on the window in sight and
 // the page stalled, read back from the page file (2026-12-16)
@@ -112,4 +118,76 @@ test("work that opened nothing puts no chat back: the one in sight is the user's
   h.current = 'old'; // the header not redrawn yet: the user clicked another chat a moment before
   await tw.inChat(undefined, async () => { h.current = 'theirs'; });
   expect(h.opened).toEqual([]);
+});
+
+// 2026-12-18 («что у нас и так все что было есть на момент запуска созвона, почему нельзя по этому восстановить»): the main
+// window opened during a call shows Soroka's view of the chats from Teams' saved data at once, Teams loading under it
+const opened = () => h.quick.filter(q => q[0] === 'open').map(q => q[1]);
+const closed = () => h.quick.filter(q => q[0] === 'close').map(q => q[1]);
+const inCall = () => Object.assign(h, { status: 'call', away: true });
+
+test('during a call the window opens on the quick view of the chat before the call', async () => {
+  inCall();
+  tw.rememberLeft({ id: 'L' } as never);
+  tw.showTeams();
+  expect(opened()).toEqual(['L']);
+  await h.queue;
+});
+
+test("a card's chat comes first", async () => {
+  inCall();
+  tw.openInTeams('C');
+  expect(opened()).toEqual(['C']);
+  await h.queue;
+});
+
+test('an Activity item, a post or a link opens no quick view', async () => {
+  inCall();
+  tw.openActivity('a');
+  tw.openPostInTeams('conv', 'mid');
+  tw.showTeamsPlain(); // a Teams link (linkHandler.ts takeLink)
+  expect(opened()).toEqual([]);
+  await h.queue;
+});
+
+test('no quick view with the store off, or Teams loaded', async () => {
+  tw.showTeams(); // ready
+  inCall();
+  h.storeState = 'off';
+  tw.showTeams();
+  expect(opened()).toEqual([]);
+  await h.queue;
+});
+
+// The window hidden and shown again while the chats page still loads for the call (status 'starting' meanwhile): the view again
+test('the quick view comes while the call\'s chats page loads', async () => {
+  Object.assign(h, { status: 'starting', away: true });
+  tw.showTeams();
+  expect(opened()).toEqual(['']);
+  await h.queue;
+});
+
+test("the card's chat keeps its way to the message", async () => {
+  inCall();
+  tw.openInTeams('C', { text: 'Глянь макет' } as never);
+  tw.openWhenLoaded('C', 'C'); // the view's first chat is the card's
+  h.status = 'ready';
+  await h.queue; await h.queue;
+  expect(h.at).toEqual([[{ id: 'C', title: 'C' }, 'm9']]);
+});
+
+// Review Focus 3: hidden while Teams loads and opened again before it is ready, then Teams ready
+test('Teams opens the chat the view shows, then the view goes', async () => {
+  inCall();
+  tw.showTeams();
+  h.up = true;
+  tw.openWhenLoaded('P', 'Тема'); // the view's chat (quick:get, or a click: quick:pick)
+  h.win!.handlers.hide();
+  tw.showTeams();
+  h.up = true;
+  h.status = 'ready'; // the load done
+  await h.queue; await h.queue;
+  expect(opened()).toEqual(['', 'P']);
+  expect(h.at).toEqual([[{ id: 'P', title: 'Тема' }, undefined]]);
+  expect(closed()).toEqual(['hidden', 'Teams ready']);
 });

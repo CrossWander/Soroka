@@ -1,7 +1,7 @@
 // The strip's states for shots.cjs: the 32 px bar at the top of a window, wide and narrow, light and dark. The icon is the
 // app's own, passed in the query as main does.
 const icon = `data:image/png;base64,${require('../../dist/icon').png(72).toString('base64')}`;
-const STATE = { badge: { red: 0, dot: false }, busy: '', note: '', net: null, active: true, panel: false, settings: false, covered: false };
+const STATE = { badge: { red: 0, dot: false }, busy: '', note: '', net: null, active: true, panel: false, settings: false, covered: false, quick: 0 };
 const at = over => ({ query: { icon }, over: { answers: { 'strip:get': { ...STATE, ...over } } } });
 
 module.exports = {
@@ -21,5 +21,6 @@ module.exports = {
     inactive: at({ active: false, badge: { red: 3, dot: false }, busy: 'Сорока пише відповідь' }),
     pressed: at({ panel: true, settings: true, badge: { red: 0, dot: true } }),
     covered: at({ covered: true }),
+    quick: at({ quick: Date.now() - 760_000, note: 'Teams завантажується…' }), // the quick view up: its chip, the call's time
   },
 };

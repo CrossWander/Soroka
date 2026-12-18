@@ -13,6 +13,8 @@ import type { NetView } from './shared/windows';
 import { teamsWin, teamsPage, summaryHere } from './teamsWindow';
 import { status, refresh } from './pageLoad';
 import { panelPages, panelTab, panelView, panelGoing, settingsView, settingsCover, layout, badgeNow, closePanel, showDrafts, showSettings, closeSettings } from './panel';
+import { quickUp } from './quickView';
+import { callStart } from './calls';
 
 // One bar: once Teams' header is found (bar), it is the window's title bar — the Teams page, the panel and the settings start at
 // the top, and Windows draws — ☐ ✕ over its right end in its colours. Without it (the sign-in page, Teams loading, an error,
@@ -39,10 +41,12 @@ export function caption() {
 // Found: the strip drops its drag area first (stripState covered) and says so (strip:covered); only then the Teams page covers
 // it. A covered page is not drawn, its drag area is not updated, and Windows still asks it: the old one took every click on
 // Teams' header for a drag (seen live 2026-11-23). Gone: the Teams page moves down first, and the strip, in view, gets its own back.
+// While the quick view is up (quickView.ts) the header found mid-load waits: the strip over the view is the title bar, with
+// the view's chip and the call's time and its drag area; up once the view goes (quickGone).
 let coverTimer: NodeJS.Timeout | undefined;
 function raise() {
   clearTimeout(coverTimer);
-  raised = bar;
+  if (!quickUp()) raised = bar;
   layout();
   sendFrame();
 }
@@ -54,7 +58,11 @@ export function onBar(b: teamsUi.Bar | null) {
   else raise(); // gone, or new colours of the one up
   pushStrip();
 }
-handle('strip:covered', () => { if (bar && !raised) raise(); });
+handle('strip:covered', () => { if (bar && !raised && !quickUp()) raise(); });
+export function quickGone() {
+  pushStrip(); // covered: the strip hides itself and says so (strip:covered)
+  if (bar && !raised) { clearTimeout(coverTimer); coverTimer = setTimeout(raise, 1000); } // as onBar: the strip never answered
+}
 handle('frame:get', frame);
 handle('strip:controls', (_e, width: unknown) => {
   const w = Math.round(Number(width));
@@ -68,7 +76,7 @@ const activity: string[] = []; // a list, not a set: two runs with the same labe
 // covered: Teams' header is the title bar — the strip, under the Teams page, must not keep its drag area: Windows asks the
 // window's own page too, and its header took every click on Teams' header for a drag (seen live 2026-11-23)
 const stripState = () => ({ badge: badgeNow(), busy: activity.at(-1) ?? '', note: status === 'ready' ? '' : t(`teams.${status}`), net: netView(),
-  active: teamsWin?.isFocused() ?? true, panel: !!panelTab, settings: !!settingsView, covered: !!bar });
+  active: teamsWin?.isFocused() ?? true, panel: !!panelTab, settings: !!settingsView, covered: !!bar && !quickUp(), quick: quickUp() ? callStart() : 0 });
 // the network where the strip and Teams' header show it (network.ts netShown): after 10 s without it, with its minutes
 function netView(): NetView {
   const { kind, since } = netShown();

@@ -3,7 +3,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, ready: true, url: 'https://teams.cloud.microsoft/', loads: 0, toasts: [] as unknown[],
-  fromToast: [] as unknown[], dataIn: [] as unknown[], onToast: undefined as undefined | ((x: unknown) => void), duringBack: undefined as undefined | (() => void) }));
+  fromToast: [] as unknown[], dataIn: [] as unknown[], gone: [] as string[], up: false, onToast: undefined as undefined | ((x: unknown) => void), duringBack: undefined as undefined | (() => void) }));
 vi.mock('electron', () => ({ app: { getVersion: () => '0' } }));
 // serial: the app's queue, one task after another (base.ts)
 vi.mock('../src/base', () => ({ log() {}, errorText: String, state: {}, saveState() {}, settings: {}, lowMemory: false, APP_ICON_URL: '',
@@ -34,11 +34,12 @@ vi.mock('../src/linkHandler', () => ({ linkReady() {} }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/signin', () => ({ onSignIn() {} }));
 vi.mock('../src/callMotion', () => ({ warmMotion() {} }));
+vi.mock('../src/quickView', () => ({ quickUp: () => h.up, closeQuick: (why: string) => { h.gone.push(why); h.up = false; } }));
 for (const m of ['memory', 'aiuse', 'panel', 'agentuse']) vi.doMock(`../src/${m}`, () => ({ aiInfo: [] }));
 const pl = await import('../src/pageLoad');
 const { serial } = await import('../src/base');
 
-afterEach(() => { vi.useRealTimers(); h.ready = true; h.loads = 0; h.toasts.length = h.fromToast.length = h.dataIn.length = 0; h.duringBack = undefined; });
+afterEach(() => { vi.useRealTimers(); h.ready = true; h.url = 'https://teams.cloud.microsoft/'; h.up = false; h.gone.length = 0; h.loads = 0; h.toasts.length = h.fromToast.length = h.dataIn.length = 0; h.duringBack = undefined; });
 
 // 2026-12-16: a reply in a followed channel during a call, toasted in the call's page, brought no card then or later
 test("a channel's toast in the call's page brings its card during the call", async () => {
@@ -84,4 +85,17 @@ test('two F5 presses while the queue is busy load Teams once', async () => {
   await vi.advanceTimersByTimeAsync(0);
   await h.queue;
   expect(h.loads).toBe(1);
+});
+
+// The session ended while the chats page loaded for a call, under the quick view: the sign-in page must be in sight
+test('a sign-in page during the load takes the quick view away', async () => {
+  vi.useFakeTimers();
+  Object.assign(h, { ready: false, url: 'https://login.microsoftonline.com/x', up: true });
+  const done = pl.connect(false);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(pl.status).toBe('login');
+  expect(h.gone).toEqual(['sign-in']);
+  h.ready = true;
+  await vi.advanceTimersByTimeAsync(2000);
+  await done;
 });
