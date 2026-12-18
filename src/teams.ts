@@ -574,10 +574,12 @@ export const leftOff = (): Promise<LeftOff | undefined> => run(h => {
 });
 // Back there: Teams opens a chat at its newest messages and loads older ones as the view nears the top, so it goes up
 // until the message is there (a few loads), then puts it where it was. stop: the user went on (a click or key of theirs),
-// then theirs stays and it says false.
-export async function backTo(c: LeftOff, stop: () => boolean): Promise<boolean> {
+// then theirs stays and it says false. Put there, Teams may still move it (2026-12-18, recorded: pictures below loaded after
+// the move, the user's top message went under the edge), so it is looked at again 0.3 s on, until it holds; moved: how far each
+// such later move was put back, for the log.
+export async function backTo(c: LeftOff, stop: () => boolean, moved?: (px: number) => void): Promise<boolean> {
   try { await openChat({ id: c.id, title: c.id }, stop); } catch (e) { if (stop()) return false; throw e; }
-  for (let i = 0; c.spot && i < 8; i++, await sleep(700)) {
+  for (let i = 0, put = false; c.spot && i < 8; i++) {
     if (stop()) return false;
     const r = await run(({ mid, at, id, h }) => {
       if (document.querySelector(h)?.id !== `chat-header-${id}`) return 'away';
@@ -585,10 +587,17 @@ export async function backTo(c: LeftOff, stop: () => boolean): Promise<boolean> 
       if (!v) return '';
       const m = v.querySelector(`[data-mid="${CSS.escape(mid)}"]`);
       if (!m) { v.scrollTop = 0; return ''; }
-      v.scrollTop += m.getBoundingClientRect().top - v.getBoundingClientRect().top - at;
-      return 'there';
+      const off = Math.round(m.getBoundingClientRect().top - v.getBoundingClientRect().top - at);
+      v.scrollTop += off;
+      return off;
     }, { ...c.spot, id: c.id, h: HEADER });
-    if (r) return r === 'there';
+    if (r === 'away') return false;
+    if (typeof r === 'number') {
+      if (put && Math.abs(r) <= 4) return true;
+      if (put) moved?.(r);
+      put = true;
+    }
+    await sleep(put ? 300 : 700);
   }
   return true;
 }

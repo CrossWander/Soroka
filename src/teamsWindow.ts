@@ -180,9 +180,9 @@ async function handOver() {
     if (!opening && open && want && shown && shown !== want && again++ < 2) { opening = open; openingChat = want; }
   } while (opening && Date.now() < end);
   // where the user stopped in the view's chat: Teams there too, as after a call, before the view goes
-  const at = want && shown === want ? quickSpot(want) : undefined;
-  if (at) await teams.backTo({ id: want!, spot: at }, () => false);
-  log(`quick view: Teams still on ${!shown ? 'no chat' : !want || shown === want ? 'the chat' : 'another chat'}${again ? `, the chat opened again ${again}×` : ''}${at ? ', at the user\'s place' : ''}`);
+  const at = want && shown === want ? quickSpot(want) : undefined, moved: number[] = [];
+  if (at) await teams.backTo({ id: want!, spot: at }, () => false, px => moved.push(px));
+  log(`quick view: Teams still on ${!shown ? 'no chat' : !want || shown === want ? 'the chat' : 'another chat'}${again ? `, the chat opened again ${again}×` : ''}${at ? `, at the user's place${moved.length ? ` (Teams moved it, put back by ${moved.join(', ')} px)` : ''}` : ''}`);
 }
 // The quick view's chat (quickView.ts: its first, or one clicked): the one Teams opens once loaded. Not over a card's own
 // chat, whose way goes to its message; nothing for none.
