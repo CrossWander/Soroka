@@ -3,7 +3,7 @@
 :root { --sel: rgba(91, 95, 199, .12); --hover: rgba(0, 0, 0, .04); --compose: #fafaf8; }
 @media (prefers-color-scheme: dark) { :root { --sel: rgba(143, 149, 255, .14); --hover: rgba(255, 255, 255, .05); --compose: #252524; } }
 html { transition: opacity .2s; }
-html.going { opacity: 0; } /* Teams has the chat */
+html.going { opacity: 0; pointer-events: none; } /* Teams has the chat: a click now would pick nothing */
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; overflow: hidden; background: var(--bg); color: var(--fg); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; }

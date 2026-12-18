@@ -72,6 +72,7 @@ export function newTeamsPage() {
   teamsWin.contentView.addChildView(view, 0); // under the settings, if they are open
   const page = teamsPage = view.webContents;
   layout();
+  onBar(null); // no Teams header in it yet: one the old page had stays up otherwise (a call took it), over the quick view too
   const main = () => page === teamsPage; // the page gone to a call window keeps these handlers: they must not act for it
   page.on('before-input-event', (e, i) => { if (main()) { if (i.type === 'keyDown') touchedAt = Date.now(); hotkey(e, i); } });
   page.on('before-mouse-event', (_e, m) => {

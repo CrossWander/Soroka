@@ -46,7 +46,7 @@ export function caption() {
 let coverTimer: NodeJS.Timeout | undefined;
 function raise() {
   clearTimeout(coverTimer);
-  if (!quickUp()) raised = bar;
+  if (!quickUp() || !bar) raised = bar; // down any time: a header gone (a load, the page a call left) never stays over the view
   layout();
   sendFrame();
 }

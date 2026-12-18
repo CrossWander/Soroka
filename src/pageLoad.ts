@@ -80,7 +80,7 @@ let chatsComing: Promise<void> | undefined;
 export const chatsBack = () => (status !== 'call' ? Promise.resolve()
   : chatsComing ??= serial(() => (status === 'call' ? connect(false) : Promise.resolve())).finally(() => { chatsComing = undefined; }));
 // the main window's Teams away for a call, or loading back: what the quick view covers meanwhile (teamsWindow showTeams)
-export const chatsAwayInCall = () => status === 'call' || !!chatsComing;
+export const chatsAwayInCall = () => status === 'call' || (!!chatsComing && status !== 'login'); // a sign-in page stays in sight
 
 // Loads Teams. Without a session it waits for sign-in: at start it opens the window for it, later it only asks with a toast.
 // Teams stuck on its own pages (an error page, a load that never ends) is loaded again every 90 s, 3 times, then every 5

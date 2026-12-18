@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, visi
   navAt: 0, current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
   win: undefined as undefined | { handlers: Record<string, () => void> }, page: {} as Record<string, (...a: any[]) => void>,
   // the quick view (quickView.ts): what was opened and closed, whether it is up; the store's state; a call's chats page away
-  quick: [] as string[][], up: false, storeState: 'ok', away: false, at: [] as unknown[][] }));
+  quick: [] as string[][], bars: [] as unknown[], up: false, storeState: 'ok', away: false, at: [] as unknown[][] }));
 vi.mock('electron', () => {
   class BrowserWindow {
     handlers: Record<string, () => void> = {};
@@ -42,7 +42,7 @@ vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/teamsUi', () => ({ pickHint: async () => {}, UI_CSS: '' }));
 vi.mock('../src/panel', () => ({ layout() {}, panelBg: () => '', closeSettings() {} }));
 vi.mock('../src/session', () => ({ teamsSession() {}, flushSession() {} }));
-vi.mock('../src/titleBar', () => ({ overlay: () => ({}), caption() {}, onBar() {}, pushStrip() {}, pushPage() {}, hotkey() {} }));
+vi.mock('../src/titleBar', () => ({ overlay: () => ({}), caption() {}, onBar: (b: unknown) => { h.bars.push(b); }, pushStrip() {}, pushPage() {}, hotkey() {} }));
 vi.mock('../src/main', () => ({ quitting: false }));
 for (const m of ['icon', 'toast', 'summary']) vi.doMock(`../src/${m}`, () => ({}));
 const tw = await import('../src/teamsWindow');
@@ -190,4 +190,11 @@ test('Teams opens the chat the view shows, then the view goes', async () => {
   expect(opened()).toEqual(['', 'P']);
   expect(h.at).toEqual([[{ id: 'P', title: 'Тема' }, undefined]]);
   expect(closed()).toEqual(['hidden', 'Teams ready']);
+});
+
+// Review of 9ccd090: the page a call left in the main window has no Teams header yet; the old page's stayed up (13:56 today)
+test('a new Teams page in the main window has no header yet', () => {
+  h.bars.length = 0;
+  tw.newTeamsPage();
+  expect(h.bars).toEqual([null]);
 });

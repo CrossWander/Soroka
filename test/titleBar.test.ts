@@ -37,3 +37,18 @@ test("Teams' header found while the quick view is up stays under the strip till 
   expect(tb.top()).toBe(0);
   vi.useRealTimers();
 });
+
+// Review of 9ccd090: a call left Teams' header up (the 13:56 call today: no "teams bar: none" in it). The page's load says
+// there is none: it goes down with the view up, or the view sits at the window's top over the strip for its whole life.
+test("a header gone while the quick view is up goes down: the view under the strip", async () => {
+  vi.useFakeTimers();
+  h.up = false;
+  tb.onBar({ height: 48, bg: '#202020', fg: '#ffffff' });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(tb.top()).toBe(0);
+  h.up = true;
+  tb.onBar(null); // the load's new document, or the new page a call left
+  expect(tb.top()).toBe(32);
+  h.up = false;
+  vi.useRealTimers();
+});

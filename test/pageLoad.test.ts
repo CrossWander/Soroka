@@ -99,3 +99,17 @@ test('a sign-in page during the load takes the quick view away', async () => {
   await vi.advanceTimersByTimeAsync(2000);
   await done;
 });
+
+// Review of 9ccd090: waiting for a sign-in, the call's load stays pending; the view must not come back over the sign-in page
+test('a sign-in page in the call\'s load is no longer covered by the quick view', async () => {
+  vi.useFakeTimers();
+  pl.chatsAway(Promise.resolve(undefined));
+  Object.assign(h, { ready: false, url: 'https://login.microsoftonline.com/x' });
+  const loading = pl.chatsBack();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(pl.status).toBe('login');
+  expect(pl.chatsAwayInCall()).toBe(false);
+  h.ready = true;
+  await vi.advanceTimersByTimeAsync(2000);
+  await loading;
+});

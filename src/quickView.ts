@@ -43,12 +43,15 @@ export function closeQuick(why: string) {
 // where Teams is (panel.ts layout): the view covers it
 export const placeQuick = (r: Electron.Rectangle) => view?.setBounds(r);
 
-handle('quick:get', async () => {
+// Only the view still up sets Teams' chat: an answer after it went, or a click while it fades, would come back at the window's
+// next focus (comeBack) and pull the user off the chat they are in
+const live = (e: Electron.IpcMainInvokeEvent) => !!view && e.sender === view.webContents;
+handle('quick:get', async e => {
   const all = await store.chats();
   if (!all) return null;
   const list = toQuickChats(all), open = pickOpen(list, target), c = list.find(x => x.id === open);
   chats = list.length;
-  if (c) openWhenLoaded(c.id, c.title); // Teams opens what the view shows, clicked or not
+  if (c && live(e)) openWhenLoaded(c.id, c.title); // Teams opens what the view shows, clicked or not
   return { chats: list, open };
 });
 handle('quick:messages', async (_e, id) => {
@@ -58,4 +61,4 @@ handle('quick:messages', async (_e, id) => {
   if (!told) { told = true; log(`quick view: ${chats} chats, ${msgs.length} messages, ${Date.now() - cameAt} ms`); }
   return msgs;
 });
-handle('quick:pick', (_e, id, title) => openWhenLoaded(id, title));
+handle('quick:pick', (e, id, title) => { if (live(e)) openWhenLoaded(id, title); });

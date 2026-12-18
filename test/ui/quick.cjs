@@ -64,7 +64,8 @@ return {
   async going() {
     await load();
     await emit('quick:going');
-    check('going: the page fades out', await js(`document.documentElement.classList.contains('going')`));
+    const [going, events] = await js(`[document.documentElement.classList.contains('going'), getComputedStyle(document.documentElement).pointerEvents]`);
+    check('going: the page fades out and takes no clicks', going && events === 'none', JSON.stringify({ going, events }));
   },
 };
 });
