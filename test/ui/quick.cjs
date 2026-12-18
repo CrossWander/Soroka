@@ -57,6 +57,16 @@ return {
       (await head()) === 'Проєкт · Каса' && all.length === 4 && picked.length === 0 && (await js(`${row('Проєкт · Каса')}.classList.contains('sel')`)),
       JSON.stringify({ all, picked }));
   },
+  async note() { // 2026-12-18, picture C: «Teams is still loading — view only» as Teams' own bar under the chat's header, over the
+    // messages (nothing moves); the compose box says when a reply can go; no band under the title bar drawing Teams' header
+    await load(undefined, { quick: { band: 0 } });
+    const got = await js(`(q => ({ note: q('.note')?.innerText.trim(), below: q('.note').getBoundingClientRect().top >= q('.head').getBoundingClientRect().bottom,
+      over: getComputedStyle(q('.note')).position, compose: q('.compose').innerText.trim(), band: q('.band').getBoundingClientRect().height }))(s => document.querySelector(s))`);
+    await load();
+    const band = await js(`document.querySelector('.band').getBoundingClientRect().height`);
+    check('note: Teams\' bar under the chat\'s header over the messages, the reply line below; no band under Teams\' header, 16 px under the strip',
+      got.note === T('quick.note') && got.below && got.over === 'absolute' && got.compose === T('quick.loading') && got.band === 0 && band === 16, JSON.stringify({ got, band }));
+  },
   async long() { // Review Focus 5: very long titles and previews cut on one line
     const chats = require('./fixture.json').quick.chats.map(c => (c.id === 'c4' ? { ...c, title: 'Д'.repeat(200), preview: 'П'.repeat(300) } : c));
     await load(undefined, { quick: { chats } });

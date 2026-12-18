@@ -7,10 +7,10 @@ import { WebContentsView, systemPreferences } from 'electron';
 import { built, log, errorText, handle, preload } from './base';
 import * as store from './store';
 import { toQuickChats, toQuickMsgs, pickOpen } from './quickData';
-import { teamsWin, teamsPage, openWhenLoaded } from './teamsWindow';
-import { layout, panelBg } from './panel';
+import { teamsWin, teamsPage, teamsView, openWhenLoaded } from './teamsWindow';
+import { layout, panelBg, panelTab } from './panel';
 import { hotkey, pushStrip, quickGone } from './titleBar';
-import type { QuickLook } from './shared/quick';
+import type { QuickHead, QuickLook } from './shared/quick';
 
 // How the user's own Teams looks, taken 10 s after each of its loads (pageLoad.ts), when it is idle: its left rail as a picture
 // (their apps, their order, their width), the chat list's width, and the fonts, sizes and colours of its rows, messages and
@@ -44,31 +44,49 @@ const READ = `(() => {
   // the compose box: the first box with a background around its editor
   const box = document.querySelector('[id^="new-message-"]'), cb = box && fill(box);
   if (cb) { const s = css(cb.el); put('--compose', cb.bg); put('--compose-line', s.borderTopWidth !== '0px' ? s.borderTopColor : ''); put('--compose-radius', s.borderTopLeftRadius); }
+  // Teams' header with Soroka's ▤ ⚙ in it (teamsUi): where it is and its colours, where the group sits and its colours
+  const hex = c => '#' + (c.match(/[\\d.]+/g) ?? []).slice(0, 3).map(n => Math.round(Number(n)).toString(16).padStart(2, '0')).join('');
+  const grp = bar?.querySelector('[data-tb-group]'), hr = bar?.getBoundingClientRect(), gr = grp?.getBoundingClientRect(), hb = bar && fill(bar);
+  const head = hr?.width && gr?.width && hb ? { left: Math.round(hr.left), top: Math.round(hr.top), width: Math.round(hr.width), height: Math.round(hr.height),
+    bg: hex(hb.bg), fg: hex(getComputedStyle(bar).color), group: { x: Math.round(gr.left - hr.left), w: Math.round(gr.width) },
+    brand: getComputedStyle(grp).backgroundColor, brandFg: getComputedStyle(grp.querySelector('button') ?? grp).color } : null;
   const r = nav?.getBoundingClientRect(), h = bar?.getBoundingClientRect();
   // the list's pane: the outermost box of the tree that starts at the rail's edge
   let pane = tree; while (pane?.parentElement && Math.round(pane.parentElement.getBoundingClientRect().left) >= Math.round(r?.right ?? 0) && pane.parentElement.getBoundingClientRect().width < innerWidth / 2) pane = pane.parentElement;
   return r && h && r.width ? { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(Math.max(r.top, h.bottom)), bottom: Math.round(r.bottom),
-    list: pane ? Math.round(pane.getBoundingClientRect().width) : 0, vars: v } : null;
+    list: pane ? Math.round(pane.getBoundingClientRect().width) : 0, vars: v, head } : null;
 })()`;
 export async function keepLook() {
   try {
-    const m = await teamsPage.executeJavaScript(READ) as { left: number; right: number; top: number; bottom: number; list: number; vars: Record<string, string> } | null;
+    type Head = Omit<QuickHead, 'pic'> & { left: number; top: number };
+    const m = await teamsPage.executeJavaScript(READ) as { left: number; right: number; top: number; bottom: number; list: number; vars: Record<string, string>; head?: Head | null } | null;
     if (!m) return log('quick view: no rail in Teams to take its look from');
     // stayHidden: the page is not shown for it (a page shown reads its open chat)
     const shot = await teamsPage.capturePage({ x: m.left, y: m.top, width: m.right - m.left, height: m.bottom - m.top }, { stayHidden: true });
     const list = m.list >= 220 && m.list <= 640 ? m.list : 0;
-    look = { rail: shot.isEmpty() ? look?.rail ?? '' : shot.toDataURL(), width: m.right - m.left, list: list || look?.list || 0, vars: { ...look?.vars, ...m.vars } };
-    log(`quick view: Teams' look kept: rail ${shot.isEmpty() ? 'not drawn' : `${look.width} px`}, list ${list || 'not measured'}, ${Object.keys(m.vars).length} styles`);
+    // Teams' header: its colours hex for Windows' buttons, the group's plain CSS colours, a header's height as Teams' bar's (teamsUi)
+    const h = m.head, css = (c: unknown) => /^[\w\s#(),.%-]*$/.test(String(c)), ok = !!h && /^#[0-9a-f]{6}$/.test(h.bg) && /^#[0-9a-f]{6}$/.test(h.fg)
+      && css(h.brand) && css(h.brandFg) && h.height >= 24 && h.height <= 64;
+    const hs = ok ? await teamsPage.capturePage({ x: h.left, y: h.top, width: h.width, height: h.height }, { stayHidden: true }) : null;
+    const head = h && hs && !hs.isEmpty() ? { pic: hs.toDataURL(), width: h.width, height: h.height, bg: h.bg, fg: h.fg, group: h.group, brand: h.brand, brandFg: h.brandFg } : look?.head;
+    look = { rail: shot.isEmpty() ? look?.rail ?? '' : shot.toDataURL(), width: m.right - m.left, list: list || look?.list || 0, vars: { ...look?.vars, ...m.vars }, ...(head ? { head } : {}) };
+    log(`quick view: Teams' look kept: rail ${shot.isEmpty() ? 'not drawn' : `${look.width} px`}, list ${list || 'not measured'}, ${Object.keys(m.vars).length} styles, header ${hs && !hs.isEmpty() ? 'taken' : 'not taken'}`);
   } catch (e) { log('quick view: Teams\' look:', errorText(e)); }
 }
 
 let view: WebContentsView | null = null, target = '', cameAt = 0, chats = 0, told = false;
 export const quickUp = () => !!view;
+// Teams' header the title bar draws while the view is up (2026-12-18, «почему шапка не повторяет»): taken at Teams' page width
+// as it is now, the panel closed, else Soroka's strip. Kept till Teams' page is up under the view (closeQuick), then Teams'
+// own header is there in its place. ponytail: a resize while the view is up leaves the picture at its width.
+let head: QuickHead | null = null;
+export const quickHead = () => head;
 export const quickPage = () => view?.webContents; // the keyboard's place while it is up (teamsWindow showTeams)
 // target: the chat Teams is about to open (a card's, the one before the call), '' for the newest
 export function openQuick(chat: string) {
   if (view) return;
   target = chat; cameAt = Date.now(); chats = 0; told = false;
+  head = look?.head && !panelTab && look.head.width === teamsView.getBounds().width ? look.head : null;
   const v = view = new WebContentsView({ webPreferences: { preload } });
   v.setBackgroundColor(panelBg());
   void v.webContents.loadFile(built('quick'));
@@ -87,6 +105,7 @@ export function closeQuick(why: string) {
   // Teams' page up under it first (titleBar quickGone), then the view clear and its page blurred out into it in 250 ms
   // (quick.css; 2026-12-18 «делай с размытием»): opaque, it faded into an empty window, and Teams came in one jump after
   quickGone(() => {
+    head = null;
     if (v.webContents.isDestroyed()) return;
     v.setBackgroundColor('#00000000');
     v.webContents.send('quick:going', null);
@@ -108,7 +127,7 @@ handle('quick:get', async e => {
   const list = toQuickChats(all), open = pickOpen(list, target), c = list.find(x => x.id === open);
   chats = list.length;
   if (c && live(e)) openWhenLoaded(c.id, c.title); // Teams opens what the view shows, clicked or not
-  return { chats: list, open, ...(look ? { look } : {}) };
+  return { chats: list, open, ...(look ? { look } : {}), band: head ? 0 : 16 };
 });
 handle('quick:messages', async (_e, id) => {
   const got = await store.latest(id, 50);

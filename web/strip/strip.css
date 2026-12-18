@@ -7,7 +7,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
 body { color: var(--fg); font: 12.5px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
 header { position: fixed; top: 0; left: env(titlebar-area-x, 0); width: env(titlebar-area-width, 100%); height: env(titlebar-area-height, 32px);
   box-sizing: border-box; padding-left: 16px; display: flex; align-items: center; gap: 2px; app-region: drag; }
-header.inactive > * { opacity: .5; } /* as every title bar: faded while another window is in use */
+header.inactive :is(#logo, #name, #quick, #net, #status, button) { opacity: .5; } /* as every title bar: faded while another window is in use */
+.end, .group { display: contents; } /* the strip's own row; under Teams' header (.head), where its ▤ ⚙ group sits */
+/* the quick view up with Teams' header taken: its picture under the bar, over the window's width; covered, it stays as Teams'
+   page comes up over it. Soroka's ▤ ⚙ in their group where Teams' header has it, in its colours, the call's time before them */
+.headpic { position: fixed; top: 0; left: 0; }
+header.head { padding: 0; }
+header.head .end { display: flex; align-items: center; position: absolute; top: 0; bottom: 0; right: calc(100% - var(--gr)); }
+header.head .group { display: flex; align-items: center; gap: 2px; padding: 0 4px; height: 32px; border-radius: 6px; background: var(--brand); }
+header.head .icon { color: var(--brand-fg); font-size: 15px; }
+header.head #settings { font-family: "Segoe UI Emoji", "Segoe UI", sans-serif; } /* ⚙ as Teams' header draws it: the emoji's */
+header.head .badge { left: auto; right: -3px; }
 header.covered { display: none; } /* Teams' header is the title bar: no drag area of this page under it */
 #logo { width: 16px; height: 16px; margin-right: 8px; flex: none; }
 button { app-region: no-drag; font: inherit; color: inherit; background: none; border: 0; border-radius: 4px; display: flex; align-items: center; justify-content: center;

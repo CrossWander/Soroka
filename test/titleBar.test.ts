@@ -2,7 +2,7 @@
 // found mid-load, waits under the strip, which keeps its drag area and shows the call; it comes up once the view goes.
 import { expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ up: false, handlers: {} as Record<string, (...a: unknown[]) => any> }));
+const h = vi.hoisted(() => ({ up: false, head: null as unknown, handlers: {} as Record<string, (...a: unknown[]) => any> }));
 vi.mock('electron', () => ({ nativeTheme: { shouldUseDarkColors: false } }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, settings: {}, handle: (c: string, fn: (...a: unknown[]) => unknown) => { h.handlers[c] = fn; } }));
 vi.mock('../src/teamsUi', () => ({ showUi: async () => {} }));
@@ -17,7 +17,7 @@ vi.mock('../src/teamsWindow', () => ({ teamsPage: {}, summaryHere: async () => {
 vi.mock('../src/pageLoad', () => ({ status: 'starting', refresh() {} }));
 vi.mock('../src/panel', () => ({ panelPages: {}, panelTab: null, panelView: null, panelGoing: null, settingsView: null, settingsCover: false,
   layout() {}, badgeNow: () => ({ red: 0, dot: false }), closePanel() {}, showDrafts() {}, showSettings() {}, closeSettings() {} }));
-vi.mock('../src/quickView', () => ({ quickUp: () => h.up }));
+vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickHead: () => h.head }));
 vi.mock('../src/calls', () => ({ callStart: () => 1_800_000_000_000 }));
 const tb = await import('../src/titleBar');
 
@@ -66,4 +66,14 @@ test("the view's fade waits for Teams' page up at the window's top; without Team
   tb.onBar(null);
   tb.quickGone(() => faded++);
   expect(faded).toBe(2);
+});
+
+test("while the quick view draws Teams' header, the title bar has its height and colours, and the strip its picture", () => {
+  tb.onBar(null); // no Teams' header up: the page a call left
+  h.up = true;
+  h.head = { pic: 'data:,', width: 1000, height: 48, bg: '#0a0a0a', fg: '#fafafa', group: { x: 800, w: 72 }, brand: 'b', brandFg: 'f' };
+  expect([tb.top(), tb.overlay()]).toEqual([48, { height: 48, color: '#0a0a0a', symbolColor: '#fafafa' }]);
+  expect(h.handlers['strip:get']().head).toEqual(h.head);
+  h.head = null; h.up = false;
+  expect(tb.top()).toBe(32);
 });

@@ -26,6 +26,22 @@ return {
       chip === T('quick.chip') && line === T('quick.call', { time: '2:05' }) && later === T('quick.call', { time: '2:06' }) && gone && plain === T('teams.starting'),
       JSON.stringify({ chip, line, later, gone, plain }));
   },
+  async head() { // the quick view up with Teams' header taken (src/quickView.ts quickHead): its picture over the width, Soroka's ▤ ⚙
+    // where they sit in it in Teams' colours, the call's time before them; covered (Teams' page coming up), the picture stays
+    const pic = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="48"><rect width="800" height="48" fill="#0a0a0a"/></svg>')}`;
+    const head = { pic, width: 800, height: 48, bg: '#0a0a0a', fg: '#ffffff', group: { x: 600, w: 72 }, brand: 'rgb(43, 43, 64)', brandFg: 'rgb(127, 133, 245)' };
+    const read = () => js(`(() => { const r = s => document.querySelector(s)?.getBoundingClientRect(), pic = document.querySelector('.headpic');
+      return { pic: !!pic?.checkVisibility() && r('.headpic').width, h: r('header').height, name: !!document.getElementById('name')?.checkVisibility(),
+        right: Math.round(r('#settings').right), line: document.getElementById('status').textContent, bg: getComputedStyle(document.querySelector('.group')).backgroundColor,
+        fg: getComputedStyle(document.getElementById('drafts')).color }; })()`);
+    await state({ quick: Date.now() - 125_000, head });
+    const got = await read();
+    await state({ quick: Date.now() - 125_000, head, covered: true });
+    const covered = await js(`[!!document.querySelector('.headpic')?.checkVisibility(), document.querySelector('header').checkVisibility()]`);
+    check('head: Teams\' header as a picture, ▤ ⚙ where they sit in it in its colours, the call\'s time before them; the picture stays as Teams\' page comes up',
+      got.pic === 800 && got.h === 48 && !got.name && got.right >= 664 && got.right <= 672 && got.line === T('quick.call', { time: '2:05' })
+      && got.bg === 'rgb(43, 43, 64)' && got.fg === 'rgb(127, 133, 245)' && covered[0] && !covered[1], JSON.stringify({ got, covered }));
+  },
   async names() {
     await state({});
     const got = await js(`['name', 'drafts', 'settings'].map(id => { const e = document.getElementById(id); return [e.textContent.trim(), e.title, e.getAttribute('aria-label')]; })`);

@@ -13,4 +13,4 @@ document.title = t('quick.chip');
 const state = await invoke('quick:get');
 // Teams' own styles (quickView.ts keepLook) over the measured defaults of quick.css: CSS variables with plain values only
 for (const [k, v] of Object.entries(state?.look?.vars ?? {})) if (/^--[a-z-]+$/.test(k) && /^[\w\s#(),.%'"-]*$/.test(v)) document.documentElement.style.setProperty(k, v);
-createApp(App, { chats: state?.chats ?? [], first: state?.open ?? '', look: state?.look }).mount(document.body);
+createApp(App, { chats: state?.chats ?? [], first: state?.open ?? '', look: state?.look, band: state?.band ?? 16 }).mount(document.body);

@@ -19,6 +19,11 @@ const callTime = () => {
 };
 const line = computed(() => strip.value.busy || (strip.value.net ? '' : strip.value.quick ? t('quick.call', { time: callTime() }) : strip.value.note)); // no network says it in its own pill
 const count = computed(() => (strip.value.badge.red > 9 ? '9+' : strip.value.badge.red || ''));
+// the quick view up with Teams' header taken (src/quickView.ts quickHead): the header's picture, and over it Soroka's own ▤ ⚙
+// where they sit in it, in its colours, the call's time before them (picture C, 2026-12-18); none: the strip as it is
+const head = computed(() => strip.value.head);
+const headStyle = computed(() => (head.value ? { height: `${head.value.height}px`, '--gr': `${head.value.group.x + head.value.group.w}px`,
+  '--brand': head.value.brand, '--brand-fg': head.value.brandFg } : undefined));
 
 // Teams' header is the title bar now: once this page is drawn without its drag area, the Teams page may cover it (src/titleBar.ts onBar)
 watch(() => strip.value.covered, covered => {
@@ -37,18 +42,25 @@ if (wco) { wco.addEventListener('geometrychange', measure); addEventListener('re
 </script>
 
 <template>
-  <header :class="{ inactive: !strip.active, covered: strip.covered }">
-    <img id="logo" alt="" :src="icon">
-    <span id="name">{{ t('strip.menu') }}</span>
-    <span v-if="strip.quick" id="quick">{{ t('quick.chip') }}</span>
-    <span class="grow"></span>
+  <img v-if="head" class="headpic" alt="" :src="head.pic" :style="{ width: `${head.width}px`, height: `${head.height}px` }">
+  <header :class="{ inactive: !strip.active, covered: strip.covered, head: !!head }" :style="headStyle">
+    <template v-if="!head">
+      <img id="logo" alt="" :src="icon">
+      <span id="name">{{ t('strip.menu') }}</span>
+      <span v-if="strip.quick" id="quick">{{ t('quick.chip') }}</span>
+      <span class="grow"></span>
+    </template>
+    <span class="end">
     <span v-if="strip.net" id="net" :class="{ back: strip.net.back }" :title="strip.net.tip">
       <span v-if="strip.net.back" class="spin"></span>
       <svg v-else viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6.2a9.5 9.5 0 0 1 13 0M3.8 8.6a6.3 6.3 0 0 1 8.4 0M6 11a3 3 0 0 1 4 0M2 2l12 12" /></svg>
       {{ strip.net.text }}
     </span>
     <span id="status" :class="{ busy: strip.busy }" :title="line"><span class="text">{{ line }}</span></span>
+    <span class="group">
     <button id="drafts" class="icon" :title="t('strip.draftsTip')" :aria-label="t('strip.draftsTip')" :aria-pressed="strip.panel" @click="invoke('strip:act', 'drafts')">▤<span v-if="strip.badge.red || strip.badge.dot" class="badge" :class="{ dot: !strip.badge.red }">{{ count }}</span></button>
     <button id="settings" class="icon" :title="t('strip.settingsTip')" :aria-label="t('strip.settingsTip')" :aria-pressed="strip.settings" @click="invoke('strip:act', 'settings')">⚙</button>
+    </span>
+    </span>
   </header>
 </template>

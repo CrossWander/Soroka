@@ -1,6 +1,7 @@
 // What the small windows show (types only), shared by main and their pages: the guide, reactions, the screen picker, the
 // sign-in card, the strip over Teams, the call card, the call's compact window and the message card.
 import type { Badge, Msg } from './drafts';
+import type { QuickHead } from './quick';
 
 export type GuideState = { ai: { ready: boolean; name: string }; aiOff: boolean; jiraUrl: string; quietFrom: string; quietTo: string;
   remindAfter: string; digestAt: string };
@@ -10,7 +11,7 @@ export type SignInState = '' | 'ask' | 'wait' | 'done'; // '': no card
 // the network's state where the strip and Teams' header show it (titleBar.ts netView): no connection, or connecting again
 export type NetView = { text: string; tip: string; back: boolean } | null;
 export type StripState = { badge: Badge; busy: string; note: string; net: NetView; active: boolean; panel: boolean; settings: boolean; covered: boolean;
-  quick: number }; // quick: the call's start while the quick view is up (its chip and clock), else 0
+  quick: number; head: QuickHead | null }; // quick: the call's start while the quick view is up (its chip and clock), else 0; head: Teams' header it draws then
 // Teams' ringing toast as the call card shows it: the caller (or meeting) and Teams' own buttons, by their index there.
 // at: Soroka's card of a meeting about to start, its time (HH:MM)
 export type RingView = { kind: 'call' | 'meeting'; title: string; message: string; live: boolean; buttons: { label: string; reject: boolean }[]; at?: string };

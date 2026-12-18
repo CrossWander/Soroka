@@ -8,7 +8,7 @@ import { invoke } from '../shared/bridge';
 import { locale, t } from '../shared/i18n';
 import type { QuickChat, QuickLook, QuickMsg } from '../../src/shared/quick';
 
-const props = defineProps<{ chats: QuickChat[]; first: string; look?: QuickLook }>();
+const props = defineProps<{ chats: QuickChat[]; first: string; look?: QuickLook; band: number }>();
 const open = ref(props.first), msgs = ref<QuickMsg[]>([]), box = ref<HTMLElement>();
 const cur = computed(() => props.chats.find(c => c.id === open.value));
 let asked = 0; // the latest click wins: an earlier chat's answer coming late is dropped
@@ -51,7 +51,7 @@ const quotedBy = (m: QuickMsg) => (m.replyTo === me.value ? you() : m.replyTo);
 
 <template>
   <div class="body">
-    <div class="band"></div><!-- with the strip above: Teams' header's height, so nothing moves when Teams comes -->
+    <div class="band" :style="{ height: `${band}px` }"></div><!-- with the strip above: Teams' header's height, so nothing moves when Teams comes; none under Teams' header itself -->
     <div class="main">
       <!-- the user's own rail, as Teams drew it at its last load (quickView.ts keepLook); none yet: empty, its width -->
       <nav class="rail" :class="{ pic: !!look?.rail }" :style="{ width: `${look?.width || 68}px` }" aria-hidden="true"><img v-if="look?.rail" :src="look.rail" :style="{ width: `${look.width}px` }" alt=""></nav>
@@ -66,6 +66,8 @@ const quotedBy = (m: QuickMsg) => (m.replyTo === me.value ? you() : m.replyTo);
       </div>
       <div class="chat">
         <div class="head"><div v-if="cur" class="av" :style="colour(cur.title)">{{ initials(cur.title) }}</div><b>{{ cur?.title }}</b><span class="tab">{{ t('quick.title') }}</span></div>
+        <!-- picture C (2026-12-18): as Teams' own bar under the chat's header, over the messages: nothing moves when it goes -->
+        <div class="note" role="status"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" /><path d="M8 7.2v4M8 4.9v.1" /></svg>{{ t('quick.note') }}</div>
         <div ref="box" class="msgs">
           <template v-for="(m, i) in msgs" :key="m.id">
             <div v-if="newDay(i)" class="day"><span>{{ dayLabel(m.at) }}</span></div>

@@ -13,7 +13,7 @@ import type { NetView } from './shared/windows';
 import { teamsWin, teamsPage, summaryHere } from './teamsWindow';
 import { status, refresh } from './pageLoad';
 import { panelPages, panelTab, panelView, panelGoing, settingsView, settingsCover, layout, badgeNow, closePanel, showDrafts, showSettings, closeSettings } from './panel';
-import { quickUp } from './quickView';
+import { quickUp, quickHead } from './quickView';
 import { callStart } from './calls';
 
 // One bar: once Teams' header is found (bar), it is the window's title bar — the Teams page, the panel and the settings start at
@@ -23,15 +23,15 @@ export const STRIP = 32;
 let bar: teamsUi.Bar | null = null;
 export let raised: teamsUi.Bar | null = null; // the bar the Teams page is up to the top with (onBar)
 let controls = 138; // the width of Windows' — ☐ ✕ in DIP, as web/strip/ measures it: 3 × 46 until then
-export const top = () => (raised ? 0 : STRIP);
+export const top = () => (raised ? 0 : quickHead()?.height ?? STRIP); // the quick view's Teams' header: the strip as tall
 // the top of the panel and the settings when they start at the top: a band that moves the window, clear of Windows' buttons
 const frame = () => ({ top: raised?.height ?? 0, right: raised ? controls : 0 });
 const sendFrame = () => { for (const v of [...Object.values(panelPages), settingsView]) v?.webContents.send('frame', frame()); };
 export const below = (top: number) => { const [width, height] = teamsWin.getContentSize(); return { x: 0, y: top, width, height: height - top }; };
 // the caption buttons' colours follow what is under them: Teams' header, or the strip's colours (the strip, and the band of the
 // panel and the settings, which take the window's right end when open)
-export const overlay = () => ({ height: raised?.height ?? STRIP, ...(raised && !panelView && !panelGoing && !settingsCover ? { color: raised.bg, symbolColor: raised.fg }
-  : nativeTheme.shouldUseDarkColors ? { color: '#1f1f1f', symbolColor: '#ffffff' } : { color: '#ebebeb', symbolColor: '#242424' }) });
+export const overlay = () => { const head = raised ?? quickHead(); return { height: head?.height ?? STRIP, ...(head && !panelView && !panelGoing && !settingsCover ? { color: head.bg, symbolColor: head.fg }
+  : nativeTheme.shouldUseDarkColors ? { color: '#1f1f1f', symbolColor: '#ffffff' } : { color: '#ebebeb', symbolColor: '#242424' }) }; };
 let lastOverlay = '';
 export function caption() {
   const o = overlay(), json = JSON.stringify(o);
@@ -80,7 +80,7 @@ const activity: string[] = []; // a list, not a set: two runs with the same labe
 // covered: Teams' header is the title bar — the strip, under the Teams page, must not keep its drag area: Windows asks the
 // window's own page too, and its header took every click on Teams' header for a drag (seen live 2026-11-23)
 const stripState = () => ({ badge: badgeNow(), busy: activity.at(-1) ?? '', note: status === 'ready' ? '' : t(`teams.${status}`), net: netView(),
-  active: teamsWin?.isFocused() ?? true, panel: !!panelTab, settings: !!settingsView, covered: !!bar && !quickUp(), quick: quickUp() ? callStart() : 0 });
+  active: teamsWin?.isFocused() ?? true, panel: !!panelTab, settings: !!settingsView, covered: !!bar && !quickUp(), quick: quickUp() ? callStart() : 0, head: quickHead() });
 // the network where the strip and Teams' header show it (network.ts netShown): after 10 s without it, with its minutes
 function netView(): NetView {
   const { kind, since } = netShown();

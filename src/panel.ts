@@ -5,7 +5,7 @@ import { built, log, handle, saveState, pending, settings, preload, APP_ICON_URL
 import { badge } from './badge';
 import { magpiePicture } from './icon';
 import { summaryRuns } from './summary';
-import { STRIP, raised, top, below, caption, pushStrip, hotkey } from './titleBar';
+import { raised, top, below, caption, pushStrip, hotkey } from './titleBar';
 import { teamsWin, teamsPage, teamsView, showTeams } from './teamsWindow';
 import { placeQuick } from './quickView';
 
@@ -27,7 +27,7 @@ export const layout = () => {
   teamsView.setBounds(teams);
   placeQuick(teams); // the quick view over Teams while it loads in a call
   if (panelView !== arriving) panelView?.setBounds({ ...r, x: r.width - PANEL, width: PANEL });
-  settingsView?.setBounds(settingsPage === 'settings' ? below(raised?.height ?? STRIP) : r); // the settings under the title bar, the guide over all
+  settingsView?.setBounds(settingsPage === 'settings' ? below(raised?.height ?? top()) : r); // the settings under the title bar, the guide over all
   caption();
 };
 // The panel sliding in or out, stepped here: Electron's own (setBounds' animate) drew it mirrored on Windows, in off the
