@@ -3,21 +3,22 @@
 import { expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ handlers: {} as Record<string, (...a: any[]) => any>, targets: [] as string[][], chats: undefined as undefined | Promise<unknown>,
-  measure: null as unknown, shot: { empty: false }, shots: [] as { rect: unknown; opts: unknown }[], width: 1416, views: [] as { bg: string[]; sent: string[] }[], gone: [] as (() => void)[] }));
+  measure: null as unknown, shot: { empty: false }, shots: [] as { rect: unknown; opts: unknown }[], width: 1416, views: [] as { bg: string[]; sent: string[]; bounds: unknown[] }[], gone: [] as (() => void)[], destroyed: false }));
 vi.mock('electron', () => {
   class WebContentsView {
-    bg: string[] = []; sent: string[] = [];
-    webContents = { loadFile: async () => {}, on() {}, send: (c: string) => { this.sent.push(c); }, focus() {}, close() {}, isDestroyed: () => false };
+    bg: string[] = []; sent: string[] = []; bounds: unknown[] = [];
+    webContents = { loadFile: async () => {}, on() {}, send: (c: string, a?: unknown) => { this.sent.push(a == null ? c : `${c} ${a}`); }, focus() {},
+      close() { if (h.destroyed) throw new Error('Object has been destroyed'); }, isDestroyed: () => h.destroyed };
     constructor() { h.views.push(this); }
-    setBackgroundColor(c: string) { this.bg.push(c); } setBounds() {}
+    setBackgroundColor(c: string) { this.bg.push(c); } setBounds(r: unknown) { this.bounds.push(r); }
   }
   return { WebContentsView, systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: true }) } };
 });
 vi.mock('../src/base', () => ({ built: () => '', log() {}, errorText: String, preload: '', handle: (c: string, fn: (...a: any[]) => any) => { h.handlers[c] = fn; } }));
 vi.mock('../src/store', () => ({ chats: () => h.chats, latest: async () => [] }));
-vi.mock('../src/quickData', () => ({ toQuickChats: (c: unknown[]) => c, toQuickMsgs: (m: unknown[]) => m, pickOpen: (c: { id: string }[]) => c[0]?.id ?? '' }));
+vi.mock('../src/quickData', () => ({ toQuickChats: (c: unknown[]) => c, toQuickMsgs: (m: unknown[]) => m, pickOpen: (c: { id: string }[], want: string) => (c.some(x => x.id === want) ? want : c[0]?.id ?? '') }));
 vi.mock('../src/teamsWindow', () => ({ teamsPage: { focus() {}, executeJavaScript: async () => h.measure,
-  capturePage: async (rect: unknown, opts: unknown) => { h.shots.push({ rect, opts }); return { isEmpty: () => h.shot.empty, toDataURL: () => 'data:image/png;base64,UkFJTA==' }; } }, openWhenLoaded: (id: string, title: string) => { h.targets.push([id, title]); },
+  capturePage: async (rect: unknown, opts: unknown) => { h.shots.push({ rect, opts }); return { isEmpty: () => h.shot.empty, toDataURL: () => 'data:image/png;base64,UkFJTA==' }; } }, openWhenLoaded: (...a: string[]) => { h.targets.push(a); },
   teamsView: { getBounds: () => ({ width: h.width }) },
   teamsWin: { contentView: { addChildView() {}, removeChildView() {} }, isVisible: () => false, isFocused: () => false, isDestroyed: () => false } }));
 vi.mock('../src/panel', () => ({ layout() {}, panelBg: () => '', panelTab: null }));
@@ -37,7 +38,7 @@ test("an answer after the view went, or a click from a page going, sets no chat 
   expect(h.targets).toEqual([]);
   qv.openQuick('');
   await h.handlers['quick:pick']({ sender: qv.quickPage() }, 'Q', 'Інша'); // the live view's click counts
-  expect(h.targets).toEqual([['Q', 'Інша']]);
+  expect(h.targets).toEqual([['Q']]); // the chat's id only: its title is not for the log (openAt's failure line)
   qv.closeQuick('hidden');
 });
 
@@ -107,4 +108,49 @@ test("where the user stopped in the view's chat: from the live view, for that ch
   await h.handlers['quick:spot']({ sender }, 'P', null); // back at the newest
   expect(qv.quickSpot('P')).toBeUndefined();
   qv.closeQuick('hidden'); h.gone.at(-1)!();
+});
+
+// Review minors of the quick-view plan, 2026-12-18. A card's chat or the one before the call not among the saved: the view
+// shows the newest, and Teams still opens the card's (its message) or goes back to the one before the call
+test("a chat to open not among the saved ones: the view shows the newest, Teams keeps its own", async () => {
+  h.targets.length = 0; h.chats = Promise.resolve([{ id: 'P', title: 'Тема' }]);
+  qv.openQuick('X');
+  expect([(await h.handlers['quick:get']({ sender: qv.quickPage() })).open, h.targets]).toEqual(['P', []]);
+  qv.closeQuick('hidden'); h.gone.at(-1)!();
+  qv.openQuick('');
+  await h.handlers['quick:get']({ sender: qv.quickPage() });
+  expect(h.targets).toEqual([['P']]); // none asked: the newest is Teams' too
+  qv.closeQuick('hidden'); h.gone.at(-1)!();
+});
+
+// A card clicked while the view is up: its chat in the view too, as Teams will open it; the tray's click (no chat) changes nothing
+test("a card's chat while the view is up shows in the view", () => {
+  qv.openQuick('P');
+  const v = h.views.at(-1)!;
+  qv.openQuick('C');
+  qv.openQuick('');
+  expect(v.sent).toEqual(['quick:open C']);
+  qv.closeQuick('hidden'); h.gone.at(-1)!();
+});
+
+// Fading out, the view is still placed over Teams: Teams' header rising meanwhile moved Teams, not the view; gone, never
+test('the view going out is placed with Teams till it is gone', async () => {
+  qv.openQuick('');
+  const v = h.views.at(-1)!, r = { x: 0, y: 48, width: 1416, height: 852 };
+  qv.closeQuick('Teams ready');
+  qv.placeQuick(r);
+  h.gone.at(-1)!();
+  await new Promise(res => setTimeout(res, 10));
+  qv.placeQuick({ ...r, y: 0 });
+  expect(v.bounds).toEqual([r]);
+});
+
+// The app quitting while the view fades out: its page already destroyed when the fade ends, no error
+test('a page destroyed while the view fades out is not closed again', async () => {
+  qv.openQuick('');
+  qv.closeQuick('Teams ready');
+  h.gone.at(-1)!();
+  h.destroyed = true;
+  await new Promise(res => setTimeout(res, 10));
+  h.destroyed = false;
 });

@@ -4,7 +4,7 @@
 // выглядеть так же»; sizes and colours measured on the user's Teams). A click on a chat shows it and tells the loaded Teams to
 // open it; a chat that cannot be read leaves the one shown, and Teams' target with it. Nothing else takes a click.
 import { computed, nextTick, onMounted, ref } from 'vue';
-import { invoke } from '../shared/bridge';
+import { invoke, on } from '../shared/bridge';
 import { locale, t } from '../shared/i18n';
 import type { QuickChat, QuickLook, QuickMsg } from '../../src/shared/quick';
 
@@ -16,11 +16,12 @@ async function show(id: string, pick: boolean) {
   const n = ++asked, got = await invoke('quick:messages', id).catch(() => null);
   if (n !== asked || !got) return;
   open.value = id; msgs.value = got;
-  if (pick) void invoke('quick:pick', id, cur.value?.title ?? '');
+  if (pick) void invoke('quick:pick', id);
   await nextTick();
   box.value?.scrollTo(0, box.value.scrollHeight);
 }
 onMounted(() => { if (open.value) void show(open.value, false); });
+on('quick:open', id => { if (id !== open.value) void show(id, false); }); // a card's chat, which Teams opens (src/quickView.ts openQuick)
 // where the user stopped in the messages: the first one whose bubble is in sight and how far down it sits, as Teams' own
 // place is read (src/teams.ts leftOff), for Teams to open the chat there; none at the newest
 let spotTimer = 0;
@@ -67,7 +68,8 @@ const starts = (i: number) => {
       <div class="list" :style="look?.list ? { width: `${look.list}px` } : undefined">
         <h1>{{ t('quick.title') }}</h1>
         <div class="sec"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>{{ t('quick.chats') }}</div>
-        <div v-for="c in chats" :key="c.id" class="row" :class="{ sel: c.id === open, unread: c.unread }" @click="c.id !== open && show(c.id, true)">
+        <div v-for="c in chats" :key="c.id" class="row" :class="{ sel: c.id === open, unread: c.unread }" role="button" tabindex="0" @click="c.id !== open && show(c.id, true)"
+          @keydown.enter.space.prevent="c.id !== open && show(c.id, true)">
           <div class="av" :style="colour(c.title)">{{ initials(c.title) }}</div>
           <div class="t"><div class="n"><span>{{ c.title }}</span><time>{{ c.time }}</time></div><div class="p">{{ c.preview }}</div></div>
           <span v-if="c.mention" class="at">@</span>

@@ -70,7 +70,7 @@ export interface Invoke {
   // the quick view of the chats during a call (web/quick): null while Teams' saved data cannot be read
   'quick:get': () => QuickState | null;
   'quick:messages': (id: string) => QuickMsg[] | null; // null: not read, the page keeps what it shows
-  'quick:pick': (id: string, title: string) => unknown; // the chat the loaded Teams opens
+  'quick:pick': (id: string) => unknown; // the chat the loaded Teams opens
   'quick:spot': (chat: string, at: { mid: string; at: number } | null) => unknown; // where the user stopped in its messages; null: at the newest
   // the small windows
   'guide:get': () => GuideState;
@@ -111,6 +111,7 @@ export interface Events {
   toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string }; 'toast:mark': { n: string };
   strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState; share: ShareSource[]; motion: MotionMsg;
   'quick:going': null; // the quick view fades out: Teams has the chat
+  'quick:open': string; // a card's chat clicked while the quick view is up: shown in it too
 }
 export type Channel = keyof Invoke;
 export type EventName = keyof Events; // not Event: that would shadow the DOM's type in the pages

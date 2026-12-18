@@ -132,7 +132,7 @@ export async function keepLook() {
   } catch (e) { log('quick view: Teams\' look:', errorText(e)); }
 }
 
-let view: WebContentsView | null = null, target = '', cameAt = 0, chats = 0, told = false;
+let view: WebContentsView | null = null, fading: WebContentsView | null = null, target = '', cameAt = 0, chats = 0, told = false;
 export const quickUp = () => !!view;
 // Teams' header the title bar draws while the view is up (2026-12-18, «почему шапка не повторяет»): taken at Teams' page width
 // as it is now, the panel closed, else Soroka's strip. Kept till Teams' page is up under the view (closeQuick), then Teams'
@@ -145,9 +145,10 @@ export const quickHead = () => head;
 let spot: { chat: string; at: { mid: string; at: number } } | null = null;
 export const quickSpot = (chat: string) => (spot?.chat === chat ? spot.at : undefined);
 export const quickPage = () => view?.webContents; // the keyboard's place while it is up (teamsWindow showTeams)
-// target: the chat Teams is about to open (a card's, the one before the call), '' for the newest
+// target: the chat Teams is about to open (a card's, the one before the call), '' for the newest. A card clicked while it is
+// up: its chat in the view too (web/quick: the one shown changes nothing)
 export function openQuick(chat: string) {
-  if (view) return;
+  if (view) { if (chat) { target = chat; view.webContents.send('quick:open', chat); } return; }
   target = chat; cameAt = Date.now(); chats = 0; told = false; spot = null;
   head = look?.head && !panelTab && look.head.width === teamsView.getBounds().width ? look.head : null;
   const v = view = new WebContentsView({ webPreferences: { preload } });
@@ -161,7 +162,7 @@ export function openQuick(chat: string) {
 export function closeQuick(why: string) {
   const v = view;
   if (!v) return;
-  view = null;
+  view = null; fading = v;
   log(`quick view: gone (${why}), ${Date.now() - cameAt} ms after it came`);
   if (teamsWin.isFocused()) teamsPage.focus(); // the keyboard to the loaded Teams, not a page going away
   const fade = teamsWin.isVisible() && !systemPreferences.getAnimationSettings().prefersReducedMotion ? 260 : 0;
@@ -173,13 +174,14 @@ export function closeQuick(why: string) {
     v.setBackgroundColor('#00000000');
     v.webContents.send('quick:going', null);
     setTimeout(() => {
+      if (fading === v) fading = null;
       if (!teamsWin.isDestroyed()) teamsWin.contentView.removeChildView(v);
-      v.webContents.close();
+      if (!v.webContents.isDestroyed()) v.webContents.close(); // the app quit meanwhile
     }, fade);
   });
 }
-// where Teams is (panel.ts layout): the view covers it
-export const placeQuick = (r: Electron.Rectangle) => view?.setBounds(r);
+// where Teams is (panel.ts layout): the view covers it, going out too (Teams' header may rise meanwhile)
+export const placeQuick = (r: Electron.Rectangle) => (view ?? fading)?.setBounds(r);
 
 // Only the view still up sets Teams' chat: an answer after it went, or a click while it fades, would come back at the window's
 // next focus (comeBack) and pull the user off the chat they are in
@@ -189,7 +191,8 @@ handle('quick:get', async e => {
   if (!all) return null;
   const list = toQuickChats(all), open = pickOpen(list, target), c = list.find(x => x.id === open);
   chats = list.length;
-  if (c && live(e)) openWhenLoaded(c.id, c.title); // Teams opens what the view shows, clicked or not
+  // Teams opens what the view shows, clicked or not; a chat asked for and not among the saved: Teams' own still (a card's, the left one)
+  if (c && live(e) && (!target || c.id === target)) openWhenLoaded(c.id);
   return { chats: list, open, ...(look ? { look } : {}), band: head ? 0 : 16 };
 });
 handle('quick:messages', async (_e, id) => {
@@ -199,7 +202,7 @@ handle('quick:messages', async (_e, id) => {
   if (!told) { told = true; log(`quick view: ${chats} chats, ${msgs.length} messages, ${Date.now() - cameAt} ms`); }
   return msgs;
 });
-handle('quick:pick', (e, id, title) => { if (live(e)) openWhenLoaded(id, title); });
+handle('quick:pick', (e, id) => { if (live(e)) openWhenLoaded(id); });
 handle('quick:spot', (e, chat, at) => {
   if (!live(e)) return;
   const ok = typeof chat === 'string' && typeof at?.mid === 'string' && at.mid.length < 200 && Number.isFinite(at.at);

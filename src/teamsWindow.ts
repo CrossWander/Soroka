@@ -54,7 +54,12 @@ export function createTeamsWindow() {
   teamsWin.on('minimize', () => tellHidden(true, 'minimize'));
   // back by any way (the taskbar too, which showTeams does not see): the page told, the chats if a call left them unloaded.
   // Not on focus: Windows hands it over when the call window is minimized, and the second Teams loaded (2026-12-15)
-  teamsWin.on('restore', () => { cameAt = Date.now(); if (windowInUse()) tellHidden(false, 'restore'); void chatsBack().catch(e => log('chats:', errorText(e))); });
+  // The quick view too during a call, as the tray's click; not for show()'s own restore, which chose (a link: none). ponytail:
+  // show()'s restore told by its 1 s, Windows sends it at once
+  teamsWin.on('restore', () => {
+    if (Date.now() - cameAt > 1000) quickIfAway();
+    cameAt = Date.now(); if (windowInUse()) tellHidden(false, 'restore'); void chatsBack().catch(e => log('chats:', errorText(e)));
+  });
   teamsWin.on('focus', () => { if (windowInUse()) tellHidden(false, 'focus'); comeBack(); memoryBack(); channelRead(); });
   newTeamsPage();
 }
@@ -134,9 +139,10 @@ export let pressAt: { x: number; y: number; at: number } | null = null;
 // post (showTeamsPlain), which the view cannot show. No parameter: it is a click handler (the tray, cards) as it is.
 export const showTeams = () => show(true);
 export const showTeamsPlain = () => show(false);
+const quickIfAway = () => { if (chatsAwayInCall() && store.state() !== 'off') openQuick(openingChat ?? leftChat?.id ?? ''); };
 function show(quick: boolean) {
   cameAt = Date.now();
-  if (quick && chatsAwayInCall() && store.state() !== 'off') openQuick(openingChat ?? leftChat?.id ?? '');
+  if (quick) quickIfAway();
   tellHidden(false, 'show'); // before it shows: Teams reads the open chat as the user sees it
   void chatsBack().catch(e => log('chats:', errorText(e))); // waited unloaded during a call
   closeSettings(); // every way here (the tray, a toast, a sign-in, "Open" in the settings) wants the Teams page itself
@@ -185,10 +191,10 @@ async function handOver() {
   log(`quick view: Teams still on ${!shown ? 'no chat' : !want || shown === want ? 'the chat' : 'another chat'}${again ? `, the chat opened again ${again}×` : ''}${at ? `, at the user's place${moved.length ? ` (Teams moved it, put back by ${moved.join(', ')} px)` : ''}` : ''}`);
 }
 // The quick view's chat (quickView.ts: its first, or one clicked): the one Teams opens once loaded. Not over a card's own
-// chat, whose way goes to its message; nothing for none.
-export function openWhenLoaded(id: string, title = id) {
+// chat, whose way goes to its message; nothing for none. By its id: openAt's failure line goes to the log, titles do not.
+export function openWhenLoaded(id: string) {
   if (!id || id === openingChat) return;
-  opening = () => teams.openAt({ id, title }); openingChat = id; leftChat = undefined;
+  opening = () => teams.openAt({ id, title: id }); openingChat = id; leftChat = undefined;
 }
 // A card's chat opened at its message, as Teams' own notifications open it (teams.openAt). The message is found among the
 // chat's latest in Teams' local data by its text: a card holds its words, or their beginning where Teams' preview cut them,

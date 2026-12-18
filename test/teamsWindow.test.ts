@@ -180,7 +180,7 @@ test('the quick view comes while the call\'s chats page loads', async () => {
 test("the card's chat keeps its way to the message", async () => {
   inCall();
   tw.openInTeams('C', { text: 'Глянь макет' } as never);
-  tw.openWhenLoaded('C', 'C'); // the view's first chat is the card's
+  tw.openWhenLoaded('C'); // the view's first chat is the card's
   h.status = 'ready';
   await h.queue; await h.queue;
   expect(h.at).toEqual([[{ id: 'C', title: 'C' }, 'm9']]);
@@ -191,18 +191,34 @@ test('Teams opens the chat the view shows, then the view goes', async () => {
   inCall();
   tw.showTeams();
   h.up = true;
-  tw.openWhenLoaded('P', 'Тема'); // the view's chat (quick:get, or a click: quick:pick)
+  tw.openWhenLoaded('P'); // the view's chat (quick:get, or a click: quick:pick)
   h.win!.handlers.hide();
   tw.showTeams();
   h.up = true;
   h.status = 'ready'; // the load done
   await h.queue; await h.queue;
   expect(opened()).toEqual(['', 'P']);
-  expect(h.at).toEqual([[{ id: 'P', title: 'Тема' }, undefined]]);
+  expect(h.at).toEqual([[{ id: 'P', title: 'P' }, undefined]]); // no title: openAt's failure line goes to the log
   expect(closed()).toEqual(['hidden', 'Teams ready']);
 });
 
 // Review of 9ccd090: the page a call left in the main window has no Teams header yet; the old page's stayed up (13:56 today)
+// Review minor 2026-12-18: the window minimized during a call and restored from the taskbar got no quick view, the tray's
+// click did; a restore show() makes itself (a link, an Activity item) opens none
+test('a restore from the taskbar during a call opens the quick view, not one show() makes', async () => {
+  inCall();
+  tw.rememberLeft({ id: 'L' } as never);
+  const now = Date.now() + 5_000;
+  vi.spyOn(Date, 'now').mockReturnValue(now);
+  h.win!.handlers.restore();
+  expect(opened()).toEqual(['L']);
+  tw.showTeamsPlain();
+  h.win!.handlers.restore();
+  expect(opened()).toEqual(['L']);
+  vi.restoreAllMocks();
+  await h.queue;
+});
+
 test('a new Teams page in the main window has no header yet', () => {
   h.bars.length = 0;
   tw.newTeamsPage();
@@ -215,7 +231,7 @@ const handOver = async (...settled: (string | undefined)[]) => {
   inCall();
   tw.showTeams();
   h.up = true;
-  tw.openWhenLoaded('P', 'Тема');
+  tw.openWhenLoaded('P');
   h.settled.push(...settled);
   h.status = 'ready';
   await h.queue; await h.queue;
@@ -233,7 +249,7 @@ test("Teams going to its own chat after the view's gets the view's chat again", 
 });
 
 test('a chat clicked in the view while Teams opens the first opens too, before the view goes', async () => {
-  h.onOpen = () => { h.onOpen = undefined; tw.openWhenLoaded('Q', 'Інша'); }; // the click lands as Teams opens P
+  h.onOpen = () => { h.onOpen = undefined; tw.openWhenLoaded('Q'); }; // the click lands as Teams opens P
   await handOver('P', 'Q');
   expect(h.opened).toEqual(['at P', 'still P', 'at Q', 'still Q']);
   expect(closed()).toEqual(['Teams ready']);

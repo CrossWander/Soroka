@@ -59,9 +59,28 @@ return {
     const asked = await called('quick:messages'), picked = await called('quick:pick');
     const all = await texts();
     check('another chat clicked: its messages are asked for, Teams is told to open it, it shows with its file',
-      asked.some(a => a[0] === 'c1') && JSON.stringify(picked) === JSON.stringify([['c1', 'Олена Приклад']]) && (await head()) === 'Олена Приклад'
+      asked.some(a => a[0] === 'c1') && JSON.stringify(picked) === JSON.stringify([['c1']]) && (await head()) === 'Олена Приклад'
       && all.length === 1 && all[0].includes('Глянь, будь ласка, оновлений макет') && (await shown('📎 макет-v3.pdf'))
       && (await js(`${row('Олена Приклад')}.classList.contains('sel')`)), JSON.stringify({ asked, picked, all }));
+  },
+  async keys() { // review minor 2026-12-18: the chats by the keyboard too, as Teams' list
+    await load();
+    const got = await js(`(r => { r.focus(); r.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return { tab: r.tabIndex, focused: document.activeElement === r }; })(${row('Олена Приклад')})`);
+    await sleep(300);
+    const picked = await called('quick:pick');
+    check('keys: a chat row takes the focus, Enter opens it as a click',
+      got.tab === 0 && got.focused && JSON.stringify(picked) === JSON.stringify([['c1']]) && (await head()) === 'Олена Приклад', JSON.stringify({ got, picked }));
+  },
+  async card() { // review minor 2026-12-18: a card's chat clicked while the view is up shows in it; Teams already has it (no pick)
+    await load();
+    await emit('quick:open', 'c1');
+    await sleep(300);
+    const asked = (await called('quick:messages')).length;
+    await emit('quick:open', 'c1'); // the one shown: nothing asked again
+    await sleep(300);
+    const again = (await called('quick:messages')).length, picked = await called('quick:pick');
+    check('card: a card\'s chat shows in the view, not picked again for Teams; the one shown changes nothing',
+      (await head()) === 'Олена Приклад' && again === asked && picked.length === 0, JSON.stringify({ asked, again, picked }));
   },
   async empty() { // Review Focus 2: no messages saved, the compose line still at the bottom
     await load();
