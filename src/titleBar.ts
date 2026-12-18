@@ -43,12 +43,13 @@ export function caption() {
 // Teams' header for a drag (seen live 2026-11-23). Gone: the Teams page moves down first, and the strip, in view, gets its own back.
 // While the quick view is up (quickView.ts) the header found mid-load waits: the strip over the view is the title bar, with
 // the view's chip and the call's time and its drag area; up once the view goes (quickGone).
-let coverTimer: NodeJS.Timeout | undefined;
+let coverTimer: NodeJS.Timeout | undefined, afterRaise: (() => void) | undefined;
 function raise() {
   clearTimeout(coverTimer);
   if (!quickUp() || !bar) raised = bar; // down any time: a header gone (a load, the page a call left) never stays over the view
   layout();
   sendFrame();
+  const then = afterRaise; afterRaise = undefined; then?.();
 }
 export function onBar(b: teamsUi.Bar | null) {
   if (JSON.stringify(b) === JSON.stringify(bar)) return;
@@ -59,9 +60,12 @@ export function onBar(b: teamsUi.Bar | null) {
   pushStrip();
 }
 handle('strip:covered', () => { if (bar && !raised && !quickUp()) raise(); });
-export function quickGone() {
+// then: once Teams' page is up at the window's top, where the view's rail, list and chat sit: the view fades into it then
+// (recorded 2026-12-18: faded before, Teams' page was 32 px lower under it); without Teams' header, at once
+export function quickGone(then?: () => void) {
   pushStrip(); // covered: the strip hides itself and says so (strip:covered)
-  if (bar && !raised) { clearTimeout(coverTimer); coverTimer = setTimeout(raise, 1000); } // as onBar: the strip never answered
+  if (bar && !raised) { afterRaise = then; clearTimeout(coverTimer); coverTimer = setTimeout(raise, 1000); } // as onBar: the strip never answered
+  else then?.();
 }
 handle('frame:get', frame);
 handle('strip:controls', (_e, width: unknown) => {

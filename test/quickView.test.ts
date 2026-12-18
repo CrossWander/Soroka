@@ -3,11 +3,13 @@
 import { expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ handlers: {} as Record<string, (...a: any[]) => any>, targets: [] as string[][], chats: undefined as undefined | Promise<unknown>,
-  measure: null as unknown, shot: { empty: false, rect: null as unknown, opts: null as unknown } }));
+  measure: null as unknown, shot: { empty: false, rect: null as unknown, opts: null as unknown }, views: [] as { bg: string[]; sent: string[] }[], gone: [] as (() => void)[] }));
 vi.mock('electron', () => {
   class WebContentsView {
-    webContents = { loadFile: async () => {}, on() {}, send() {}, focus() {}, close() {}, isDestroyed: () => false };
-    setBackgroundColor() {} setBounds() {}
+    bg: string[] = []; sent: string[] = [];
+    webContents = { loadFile: async () => {}, on() {}, send: (c: string) => { this.sent.push(c); }, focus() {}, close() {}, isDestroyed: () => false };
+    constructor() { h.views.push(this); }
+    setBackgroundColor(c: string) { this.bg.push(c); } setBounds() {}
   }
   return { WebContentsView, systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: true }) } };
 });
@@ -18,7 +20,7 @@ vi.mock('../src/teamsWindow', () => ({ teamsPage: { focus() {}, executeJavaScrip
   capturePage: async (rect: unknown, opts: unknown) => { Object.assign(h.shot, { rect, opts }); return { isEmpty: () => h.shot.empty, toDataURL: () => 'data:image/png;base64,UkFJTA==' }; } }, openWhenLoaded: (id: string, title: string) => { h.targets.push([id, title]); },
   teamsWin: { contentView: { addChildView() {}, removeChildView() {} }, isVisible: () => false, isFocused: () => false, isDestroyed: () => false } }));
 vi.mock('../src/panel', () => ({ layout() {}, panelBg: () => '' }));
-vi.mock('../src/titleBar', () => ({ hotkey() {}, pushStrip() {}, quickGone() {} }));
+vi.mock('../src/titleBar', () => ({ hotkey() {}, pushStrip() {}, quickGone: (then: () => void) => { h.gone.push(then); } }));
 const qv = await import('../src/quickView');
 
 test("an answer after the view went, or a click from a page going, sets no chat for Teams", async () => {
@@ -56,4 +58,15 @@ test("the view gets Teams' own rail, list width and look, taken with the page ke
   expect((await h.handlers['quick:get']({ sender: qv.quickPage() })).look)
     .toEqual({ rail: 'data:image/png;base64,UkFJTA==', width: 68, list: 336, vars: { '--bub': 'rgb(41, 41, 41)', '--msg-weight': '400', '--chat': 'rgb(31, 31, 31)' } });
   qv.closeQuick('hidden');
+});
+
+// 2026-12-18, recorded: the view faded into an empty window — its own background and its page's stay when the page goes
+// clear — and Teams came in one jump after it
+test('the view goes clear and blurs out only once Teams is up under it', () => {
+  qv.openQuick('');
+  const v = h.views.at(-1)!;
+  qv.closeQuick('Teams ready');
+  expect(v.sent).toEqual([]); // Teams' page not up yet: the view stays as it is
+  h.gone.at(-1)!(); // the title bar raised Teams' page under it
+  expect([v.bg.at(-1), v.sent]).toEqual(['#00000000', ['quick:going']]);
 });

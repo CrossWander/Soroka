@@ -6,7 +6,9 @@ const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, visi
   navAt: 0, current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
   win: undefined as undefined | { handlers: Record<string, () => void> }, page: {} as Record<string, (...a: any[]) => void>,
   // the quick view (quickView.ts): what was opened and closed, whether it is up; the store's state; a call's chats page away
-  quick: [] as string[][], bars: [] as unknown[], up: false, storeState: 'ok', away: false, at: [] as unknown[][] }));
+  quick: [] as string[][], bars: [] as unknown[], up: false, storeState: 'ok', away: false, at: [] as unknown[][],
+  // the chat Teams is still on, read after each opening (teams.settledChat), in turn; a hook run as Teams opens one
+  settled: [] as (string | undefined)[], onOpen: undefined as undefined | (() => void) }));
 vi.mock('electron', () => {
   class BrowserWindow {
     handlers: Record<string, () => void> = {};
@@ -29,7 +31,8 @@ vi.mock('../src/teams', () => ({
   currentChatId: async () => h.current, leftOff: async () => (h.current ? { id: h.current } : undefined), keepLeft: (fn: () => unknown) => fn(),
   viewBack: async () => h.view,
   openChat: async (c: { id: string }) => { h.opened.push(`list ${c.id}`); throw new Error('not found'); }, // a chat past the drawn list
-  openAt: async (c: { id: string }, msg?: string) => { h.opened.push(`at ${c.id}`); h.at.push([c, msg]); },
+  openAt: async (c: { id: string }, msg?: string) => { h.opened.push(`at ${c.id}`); h.at.push([c, msg]); h.onOpen?.(); },
+  settledChat: async () => { const id = h.settled.shift(); h.opened.push(`still ${id ?? '-'}`); return id; },
   openActivity: async () => {}, openPost: async () => {}, backTo: async () => true, plain: (s: string) => s,
 }));
 vi.mock('../src/memory', () => ({ trimRam: () => { h.trims.push('ram'); }, memoryBack() {} }));
@@ -49,7 +52,7 @@ const tw = await import('../src/teamsWindow');
 const { serial } = await import('../src/base');
 tw.createTeamsWindow();
 
-afterEach(() => { h.visible = h.backInGc = h.stuck = h.up = h.away = false; h.status = 'ready'; h.storeState = 'ok'; h.quick.length = h.at.length = 0; h.trims.length = h.opened.length = h.done.length = 0; h.current = h.view = undefined; h.navAt = 0; });
+afterEach(() => { h.visible = h.backInGc = h.stuck = h.up = h.away = false; h.status = 'ready'; h.storeState = 'ok'; h.quick.length = h.at.length = 0; h.trims.length = h.opened.length = h.done.length = 0; h.current = h.view = h.onOpen = undefined; h.navAt = 0; h.settled.length = 0; });
 
 // Closed with ✕ and opened again a second later, the queue busy (a tick, a send): the trim came on the window in sight and
 // the page stalled, read back from the page file (2026-12-16)
@@ -197,4 +200,40 @@ test('a new Teams page in the main window has no header yet', () => {
   h.bars.length = 0;
   tw.newTeamsPage();
   expect(h.bars).toEqual([null]);
+});
+
+// 2026-12-18, recorded (16:28): Teams opened its own last chat 1.3 s after Soroka's, the view gone by then — «видно скачек»,
+// «он не выбран после загрузки»; and a chat clicked in the view while Teams opened the first was left for the next focus
+const handOver = async (...settled: (string | undefined)[]) => {
+  inCall();
+  tw.showTeams();
+  h.up = true;
+  tw.openWhenLoaded('P', 'Тема');
+  h.settled.push(...settled);
+  h.status = 'ready';
+  await h.queue; await h.queue;
+};
+test("the view goes once Teams is still on the view's chat", async () => {
+  await handOver('P');
+  expect(h.opened).toEqual(['at P', 'still P']);
+  expect(closed()).toEqual(['Teams ready']);
+});
+
+test("Teams going to its own chat after the view's gets the view's chat again", async () => {
+  await handOver('X', 'P');
+  expect(h.opened).toEqual(['at P', 'still X', 'at P', 'still P']);
+  expect(closed()).toEqual(['Teams ready']);
+});
+
+test('a chat clicked in the view while Teams opens the first opens too, before the view goes', async () => {
+  h.onOpen = () => { h.onOpen = undefined; tw.openWhenLoaded('Q', 'Інша'); }; // the click lands as Teams opens P
+  await handOver('P', 'Q');
+  expect(h.opened).toEqual(['at P', 'still P', 'at Q', 'still Q']);
+  expect(closed()).toEqual(['Teams ready']);
+});
+
+test('Teams never still on the chat: the view goes all the same, the chat opened at most three times', async () => {
+  await handOver('X', 'Y', 'Z', 'W');
+  expect(h.opened).toEqual(['at P', 'still X', 'at P', 'still Y', 'at P', 'still Z']);
+  expect(closed()).toEqual(['Teams ready']);
 });

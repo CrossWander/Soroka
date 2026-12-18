@@ -135,7 +135,7 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
   teams.onChatShown(what => {
     const now = Date.now();
     if (now - loaded > 30_000) return teams.onChatShown(null);
-    const by = now - teams.ownPressAt < 3000 ? 'Soroka' : now - touchedAt < 3000 ? 'the user' : 'Teams itself';
+    const by = now - Math.max(teams.ownPressAt, teams.ownNavAt) < 3000 ? 'Soroka' : now - touchedAt < 3000 ? 'the user' : 'Teams itself';
     log(`after the load: ${what === 'settings' ? 'Teams\' settings' : 'a chat'} in sight, ${now - since} ms after its start, by ${by}`);
   });
   // A call answered meanwhile (its ring's card, the launch's way back takes seconds): the page is the call's now, and the

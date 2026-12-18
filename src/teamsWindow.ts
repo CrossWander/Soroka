@@ -152,6 +152,7 @@ function show(quick: boolean) {
 function comeBack() {
   serial(async () => {
     try {
+      if (quickUp() && status === 'ready') return await handOver();
       if (!leftChat && !opening) return;
       const left = leftChat, open = opening, came = cameAt, theirs = () => touchedAt > came;
       leftChat = opening = openingChat = undefined;
@@ -163,6 +164,22 @@ function comeBack() {
       }
     } finally { if (quickUp() && status === 'ready') closeQuick('Teams ready'); }
   }).catch(e => log('show:', errorText(e)));
+}
+// The quick view hands over to Teams (2026-12-18, recorded: «видно скачек», «он не выбран после загрузки»): Teams opens its
+// own last chat by itself after a load, once, 0.2–2.4 s on (the log), and goes on for ~1 s after opening one. The view's chat
+// opens, a chat clicked in the view meanwhile too, the view's again if Teams went to another; the view goes once Teams is
+// still on it, 3 s after the load at the earliest. ponytail: 3 s from the 3 loads in the log; a later own chat still jumps.
+async function handOver() {
+  const start = Date.now(), end = start + 8000;
+  if (!opening && leftChat) { const l = leftChat; opening = () => teams.backTo(l, () => false); openingChat = l.id; } // no chat from the view yet
+  leftChat = undefined;
+  let open: typeof opening, want: string | undefined, shown: string | undefined, again = 0;
+  do {
+    if (opening) { open = opening; want = openingChat; opening = openingChat = undefined; await teamsUi.pickHint(null); await open(); }
+    shown = await teams.settledChat(600, Math.max(1000, end - Date.now()), start + 3000);
+    if (!opening && open && want && shown && shown !== want && again++ < 2) { opening = open; openingChat = want; }
+  } while (opening && Date.now() < end);
+  log(`quick view: Teams still on ${!shown ? 'no chat' : !want || shown === want ? 'the chat' : 'another chat'}${again ? `, the chat opened again ${again}×` : ''}`);
 }
 // The quick view's chat (quickView.ts: its first, or one clicked): the one Teams opens once loaded. Not over a card's own
 // chat, whose way goes to its message; nothing for none.

@@ -77,8 +77,14 @@ return {
   async going() {
     await load();
     await emit('quick:going');
-    const [going, events] = await js(`[document.documentElement.classList.contains('going'), getComputedStyle(document.documentElement).pointerEvents]`);
-    check('going: the page fades out and takes no clicks', going && events === 'none', JSON.stringify({ going, events }));
+    await js('new Promise(r => setTimeout(r, 400))'); // its 250 ms out
+    const [going, events, opacity, filter, canvas, page] = await js(`(() => { const h = getComputedStyle(document.documentElement);
+      return [document.documentElement.classList.contains('going'), h.pointerEvents, h.opacity, h.filter,
+        getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector('.body')).backgroundColor]; })()`);
+    // 2026-12-18, recorded: body's background is the canvas', which no fade of <html> takes away — the view went into an empty window
+    check('going: the page blurs out into what is under it, its background with it, and takes no clicks',
+      going && events === 'none' && opacity === '0' && filter === 'blur(8px)' && canvas === 'rgba(0, 0, 0, 0)' && page !== canvas,
+      JSON.stringify({ going, events, opacity, filter, canvas, page }));
   },
 };
 });

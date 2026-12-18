@@ -476,6 +476,22 @@ export const SETTINGS = '[data-tid="settings-list"], [data-tid="AudioSettings"]'
 export const currentChatId =(): Promise<string | undefined> => run(h => document.querySelector(h)?.id.replace('chat-header-', ''), HEADER);
 const header = ([h, id]: string[]) => [...document.querySelectorAll(h)].some(e => e.id === `chat-header-${id}`);
 export const isOpen = (c: ChatRef): Promise<boolean> => run(header, [HEADER, c.id]);
+// The chat Teams is still on: in sight with its messages drawn, and its view, its header (Teams adds its tabs late) and the
+// messages' height unchanged for `still` ms, from `from` on at the earliest; undefined if none by `timeout`. Teams goes on
+// for ~1 s after opening a chat (recorded 2026-12-18: its scroll, its tabs), and opens its own last one once after a load.
+export async function settledChat(still: number, timeout: number, from = 0): Promise<string | undefined> {
+  let last = '', since = Date.now();
+  for (const end = Date.now() + timeout; Date.now() < end; await sleep(150)) {
+    const now: string = await run(([h]) => {
+      const head = document.querySelector(h) as HTMLElement | null, v = document.querySelector('[data-tid="message-pane-list-viewport"]');
+      return head && v && document.querySelector('[id^="message-body-"]')
+        ? `${head.id.replace('chat-header-', '')}|${Math.round(v.scrollTop)}|${v.scrollHeight}|${head.innerText.length}` : '';
+    }, [HEADER]).catch(() => '');
+    if (now !== last) { last = now; since = Date.now(); }
+    else if (now && Date.now() - since >= still && Date.now() >= from) return now.split('|')[0];
+  }
+  return undefined;
+}
 export async function openChat<T extends ChatRef>(c: T, stop?: () => boolean) {
   if (await isOpen(c)) return c;
   await showChats(stop);

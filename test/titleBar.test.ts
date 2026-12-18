@@ -52,3 +52,18 @@ test("a header gone while the quick view is up goes down: the view under the str
   h.up = false;
   vi.useRealTimers();
 });
+
+// 2026-12-18, recorded: the view faded while Teams' page was still under the strip, 32 px lower; Teams up first, then the fade
+test("the view's fade waits for Teams' page up at the window's top; without Teams' header it starts at once", () => {
+  h.up = true;
+  tb.onBar({ height: 48, bg: '#303030', fg: '#ffffff' });
+  h.up = false;
+  let faded = 0;
+  tb.quickGone(() => faded++);
+  expect(faded).toBe(0);
+  h.handlers['strip:covered'](); // the strip hid itself: Teams' page goes up
+  expect([faded, tb.top()]).toEqual([1, 0]);
+  tb.onBar(null);
+  tb.quickGone(() => faded++);
+  expect(faded).toBe(2);
+});

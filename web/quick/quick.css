@@ -8,12 +8,15 @@
 @media (prefers-color-scheme: dark) { :root { --band: #1f1f1f; --rail: #0a0a0a; --rail-line: #222222; --list: #1a1a1a; --list-line: #313131; --chat: #1f1f1f;
   --head-line: #0a0a0a; --sel: #242424; --hover: #2a2a2a; --bub: #292929; --mine: #2b2b40; --compose: #292929; --compose-line: #3d3d3d; --fg: #ffffff;
   --muted: #adadad; --accent: #7f85f5; --tab: #7579eb; --at: #e37d80; --quote: rgba(0, 0, 0, .25); } }
-html { transition: opacity .2s; }
-html.going { opacity: 0; pointer-events: none; } /* Teams has the chat: a click now would pick nothing */
+/* Teams has the chat, up under the clear view (quickView.ts closeQuick): the page blurs out into it in 250 ms, Fluent 2's
+   curveEasyEase; the blur keeps the two layouts' texts from reading over each other. A click now would pick nothing. */
+html { transition: opacity .25s cubic-bezier(.33, 0, .67, 1), filter .25s cubic-bezier(.33, 0, .67, 1); }
+html.going { opacity: 0; filter: blur(8px); pointer-events: none; }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { margin: 0; overflow: hidden; background: var(--chat); color: var(--fg); font: 14px/20px var(--font, "Segoe UI", system-ui, sans-serif); user-select: none; }
-.body { height: 100%; display: flex; flex-direction: column; }
+/* the background on .body, not on body: body's is the canvas', which no fade of <html> takes away */
+body { margin: 0; overflow: hidden; color: var(--fg); font: 14px/20px var(--font, "Segoe UI", system-ui, sans-serif); user-select: none; }
+.body { height: 100%; display: flex; flex-direction: column; background: var(--chat); }
 .band { height: 16px; flex: none; background: var(--band); }
 .main { flex: 1; display: flex; min-height: 0; will-change: transform; } /* its own layer: grey antialiasing, as Teams' text has (no colour fringes) */
 .av { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 600; } /* its colours: App.vue colour() */

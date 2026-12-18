@@ -82,14 +82,19 @@ export function closeQuick(why: string) {
   if (!v) return;
   view = null;
   log(`quick view: gone (${why}), ${Date.now() - cameAt} ms after it came`);
-  if (!v.webContents.isDestroyed()) v.webContents.send('quick:going', null);
   if (teamsWin.isFocused()) teamsPage.focus(); // the keyboard to the loaded Teams, not a page going away
-  const fade = teamsWin.isVisible() && !systemPreferences.getAnimationSettings().prefersReducedMotion ? 220 : 0;
-  setTimeout(() => {
-    if (!teamsWin.isDestroyed()) teamsWin.contentView.removeChildView(v);
-    v.webContents.close();
-  }, fade);
-  quickGone();
+  const fade = teamsWin.isVisible() && !systemPreferences.getAnimationSettings().prefersReducedMotion ? 260 : 0;
+  // Teams' page up under it first (titleBar quickGone), then the view clear and its page blurred out into it in 250 ms
+  // (quick.css; 2026-12-18 «делай с размытием»): opaque, it faded into an empty window, and Teams came in one jump after
+  quickGone(() => {
+    if (v.webContents.isDestroyed()) return;
+    v.setBackgroundColor('#00000000');
+    v.webContents.send('quick:going', null);
+    setTimeout(() => {
+      if (!teamsWin.isDestroyed()) teamsWin.contentView.removeChildView(v);
+      v.webContents.close();
+    }, fade);
+  });
 }
 // where Teams is (panel.ts layout): the view covers it
 export const placeQuick = (r: Electron.Rectangle) => view?.setBounds(r);
