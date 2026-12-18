@@ -5,6 +5,7 @@ import type { Settings } from './settings';
 import type { AutoSend, Badge, Card, ChatItem, JiraIssue, Msg, NestItem, Preset, Summary, SummaryAsk, Talk } from './drafts';
 import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SignInState, StripState, ToastView } from './windows';
 import type { MotionMsg } from './motion';
+import type { QuickMsg, QuickState } from './quick';
 
 export type Frame = { top: number; right: number }; // the window-top band: its height, and the width Windows' — ☐ ✕ take
 // an AI program known to the app: found here or not, signed in or not (loggedIn undefined: the program cannot tell); tools: an
@@ -66,6 +67,10 @@ export interface Invoke {
   'summary:nest': () => NestItem[] | null; // the nest (summary.ts nest): null without Teams' local data
   'summary:reply': (chatId: string, title: string, answer: string) => unknown; // «Відповісти в чат»: reply variants from an answer (drafts.ts replyFrom)
   'summary:resume': (session: string) => unknown; // «Продовжити в Claude»: a code answer's Claude Code session in a terminal (agents.resume)
+  // the quick view of the chats during a call (web/quick): null while Teams' saved data cannot be read
+  'quick:get': () => QuickState | null;
+  'quick:messages': (id: string) => QuickMsg[] | null; // null: not read, the page keeps what it shows
+  'quick:pick': (id: string, title: string) => unknown; // the chat the loaded Teams opens
   // the small windows
   'guide:get': () => GuideState;
   'guide:close': (to?: 'settings' | 'ai') => unknown; // to: the settings in its place
@@ -104,6 +109,7 @@ export interface Events {
   'summary:preset': Preset;
   toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string }; 'toast:mark': { n: string };
   strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState; share: ShareSource[]; motion: MotionMsg;
+  'quick:going': null; // the quick view fades out: Teams has the chat
 }
 export type Channel = keyof Invoke;
 export type EventName = keyof Events; // not Event: that would shadow the DOM's type in the pages

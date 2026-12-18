@@ -693,6 +693,14 @@ const S: Record<string, [string, string, string]> = {
   'guide.sample.send': ['➤ — надсилає вашу відповідь у чат, не відкриваючи Teams. Без вашого кліку нічого не йде.', '➤ — sends your reply to the chat without opening Teams. Nothing goes without your click.', '➤ — отправляет ваш ответ в чат, не открывая Teams. Без вашего клика ничего не уходит.'],
   'guide.sample.react': ['Швидка реакція на останнє повідомлення — така сама, як у Teams.', 'A quick reaction to the last message, the same as in Teams.', 'Быстрая реакция на последнее сообщение — такая же, как в Teams.'],
   'guide.sample.more': ['⋯ — ще дії: будь-яка реакція Teams, питання ШІ про повідомлення, «Нагадати за годину».', '⋯ — more: any Teams reaction, a question to the AI about the message, “Remind me in an hour”.', '⋯ — ещё: любая реакция Teams, вопрос ИИ о сообщении, «Напомнить через час».'],
+  // the quick view of the chats during a call (web/quick, the strip's chip and clock)
+  'quick.chip': ['Швидкий перегляд', 'Quick view', 'Быстрый просмотр'],
+  'quick.call': ['🎧 Дзвінок триває · {time}', '🎧 Call going on · {time}', '🎧 Идёт звонок · {time}'],
+  'quick.chats': ['Чати', 'Chats', 'Чаты'],
+  'quick.loading': ['Teams завантажується… Відповісти можна буде за кілька секунд, на цьому ж чаті.', 'Teams is loading… You can reply in a few seconds, in this same chat.', 'Teams загружается… Ответить можно будет через несколько секунд, в этом же чате.'],
+  'quick.image': ['🖼 Зображення — відкриється, коли завантажиться Teams', '🖼 Image — opens once Teams has loaded', '🖼 Изображение — откроется, когда загрузится Teams'],
+  'quick.today': ['Сьогодні', 'Today', 'Сегодня'],
+  'quick.yesterday': ['Вчора', 'Yesterday', 'Вчера'],
   'guide.sample.other': ['Клік по картці відкриває цей чат у Teams.', 'A click on the card opens the chat in Teams.', 'Клик по карточке открывает этот чат в Teams.'],
 };
 

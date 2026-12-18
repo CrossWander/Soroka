@@ -41,6 +41,9 @@ contextBridge.exposeInMainWorld('bridge', {
       case 'summary:last': return fixture.summaryLast?.[args[0]];
       case 'summary:run': await sleep(800); return args[3]?.question ? { ...fixture.summary, text: `${fixture.answer} (${args[3].question})`, ...(args[3].code ? { resume: '0b1c2d3e-0000-4000-8000-000000000001' } : {}) } : fixture.summary;
       case 'summary:agent': await sleep(300); return 'Claude Code';
+      case 'quick:get': return fixture.quick;
+      // a message's at under a day: ms after today's midnight, so its day reads «today» on any run
+      case 'quick:messages': return fixture.quickMsgs?.[args[0]]?.map(m => (m.at < 864e5 ? { ...m, at: new Date().setHours(0, 0, 0, 0) + m.at } : m)) ?? null;
       default: return fixture.answers?.[channel];
     }
   },

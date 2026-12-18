@@ -265,5 +265,29 @@
     { "kind": "link", "label": "Дашборд продажів", "url": "https://example.com/dash", "n": 1, "chat": "Олена Приклад", "at": 1796457600000, "author": "Олена Приклад", "mine": false },
     { "kind": "link", "label": "https://example.com/spec", "url": "https://example.com/spec", "n": 1, "chat": "Планування релізу", "at": 1796454000000, "author": "Іван Петренко", "mine": false },
     { "kind": "link", "label": "https://example.com/plan", "url": "https://example.com/plan", "n": 1, "chat": "Планування релізу", "at": 1796450400000, "author": "Марко", "mine": true }
-  ]
+  ],
+  "quick": {
+    "chats": [
+      { "id": "c1", "title": "Олена Приклад", "preview": "Глянь, будь ласка, оновлений макет", "time": "12:38", "unread": true, "mention": false },
+      { "id": "c2", "title": "Проєкт · Каса", "preview": "Іван: реліз переносимо на четвер", "time": "12:31", "unread": false, "mention": false },
+      { "id": "c3", "title": "Дейлі команди", "preview": "Марія: я сьогодні до 15:00", "time": "12:20", "unread": true, "mention": true },
+      { "id": "c4", "title": "Іван Петренко", "preview": "Ви: ок, дякую", "time": "11:52", "unread": false, "mention": false },
+      { "id": "c5", "title": "Марія Коваль", "preview": "Документ у спільній папці", "time": "11:10", "unread": false, "mention": false },
+      { "id": "c6", "title": "(ви)", "preview": "Нотатка: перевірити звіт", "time": "Вчора", "unread": false, "mention": false },
+      { "id": "c7", "title": "Підтримка POS", "preview": "Андрій: заявку закрито", "time": "Вчора", "unread": false, "mention": false }
+    ],
+    "open": "c2"
+  },
+  "quickMsgs": {
+    "c2": [
+      { "id": "m1", "at": 43320000, "author": "Іван Петренко", "mine": false, "text": "Тести на препроді зелені, чекаємо тільки на звіт.", "images": 0, "files": [], "reactions": [] },
+      { "id": "m2", "at": 43800000, "author": "Марко Приклад", "mine": true, "text": "Звіт допишу після дейлі 👍", "images": 0, "files": [], "reactions": [] },
+      { "id": "m3", "at": 44700000, "author": "Марія Коваль", "mine": false, "text": "Скрин з помилкою:", "images": 1, "files": [], "reactions": [] },
+      { "id": "m4", "at": 45060000, "author": "Іван Петренко", "mine": false, "text": "Ок. Тоді реліз переносимо на четвер.", "quote": "Звіт допишу після дейлі", "replyTo": "Марко Приклад", "images": 0, "files": [], "reactions": [{ "emoji": "👍", "count": 2 }] }
+    ],
+    "c1": [
+      { "id": "m5", "at": 45480000, "author": "Олена Приклад", "mine": false, "text": "Глянь, будь ласка, оновлений макет", "images": 0, "files": ["макет-v3.pdf"], "reactions": [] }
+    ],
+    "c5": []
+  }
 }
