@@ -258,7 +258,7 @@ export async function watchChats(onChange: () => void) {
       timer = window.setTimeout(() => {
         timer = 0;
         const now = unread(); if (now !== last) { last = now; w[name]?.(''); }
-        const c = document.querySelector(h)?.id ?? ''; if (c && c !== chat) { chat = c; w[shown]?.(''); }
+        const c = document.querySelector(h)?.id ?? ''; if (c && c !== chat) { chat = c; w[shown]?.(c.replace('chat-header-', '')); }
         else if (!c && chat && document.querySelector(settings)) { chat = ''; w[shown]?.('settings'); }
         const ch = openChannel(); if (ch !== channel) { channel = ch; w[chanName]?.(ch); }
       }, 500);
@@ -492,7 +492,12 @@ export async function settledChat(still: number, timeout: number, from = 0): Pro
   }
   return undefined;
 }
+// The chat Soroka last opened, and who brought a chat into sight, for the log after a load (pageLoad.ts connect): Soroka only
+// for the one it opened (2026-12-18: by the time alone, Teams' own last chat was put down as Soroka's)
+let ownChat = '';
+export const shownBy = (id: string, touchedAt: number, now = Date.now()) => (id && id === ownChat ? 'Soroka' : now - touchedAt < 3000 ? 'the user' : 'Teams itself');
 export async function openChat<T extends ChatRef>(c: T, stop?: () => boolean) {
+  ownChat = c.id;
   if (await isOpen(c)) return c;
   await showChats(stop);
   // right after load the list still shifts and a click can miss, so retry
@@ -507,19 +512,25 @@ export async function openChat<T extends ChatRef>(c: T, stop?: () => boolean) {
 // A chat opened the way Teams' own notifications open it: its chatById, at a message when given (Teams scrolls there), any
 // chat, not only the drawn ones. Reached through Teams' React context (entityCommanding); ponytail: an inner API of Teams,
 // so without it the list is clicked and the view scrolled to the message (backTo), as before.
+// Right after a load Teams may let the command pass (2026-12-18, recorded: the chat came by the list's click 6.7 s on, past the
+// quick view's 8 s): given again each 1.5 s, 3 times, before the list.
 export async function openAt(c: ChatRef, mid?: string) {
-  const called = await run(({ id, mid }) => {
-    const el = document.querySelector('[data-tid="app-bar-wrapper"]') as any, key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
-    let ec: any;
-    for (let f = key ? el[key] : null; f && !ec; f = f.return) ec = f.memoizedProps?.value?.entityCommanding;
-    if (typeof ec?.chat?.chatById !== 'function') return false;
-    // the command as Teams' own callers give it; without it chatById does nothing
-    const entityCommand = { stateTransition: 'new', visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
-    void Promise.resolve(ec.chat.chatById(id, { entityCommand, ...(mid ? { entityOptions: { messageId: mid } } : {}) })).catch(() => {});
-    return true;
-  }, { id: c.id, mid }).catch(() => false);
-  if (called) ownNavAt = Date.now();
-  if (called && await waitFor(header, [HEADER, c.id], 5000)) return;
+  ownChat = c.id;
+  for (let i = 0; i < 3; i++) {
+    const called = await run(({ id, mid }) => {
+      const el = document.querySelector('[data-tid="app-bar-wrapper"]') as any, key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+      let ec: any;
+      for (let f = key ? el[key] : null; f && !ec; f = f.return) ec = f.memoizedProps?.value?.entityCommanding;
+      if (typeof ec?.chat?.chatById !== 'function') return false;
+      // the command as Teams' own callers give it; without it chatById does nothing
+      const entityCommand = { stateTransition: 'new', visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
+      void Promise.resolve(ec.chat.chatById(id, { entityCommand, ...(mid ? { entityOptions: { messageId: mid } } : {}) })).catch(() => {});
+      return true;
+    }, { id: c.id, mid }).catch(() => false);
+    if (!called) break;
+    ownNavAt = Date.now();
+    if (await waitFor(header, [HEADER, c.id], 1500)) return;
+  }
   if (mid) await backTo({ id: c.id, spot: { mid, at: 40 } }, () => false);
   else await openChat(c);
 }

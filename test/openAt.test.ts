@@ -1,0 +1,31 @@
+// teams.openAt against a stand-in of Teams' page: chatById as Teams' own notifications call it. Right after a load Teams may
+// not take it (2026-12-18, recorded: the chat came by the list's click 6.7 s on, past the quick view's 8 s), and a chat that
+// comes into sight then is told in the log as Soroka's only when it is the one Soroka opened.
+import { beforeEach, expect, test } from 'vitest';
+import { attach, openAt, shownBy } from '../src/teams';
+
+let page: { open: string; byId: string[]; deaf: number; presses: number }; // deaf: chatById calls Teams lets pass
+const appBar = () => ({ __reactFiber$x: { memoizedProps: { value: { entityCommanding: { chat: {
+  chatById: (id: string) => { page.byId.push(id); if (page.deaf > 0) page.deaf--; else page.open = id; } } } } }, return: null } });
+const HEADER = '[id^="chat-header-"]';
+const doc = {
+  querySelector: (s: string) => (s === '[data-tid="app-bar-wrapper"]' ? appBar() : s.startsWith(HEADER) ? { id: `chat-header-${page.open}` } : null),
+  querySelectorAll: (s: string) => (s.startsWith(HEADER) ? [{ id: `chat-header-${page.open}` }] : []),
+};
+attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: async (code: string) => (0, eval)(code),
+  debugger: { isAttached: () => true, attach() {}, sendCommand: async () => { page.presses++; } } } as never);
+Object.assign(globalThis, { document: doc });
+beforeEach(() => { page = { open: 'X', byId: [], deaf: 0, presses: 0 }; });
+
+test("a chat command Teams lets pass is given again soon, before any click in the list", async () => {
+  page.deaf = 1;
+  const at = Date.now();
+  await openAt({ id: 'P', title: 'Тема' });
+  expect([page.byId, page.open, page.presses]).toEqual([['P', 'P'], 'P', 0]);
+  expect(Date.now() - at).toBeLessThan(2500); // not 5 s for the first
+});
+
+test("a chat in sight is Soroka's in the log only when it is the one Soroka opened", async () => {
+  await openAt({ id: 'P', title: 'Тема' });
+  expect([shownBy('P', 0), shownBy('X', 0), shownBy('X', Date.now())]).toEqual(['Soroka', 'Teams itself', 'the user']);
+});
