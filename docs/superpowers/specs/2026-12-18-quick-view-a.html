@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- The quick view, variant А as the user picked it (2026-12-18), dark theme, made-up names: the exact reference for web/quick. -->
+<style>
+:root { --bg: #1f1f1e; --card: #2a2a29; --fg: #ececea; --muted: #a0a09a; --line: #3a3a38; --accent: #8f95ff; --sel: rgba(143,149,255,.14); --hover: rgba(255,255,255,.05); }
+* { box-sizing: border-box; }
+body { margin: 0; background: #111; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--fg); }
+.win { width: 1100px; height: 680px; background: var(--bg); display: flex; flex-direction: column; overflow: hidden; }
+.bar { height: 34px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: #181817; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.bar b { color: var(--fg); font-weight: 600; }
+.bar .grow { flex: 1; }
+.bar .chip { padding: 2px 8px; border-radius: 10px; background: #34344a; color: #c9ccff; }
+.body { flex: 1; display: flex; min-height: 0; }
+.av { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: #1b1b1b; }
+.list { width: 300px; flex: none; border-right: 1px solid var(--line); overflow: hidden; }
+.list h3 { margin: 12px 14px 8px; font-size: 15px; }
+.row { display: flex; gap: 10px; padding: 8px 14px; align-items: center; }
+.row.sel { background: var(--sel); }
+.row .t { flex: 1; min-width: 0; }
+.row .n { display: flex; justify-content: space-between; gap: 6px; }
+.row .n span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .n time { color: var(--muted); font-size: 11px; flex: none; }
+.row .p { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row.unread .n span:first-child, .row.unread .p { color: var(--fg); font-weight: 600; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.at { color: #ff8a9e; font-weight: 700; flex: none; }
+.chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 18px; border-bottom: 1px solid var(--line); }
+.head b { font-size: 15px; }
+.msgs { flex: 1; overflow: hidden; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; justify-content: flex-end; }
+.day { align-self: center; color: var(--muted); font-size: 11px; }
+.m { display: flex; gap: 10px; max-width: 78%; }
+.m .who { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.m .who b { color: var(--fg); font-weight: 600; margin-right: 6px; }
+.bub { background: var(--card); padding: 8px 12px; border-radius: 6px; }
+.m.mine { align-self: flex-end; }
+.m.mine .bub { background: #34344a; }
+.q { border-left: 3px solid var(--muted); padding: 2px 8px; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+.react { display: inline-block; margin-top: 4px; padding: 0 6px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 12px; }
+.img { margin-top: 6px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); font-size: 12px; }
+.compose { flex: none; margin: 0 18px 14px; padding: 11px 14px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); background: #252524; }
+.foot { height: 28px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; background: #181817; }
+.banner { flex: none; padding: 8px 14px; background: #2d2a1f; color: #e8d9a8; border-bottom: 1px solid #4a4330; font-size: 12px; display: flex; gap: 8px; align-items: center; }
+.col { width: 420px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+.back { color: var(--accent); }
+.pills { width: 220px; flex: none; border-right: 1px solid var(--line); padding: 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+.pills h4 { margin: 2px 4px 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+.pill { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; }
+.pill.sel { background: var(--sel); }
+.pill .av { width: 24px; height: 24px; font-size: 10px; }
+.pill span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.more { margin-top: auto; padding: 6px 8px; color: var(--muted); font-size: 12px; }
+</style>
+<body>
+<!-- ===== А: як Teams ===== -->
+<div class="win" id="a">
+  <div class="bar"><b>Сорока</b><span class="chip">Швидкий перегляд</span><span class="grow"></span><span>🎧 Дзвінок триває · 12:40</span></div>
+  <div class="body">
+    <div class="list">
+      <h3>Чати</h3>
+      <div class="row unread"><div class="av" style="background:#9fc5e8">ОП</div><div class="t"><div class="n"><span>Олена Приклад</span><time>12:38</time></div><div class="p">Глянь, будь ласка, оновлений макет</div></div><div class="dot"></div></div>
+      <div class="row sel"><div class="av" style="background:#b6d7a8">ПК</div><div class="t"><div class="n"><span>Проєкт · Каса</span><time>12:31</time></div><div class="p">Іван: реліз переносимо на четвер</div></div></div>
+      <div class="row unread"><div class="av" style="background:#f9cb9c">ДТ</div><div class="t"><div class="n"><span>Дейлі команди</span><time>12:20</time></div><div class="p">Марія: я сьогодні до 15:00</div></div><span class="at">@</span></div>
+      <div class="row"><div class="av" style="background:#d5a6bd">ІП</div><div class="t"><div class="n"><span>Іван Петренко</span><time>11:52</time></div><div class="p">Ви: ок, дякую</div></div></div>
+      <div class="row"><div class="av" style="background:#a2c4c9">МК</div><div class="t"><div class="n"><span>Марія Коваль</span><time>11:10</time></div><div class="p">Документ у спільній папці</div></div></div>
+      <div class="row"><div class="av" style="background:#b4a7d6">ВИ</div><div class="t"><div class="n"><span>(ви)</span><time>Вчора</time></div><div class="p">Нотатка: перевірити звіт</div></div></div>
+      <div class="row"><div class="av" style="background:#ffe599">ПП</div><div class="t"><div class="n"><span>Підтримка POS</span><time>Вчора</time></div><div class="p">Андрій: заявку закрито</div></div></div>
+    </div>
+    <div class="chat">
+      <div class="head"><div class="av" style="background:#b6d7a8">ПК</div><b>Проєкт · Каса</b></div>
+      <div class="msgs">
+        <div class="day">Сьогодні</div>
+        <div class="m"><div class="av" style="background:#d5a6bd">ІП</div><div><div class="who"><b>Іван Петренко</b>12:02</div><div class="bub">Тести на препроді зелені, чекаємо тільки на звіт.</div></div></div>
+        <div class="m mine"><div><div class="who" style="text-align:right">12:10</div><div class="bub">Звіт допишу після дейлі 👍</div></div></div>
+        <div class="m"><div class="av" style="background:#a2c4c9">МК</div><div><div class="who"><b>Марія Коваль</b>12:25</div><div class="bub">Скрин з помилкою:<div class="img">🖼 Зображення — відкриється, коли завантажиться Teams</div></div></div></div>
+        <div class="m"><div class="av" style="background:#d5a6bd">ІП</div><div><div class="who"><b>Іван Петренко</b>12:31</div><div class="bub"><div class="q">Ви: Звіт допишу після дейлі</div>Ок. Тоді реліз переносимо на четвер.</div><span class="react">👍 2</span></div></div>
+      </div>
+      <div class="compose">Teams завантажується… Відповісти можна буде за кілька секунд, на цьому ж чаті.</div>
+    </div>
+  </div>
+</div>
+
+</body>
