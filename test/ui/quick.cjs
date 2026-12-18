@@ -1,6 +1,6 @@
 // electron test/ui/quick.cjs [page.html]: the quick view of the chats during a call (web/quick) against a stand-in of the app
 // (lib.cjs), the built page by default. Rows are the list's .row, found by their title; the open chat by its header.
-const { run } = require('./lib.cjs');
+const { run, lit } = require('./lib.cjs');
 const fs = require('fs'), path = require('path');
 // keepLook's script for Teams' page as main has it (the built src/quickView.ts), run on a stand-in of Teams' page below
 const READ = eval(fs.readFileSync(path.join(__dirname, '..', '..', 'dist', 'quickView.js'), 'utf8').match(/const READ = (`[^`]*`);/)[1]);
@@ -143,13 +143,13 @@ return {
   async teamsBubbles() { // Teams' bubbles read where they are painted: colour, padding as the text sits, corners, the width they wrap at
     await load();
     // off: how much narrower than Teams' page the user's long bubble is, at its max-width
-    const got = await js(`(() => { document.open(); document.write(${JSON.stringify(TEAMS)}); document.close(); const r = ${READ};
+    const got = await js(`(() => { document.open(); document.write(${lit(TEAMS)}); document.close(); const r = ${READ};
       return r && { ...r, off: Math.round(innerWidth - document.getElementById('message-5').getBoundingClientRect().width) }; })()`);
     const v = got?.vars ?? {}, want = { '--bub': 'rgb(41, 41, 41)', '--mine': 'rgb(43, 43, 64)', '--bub-pad': '8px 16px 8px', '--bub-radius': '6px', '--bub-max': '330px',
       // Teams' own rule for the user's bubbles (live log 2026-12-18: calc(100% - 140px)): as wide off the page as Teams' at any width
       '--mine-max': `calc(100vw - ${got?.off}px)` };
     // no max-width anywhere: none, never the widest text that wraps (2026-12-18 log: «wrap at 768» was a bubble of 740 px of text)
-    const none = (await js(`(() => { document.open(); document.write(${JSON.stringify(TEAMS.replace('max-width: 298px; ', '').replace('max-width: calc(100% - 140px); ', ''))}); document.close(); return ${READ}; })()`))?.vars ?? {};
+    const none = (await js(`(() => { document.open(); document.write(${lit(TEAMS.replace('max-width: 298px; ', '').replace('max-width: calc(100% - 140px); ', ''))}); document.close(); return ${READ}; })()`))?.vars ?? {};
     check('Teams\' bubbles: theirs and the user\'s colour where painted, the padding as the text sits, the corners, the width each wraps at by Teams\' rule; said for the log',
       Object.entries(want).every(([k, x]) => v[k] === x) && got.off > 140 && none['--bub-max'] === undefined && none['--mine-max'] === undefined
       && /rgb\(43, 43, 64\).*; wrap theirs 330px, mine calc\(100vw - \d+px\); 5 messages$/.test(got?.bubbles ?? '')

@@ -7,6 +7,9 @@ const path = require('path');
 const stub = require('./stub-main.cjs');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// a value as a JS literal in a page's code: JSON with <, > and the line separators U+2028/2029 escaped, so no HTML or line
+// break in it can end or break the code around it (CodeQL js/bad-code-sanitization)
+const lit = v => JSON.stringify(v).replace(/[<>\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 // in the page: the element whose own text is exactly `text`, and whether it is on screen
 const FIND = `window.__find = text => [...document.querySelectorAll('body *')].find(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === text));
   window.__shown = text => { const e = __find(text); return !!e && e.checkVisibility(); }; 0`;
@@ -46,4 +49,4 @@ function run(page, ready, make) {
     app.exit(failed ? 1 : 0);
   });
 }
-module.exports = { run };
+module.exports = { run, lit };

@@ -76,7 +76,7 @@ return {
     await click(T('summary.copy'));
     await sleep(100);
     const text = await js('window.__copied ?? ""');
-    check('nestCopy: «Copy» gives the groups, each line with its address', text.startsWith(T('nest.tasks')) && text.includes(T('nest.links')) && text.includes('https://example.com/dash'),
+    check('nestCopy: «Copy» gives the groups, each line with its address', text.startsWith(T('nest.tasks')) && text.includes(T('nest.links')) && /^• .+ https:\/\/example\.com\/dash — /m.test(text),
       JSON.stringify(text));
   },
   async nestNone() {

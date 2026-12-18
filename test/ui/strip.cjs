@@ -1,7 +1,7 @@
 // electron test/ui/strip.cjs [page.html]: the strip over Teams against a stand-in of the app (lib.cjs), the built page by
 // default. What it shows is the app's answer to strip:get, and every `strip` event replaces it. navigator.windowControlsOverlay
 // is not there offscreen, so the measuring of Windows' buttons (strip:controls) is left to the live check.
-const { run } = require('./lib.cjs');
+const { run, lit } = require('./lib.cjs');
 const path = require('path');
 // Teams' header as far as Soroka's buttons go (src/teamsUi.ts watchUi): its start slot, Teams' «···» in a box of its own
 const HEADER = `<div data-tid="title-bar" style="display: flex; align-items: center; height: 48px; background: #0a0a0a; color: #fff">
@@ -49,7 +49,7 @@ return {
     // a click tells the app 'call'; gone after the call
     const dist = path.join(__dirname, '..', '..', 'dist'), teams = require(path.join(dist, 'teams.js')), ui = require(path.join(dist, 'teamsUi.js'));
     await load();
-    await js(`(() => { document.open(); document.write(${JSON.stringify(HEADER)}); document.close(); window.tbAct = a => (window.__acts ??= []).push(a); })()`);
+    await js(`(() => { document.open(); document.write(${lit(HEADER)}); document.close(); window.tbAct = a => (window.__acts ??= []).push(a); })()`);
     teams.attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: code => js(code), debugger: { isAttached: () => true, on() {}, sendCommand: async () => ({}) } });
     await ui.watchUi('', () => {}, () => {}, () => {});
     const bar = { badge: { red: 0, dot: false }, busy: '', net: null, panel: false, settings: false, controls: 138, window: 1000, tips: { drafts: 'd', settings: 's' } };

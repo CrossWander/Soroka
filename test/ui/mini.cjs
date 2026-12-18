@@ -1,7 +1,7 @@
 // electron test/ui/mini.cjs [page.html]: the call's compact window against a stand-in of the app (lib.cjs), the built page by
 // default. What main sends each second is the `mini` event; the page's clock stands still (Date.now fixed in the page), so the
 // time on the card is known. Buttons are found by their title or their text, the card's lines by their classes.
-const { run } = require('./lib.cjs');
+const { run, lit } = require('./lib.cjs');
 
 run('dist/ui/mini/index.html', `!!document.querySelector('button')`, ({ T, sleep, js, load, called, emit, check }) => {
 const SINCE = 1_800_000_000_000;
@@ -17,7 +17,7 @@ const read = () => js(`(() => { const q = s => document.querySelector(s), who = 
 const box = () => js(`(r => [Math.ceil(r.width), Math.ceil(r.height)])(document.getElementById('box').getBoundingClientRect())`);
 const shown = () => js(`({ card: document.querySelector('.card').checkVisibility(), bar: document.querySelector('.bar').checkVisibility() })`);
 // the visible tab against the shown card or bar: [its left - theirs, their right - its right, its height - theirs], or null
-const tabAt = form => js(`(() => { const t = [...document.querySelectorAll('button.tab')].find(b => b.checkVisibility()), f = document.querySelector(${JSON.stringify(form)}).getBoundingClientRect();
+const tabAt = form => js(`(() => { const t = [...document.querySelectorAll('button.tab')].find(b => b.checkVisibility()), f = document.querySelector(${lit(form)}).getBoundingClientRect();
   if (!t) return null; const r = t.getBoundingClientRect(); return [Math.round(r.left - f.left), Math.round(f.right - r.right), Math.round(r.height - f.height)]; })()`);
 const sizes = async () => (await called('mini:size')).map(a => a.join('x'));
 
