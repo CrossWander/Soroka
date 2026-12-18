@@ -4,12 +4,63 @@
 // opens the chat it shows once loaded (teamsWindow openWhenLoaded); it goes then (comeBack), when the window is hidden, when
 // the call's page comes back as the chats page, or for a sign-in page. The log has counts and ms, never a title or a text.
 import { WebContentsView, systemPreferences } from 'electron';
-import { built, log, handle, preload } from './base';
+import { built, log, errorText, handle, preload } from './base';
 import * as store from './store';
 import { toQuickChats, toQuickMsgs, pickOpen } from './quickData';
 import { teamsWin, teamsPage, openWhenLoaded } from './teamsWindow';
 import { layout, panelBg } from './panel';
 import { hotkey, pushStrip, quickGone } from './titleBar';
+import type { QuickLook } from './shared/quick';
+
+// How the user's own Teams looks, taken 10 s after each of its loads (pageLoad.ts), when it is idle: its left rail as a picture
+// (their apps, their order, their width), the chat list's width, and the fonts, sizes and colours of its rows, messages and
+// compose box, read off its page (2026-12-18: «слева же панель меняется от настроек», «разве не можешь читать шрифты тимса»).
+// No chat text is read; in memory only. A load that cannot read a part keeps what an earlier one read.
+let look: QuickLook | undefined;
+const READ = `(() => {
+  const css = e => (e ? getComputedStyle(e) : null), solid = c => (c && c !== 'transparent' && !/^rgba\\(.*, 0\\)$/.test(c) ? c : '');
+  const fill = e => { for (let x = e; x && x !== document.documentElement; x = x.parentElement) { const b = solid(getComputedStyle(x).backgroundColor); if (b) return { el: x, bg: b }; } return null; };
+  const v = {}, put = (k, val) => { if (val) v[k] = String(val).trim(); };
+  const nav = document.querySelector('[data-tid="app-layout-area--nav"]'), bar = document.querySelector('[data-tid="title-bar"]'), tree = document.querySelector('[role="tree"]');
+  const tok = css(document.querySelector('.fui-FluentProvider') || document.body), t = n => tok.getPropertyValue(n);
+  put('--font', t('--fontFamilyBase')); put('--fg', t('--colorNeutralForeground1')); put('--muted', t('--colorNeutralForeground3'));
+  put('--rail', fill(nav)?.bg); put('--list', fill(tree)?.bg); put('--chat', fill(document.querySelector('[data-tid="message-pane-list-viewport"]'))?.bg);
+  // a message of another's and one of the user's (Fluent's ChatMyMessage): the bubble's colour, corners and padding, the text's font
+  const msgs = [...document.querySelectorAll('[data-tid="chat-pane-message"][data-mid]')];
+  for (const [m, key] of [[msgs.find(m => !m.className.includes('ChatMyMessage')), '--bub'], [msgs.find(m => m.className.includes('ChatMyMessage')), '--mine']]) {
+    const text = m?.querySelector('[id^="content-"]'), b = text && fill(text);
+    if (!b) continue;
+    const s = css(b.el), f = css(text);
+    put(key, b.bg); put('--bub-radius', s.borderTopLeftRadius); put('--bub-pad', s.padding);
+    put('--msg-size', f.fontSize); put('--msg-weight', f.fontWeight); put('--msg-line', f.lineHeight); put('--msg-fg', f.color);
+  }
+  const author = css(document.querySelector('[data-tid="message-author-name"]'));
+  if (author) { put('--label-size', author.fontSize); put('--label-fg', author.color); }
+  // the chat list: a title of a row not open, and the open row's background
+  const rows = [...document.querySelectorAll('[role="treeitem"][data-item-type="chat"]')], open = rows.find(r => r.getAttribute('aria-selected') === 'true');
+  const title = css(rows.find(r => r !== open)?.querySelector('[id^="title-chat-list-item_"]'));
+  if (title) { put('--row-size', title.fontSize); put('--row-fg', title.color); }
+  if (open) put('--sel', fill(open.querySelector('[id^="title-chat-list-item_"]') || open)?.bg);
+  // the compose box: the first box with a background around its editor
+  const box = document.querySelector('[id^="new-message-"]'), cb = box && fill(box);
+  if (cb) { const s = css(cb.el); put('--compose', cb.bg); put('--compose-line', s.borderTopWidth !== '0px' ? s.borderTopColor : ''); put('--compose-radius', s.borderTopLeftRadius); }
+  const r = nav?.getBoundingClientRect(), h = bar?.getBoundingClientRect();
+  // the list's pane: the outermost box of the tree that starts at the rail's edge
+  let pane = tree; while (pane?.parentElement && Math.round(pane.parentElement.getBoundingClientRect().left) >= Math.round(r?.right ?? 0) && pane.parentElement.getBoundingClientRect().width < innerWidth / 2) pane = pane.parentElement;
+  return r && h && r.width ? { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(Math.max(r.top, h.bottom)), bottom: Math.round(r.bottom),
+    list: pane ? Math.round(pane.getBoundingClientRect().width) : 0, vars: v } : null;
+})()`;
+export async function keepLook() {
+  try {
+    const m = await teamsPage.executeJavaScript(READ) as { left: number; right: number; top: number; bottom: number; list: number; vars: Record<string, string> } | null;
+    if (!m) return log('quick view: no rail in Teams to take its look from');
+    // stayHidden: the page is not shown for it (a page shown reads its open chat)
+    const shot = await teamsPage.capturePage({ x: m.left, y: m.top, width: m.right - m.left, height: m.bottom - m.top }, { stayHidden: true });
+    const list = m.list >= 220 && m.list <= 640 ? m.list : 0;
+    look = { rail: shot.isEmpty() ? look?.rail ?? '' : shot.toDataURL(), width: m.right - m.left, list: list || look?.list || 0, vars: { ...look?.vars, ...m.vars } };
+    log(`quick view: Teams' look kept: rail ${shot.isEmpty() ? 'not drawn' : `${look.width} px`}, list ${list || 'not measured'}, ${Object.keys(m.vars).length} styles`);
+  } catch (e) { log('quick view: Teams\' look:', errorText(e)); }
+}
 
 let view: WebContentsView | null = null, target = '', cameAt = 0, chats = 0, told = false;
 export const quickUp = () => !!view;
@@ -52,7 +103,7 @@ handle('quick:get', async e => {
   const list = toQuickChats(all), open = pickOpen(list, target), c = list.find(x => x.id === open);
   chats = list.length;
   if (c && live(e)) openWhenLoaded(c.id, c.title); // Teams opens what the view shows, clicked or not
-  return { chats: list, open };
+  return { chats: list, open, ...(look ? { look } : {}) };
 });
 handle('quick:messages', async (_e, id) => {
   const got = await store.latest(id, 50);

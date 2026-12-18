@@ -18,7 +18,7 @@ import { online, onNetChange, onCatchUp, dataAge } from './network';
 import { refreshTray } from './tray';
 import { onBar, pushStrip, freshPage, ACTIONS } from './titleBar';
 import { showSettings } from './panel';
-import { quickUp, closeQuick } from './quickView';
+import { quickUp, closeQuick, keepLook } from './quickView';
 import { postToAgent } from './agentuse';
 import { teamsWin, teamsPage, TEAMS_PAGE, showTeams, windowInUse, touchedAt, wheelAt, backAfterLoad, rememberLeft, forgetLeft } from './teamsWindow';
 import { linkReady } from './linkHandler';
@@ -154,6 +154,7 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
   linkReady(); // a Teams link that came while Teams was not there yet
   setTimeout(() => void checkTeams(true), 10_000); // once the chat list has drawn
   setTimeout(() => void measureCrop(), 10_000); // what a call window crops off the page (calls.ts popOutCall)
+  setTimeout(() => void keepLook(), 10_000); // the rail and the styles the quick view draws Teams with during a call
   if (!lowMemory) setTimeout(warmMotion, 10_000); // the call window's motion ready (callMotion.ts); low on memory, made at the call
 }
 // A load in the queue, unless the page loaded meanwhile: the 3-hour refresh and a network's catch-up came due together after

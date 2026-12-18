@@ -34,7 +34,7 @@ vi.mock('../src/linkHandler', () => ({ linkReady() {} }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/signin', () => ({ onSignIn() {} }));
 vi.mock('../src/callMotion', () => ({ warmMotion() {} }));
-vi.mock('../src/quickView', () => ({ quickUp: () => h.up, closeQuick: (why: string) => { h.gone.push(why); h.up = false; } }));
+vi.mock('../src/quickView', () => ({ keepLook: async () => {}, quickUp: () => h.up, closeQuick: (why: string) => { h.gone.push(why); h.up = false; } }));
 for (const m of ['memory', 'aiuse', 'panel', 'agentuse']) vi.doMock(`../src/${m}`, () => ({ aiInfo: [] }));
 const pl = await import('../src/pageLoad');
 const { serial } = await import('../src/base');

@@ -13,10 +13,11 @@ return {
     await load();
     const titles = await js(`[...document.querySelectorAll('.row .n span')].map(s => s.textContent)`);
     const weight = await js(`+getComputedStyle(${row('Олена Приклад')}.querySelector('.n span')).fontWeight`);
-    const dot = await js(`!!${row('Олена Приклад')}.querySelector('.dot')`);
+    const [bright, dim] = await js(`[${row('Олена Приклад')}, ${row('Марія Коваль')}].map(r => getComputedStyle(r.querySelector('.n span')).color)`);
+    const dot = bright !== dim; // as Teams: an unread chat bold and bright, a read one dim; no dot
     const at = await js(`${row('Дейлі команди')}.querySelector('.at')?.textContent`);
     const sel = await js(`${row('Проєкт · Каса')}.classList.contains('sel')`);
-    check('the list, newest first, as drawn: unread bold with a dot, a mention with @, the open chat marked',
+    check('the list, newest first, as Teams draws it: unread bold and bright, a mention with @, the open chat marked',
       titles.join('|') === 'Олена Приклад|Проєкт · Каса|Дейлі команди|Іван Петренко|Марія Коваль|(ви)|Підтримка POS' && weight >= 600 && dot && at === '@' && sel,
       JSON.stringify({ titles, weight, dot, at, sel }));
   },
@@ -24,10 +25,11 @@ return {
     await load();
     const all = await texts();
     const mine = await js(`(m => getComputedStyle(m).alignSelf)(document.querySelector('.m.mine'))`);
-    const seen = [await shown('Ви: Звіт допишу після дейлі'), await shown('👍 2'), await shown(T('quick.image')), await shown(T('quick.loading')), await shown(T('quick.today'))];
+    const quote = await js(`document.querySelector('.q')?.innerText.replace(/\\s+/g, ' ')`);
+    const seen = [quote === 'Ви Звіт допишу після дейлі', await shown('👍 2'), await shown(T('quick.image')), await shown(T('quick.loading')), await shown(T('quick.today'))];
     check('the open chat: its title, the 4 messages, the user\'s on the right, a quote, a reaction, a picture, the loading line, the day',
       (await head()) === 'Проєкт · Каса' && all.length === 4 && all[0].includes('Тести на препроді зелені') && all[1].includes('Звіт допишу після дейлі 👍')
-      && all[3].includes('Ок. Тоді реліз переносимо на четвер.') && mine === 'flex-end' && seen.every(Boolean), JSON.stringify({ all, mine, seen }));
+      && all[3].includes('Ок. Тоді реліз переносимо на четвер.') && mine === 'flex-end' && seen.every(Boolean), JSON.stringify({ all, mine, seen, quote }));
   },
   async another() {
     await load();
@@ -60,6 +62,17 @@ return {
     await load(undefined, { quick: { chats } });
     const [tall, short, cut] = await js(`(rows => [rows[3].offsetHeight, rows[4].offsetHeight, rows[3].querySelector('.n span').scrollWidth > rows[3].querySelector('.n span').clientWidth])([...document.querySelectorAll('.row')])`);
     check('long titles cut on one line', tall === short && cut, JSON.stringify({ tall, short, cut }));
+  },
+  async look() { // Teams' own look (src/quickView.ts keepLook): its rail as a picture at its width, its list's width, its styles; nothing else taken
+    const rail = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="72" height="400"><rect width="72" height="400" fill="#0a0a0a"/></svg>')}`;
+    await load(undefined, { quick: { look: { rail, width: 72, list: 300, vars: { '--bub': 'rgb(1, 2, 3)', '--msg-weight': '600', '--chat': 'red;} body{display:none', bad: 'x' } } } });
+    const got = await js(`(q => ({ img: q('.rail img')?.getBoundingClientRect().width, rail: q('.rail').getBoundingClientRect().width, list: q('.list').getBoundingClientRect().width,
+      bub: getComputedStyle(q('.m:not(.mine) .bub')).backgroundColor, weight: getComputedStyle(q('.bub')).fontWeight, chat: document.documentElement.style.getPropertyValue('--chat') }))(s => document.querySelector(s))`);
+    await load();
+    const plain = await js(`(q => ({ img: !!q('.rail img'), rail: q('.rail').getBoundingClientRect().width, list: q('.list').getBoundingClientRect().width }))(s => document.querySelector(s))`);
+    check('look: Teams\' rail picture and widths, its styles; an unsafe value dropped; none taken: an empty rail at 68 and the list at 320',
+      got.img === 72 && got.rail === 72 && got.list === 300 && got.bub === 'rgb(1, 2, 3)' && got.weight === '600' && got.chat === ''
+      && !plain.img && plain.rail === 68 && plain.list === 320, JSON.stringify({ got, plain }));
   },
   async going() {
     await load();
