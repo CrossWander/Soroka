@@ -74,3 +74,31 @@ export const incomingVideo = async (want: 'off' | 'on'): Promise<'off' | 'on' | 
     if (focus?.isConnected && focus !== document.body) focus.focus();
   }
 };
+
+// What the call brings in, for the log (calls.ts popOutCall): to learn whether hiding a shared screen (teamsCalls.hideShare)
+// lowers it on a weak network, before Soroka does that by itself (2026-12-18). Teams' own connections, caught on the methods
+// of RTCPeerConnection's prototype, whatever reference to the class Teams keeps: its stats polls (getStats) find one made
+// before the install. Kept in window.__tbPcs; a closed one is dropped at the next read.
+export const peerWatch = (): void => {
+  const w = window as any;
+  if (w.__tbPcs) return;
+  const pcs = (w.__tbPcs = new Set<RTCPeerConnection>()), proto = w.RTCPeerConnection?.prototype;
+  for (const m of ['getStats', 'setLocalDescription', 'setRemoteDescription', 'addIceCandidate']) {
+    const own = proto?.[m];
+    if (typeof own === 'function') proto[m] = function (this: RTCPeerConnection, ...a: unknown[]) { pcs.add(this); return own.apply(this, a); };
+  }
+};
+// The inbound streams of the known connections, by SSRC: bytes so far, the frame's size and rate (a shared screen is big and
+// slow, a camera smaller and quicker); share: a shared screen on Teams' stage (hidden or not). Teams' code 2026-12-18: a
+// shared screen on the stage is wrapped in SHARE_STAGE.
+export const SHARE_STAGE = '[data-tid="stream-item-screen-share-bounds"]';
+export const videoIn = async (stage: string) => {
+  const w = window as any, pcs: Set<RTCPeerConnection> = w.__tbPcs ?? new Set(), streams: { id: string; kind: string; bytes: number; w: number; h: number; fps: number }[] = [];
+  for (const pc of [...pcs]) {
+    if (pc.connectionState === 'closed') { pcs.delete(pc); continue; }
+    (await pc.getStats()).forEach((s: any) => {
+      if (s.type === 'inbound-rtp') streams.push({ id: String(s.ssrc ?? s.id), kind: s.kind, bytes: s.bytesReceived ?? 0, w: s.frameWidth ?? 0, h: s.frameHeight ?? 0, fps: s.framesPerSecond ?? 0 });
+    });
+  }
+  return { pcs: pcs.size, share: !!document.querySelector(stage), streams };
+};

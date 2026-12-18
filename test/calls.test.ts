@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { handsOff, netDropped, leftByHangup, leftToSettings, endLook, joins, earlyWindow } from '../src/teamsCalls';
+import { handsOff, netDropped, leftByHangup, leftToSettings, endLook, joins, earlyWindow, netLine } from '../src/teamsCalls';
 import { missedCalls } from '../src/storeMap';
 import type { StoreCall } from '../src/storePage';
 
@@ -104,4 +104,17 @@ test('earlyWindow: a live call accepted, or a meeting joined; never a join that 
   expect(earlyWindow({ ...o, reject: true })).toBe(false);
   expect(earlyWindow({ ...o, live: true, meeting: false, label: 'Прийняти', joined: false })).toBe(joins('Прийняти'));
   expect(earlyWindow({ ...o, live: true, meeting: false, label: 'Відповісти повідомленням', joined: false })).toBe(false);
+});
+
+// The call's incoming traffic for the log: kbit/s per stream since the last look (bytes × 8 / ms), the biggest first,
+// streams that brought nothing left out; nothing on the first look, which has no last one
+test('netLine: incoming kbit/s per stream since the last look', () => {
+  const snap = (b: number[]) => ({ pcs: 1, share: true, streams: [
+    { id: '1', kind: 'video', bytes: b[0], w: 640, h: 360, fps: 15 }, { id: '2', kind: 'video', bytes: b[1], w: 1920, h: 1080, fps: 5 },
+    { id: '3', kind: 'audio', bytes: b[2], w: 0, h: 0, fps: 0 }, { id: '4', kind: 'video', bytes: b[3], w: 0, h: 0, fps: 0 }] });
+  expect(netLine(undefined, snap([0, 0, 0, 7]), 20_000)).toBe(null);
+  expect(netLine(snap([0, 0, 0, 7]), snap([975_000, 3_000_000, 150_000, 7]), 20_000))
+    .toBe('in 1650 kbit/s: video 1590 (1920×1080@5 1200, 640×360@15 390), audio 60; 1 connection');
+  const fresh = { ...snap([975_000, 0, 0, 0]), pcs: 2 }; // a stream new since the last look: no rate yet
+  expect(netLine({ pcs: 2, share: false, streams: [] }, fresh, 20_000)).toBe('in 0 kbit/s: video 0, audio 0; 2 connections');
 });

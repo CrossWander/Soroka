@@ -2,7 +2,7 @@
 // Poor (1) as well as Bad (2) since 2026-12-16 (a call lagged with Teams never saying Bad), or the receive-side alert.
 // And Teams' own switch for others' video (incomingVideo), on the bar before 2026-12 and on its unified bar.
 import { afterEach, expect, test } from 'vitest';
-import { incomingVideo, netBad } from '../src/netPage';
+import { incomingVideo, netBad, peerWatch, videoIn, SHARE_STAGE } from '../src/netPage';
 
 // a stand-in for Teams' page: the indicator's element carries React's fiber with the props netBad reads
 const page = (props: Record<string, unknown> | null, alert = false) => {
@@ -91,3 +91,35 @@ test('incomingVideo: not found says where it stopped and what the bar holds, for
   expect(r).toContain('callingButtons-showMoreBtn');
   expect(r).toContain('share-button');
 }, 5000);
+
+// The call's incoming traffic (peerWatch, videoIn): Teams' own connections, caught on the methods of RTCPeerConnection's
+// prototype whatever reference to the class Teams keeps; the inbound streams WebRTC's stats count.
+const g = globalThis as any;
+const unwatch = () => { delete g.window; delete g.RTCPeerConnection; delete g.__tbPcs; };
+test('peerWatch: each connection that calls a method of its prototype is known, once; a second install wraps nothing', async () => {
+  class PC { connectionState = 'connected'; async getStats() { return new Map(); } async setRemoteDescription() { return 'set'; } }
+  Object.assign(g, { window: g, RTCPeerConnection: PC });
+  peerWatch();
+  peerWatch();
+  const a = new PC(), b = new PC();
+  expect(await a.setRemoteDescription()).toBe('set');
+  await b.getStats();
+  await b.getStats();
+  expect([...g.__tbPcs]).toEqual([a, b]);
+  unwatch();
+});
+
+test('videoIn: the inbound streams of the open connections, a closed one forgotten; a share on the stage', async () => {
+  const pc = (state: string, rows: Record<string, unknown>[]) => ({ connectionState: state, getStats: async () => new Map(rows.map(r => [r.id, r])) });
+  const live = pc('connected', [
+    { id: 'IV1', type: 'inbound-rtp', kind: 'video', ssrc: 11, bytesReceived: 5000, frameWidth: 1920, frameHeight: 1080, framesPerSecond: 5 },
+    { id: 'IA1', type: 'inbound-rtp', kind: 'audio', ssrc: 12, bytesReceived: 800 },
+    { id: 'T1', type: 'transport', bytesReceived: 9999 }]);
+  const closed = pc('closed', [{ id: 'IV2', type: 'inbound-rtp', kind: 'video', ssrc: 21, bytesReceived: 1 }]);
+  Object.assign(g, { window: g, __tbPcs: new Set([live, closed]) });
+  g.document = { querySelector: (s: string) => (s === SHARE_STAGE ? {} : null) };
+  expect(await videoIn(SHARE_STAGE)).toEqual({ pcs: 1, share: true, streams: [
+    { id: '11', kind: 'video', bytes: 5000, w: 1920, h: 1080, fps: 5 }, { id: '12', kind: 'audio', bytes: 800, w: 0, h: 0, fps: 0 }] });
+  expect([...g.__tbPcs]).toEqual([live]);
+  unwatch();
+});

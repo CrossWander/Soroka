@@ -1,7 +1,7 @@
 // Calls in Teams' page: the ringing toast and its buttons, joining a meeting, a call going on, the call window's compact view.
 import type { WebContents } from 'electron';
 import { run, bind, click, exists, within, sleep, chatList, openChat, openAt, OUT, MSG, SETTINGS, dropVeil } from './teams';
-import { netBad, incomingVideo } from './netPage';
+import { netBad, incomingVideo, peerWatch, videoIn, SHARE_STAGE } from './netPage';
 
 // ---------- calls: an incoming call, or a meeting that started, as Teams shows it in its page ----------
 // Teams' toast for them, at the bottom right, marks its parts with data-testid (its notifications app, read in its bundle):
@@ -235,6 +235,27 @@ export const handsOff = ({ now, inputAt, focused, minimized }: { now: number; in
 // minutes, not for the rest of the call (the user's hands on the window may hold the switch that long)
 export const netDropped = (at: number, since: number, now: number) => at > since && now - at < 120_000;
 export const setIncomingVideo = (page: WebContents, want: 'off' | 'on'): ReturnType<typeof incomingVideo> => runOn(page, incomingVideo, want);
+// What the call brings in (netPage.ts peerWatch, videoIn), and a line for the log from two looks ms apart: kbit/s per
+// stream (bytes × 8 / ms), the biggest first, streams that brought nothing left out; null on the first look
+export const watchPeers = (page: WebContents): Promise<void> => runOn(page, peerWatch, null);
+export type NetSnap = Awaited<ReturnType<typeof videoIn>>;
+export const callIn = (page: WebContents): Promise<NetSnap> => runOn(page, videoIn, SHARE_STAGE);
+export function netLine(prev: NetSnap | undefined, cur: NetSnap, ms: number): string | null {
+  if (!prev) return null;
+  const before = new Map(prev.streams.map(s => [s.id, s.bytes]));
+  const rated = cur.streams.map(s => ({ ...s, kbps: before.has(s.id) ? Math.round(((s.bytes - before.get(s.id)!) * 8) / ms) : 0 }));
+  const sum = (kind: string) => rated.filter(s => s.kind === kind).reduce((n, s) => n + s.kbps, 0);
+  const video = rated.filter(s => s.kind === 'video' && s.kbps > 0).sort((a, b) => b.kbps - a.kbps).map(s => `${s.w}×${s.h}@${s.fps} ${s.kbps}`);
+  return `in ${sum('video') + sum('audio')} kbit/s: video ${sum('video')}${video.length ? ` (${video.join(', ')})` : ''}, audio ${sum('audio')}; ${cur.pcs} connection${cur.pcs === 1 ? '' : 's'}`;
+}
+// A shared screen on Teams' stage hidden by a style, and back (calls.ts shareClick): whether that lowers what comes in is
+// for the log to tell (callIn). true: a shared screen is on the stage.
+export const hideShare = (page: WebContents, hide: boolean): Promise<boolean> => runOn(page, ([hide, stage]) => {
+  const style = document.getElementById('tb-share-hide');
+  if (!hide) style?.remove();
+  else if (!style) document.head.append(Object.assign(document.createElement('style'), { id: 'tb-share-hide', textContent: `${stage}{display:none!important}` }));
+  return !!document.querySelector(stage);
+}, [hide, SHARE_STAGE]);
 // Teams' banner «You're in the meeting on another device. Join on this one?» in the main window's Teams during a call in the
 // call window (2026-12-17): to Teams' server the two pages are two devices. Its Join would join a second time or move the
 // call out of the call window, so it goes with its own ✕. Teams' code (2026-12-15): a banner is [data-tid="banner-notification-id"]
@@ -253,47 +274,59 @@ export const dropTransferBanner = (page?: WebContents): Promise<boolean> => run(
 }, null, page);
 
 // Soroka's plaque over the call in the call window: others' video off and back in one click (calls.ts othersVideo; the user's
-// pick of 2026-12-16 over a button in Teams' bar, which packs its own buttons into "More" when narrow). At the top left of
-// what the window shows (left, top: the crop), under Teams' bar when that is at the top; only with a call screen (none at
-// the join screen). Its click calls OTHERS, bound in every Teams page (pageLoad.ts watch). null takes it away.
+// pick of 2026-12-16 over a button in Teams' bar, which packs its own buttons into "More" when narrow), and beside it a
+// shared screen hidden and back (hideShare), only while one is on the stage. At the top left of what the window shows
+// (left, top: the crop), under Teams' bar when that is at the top; only with a call screen (none at the join screen). A
+// click calls OTHERS, bound in every Teams page (pageLoad.ts watch), with 'share' for the second. null takes it away.
 export const OTHERS = 'tbOthers';
-export type Plaque = { label: string; tip: string; off: boolean; left: number; top: number };
-export const othersPlaque = (page: WebContents, p: Plaque | null): Promise<void> => runOn(page, ([p, binding, hangup, bar]) => {
+type Look = { label: string; tip: string; off: boolean };
+export type Plaque = Look & { left: number; top: number; share: Look };
+export const othersPlaque = (page: WebContents, p: Plaque | null): Promise<void> => runOn(page, ([p, binding, hangup, bar, stage]) => {
   const w = window as any;
   clearInterval(w.__tbPlaque);
-  let el = document.getElementById('tb-others');
-  if (!p) return el?.remove();
-  if (!el) {
-    el = document.createElement('button');
-    el.id = 'tb-others';
-    (el as HTMLButtonElement).type = 'button';
-    for (const ev of ['pointerdown', 'mousedown']) el.addEventListener(ev, e => e.stopPropagation()); // not Teams' stage's
-    el.addEventListener('click', e => { e.stopPropagation(); w[binding]?.(''); });
-    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('style', 'width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none');
-    for (const [tag, attrs] of [['rect', { x: '2.75', y: '4.75', width: '18.5', height: '14.5', rx: '2.5' }], ['circle', { cx: '12', cy: '10.25', r: '2.5' }],
-      ['path', { d: 'M7.25 17.25c.9-1.9 2.6-2.9 4.75-2.9s3.85 1 4.75 2.9' }], ['path', { d: 'M3.5 3.5l17 17', 'data-slash': '' }]] as const) {
-      const part = document.createElementNS(ns, tag);
-      for (const [k, v] of Object.entries(attrs)) part.setAttribute(k, v);
-      svg.append(part);
+  if (!p) { for (const id of ['tb-others', 'tb-share']) document.getElementById(id)?.remove(); return; }
+  const ns = 'http://www.w3.org/2000/svg';
+  // a button made once, as the look says now; its icon's slash shown while off
+  const button = (id: string, payload: string, icon: [string, Record<string, string>][], look: Look) => {
+    let el = document.getElementById(id);
+    if (!el) {
+      el = document.createElement('button');
+      el.id = id;
+      (el as HTMLButtonElement).type = 'button';
+      for (const ev of ['pointerdown', 'mousedown']) el.addEventListener(ev, e => e.stopPropagation()); // not Teams' stage's
+      el.addEventListener('click', e => { e.stopPropagation(); w[binding]?.(payload); });
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('style', 'width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none');
+      for (const [tag, attrs] of [...icon, ['path', { d: 'M3.5 3.5l17 17', 'data-slash': '' }] as [string, Record<string, string>]]) {
+        const part = document.createElementNS(ns, tag);
+        for (const [k, v] of Object.entries(attrs)) part.setAttribute(k, v);
+        svg.append(part);
+      }
+      el.append(svg, document.createElement('span'));
+      document.body.append(el);
     }
-    el.append(svg, document.createElement('span'));
-    document.body.append(el);
-  }
-  el.title = p.tip;
-  el.setAttribute('aria-label', p.tip);
-  el.lastElementChild!.textContent = p.label;
-  (el.querySelector('[data-slash]') as SVGElement).style.display = p.off ? '' : 'none';
-  el.style.cssText = 'position:fixed;z-index:2147483647;display:none;align-items:center;gap:6px;padding:5px 12px 5px 10px;margin:0;border:0;border-radius:16px;'
-    + `background:rgba(30,30,30,.85);color:${p.off ? '#ff9aa2' : '#fff'};outline:1px solid ${p.off ? 'rgba(228,90,100,.6)' : 'rgba(255,255,255,.15)'};`
-    + 'font:600 12px/1.3 "Segoe UI",system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.5);cursor:pointer;appearance:none;'
-    + `left:${p.left + 12}px;top:${p.top + 8}px`;
-  const box = el, place = () => {
+    el.title = look.tip;
+    el.setAttribute('aria-label', look.tip);
+    el.lastElementChild!.textContent = look.label;
+    (el.querySelector('[data-slash]') as SVGElement).style.display = look.off ? '' : 'none';
+    el.style.cssText = 'position:fixed;z-index:2147483647;display:none;align-items:center;gap:6px;padding:5px 12px 5px 10px;margin:0;border:0;border-radius:16px;'
+      + `background:rgba(30,30,30,.85);color:${look.off ? '#ff9aa2' : '#fff'};outline:1px solid ${look.off ? 'rgba(228,90,100,.6)' : 'rgba(255,255,255,.15)'};`
+      + 'font:600 12px/1.3 "Segoe UI",system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.5);cursor:pointer;appearance:none;'
+      + `left:${p.left + 12}px;top:${p.top + 8}px`;
+    return el;
+  };
+  const others = button('tb-others', '', [['rect', { x: '2.75', y: '4.75', width: '18.5', height: '14.5', rx: '2.5' }], ['circle', { cx: '12', cy: '10.25', r: '2.5' }],
+    ['path', { d: 'M7.25 17.25c.9-1.9 2.6-2.9 4.75-2.9s3.85 1 4.75 2.9' }]], p);
+  const share = button('tb-share', 'share', [['rect', { x: '2.75', y: '3.75', width: '18.5', height: '12.5', rx: '2' }], ['path', { d: 'M8.5 20.25h7M12 16.25v4' }]], p.share);
+  const place = () => {
     const r = document.querySelector(bar)?.getBoundingClientRect(), up = !!r && r.height > 0 && r.top < innerHeight / 2;
-    box.style.top = `${(up ? Math.max(p.top, r!.bottom) : p.top) + 8}px`;
-    box.style.display = document.querySelector(hangup) ? 'inline-flex' : 'none';
+    const call = !!document.querySelector(hangup), top = `${(up ? Math.max(p.top, r!.bottom) : p.top) + 8}px`;
+    others.style.top = share.style.top = top;
+    others.style.display = call ? 'inline-flex' : 'none';
+    share.style.display = call && document.querySelector(stage) ? 'inline-flex' : 'none';
+    if (call) share.style.left = `${others.getBoundingClientRect().right + 8}px`;
   };
   place();
   w.__tbPlaque = setInterval(place, 1000);
-}, [p, OTHERS, HANGUP, '[data-tid="ubar-toolbar-wrapper"]']);
+}, [p, OTHERS, HANGUP, '[data-tid="ubar-toolbar-wrapper"]', SHARE_STAGE]);

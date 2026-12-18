@@ -206,8 +206,21 @@ export async function othersVideo(off: boolean, why: string, auto = false) {
   plaque?.();
   return r;
 }
-// the plaque over the call in its window (teamsCalls.othersPlaque): its click, through the page's binding (pageLoad.ts watch)
-export const othersClick = () => { if (callWin) void othersVideo(!othersOff, 'the call window'); };
+// the plaque over the call in its window (teamsCalls.othersPlaque): its click, through the page's binding (pageLoad.ts watch);
+// 'share': its second button's
+export const othersClick = (what: string) => { if (callWin) void (what === 'share' ? hideShare(!shareHidden, 'the call window') : othersVideo(!othersOff, 'the call window')); };
+// A shared screen on Teams' stage hidden and back (teamsCalls.hideShare), to learn from the log whether that lowers what the
+// call brings in (popOutCall's "call net"). Each call starts with it shown, and its page goes back to the chats so.
+let shareHidden = false;
+async function hideShare(hide: boolean, why: string) {
+  const page = callPage;
+  if (!page) return;
+  const on = await teamsCalls.hideShare(page, hide).catch(e => (log('call: shared screen:', errorText(e)), null));
+  if (on === null || callPage !== page) return;
+  shareHidden = hide;
+  log(`call: shared screen ${hide ? 'hidden' : 'shown'} (${why}): ${on ? 'one on the stage' : 'none on the stage'}`);
+  plaque?.();
+}
 let plaque: (() => void) | null = null; // shows it as othersOff is now; set by popOutCall while its page is in the call window
 // the network gone during a call: its video goes off once it is back (Teams' indicator may never say Bad: 2026-12-16)
 let netDropAt = 0;
@@ -225,7 +238,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   if (ring && !ring.live) closeRing(); // a meeting card, Teams' toast gone: its call came, or its Join would miss (onRing)
   const since = callSince = Date.now();
   callJoined = what.startsWith('prejoin-') ? 0 : since;
-  othersOff = false;
+  othersOff = false; shareHidden = false;
   // The call window's steps and where its page is, in the log with the ms since the call came, no texts: what happened is
   // read from the log alone (the user's ask, 2026-12-15)
   const trace = (what: string) => log(`call trace +${Date.now() - since} ms: ${what}`);
@@ -266,8 +279,11 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
     trace('page in the call window');
     void page.executeJavaScript(`document.documentElement.removeAttribute('data-soroka-pick')`).catch(() => {}); // the call under "select a chat" (pickHint)
     plaque = () => void teamsCalls.othersPlaque(page, { label: t(othersOff ? 'others.isOff' : 'others.off'), tip: t(othersOff ? 'others.back' : 'others.off'),
-      off: othersOff, left: cut.left, top: cut.top }).catch(e => log('call: plaque:', errorText(e)));
+      off: othersOff, left: cut.left, top: cut.top,
+      share: { label: t(shareHidden ? 'stage.isHidden' : 'stage.hide'), tip: t(shareHidden ? 'stage.back' : 'stage.hide'), off: shareHidden } })
+      .catch(e => log('call: plaque:', errorText(e)));
     plaque();
+    void teamsCalls.watchPeers(page).catch(e => log('call net: not watched:', errorText(e)));
     // measured again once Teams answers: a rail or a header of another size than the last measure (crop) is cropped anew
     void measureCrop(page).then(c => { if (c.left !== cut.left || c.top !== cut.top) { trace(`crop ${cut.left}×${cut.top} → ${c.left}×${c.top}`); cut = { ...c }; fit(); plaque?.(); } });
   };
@@ -403,6 +419,14 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
         run: () => { if (callPage === page) void othersVideo(false, 'the card'); } }] });
     } finally { netBusy = false; }
   }, 5000);
+  // What the call brings in, every 20 s (teamsCalls.netLine), with the shared screen and others' video as they are: the log
+  // tells whether hiding a shared screen lowers it, before Soroka hides one by itself on a weak network (2026-12-18)
+  let netSeen: teamsCalls.NetSnap | undefined, netSeenAt = 0;
+  const traffic = setInterval(() => void teamsCalls.callIn(page).then(cur => {
+    const line = teamsCalls.netLine(netSeen, cur, Date.now() - netSeenAt);
+    netSeen = cur; netSeenAt = Date.now();
+    if (line && !ended) log(`call net: ${line}; shared screen ${!cur.share ? 'none' : shareHidden ? 'hidden' : 'shown'}, others' video ${othersOff ? 'off' : 'on'}`);
+  }, () => {}), 20_000);
   // Where the page is, logged when it changes: on the call or away in a chat, and how it came back (teamsCalls.callPlace).
   // Away after the user's own "Leave", or its call screen gone, the window closes (teamsCalls.leftByHangup), in any minute of
   // the call: the end onCall waits for may never come, and in a call's first minute it waits 10 s
@@ -430,10 +454,11 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   const looked = (_e: Electron.Event, m: Electron.MouseInputEvent) => { if (m.type === 'mouseUp' && !ended) { setTimeout(look, 300); setTimeout(look, 1000); } };
   page.on('before-mouse-event', looked);
   win.on('closed', () => {
-    clearInterval(net); clearInterval(place); clearInterval(banner);
+    clearInterval(net); clearInterval(place); clearInterval(banner); clearInterval(traffic);
+    if (shareHidden) void teamsCalls.hideShare(page, false).catch(() => {}); // the page goes back to the chats
     clearTimeout(endTimer); // its call's look: the next call's window may come before its call screen (endIfOver)
     shareWin?.close(); // the picker over all windows: nothing left to share to; Teams gets null ('closed')
-    if (callWin === win) { callWin = null; callPage = null; shareKnown = []; othersOff = false; plaque = null; log('call: window closed'); refreshTray(); }
+    if (callWin === win) { callWin = null; callPage = null; shareKnown = []; othersOff = false; shareHidden = false; plaque = null; log('call: window closed'); refreshTray(); }
     callEnded = Date.now();
     callKeys(); clearTimeout(keyShown); // callWin is gone: the keys are let go
     miniWin?.close();

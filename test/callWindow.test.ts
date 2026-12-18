@@ -39,7 +39,7 @@ const h = vi.hoisted(() => {
     executeJavaScript: (code: string) => (code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null)) });
   const makeView = () => ({ webContents: page(), setBounds() {}, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
   const h = { AREA, Win, makeView, view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[],
-    handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, more: [] as unknown[],
+    handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '' } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
   return h;
@@ -60,6 +60,8 @@ vi.mock('../src/teamsCalls', () => ({
   callBack: async () => true, othersPlaque: async () => {}, hangUp: async () => h.back,
   callPlace: async () => ({ away: false, at: '/', hist: 1, pip: false, hangup: '', tids: '', press: '', ui: h.callUi ? 'hangup-button' : '', settings: false }),
   pageArea: async () => '', leftByHangup: () => false, leftToSettings: () => false,
+  watchPeers: async () => {}, callIn: async () => ({ pcs: 1, share: h.share, streams: [] }), netLine: (prev: unknown) => (prev ? 'in 10 kbit/s' : null),
+  hideShare: async (_p: unknown, hide: boolean) => (h.hidden.push(hide), h.share),
   setIncomingVideo: async () => h.incoming, dropTransferBanner: async () => false, netDropped: () => false, callNetBad: async () => h.netBad, handsOff: () => true,
   callView: async () => ({ mic: true, video: false, hand: false, count: 2, speaker: '', people: [], probe: '' }), callPress: async () => true,
   ringClick: async () => {}, joinById: async () => false, joinMeeting: async () => false, earlyWindow: () => false,
@@ -93,7 +95,7 @@ async function openCall() { // Teams' call screen in the chats window's page: th
   return callWindow();
 }
 beforeEach(() => {
-  Object.assign(h, { logs: [], toasts: [], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false });
+  Object.assign(h, { logs: [], toasts: [], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] });
   h.settings.poorNetVideo = false;
 });
 afterEach(async () => {
@@ -213,6 +215,24 @@ test('the weak connection\'s own try at it tells nothing', async () => {
   await vi.advanceTimersByTimeAsync(5_100);
   expect(h.logs.some(l => l.includes('(weak connection): missing'))).toBe(true);
   expect(h.toasts).toEqual([]);
+});
+
+// What the call brings in, every 20 s from the second look on (the first has nothing to count from), with the shared screen
+// and others' video as they are: to learn whether hiding a shared screen lowers it (2026-12-18)
+test('the call\'s incoming traffic in the log, with the shared screen as it is', async () => {
+  await openCall();
+  await vi.advanceTimersByTimeAsync(40_100);
+  expect(h.logs.filter(l => l.startsWith('call net:'))).toEqual(['call net: in 10 kbit/s; shared screen shown, others\' video on']);
+});
+// The plaque's second button hides a shared screen and brings it back; the page goes back to the chats with none hidden
+test('a shared screen hidden from the plaque and back, and shown once the call window goes', async () => {
+  const a = await openCall();
+  for (let i = 0; i < 3; i++) { calls.othersClick('share'); await vi.advanceTimersByTimeAsync(10); }
+  expect(h.logs.filter(l => l.startsWith('call: shared screen'))).toEqual(['call: shared screen hidden (the call window): one on the stage',
+    'call: shared screen shown (the call window): one on the stage', 'call: shared screen hidden (the call window): one on the stage']);
+  a.close();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(h.hidden).toEqual([true, false, true, false]);
 });
 
 // The compact view folded to its bar at the top of the screen grows up when unfolded, its bottom kept: it went past the top
