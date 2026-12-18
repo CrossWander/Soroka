@@ -14,7 +14,7 @@ import { teamsWin, teamsPage, summaryHere } from './teamsWindow';
 import { status, refresh } from './pageLoad';
 import { panelPages, panelTab, panelView, panelGoing, settingsView, settingsCover, layout, badgeNow, closePanel, showDrafts, showSettings, closeSettings } from './panel';
 import { quickUp, quickHead } from './quickView';
-import { callStart } from './calls';
+import { callOn, showCall } from './calls';
 
 // One bar: once Teams' header is found (bar), it is the window's title bar — the Teams page, the panel and the settings start at
 // the top, and Windows draws — ☐ ✕ over its right end in its colours. Without it (the sign-in page, Teams loading, an error,
@@ -80,7 +80,7 @@ const activity: string[] = []; // a list, not a set: two runs with the same labe
 // covered: Teams' header is the title bar — the strip, under the Teams page, must not keep its drag area: Windows asks the
 // window's own page too, and its header took every click on Teams' header for a drag (seen live 2026-11-23)
 const stripState = () => ({ badge: badgeNow(), busy: activity.at(-1) ?? '', note: status === 'ready' ? '' : t(`teams.${status}`), net: netView(),
-  active: teamsWin?.isFocused() ?? true, panel: !!panelTab, settings: !!settingsView, covered: !!bar && !quickUp(), quick: quickUp() ? callStart() : 0, head: quickHead() });
+  active: teamsWin?.isFocused() ?? true, panel: !!panelTab, settings: !!settingsView, covered: !!bar && !quickUp(), quick: quickUp(), call: callOn(), head: quickHead() });
 // the network where the strip and Teams' header show it (network.ts netShown): after 10 s without it, with its minutes
 function netView(): NetView {
   const { kind, since } = netShown();
@@ -101,6 +101,7 @@ const pageUi = (): teamsUi.PageUi => ({ chips: { suggest: t('strip.suggest'), im
   tips: { suggest: t('strip.suggestTip'), improve: t('strip.improveTip'), summary: t('strip.summaryTip') }, empty: t('strip.improveEmpty'),
   ai: !settings.aiOff && aiReady(), running: [...running] }, // no AI (turned off, or none ready): only the summary, without AI
   bar: { badge: badgeNow(), busy: activity.at(-1) ?? '', net: netView(), panel: !!panelTab, settings: !!settingsView,
+    call: callOn() ? { since: callOn(), label: t('call.pill'), tip: t('call.pillTip') } : null, // the call's pill, ticking in the page
     controls, window: teamsWin.getContentSize()[0], // the page works out what of its header is under Windows' buttons
     tips: { drafts: t('strip.draftsTip'), settings: t('strip.settingsTip') } },
   post: !settings.aiOff && pickAgent() ? { label: t('card.agent'), tip: t('post.tip') } : null }); // «↗» as on the cards
@@ -125,6 +126,7 @@ export const ACTIONS: Record<string, () => void> = {
   refresh: () => refresh(), // F5 (pageLoad.ts refresh); read when pressed, as the two modules import each other
   settings: () => (settingsView ? closeSettings() : showSettings()), // ⚙ in the title bar, like ▤
   closeSettings: () => closeSettings(), // a press elsewhere in Teams' header while they are open
+  call: () => showCall(), // the call's pill in the title bar
 };
 const HOTKEYS: Record<string, string> = { 'Ctrl+Shift+KeyS': 'summary', 'Ctrl+Shift+KeyR': 'suggest', 'Ctrl+Shift+KeyI': 'improve', F5: 'refresh' }; // Ctrl+Shift+E is Teams' screen sharing
 // by physical key (code), so the hotkeys work in any keyboard layout

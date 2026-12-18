@@ -21,6 +21,7 @@ import { noTransitions, playMotion, fadeOut, toRect } from './callMotion';
 import { motionKind, type Motion } from './shared/motion';
 import { trayBounds, refreshTray } from './tray';
 import { quitting } from './main';
+import { pushStrip } from './titleBar';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -151,7 +152,7 @@ export function onCall(on: string) { // either page may report: the main one a c
   // second call window and closed the one with the call (2026-12-08)
   if (on && !callWin) void teamsCalls.inCall().catch(() => false)
     .then(main => (main ? (callWin ? undefined : popOutCall(on)) : log(`call: ${on} not in the chats window's page: left`))).catch(e => log('call:', errorText(e)));
-  else if (on) { log(`call trace: Teams' call screen there (${on})`); if (!callJoined && !on.startsWith('prejoin-')) callJoined = Date.now(); }
+  else if (on) { log(`call trace: Teams' call screen there (${on})`); if (!callJoined && !on.startsWith('prejoin-')) { callJoined = Date.now(); pushStrip(); } }
   // looked at again 10 s on in a call's first minute: between the join screen and the call itself neither may be in the page
   // for a moment, and Teams took its call screen out of the page for 3.6 s right after a call was taken (2026-12-08: the
   // window closed, the call with it). Later 3 s on, and at once when Teams has gone to the chat, as after every call's end:
@@ -256,6 +257,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   const width = Math.min(Math.max(seen ? was.width : 1200, 1000), area.width), height = Math.min(Math.max(seen ? was.height : 820, 760), area.height);
   const at = seen ? { x: Math.max(area.x, Math.min(was.x, area.x + area.width - width)), y: Math.max(area.y, Math.min(was.y, area.y + area.height - height)) } : {};
   const win = callWin = new BaseWindow({ ...at, width, height, show: false, title: t('call.window'), icon: APP_ICON });
+  pushStrip(); // the call's pill (titleBar.ts), from its join
   win.removeMenu();
   const page = callPage = view.webContents;
   // the chat the call came over, while this page is still the one the teams module reads (newTeamsPage below): the main
@@ -461,7 +463,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
     if (shareHidden) void teamsCalls.hideShare(page, false).catch(() => {}); // the page goes back to the chats
     clearTimeout(endTimer); // its call's look: the next call's window may come before its call screen (endIfOver)
     shareWin?.close(); // the picker over all windows: nothing left to share to; Teams gets null ('closed')
-    if (callWin === win) { callWin = null; callPage = null; shareKnown = []; othersOff = false; shareHidden = false; plaque = null; log('call: window closed'); refreshTray(); }
+    if (callWin === win) { callWin = null; callPage = null; shareKnown = []; othersOff = false; shareHidden = false; plaque = null; log('call: window closed'); refreshTray(); pushStrip(); }
     callEnded = Date.now();
     callKeys(); clearTimeout(keyShown); // callWin is gone: the keys are let go
     miniWin?.close();
@@ -531,7 +533,7 @@ const CALL_DOT = (() => { // Teams' red (#c4314b) in BGRA, its edge smoothed
 
 // ---------- the compact view of a call, as Teams' own ----------
 // While the call window is minimized: a small window above the others, gone when the call window comes back. Who speaks and
-// who is in, how long the call goes (since its window opened), and Teams' own microphone, camera, hand, people and leave
+// who is in, how long the call goes (since the user's join, as the title bar's pill), and Teams' own microphone, camera, hand, people and leave
 // buttons; folded, the buttons alone (state.miniMode, kept for the next call). A button of its own on the taskbar.
 // Dropped past the left or right screen edge, it tucks there as the user's NeonTunes player does (src/compact.ts): its tab
 // brings it back where it was dropped (miniBefore); state.miniAt keeps that place, so the next call shows it whole.
@@ -539,6 +541,10 @@ let miniWin: BrowserWindow | null = null;
 let callSince = 0;
 // when the call began for the user: their join at Teams' call screen, else the call's page going to its window (the strip's clock)
 export const callStart = () => callJoined || callSince;
+// The call's pill in the title bar (titleBar.ts; 2026-12-18, «светить всегда если действительно в другом окне тимса идет звонок»):
+// the user's join of the call going on in its own window, 0 without one or before its join; a click on it shows that window
+export const callOn = () => (callWin ? callJoined : 0);
+export const showCall = () => { if (callWin && !callWin.isDestroyed()) { callWin.restore(); callWin.focus(); } };
 let miniTucked: '' | Side = '', miniBefore: Rect | null = null, miniLook: (() => void) | null = null;
 // the view's card where it stands, for Soroka's cards (toast.ts): they stand above it while it is in their way
 const miniToCards = () => setMiniBox(miniWin && !miniWin.isDestroyed() && miniWin.isVisible() ? card(miniWin.getBounds()) : null);
@@ -557,7 +563,7 @@ function showMini() {
   let first = true;
   const look = () => void teamsCalls.callView(page).then(v => {
     if (first) { first = false; log(`call: compact view: speaker ${v.speaker ? 'found' : 'none'}, people ${v.people.length}, count ${v.count}; ${v.probe}`); }
-    if (!win.isDestroyed()) win.webContents.send('mini', { ...v, speaker: speaker(v.speaker, Date.now()), probe: undefined, title: title(), since: callSince, folded: state.miniMode === 'bar', tucked: miniTucked, others: othersOff });
+    if (!win.isDestroyed()) win.webContents.send('mini', { ...v, speaker: speaker(v.speaker, Date.now()), probe: undefined, title: title(), since: callStart(), folded: state.miniMode === 'bar', tucked: miniTucked, others: othersOff });
   }, () => {});
   miniLook = look;
   win.webContents.on('did-finish-load', look);

@@ -1,8 +1,10 @@
 /* The window's title bar while Teams' own header is not there (src/teamsWindow.ts: the sign-in page, Teams loading, an error), 32 px
    as Windows' own; with it, the Teams page covers this one. Its empty space moves the window, a double click maximizes it,
    a right click opens the system menu; Windows draws — ☐ ✕ over the right end, and env() keeps the buttons clear of them. */
-:root { color-scheme: light dark; --bg: #ebebeb; --fg: #242424; --muted: #616161; --hover: rgba(0, 0, 0, .07); --dot: #5b5fc7; --chip: #e2e2f6; --chip-fg: #4f52b2; }
-@media (prefers-color-scheme: dark) { :root { --bg: #1f1f1f; --fg: #fff; --muted: #adadad; --hover: #3a3a3a; --dot: #8f95ff; --chip: #34344a; --chip-fg: #c9ccff; } }
+:root { color-scheme: light dark; --bg: #ebebeb; --fg: #242424; --muted: #616161; --hover: rgba(0, 0, 0, .07); --dot: #5b5fc7; --chip: #e2e2f6; --chip-fg: #4f52b2;
+  --call: #107c10; --call-bg: color-mix(in srgb, #107c10 12%, transparent); }
+@media (prefers-color-scheme: dark) { :root { --bg: #1f1f1f; --fg: #fff; --muted: #adadad; --hover: #3a3a3a; --dot: #8f95ff; --chip: #34344a; --chip-fg: #c9ccff;
+  --call: #8fd88a; --call-bg: color-mix(in srgb, #6ccb5f 16%, transparent); } }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
 body { color: var(--fg); font: 12.5px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
 header { position: fixed; top: 0; left: env(titlebar-area-x, 0); width: env(titlebar-area-width, 100%); height: env(titlebar-area-height, 32px);
@@ -40,6 +42,10 @@ button:disabled { opacity: .45; cursor: default; }
 #net { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px; margin-right: 6px; border-radius: 11px; font-size: 12px; white-space: nowrap; flex: none;
   background: color-mix(in srgb, var(--fg) 12%, transparent); }
 #net.back { background: color-mix(in srgb, var(--dot) 18%, transparent); color: var(--dot); }
+/* a call going on in its own window (src/titleBar.ts callOn): green, «on air» (picture Б, 2026-12-18); a click shows the call window */
+#call { gap: 6px; height: 24px; padding: 0 10px; margin-right: 8px; border-radius: 12px; font-size: 12px; white-space: nowrap; flex: none; cursor: pointer; color: var(--call); background: var(--call-bg); }
+#call svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+#call .live { width: 6px; height: 6px; border-radius: 50%; flex: none; background: currentColor; }
 #net svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
 #net .spin { width: 8px; height: 8px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: spin .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { #status.busy::before, #net .spin { animation-duration: 3s; } }

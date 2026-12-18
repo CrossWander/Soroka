@@ -2,10 +2,11 @@
 // found mid-load, waits under the strip, which keeps its drag area and shows the call; it comes up once the view goes.
 import { expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ up: false, head: null as unknown, handlers: {} as Record<string, (...a: unknown[]) => any> }));
+const h = vi.hoisted(() => ({ up: false, head: null as unknown, handlers: {} as Record<string, (...a: unknown[]) => any>,
+  call: 0, shown: 0, status: 'starting', uis: [] as any[] })); // call: a call's join in its own window (calls.ts callOn); uis: what Teams' header was given
 vi.mock('electron', () => ({ nativeTheme: { shouldUseDarkColors: false } }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, settings: {}, handle: (c: string, fn: (...a: unknown[]) => unknown) => { h.handlers[c] = fn; } }));
-vi.mock('../src/teamsUi', () => ({ showUi: async () => {} }));
+vi.mock('../src/teamsUi', () => ({ showUi: async (ui: unknown) => { h.uis.push(ui); } }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/aiuse', () => ({ aiReady: () => false, explainAi() {} }));
 vi.mock('../src/agentuse', () => ({ pickAgent: () => null }));
@@ -14,11 +15,11 @@ vi.mock('../src/network', () => ({ netShown: () => ({ kind: 'on', since: 0 }) })
 vi.mock('../src/schedule', () => ({ hhmm: () => '' }));
 vi.mock('../src/teamsWindow', () => ({ teamsPage: {}, summaryHere: async () => {},
   teamsWin: { isDestroyed: () => false, isFocused: () => true, getContentSize: () => [1000, 800], setTitleBarOverlay() {}, webContents: { send() {} } } }));
-vi.mock('../src/pageLoad', () => ({ status: 'starting', refresh() {} }));
+vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, refresh() {} }));
 vi.mock('../src/panel', () => ({ panelPages: {}, panelTab: null, panelView: null, panelGoing: null, settingsView: null, settingsCover: false,
   layout() {}, badgeNow: () => ({ red: 0, dot: false }), closePanel() {}, showDrafts() {}, showSettings() {}, closeSettings() {} }));
 vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickHead: () => h.head }));
-vi.mock('../src/calls', () => ({ callStart: () => 1_800_000_000_000 }));
+vi.mock('../src/calls', () => ({ callOn: () => h.call, showCall: () => { h.shown++; } }));
 const tb = await import('../src/titleBar');
 
 // Review Focus 4: a header raised over the view would leave the strip's chip and the window's drag area under Teams' page
@@ -29,10 +30,10 @@ test("Teams' header found while the quick view is up stays under the strip till 
   await vi.advanceTimersByTimeAsync(1000); // the fallback raise
   h.handlers['strip:covered'](); // the strip's own answer, had it hidden itself
   expect(tb.top()).toBe(32);
-  expect(h.handlers['strip:get']()).toMatchObject({ covered: false, quick: 1_800_000_000_000 });
+  expect(h.handlers['strip:get']()).toMatchObject({ covered: false, quick: true });
   h.up = false;
   tb.quickGone();
-  expect(h.handlers['strip:get']()).toMatchObject({ covered: true, quick: 0 });
+  expect(h.handlers['strip:get']()).toMatchObject({ covered: true, quick: false });
   await vi.advanceTimersByTimeAsync(1000);
   expect(tb.top()).toBe(0);
   vi.useRealTimers();
@@ -76,4 +77,19 @@ test("while the quick view draws Teams' header, the title bar has its height and
   expect(h.handlers['strip:get']().head).toEqual(h.head);
   h.head = null; h.up = false;
   expect(tb.top()).toBe(32);
+});
+
+// 2026-12-18, «звонок триває нужно в пилюлю поместить и светить всегда»: the call's pill while a call goes on in its own window,
+// in the strip and in Teams' header, from the user's join; none once it is over; a click shows the call window
+test("the call's pill: in the strip and Teams' header while a call goes on in its window, from the join; a click shows the call", () => {
+  h.status = 'ready'; h.call = 1_700_000_000_000;
+  tb.pushStrip();
+  expect(h.handlers['strip:get']()).toMatchObject({ call: 1_700_000_000_000, quick: false });
+  expect(h.uis.at(-1).bar.call).toEqual({ since: 1_700_000_000_000, label: 'call.pill', tip: 'call.pillTip' });
+  h.call = 0;
+  tb.pushStrip();
+  expect([h.handlers['strip:get']().call, h.uis.at(-1).bar.call]).toEqual([0, null]);
+  tb.ACTIONS.call();
+  expect(h.shown).toBe(1);
+  h.status = 'starting';
 });

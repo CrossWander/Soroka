@@ -117,6 +117,8 @@ const S: Record<string, [string, string, string]> = {
   'call.hide': ['Сховати (у Teams дзвінок триває)', 'Hide (the call goes on in Teams)', 'Скрыть (в Teams звонок продолжается)'],
   'call.on': ['Іде дзвінок', 'In a call', 'Идёт звонок'],
   'call.mini': ['Компактний вигляд дзвінка', 'Compact call view', 'Компактный вид звонка'],
+  'call.pill': ['Дзвінок триває', 'Call going on', 'Идёт звонок'],
+  'call.pillTip': ['Показати вікно дзвінка', 'Show the call window', 'Показать окно звонка'],
   'call.started': ['Почалася о {at}', 'Started at {at}', 'Началась в {at}'],
   'mini.expand': ['Розгорнути вікно дзвінка', 'Open the call window', 'Развернуть окно звонка'],
   'mini.mic': ['Мікрофон', 'Microphone', 'Микрофон'],
@@ -695,7 +697,6 @@ const S: Record<string, [string, string, string]> = {
   'guide.sample.more': ['⋯ — ще дії: будь-яка реакція Teams, питання ШІ про повідомлення, «Нагадати за годину».', '⋯ — more: any Teams reaction, a question to the AI about the message, “Remind me in an hour”.', '⋯ — ещё: любая реакция Teams, вопрос ИИ о сообщении, «Напомнить через час».'],
   // the quick view of the chats during a call (web/quick, the strip's chip and clock)
   'quick.chip': ['Швидкий перегляд', 'Quick view', 'Быстрый просмотр'],
-  'quick.call': ['🎧 Дзвінок триває · {time}', '🎧 Call going on · {time}', '🎧 Идёт звонок · {time}'],
   'quick.title': ['Чат', 'Chat', 'Чат'], // Teams' own word over its chat list and on the chat's tab
   'quick.chats': ['Чати', 'Chats', 'Чаты'],
   'quick.note': ['Teams ще завантажується — поки лише перегляд.', 'Teams is still loading — view only for now.', 'Teams ещё загружается — пока только просмотр.'],

@@ -2,6 +2,10 @@
 // default. What it shows is the app's answer to strip:get, and every `strip` event replaces it. navigator.windowControlsOverlay
 // is not there offscreen, so the measuring of Windows' buttons (strip:controls) is left to the live check.
 const { run } = require('./lib.cjs');
+const path = require('path');
+// Teams' header as far as Soroka's buttons go (src/teamsUi.ts watchUi): its start slot, Teams' «···» in a box of its own
+const HEADER = `<div data-tid="title-bar" style="display: flex; align-items: center; height: 48px; background: #0a0a0a; color: #fff">
+  <div data-tid="titlebar-start-slot"></div><span style="flex: 1"></span><div><button id="more-options-header">···</button></div></div>`;
 
 const STATE = { badge: { red: 0, dot: false }, busy: '', note: '', active: true, panel: false, settings: false, covered: false };
 const of = over => ({ ...STATE, ...over });
@@ -15,16 +19,58 @@ const covers = async () => (await called('strip:covered')).length;
 const opacity = () => js(`['name', 'logo', 'status', 'drafts', 'settings'].map(id => getComputedStyle(document.getElementById(id)).opacity)`);
 
 return {
-  async quick() { // the quick view of the chats up during a call (src/quickView.ts): its chip after the name, the call's time in place of the note
-    await state({ quick: Date.now() - 125_000, note: T('teams.starting') });
+  async quick() { // the quick view of the chats up during a call (src/quickView.ts): its chip after the name, no note about Teams
+    // over it (the view says Teams is loading under its chat's header)
+    await state({ quick: true, note: T('teams.starting') });
     const chip = await js(`(c => c && c.checkVisibility() && c.textContent.trim())(document.getElementById('quick'))`), line = (await status())[0];
-    await sleep(1100);
-    const later = (await status())[0];
     await state({ note: T('teams.starting') });
     const gone = await js(`!document.getElementById('quick')`), plain = (await status())[0];
-    check('quick: the view\'s chip, the call\'s time ticking in place of the note; none without the view',
-      chip === T('quick.chip') && line === T('quick.call', { time: '2:05' }) && later === T('quick.call', { time: '2:06' }) && gone && plain === T('teams.starting'),
-      JSON.stringify({ chip, line, later, gone, plain }));
+    check('quick: the view\'s chip, no note over it; none without the view, the note back',
+      chip === T('quick.chip') && line === '' && gone && plain === T('teams.starting'), JSON.stringify({ chip, line, gone, plain }));
+  },
+  async call() { // 2026-12-18, «звонок триває нужно в пилюлю»: a call going on in its own window, a green pill before ▤ ⚙ with its time
+    // from the user's join, ticking; a click shows the call window; none after the call
+    await state({ call: Date.now() - 125_000 });
+    const read = () => js(`(c => c && c.checkVisibility() && [c.textContent.replace(/\\+/g, ' ').trim(), c.title, getComputedStyle(c).color,
+      c.compareDocumentPosition(document.getElementById('drafts')) & Node.DOCUMENT_POSITION_FOLLOWING])(document.getElementById('call'))`);
+    const first = await read();
+    await sleep(1100);
+    const later = await read();
+    await js(`document.getElementById('call').click()`);
+    const acts = (await called('strip:act')).map(a => a[0]);
+    await state({});
+    const gone = await js(`!document.getElementById('call')`);
+    const [r, g, b] = (first?.[2]?.match(/\d+/g) ?? []).map(Number);
+    check('call: a green pill before ▤ ⚙, the call\'s time from the join ticking, its tip; a click shows the call window; none after',
+      !!first && first[0] === `${T('call.pill')} · 2:05` && later?.[0] === `${T('call.pill')} · 2:06` && first[1] === T('call.pillTip') && g > r && g > b && first[3] > 0
+      && acts.includes('call') && gone, JSON.stringify({ first, later, acts, gone }));
+  },
+  async teamsBar() { // the same pill in Teams' header (src/teamsUi.ts), before «no network» and Soroka's ▤ ⚙; ticking in the page,
+    // a click tells the app 'call'; gone after the call
+    const dist = path.join(__dirname, '..', '..', 'dist'), teams = require(path.join(dist, 'teams.js')), ui = require(path.join(dist, 'teamsUi.js'));
+    await load();
+    await js(`(() => { document.open(); document.write(${JSON.stringify(HEADER)}); document.close(); window.tbAct = a => (window.__acts ??= []).push(a); })()`);
+    teams.attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: code => js(code), debugger: { isAttached: () => true, on() {}, sendCommand: async () => ({}) } });
+    await ui.watchUi('', () => {}, () => {}, () => {});
+    const bar = { badge: { red: 0, dot: false }, busy: '', net: null, panel: false, settings: false, controls: 138, window: 1000, tips: { drafts: 'd', settings: 's' } };
+    const show = over => ui.showUi({ chips: {}, bar: { ...bar, ...over }, post: null });
+    const read = () => js(`(c => c && [c.textContent.replace(/\\+/g, ' ').trim(), c.title,
+      [...c.parentElement.children].map(e => [...e.attributes].map(a => a.name).find(n => n.startsWith('data-tb')) ?? '').filter(Boolean).join(' ')])(document.querySelector('[data-tb-call]'))`);
+    const call = { since: Date.now() - 125_000, label: T('call.pill'), tip: T('call.pillTip') };
+    await show({ call });
+    const first = await read();
+    await sleep(1100);
+    const later = await read();
+    await js(`document.querySelector('[data-tb-call]').click()`);
+    const acts = await js('window.__acts ?? []');
+    await show({ call, net: { text: 'Немає мережі', tip: 'мережа', back: false } });
+    const order = (await read())?.[2];
+    await show({ call: null });
+    const gone = await js(`!document.querySelector('[data-tb-call]')`);
+    check('teamsBar: the pill in Teams\' header before «no network» and ▤ ⚙, the time ticking, its tip; a click tells \'call\'; gone after the call',
+      !!first && first[0] === `${T('call.pill')} · 2:05` && later?.[0] === `${T('call.pill')} · 2:06` && first[1] === T('call.pillTip')
+      && first[2] === 'data-tb-call data-tb-group' && order === 'data-tb-call data-tb-net data-tb-group' && JSON.stringify(acts) === '["call"]' && gone,
+      JSON.stringify({ first, later, acts, order, gone }));
   },
   async head() { // the quick view up with Teams' header taken (src/quickView.ts quickHead): its picture over the width, Soroka's ▤ ⚙
     // where they sit in it in Teams' colours, the call's time before them; covered (Teams' page coming up), the picture stays
@@ -32,14 +78,14 @@ return {
     const head = { pic, width: 800, height: 48, bg: '#0a0a0a', fg: '#ffffff', group: { x: 600, w: 72 }, brand: 'rgb(43, 43, 64)', brandFg: 'rgb(127, 133, 245)' };
     const read = () => js(`(() => { const r = s => document.querySelector(s)?.getBoundingClientRect(), pic = document.querySelector('.headpic');
       return { pic: !!pic?.checkVisibility() && r('.headpic').width, h: r('header').height, name: !!document.getElementById('name')?.checkVisibility(),
-        right: Math.round(r('#settings').right), line: document.getElementById('status').textContent, bg: getComputedStyle(document.querySelector('.group')).backgroundColor,
+        right: Math.round(r('#settings').right), call: document.getElementById('call')?.textContent.replace(/\\+/g, ' ').trim(), bg: getComputedStyle(document.querySelector('.group')).backgroundColor,
         fg: getComputedStyle(document.getElementById('drafts')).color }; })()`);
-    await state({ quick: Date.now() - 125_000, head });
+    await state({ quick: true, call: Date.now() - 125_000, head });
     const got = await read();
-    await state({ quick: Date.now() - 125_000, head, covered: true });
+    await state({ quick: true, call: Date.now() - 125_000, head, covered: true });
     const covered = await js(`[!!document.querySelector('.headpic')?.checkVisibility(), document.querySelector('header').checkVisibility()]`);
     check('head: Teams\' header as a picture, ▤ ⚙ where they sit in it in its colours, the call\'s time before them; the picture stays as Teams\' page comes up',
-      got.pic === 800 && got.h === 48 && !got.name && got.right >= 664 && got.right <= 672 && got.line === T('quick.call', { time: '2:05' })
+      got.pic === 800 && got.h === 48 && !got.name && got.right >= 664 && got.right <= 672 && got.call === `${T('call.pill')} · 2:05`
       && got.bg === 'rgb(43, 43, 64)' && got.fg === 'rgb(127, 133, 245)' && covered[0] && !covered[1], JSON.stringify({ got, covered }));
   },
   async names() {

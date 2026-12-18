@@ -8,16 +8,17 @@ import { t } from '../shared/i18n';
 import { strip } from './state';
 
 const icon = new URLSearchParams(location.search).get('icon') ?? undefined;
-// the quick view of the chats up during a call (src/quickView.ts): its chip, and the call's time in place of the note about
-// Teams, ticking as the compact call window's (web/mini)
+// a call going on in its own window (src/titleBar.ts callOn; 2026-12-18, picture Б): its green pill, its time from the user's
+// join ticking as the compact call window's (web/mini); a click shows the call window
 const now = ref(Date.now());
 let tick = 0;
-watch(() => strip.value.quick, q => { clearInterval(tick); now.value = Date.now(); if (q) tick = window.setInterval(() => { now.value = Date.now(); }, 1000); }, { immediate: true });
+watch(() => strip.value.call, c => { clearInterval(tick); now.value = Date.now(); if (c) tick = window.setInterval(() => { now.value = Date.now(); }, 1000); }, { immediate: true });
 const callTime = () => {
-  const s = Math.max(0, Math.floor((now.value - strip.value.quick) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = (x: number) => String(x).padStart(2, '0');
+  const s = Math.max(0, Math.floor((now.value - strip.value.call) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = (x: number) => String(x).padStart(2, '0');
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 };
-const line = computed(() => strip.value.busy || (strip.value.net ? '' : strip.value.quick ? t('quick.call', { time: callTime() }) : strip.value.note)); // no network says it in its own pill
+// no network says it in its own pill; the quick view of the chats (src/quickView.ts), its chip, says Teams is loading itself
+const line = computed(() => strip.value.busy || (strip.value.net || strip.value.quick ? '' : strip.value.note));
 const count = computed(() => (strip.value.badge.red > 9 ? '9+' : strip.value.badge.red || ''));
 // the quick view up with Teams' header taken (src/quickView.ts quickHead): the header's picture, and over it Soroka's own ▤ ⚙
 // where they sit in it, in its colours, the call's time before them (picture C, 2026-12-18); none: the strip as it is
@@ -57,6 +58,10 @@ if (wco) { wco.addEventListener('geometrychange', measure); addEventListener('re
       {{ strip.net.text }}
     </span>
     <span id="status" :class="{ busy: strip.busy }" :title="line"><span class="text">{{ line }}</span></span>
+    <button v-if="strip.call" id="call" type="button" :title="t('call.pillTip')" :aria-label="t('call.pillTip')" @click="invoke('strip:act', 'call')">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2" /><path d="M2.5 9.5h2v4h-1a1 1 0 0 1-1-1zM13.5 9.5h-2v4h1a1 1 0 0 0 1-1z" /></svg>
+      <span class="live"></span>{{ t('call.pill') }} · {{ callTime() }}
+    </button>
     <span class="group">
     <button id="drafts" class="icon" :title="t('strip.draftsTip')" :aria-label="t('strip.draftsTip')" :aria-pressed="strip.panel" @click="invoke('strip:act', 'drafts')">▤<span v-if="strip.badge.red || strip.badge.dot" class="badge" :class="{ dot: !strip.badge.red }">{{ count }}</span></button>
     <button id="settings" class="icon" :title="t('strip.settingsTip')" :aria-label="t('strip.settingsTip')" :aria-pressed="strip.settings" @click="invoke('strip:act', 'settings')">⚙</button>

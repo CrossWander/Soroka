@@ -12,13 +12,15 @@ import type { NetView } from './shared/windows';
 // in its titlebar-end-slot) moves the window, Soroka's ▤ and ⚙ stand before its "···", Soroka's icon at its left end,
 // and Windows' — ☐ ✕ are drawn over its right end (a padding keeps Teams' own buttons clear of them).
 // closeSettings: a press in the header but on ⚙ while the settings are open (they sit under the header, src/panel.ts)
-export type UiAct = 'suggest' | 'improve' | 'summary' | 'drafts' | 'settings' | 'closeSettings';
-const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'settings', 'closeSettings'] satisfies UiAct[];
+export type UiAct = 'suggest' | 'improve' | 'summary' | 'drafts' | 'settings' | 'closeSettings' | 'call';
+const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'settings', 'closeSettings', 'call'] satisfies UiAct[];
 // labels: "✨ Suggest reply" — the first word is the icon; ai: the AI ones are shown; running: a spinner, clicks wait
 export type Chips = { suggest: string; improve: string; summary: string; tips: Record<'suggest' | 'improve' | 'summary', string>; empty: string; ai: boolean; running: UiAct[] };
 // badge: the mark on ▤ (src/badge.ts); busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
 // controls: the width Windows' buttons take over the window's right end, window: the window's width, in px
-export type BarUi = { badge: { red: number; dot: boolean }; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; settings: string } };
+// call: a call going on in its own window, the user's join (its pill ticks from it), its words and tip; null: none
+export type BarUi = { badge: { red: number; dot: boolean }; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; settings: string };
+  call: { since: number; label: string; tip: string } | null };
 // post: the label and tip of «↗ Агент» under a channel's recent posts; null (AI off, no agent): none
 export type PageUi = { chips: Chips; bar: BarUi; post: { label: string; tip: string } | null };
 // A channel post handed to the agent from its «↗ Агент»: the channel, the post's id, the replies Teams counts under it (0: all
@@ -87,6 +89,14 @@ html:not([data-tb-press]) [data-testid="notification-wrapper"], html:not([data-t
 .tb-net.tb-back { background: var(--colorBrandBackground2Hover, #dce0fa) !important; color: var(--colorBrandForeground1, #4f52b2) !important; }
 [data-tb-bar] .tb-net * { app-region: no-drag !important; }
 .tb-net svg { width: 14px !important; height: 14px !important; flex: none !important; fill: none !important; stroke: currentColor !important; stroke-width: 1.4 !important; stroke-linecap: round !important; }
+/* a call going on in its own window (titleBar.ts callOn): a green pill before the rest, «on air» (picture Б, 2026-12-18), a button */
+.tb-call { appearance: none !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; height: 24px !important; padding: 0 10px !important;
+  margin: 0 8px 0 0 !important; border: 0 !important; border-radius: 12px !important; box-sizing: border-box !important; font: inherit !important; font-size: 12px !important;
+  white-space: nowrap !important; cursor: pointer !important; color: #107c10 !important; background: color-mix(in srgb, #107c10 12%, transparent) !important; }
+[data-tb-dark] .tb-call { color: #8fd88a !important; background: color-mix(in srgb, #6ccb5f 16%, transparent) !important; }
+.tb-call svg { width: 14px !important; height: 14px !important; flex: none !important; fill: none !important; stroke: currentColor !important; stroke-width: 1.4 !important;
+  stroke-linecap: round !important; stroke-linejoin: round !important; }
+.tb-call .tb-live { width: 6px !important; height: 6px !important; border-radius: 50% !important; flex: none !important; background: currentColor !important; }
 .tb-btn .tb-spin { position: absolute !important; top: 2px !important; right: 2px !important; width: 9px !important; height: 9px !important; }
 [data-tb-bubble] { position: fixed !important; z-index: 2147483647 !important; width: 340px !important; max-width: calc(100vw - 16px) !important; box-sizing: border-box !important;
   padding: 14px 16px 12px !important; border-radius: 10px !important; border: 1px solid var(--colorNeutralStroke1, #e0e0e0) !important; app-region: no-drag !important;
@@ -149,6 +159,7 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
       for (const e of document.querySelectorAll('[data-tb-logo]')) if (!ok || e.parentElement !== start) e.remove();
       for (const e of document.querySelectorAll('[data-tb-group]')) if (!ok || e.nextElementSibling !== more) e.remove();
       for (const e of document.querySelectorAll('[data-tb-net]')) if (!ok || !e.nextElementSibling?.hasAttribute('data-tb-group')) e.remove();
+      for (const e of document.querySelectorAll('[data-tb-call]')) if (!ok || !e.nextElementSibling?.matches('[data-tb-net], [data-tb-group]')) e.remove();
       if (!ok) { // gone for a second, not for a frame of Teams' re-render: then Soroka's own strip comes back
         if (w.__tbBarSent && !w.__tbBarLost) w.__tbBarLost = window.setTimeout(() => { w.__tbBarLost = 0; if (!document.querySelector('[data-tb-bar]')) tell(''); }, 1000);
         return;
@@ -206,7 +217,28 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
         p.append(net.text);
         if (pill) pill.replaceWith(p); else group.before(p);
       }
+      // a call going on in its own window (titleBar.ts callOn; 2026-12-18): a green pill before them all, its time from the
+      // user's join ticking here each second; a click shows the call window
+      const call = ui.bar.call, callKey = JSON.stringify(call), cp = document.querySelector('[data-tb-call]') as HTMLElement | null;
+      if (!call) { cp?.remove(); clearInterval(w.__tbCallTick); }
+      else if ((cp as any)?.__tbKey !== callKey) {
+        const p = document.createElement('button'), ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), live = document.createElement('span'), time = document.createElement('span');
+        p.type = 'button'; p.className = 'tb-call'; p.setAttribute('data-tb-call', ''); (p as any).__tbKey = callKey; p.title = call.tip; p.setAttribute('aria-label', call.tip);
+        svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('aria-hidden', 'true');
+        for (const d of ['M2.5 10V8a5.5 5.5 0 0 1 11 0v2', 'M2.5 9.5h2v4h-1a1 1 0 0 1-1-1zM13.5 9.5h-2v4h1a1 1 0 0 0 1-1z']) { const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); svg.append(path); }
+        live.className = 'tb-live';
+        p.append(svg, live, time);
+        p.addEventListener('mousedown', e => e.preventDefault()); // the caret stays where the user types
+        p.addEventListener('click', () => w[name]?.('call'));
+        const two = (x: number) => String(x).padStart(2, '0'), tick = () => {
+          const s = Math.max(0, Math.floor((Date.now() - call.since) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+          time.textContent = call.label + ' · ' + (h ? h + ':' + two(m) + ':' + two(s % 60) : m + ':' + two(s % 60));
+        };
+        tick(); clearInterval(w.__tbCallTick); w.__tbCallTick = window.setInterval(tick, 1000);
+        if (cp) cp.replaceWith(p); else (group.previousElementSibling?.hasAttribute('data-tb-net') ? group.previousElementSibling! : group).before(p);
+      }
       const bg = bgOf(head!), [r, g, bl] = (bg.match(/[\d.]+/g) ?? []).map(Number);
+      head!.toggleAttribute('data-tb-dark', r + g + bl < 384); // the pill's colours for Teams' dark or light header
       tell(JSON.stringify({ height: Math.round(head!.getBoundingClientRect().height), bg: hex(bg), fg: r + g + bl < 384 ? '#ffffff' : '#242424' }));
     };
     // «↗ Агент» under each channel post (2026-12-13): in its reactions row, after Teams' smiley. Only a recent one: its latest

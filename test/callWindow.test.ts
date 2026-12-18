@@ -83,6 +83,7 @@ vi.mock('../src/linkHandler', () => ({ linkReady() {} }));
 vi.mock('../src/callMotion', () => ({ noTransitions() {}, playMotion: async () => {}, fadeOut: async () => {}, toRect: (b: unknown) => b }));
 vi.mock('../src/tray', () => ({ trayBounds: () => null, refreshTray() {} }));
 vi.mock('../src/main', () => ({ quitting: false }));
+vi.mock('../src/titleBar', () => ({ pushStrip() {} })); // the call's pill (titleBar.ts callOn)
 
 vi.useFakeTimers();
 const calls = await import('../src/calls');
