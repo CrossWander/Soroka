@@ -71,6 +71,12 @@ export const history = (c: Pick<teams.Chat, 'id'>, n: number, { since = 0, after
   return { msgs: toMessages(got, msgs), ...(short ? { cacheFrom: oldest } : {}) };
 });
 
+// A chat's latest n messages as Teams stored them, its files' names too (rich): the quick view during a call (quickView.ts)
+export const latest = (id: string, n: number) => call(async () => {
+  const { suffix } = last ?? await conversations();
+  return (await teams.storeRun({ op: 'messages', suffix, id, since: 0, max: n, rich: true }) as { msgs: StoreMessage[] }).msgs;
+});
+
 // The nest's read: every chat, meeting and the self-chat with a message since then, each read rich, only its messages since
 // then. null = no local data: the nest never reads the screen. A chat's failure (a huge chain, a timeout) is that chat's,
 // counted in skipped — not call's, which would turn the store off for every reader.

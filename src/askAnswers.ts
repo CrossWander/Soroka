@@ -44,7 +44,7 @@ export const newReactions = (found: Answer[], carded: string[]) => found.filter(
 export const reactionTitle = (list: Answer[]) => list.map(a => `${a.who} ${a.reaction}`).join(' · ');
 // a reaction's kind as its emoji: Teams' names for its six, an emoji's code ("1f44d_thumbsup"), else the name itself
 const NAMED: Record<string, string> = { like: '👍', heart: '❤️', laugh: '😆', surprised: '😮', sad: '😢', angry: '😡' };
-function emoji(key: string) {
+export function emoji(key: string) {
   const code = /^([0-9a-f]{4,6}(?:-[0-9a-f]{4,6})*)_/i.exec(key)?.[1];
   return NAMED[key] ?? (code ? String.fromCodePoint(...code.split('-').map(h => parseInt(h, 16))) : key);
 }
