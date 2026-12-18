@@ -7,7 +7,7 @@ import * as store from './store';
 import { log, errorText, saveState, serial, state } from './base';
 import { t } from './i18n';
 import { aiSkipped, skippedAuthor, quiet, screenBusy } from './filters';
-import { inChat, readHistory, openInTeams } from './teamsWindow';
+import { inChat, readHistory, openInTeams, readsChat } from './teamsWindow';
 import { status } from './pageLoad';
 import { addDraft } from './drafts';
 import { toast, ding } from './toast';
@@ -80,6 +80,8 @@ async function watchReactions() {
     if (!fresh.length || quiet() || screenBusy()) continue; // a look, not an urgent message: a full-screen app holds it
     ask.carded = [...(ask.carded ?? []), ...fresh.map(a => a.id)].slice(-50);
     changed = true;
+    // the user reads that chat in the active window: they see the reaction there (2026-12-18: «я же сижу в чате»)
+    if (await readsChat(c.id)) { log(`question #${n}: no card, its chat open in the active window`); continue; }
     log(`question #${n}: a card for ${fresh.length} reaction(s)`);
     ding(true); // an answer to the user's own question
     const open = () => openInTeams(c.id);
