@@ -1,5 +1,4 @@
 // The first-run guide: the texts and what the switches stand at first, then the page (App.vue) in place of the body.
-import './guide.css';
 import { createApp } from 'vue';
 import App from './App.vue';
 import { invoke } from '../shared/bridge';

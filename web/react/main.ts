@@ -1,5 +1,4 @@
 // The reactions window: the texts and the card's chat first, then the page (App.vue) in place of the body.
-import './react.css';
 import { createApp } from 'vue';
 import App from './App.vue';
 import { invoke } from '../shared/bridge';

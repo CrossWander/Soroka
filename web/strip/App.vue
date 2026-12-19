@@ -69,3 +69,57 @@ if (wco) { wco.addEventListener('geometrychange', measure); addEventListener('re
     </span>
   </header>
 </template>
+
+<style>
+/* The window's title bar while Teams' own header is not there (src/titleBar.ts onBar: the sign-in page, Teams loading, an error), 32 px
+   as Windows' own; with it, the Teams page covers this one. Its empty space moves the window, a double click maximizes it,
+   a right click opens the system menu; Windows draws — ☐ ✕ over the right end, and env() keeps the buttons clear of them. */
+:root { color-scheme: light dark; --bg: #ebebeb; --fg: #242424; --muted: #616161; --hover: rgba(0, 0, 0, .07); --dot: #5b5fc7; --chip: #e2e2f6; --chip-fg: #4f52b2;
+  --call: #107c10; --call-bg: color-mix(in srgb, #107c10 12%, transparent); }
+@media (prefers-color-scheme: dark) { :root { --bg: #1f1f1f; --fg: #fff; --muted: #adadad; --hover: #3a3a3a; --dot: #8f95ff; --chip: #34344a; --chip-fg: #c9ccff;
+  --call: #8fd88a; --call-bg: color-mix(in srgb, #6ccb5f 16%, transparent); } }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
+body { color: var(--fg); font: 12.5px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
+header { position: fixed; top: 0; left: env(titlebar-area-x, 0); width: env(titlebar-area-width, 100%); height: env(titlebar-area-height, 32px);
+  box-sizing: border-box; padding-left: 16px; display: flex; align-items: center; gap: 2px; app-region: drag; }
+header.inactive :is(#logo, #name, #quick, #net, #status, button) { opacity: .5; } /* as every title bar: faded while another window is in use */
+.end, .group { display: contents; } /* the strip's own row; under Teams' header (.head), where its ▤ ⚙ group sits */
+/* the quick view up with Teams' header taken: its picture under the bar, over the window's width; covered, it stays as Teams'
+   page comes up over it. Soroka's ▤ ⚙ in their group where Teams' header has it, in its colours, the call's time before them */
+.headpic { position: fixed; top: 0; left: 0; }
+header.head { padding: 0; }
+header.head .end { display: flex; align-items: center; position: absolute; top: 0; bottom: 0; right: calc(100% - var(--gr)); }
+header.head .group { display: flex; align-items: center; gap: 2px; padding: 0 4px; height: 32px; border-radius: 6px; background: var(--brand); }
+header.head .icon { color: var(--brand-fg); font-size: 15px; }
+header.head #settings { font-family: "Segoe UI Emoji", "Segoe UI", sans-serif; } /* ⚙ as Teams' header draws it: the emoji's */
+header.head .badge { left: auto; right: -3px; }
+header.covered { display: none; } /* Teams' header is the title bar: no drag area of this page under it */
+#logo { width: 16px; height: 16px; margin-right: 8px; flex: none; }
+button { app-region: no-drag; font: inherit; color: inherit; background: none; border: 0; border-radius: 4px; display: flex; align-items: center; justify-content: center;
+  gap: 6px; white-space: nowrap; cursor: pointer; position: relative; }
+button:hover:not(:disabled), button[aria-expanded="true"], button[aria-pressed="true"] { background: var(--hover); }
+button:disabled { opacity: .45; cursor: default; }
+#name { font-weight: 600; }
+#quick { margin-left: 8px; padding: 2px 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; flex: none; background: var(--chip); color: var(--chip-fg); } /* the quick view of the chats (picture А) */
+.icon { width: 32px; height: 28px; font-size: 14px; }
+/* left: grows to the right, off ▤ ("9+" from the right edge covered its top line, 2026-12-16), over ⚙'s pressed background;
+   one digit where it was; clicks through it: over ⚙ they are ⚙'s */
+.badge { position: absolute; z-index: 1; pointer-events: none; top: 0; left: 19px; background: #c4314b; color: #fff; border-radius: 9px; font-size: 10px; font-weight: 600; line-height: 14px; padding: 0 5px; }
+.badge.dot { top: 3px; left: 21px; width: 8px; height: 8px; padding: 0; background: var(--dot); } /* a result asked for, not seen yet */
+.grow { flex: 1; }
+#status { color: var(--muted); font-size: 12px; margin-right: 6px; padding-left: 4px; display: flex; /* padding: room for the dot's halo */ align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; min-width: 0; }
+#status .text { overflow: hidden; text-overflow: ellipsis; min-width: 0; } /* a flex item of its own: the bare text cut mid-letter, no "…" */
+#status.busy::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--dot) 25%, transparent); border-top-color: var(--dot); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* no network (Wi-Fi struck through, its minutes) or connecting again (a spinner): titleBar.ts netView */
+#net { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px; margin-right: 6px; border-radius: 11px; font-size: 12px; white-space: nowrap; flex: none;
+  background: color-mix(in srgb, var(--fg) 12%, transparent); }
+#net.back { background: color-mix(in srgb, var(--dot) 18%, transparent); color: var(--dot); }
+/* a call going on in its own window (src/titleBar.ts callOn): green, «on air» (picture Б, 2026-12-18); a click shows the call window */
+#call { gap: 6px; height: 24px; padding: 0 10px; margin-right: 8px; border-radius: 12px; font-size: 12px; white-space: nowrap; flex: none; cursor: pointer; color: var(--call); background: var(--call-bg); }
+#call svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+#call .live { width: 6px; height: 6px; border-radius: 50%; flex: none; background: currentColor; }
+#net svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+#net .spin { width: 8px; height: 8px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { #status.busy::before, #net .spin { animation-duration: 3s; } }
+</style>

@@ -7,7 +7,7 @@
 // The window is larger than the card: PAD is the transparent margin the page leaves for the card's shadow.
 export type Rect = { x: number; y: number; width: number; height: number };
 export type Side = 'left' | 'right';
-export const PAD = { left: 12, right: 12, top: 8, bottom: 16 }; // web/mini/mini.css #box padding
+export const PAD = { left: 12, right: 12, top: 8, bottom: 16 }; // web/mini/App.vue <style> #box padding
 export const STRIP = 32, HINT_MS = 5000;
 
 export const card = (win: Rect): Rect =>

@@ -1,7 +1,7 @@
 // The sections, listed on the left, and their rows in groups (a card each, under a heading but the first): a setting of the
 // schema (SettingRow), or a row of its own (rows/*.vue) — for what is not one setting, or does more than show it. ai: as in
 // the schema (hidden without a ready AI, or while "Do not use AI" is on); a row of its own for one setting is named after
-// it and takes its ai from the schema. A group whose rows are all hidden hides with its heading (settings.css).
+// it and takes its ai from the schema. A group whose rows are all hidden hides with its heading (App.vue <style>).
 import type { ScalarKey } from '../../src/shared/settings';
 
 // rows of several elements: an attribute given to them is dropped, so they cannot be hidden (ai)

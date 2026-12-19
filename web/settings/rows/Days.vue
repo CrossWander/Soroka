@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Seven weekday toggles, Monday first (v-model: the weekdays on, JavaScript's 0 Sunday … 6 Saturday, sorted). Their names
 // in the app's language from the system's own (Intl), not from the texts. Used by a schedule window and by presence.
-// A div, not a span: a span right in a row's controls is cut to fit (settings.css .ctl > span).
+// A div, not a span: a span right in a row's controls is cut to fit (App.vue <style>: .ctl > span).
 import { locale } from '../../shared/i18n';
 
 const props = defineProps<{ modelValue: number[]; label: string; name: string }>();

@@ -167,7 +167,7 @@ export function closeQuick(why: string) {
   if (teamsWin.isFocused()) teamsPage.focus(); // the keyboard to the loaded Teams, not a page going away
   const fade = teamsWin.isVisible() && !systemPreferences.getAnimationSettings().prefersReducedMotion ? 260 : 0;
   // Teams' page up under it first (titleBar quickGone), then the view clear and its page blurred out into it in 250 ms
-  // (quick.css; 2026-12-18 «делай с размытием»): opaque, it faded into an empty window, and Teams came in one jump after
+  // (web/quick/App.vue <style>; 2026-12-18 «делай с размытием»): opaque, it faded into an empty window, and Teams came in one jump after
   quickGone(() => {
     head = null;
     if (v.webContents.isDestroyed()) return;
