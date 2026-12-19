@@ -35,9 +35,9 @@ function startQuietHour() {
 }
 // What waited comes now, in one card (watcher.ts remind) — unless the quiet hours still run: then at their end
 function endQuietHour() {
+  if (state.quietUntil > Date.now()) log('quiet hour: off'); // a stale click on an hour already over: nothing was on
   state.quietUntil = 0;
   saveState();
-  log('quiet hour: off');
   refreshTray();
   void tick();
 }
@@ -74,6 +74,6 @@ export function refreshTray() {
 export function startTray() {
   tray = new Tray(image(16, { grey: true }));
   tray.on('click', showTeams);
+  // the hour's end, the quiet hours' start and end: from the start, also while Teams has not loaded (a sign-in may hold it)
+  setInterval(() => { if (JSON.stringify(quietLook()) !== lastQuiet) refreshTray(); }, 60_000);
 }
-// the hour's end, the quiet hours' start and end
-export const watchQuiet = () => setInterval(() => { if (JSON.stringify(quietLook()) !== lastQuiet) refreshTray(); }, 60_000);

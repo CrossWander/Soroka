@@ -24,7 +24,7 @@ import { startTimer } from './watcher';
 import { linkInArgv } from './teamsLinks';
 import { registerLinks, takeLink } from './linkHandler';
 import { startNetwork } from './network';
-import { refreshTray, startTray, watchQuiet } from './tray';
+import { refreshTray, startTray } from './tray';
 import { panelPages, settingsView, badgeNow, showDrafts, showSettings } from './panel';
 import { status, connect, watchNetwork, checkTeams, report, teamsCheck } from './pageLoad';
 import { teamsPage, createTeamsWindow, applyOfficeMenu, showTeams } from './teamsWindow';
@@ -165,7 +165,6 @@ app.whenReady().then(async () => {
   await serial(() => connect(true));
   if (firstRun) showSettings('guide'); // after the sign-in: over the Teams page they would hide its sign-in form
   startTimer();
-  watchQuiet();
   const count = pending().length;
   if (count) toast({ title: t('toast.waiting', { n: count }), message: t('toast.leftOver'), long: true, click: () => showDrafts(true) });
 }).catch(e => log('start:', e.stack));
