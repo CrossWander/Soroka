@@ -80,6 +80,7 @@ const S: Record<string, [string, string, string]> = {
   'stage.hide': ['Сховати показ', 'Hide the shared screen', 'Скрыть показ'],
   'stage.back': ['Повернути показ', 'Show the shared screen', 'Вернуть показ'],
   'stage.isHidden': ['Показ сховано', 'Shared screen hidden', 'Показ скрыт'],
+  'others.busy': ['Закрийте відкрите меню Teams у вікні дзвінка й натисніть ще раз', 'Close Teams’ open menu in the call window and press again', 'Закройте открытое меню Teams в окне звонка и нажмите ещё раз'],
   'others.missing': ['Перемикач відео інших у Teams не знайшовся', 'Teams’ switch for others’ video was not found', 'Переключатель видео других в Teams не нашёлся'],
   'toast.poorNetOn': ['Увімкнути відео', 'Turn video back on', 'Включить видео'],
   'toast.missed': ['Пропущений дзвінок', 'Missed call', 'Пропущенный звонок'],

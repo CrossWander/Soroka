@@ -197,7 +197,8 @@ let endCall = () => { callWin?.close(); }; // the call window's own, set by popO
 // Off and back from the compact view, the tray's menu or the call's own bar, in one click; off by itself on a weak
 // connection (popOutCall). othersOff: as Soroka last left it, for the button's look. Teams' own View → «Другие видео» flips
 // it unseen: a press finding it so already takes Teams' word, the state follows. Each call starts with it on. A call with no
-// such switch in Teams (its test call) says so on a card to the user's press, not to the weak connection's own try (auto).
+// such switch in Teams (its test call), or a Teams menu open over it ('busy'), says so on a card to the user's press, not
+// to the weak connection's own try (auto), which looks again.
 export let othersOff = false;
 export async function othersVideo(off: boolean, why: string, auto = false) {
   const page = callPage;
@@ -206,7 +207,7 @@ export async function othersVideo(off: boolean, why: string, auto = false) {
   if (callPage !== page) return r;
   if (r === 'off' || r === 'on' || r === 'already') othersOff = off;
   log(`call: others' video ${off ? 'off' : 'on'} (${why}): ${r}`);
-  if (r.startsWith('missing') && !auto) toast({ title: t('others.missing'), message: '' }); // the log has where it stopped
+  if ((r.startsWith('missing') || r === 'busy') && !auto) toast({ title: t(r === 'busy' ? 'others.busy' : 'others.missing'), message: '' }); // the log has where it stopped
   refreshTray();
   miniLook?.();
   plaque?.();
@@ -426,7 +427,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
       if (r === 'busy') return;
       netDone = true;
       if (r === 'off') toast({ title: t('toast.poorNet'), message: t('toast.poorNetText'), long: true, actions: [{ label: t('toast.poorNetOn'),
-        run: () => { if (callPage === page) void othersVideo(false, 'the card'); } }] });
+        run: () => { if (callWin === win) void othersVideo(false, 'the card'); } }] }); // this call's: its page may come back for the next
     } finally { netBusy = false; }
   }, 5000);
   // What the call brings in, every 20 s (teamsCalls.netLine), with the shared screen and others' video as they are: the log

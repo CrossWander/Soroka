@@ -127,8 +127,8 @@ export async function watchCall(onChange: (on: string) => void) {
 export type CallView = { mic: boolean | null; video: boolean | null; hand: boolean | null; count: number; speaker: string; people: string[]; probe: string };
 const CALL_SEL = { mic: `#microphone-button${OUT}`, video: `#video-button${OUT}`, hand: `#raisehands-button${OUT}`, react: `#reaction-menu-button${OUT}`,
   roster: `#roster-button${OUT}`, msg: MSG };
-const runOn = (page: WebContents, fn: (arg: any) => unknown, arg: unknown): Promise<any> =>
-  within(page.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true), 5_000, 'a script in the call window');
+const runOn = (page: WebContents, fn: (arg: any) => unknown, arg: unknown, ms = 5_000): Promise<any> =>
+  within(page.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true), ms, 'a script in the call window');
 // Leaving a call in its window (calls.ts leave): Teams' own Leave, seen in a live call, so the others see it at once; then,
 // wait: the call gone from the page, 2 s at most (Teams drops its screen a moment later). false: the call still on there (a
 // Leave not found), or a page that stopped answering (a hung renderer, 5 s): the page goes with its window, not back.
@@ -234,7 +234,8 @@ export const handsOff = ({ now, inputAt, focused, minimized }: { now: number; in
 // The network dropped in this call (at: when, since: the call's start) and lately: it may turn others' video off for 2
 // minutes, not for the rest of the call (the user's hands on the window may hold the switch that long)
 export const netDropped = (at: number, since: number, now: number) => at > since && now - at < 120_000;
-export const setIncomingVideo = (page: WebContents, want: 'off' | 'on'): ReturnType<typeof incomingVideo> => runOn(page, incomingVideo, want);
+// its two menus take ~3 s, more on a slow page: given up at 5 s, the switch still went on there, with no card to undo it
+export const setIncomingVideo = (page: WebContents, want: 'off' | 'on'): ReturnType<typeof incomingVideo> => runOn(page, incomingVideo, want, 15_000);
 // What the call brings in (netPage.ts peerWatch, videoIn), and a line for the log from two looks ms apart: kbit/s per
 // stream (bytes × 8 / ms), the biggest first, streams that brought nothing left out; null on the first look
 export const watchPeers = (page: WebContents): Promise<void> => runOn(page, peerWatch, null);

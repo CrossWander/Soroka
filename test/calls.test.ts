@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { handsOff, netDropped, leftByHangup, leftToSettings, endLook, joins, earlyWindow, netLine } from '../src/teamsCalls';
+import { expect, test, vi } from 'vitest';
+import { handsOff, setIncomingVideo, netDropped, leftByHangup, leftToSettings, endLook, joins, earlyWindow, netLine } from '../src/teamsCalls';
 import { missedCalls } from '../src/storeMap';
 import type { StoreCall } from '../src/storePage';
 
@@ -22,6 +22,17 @@ test('a network drop counts for 2 minutes, in this call only', () => {
   expect(netDropped(since - 1, since, since + 5_000)).toBe(false); // before the call
   expect(netDropped(since + 10_000, since, since + 60_000)).toBe(true);
   expect(netDropped(since + 10_000, since, since + 131_000)).toBe(false);
+});
+
+// Review minor of 2026-12-04: Teams' switch for others' video opens two menus, ~3 s or more on a slow page; given up at 5 s,
+// the switch still went on in the page: others' video off, no card, no way back offered
+test('others\' video switched on a slow page is waited for', async () => {
+  vi.useFakeTimers();
+  const page = { executeJavaScript: () => new Promise(r => setTimeout(() => r('off'), 6_000)) };
+  const r = setIncomingVideo(page as never, 'off').catch((e: Error) => e.message);
+  await vi.advanceTimersByTimeAsync(7_000);
+  vi.useRealTimers();
+  expect(await r).toBe('off');
 });
 
 const NOW = new Date(2026, 11, 5, 15, 0).getTime();

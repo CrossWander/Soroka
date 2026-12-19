@@ -38,7 +38,7 @@ const h = vi.hoisted(() => {
   const page = () => ({ closed: false, on() {}, off() {}, close() { this.closed = true; }, isDestroyed: () => false, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
     executeJavaScript: (code: string) => (code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null)) });
   const makeView = () => ({ webContents: page(), setBounds() {}, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
-  const h = { AREA, Win, makeView, view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[],
+  const h = { AREA, Win, makeView, view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], status: 'ready',
     handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], waits: [] as boolean[], more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '' } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
@@ -70,14 +70,14 @@ vi.mock('../src/base', () => ({ built: (n: string) => n, handle: (c: string, f: 
   log: (...a: unknown[]) => h.logs.push(a.join(' ')), errorText: String, serial: (f: () => unknown) => f(), state: h.state, saveState() {}, settings: h.settings,
   APP_ICON: {}, preload: '' }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
-vi.mock('../src/toast', () => ({ cardWindow: () => new h.Win(), setMiniBox() {}, setRingCard() {}, toast: (o: { title: string }) => h.toasts.push(o.title) }));
+vi.mock('../src/toast', () => ({ cardWindow: () => new h.Win(), setMiniBox() {}, setRingCard() {}, toast: (o: { title: string }) => { h.toasts.push(o.title); h.cards.push(o); } }));
 vi.mock('../src/network', () => ({ settledNow: () => true, onNetChange() {}, online: () => true }));
 vi.mock('../src/store', () => ({ meetings: () => h.meetings, callsIn: async () => h.events, calls: async () => null }));
 vi.mock('../src/storeMap', () => ({ missedCalls: () => [] }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
 vi.mock('../src/teamsWindow', () => ({ showTeams() {}, openInTeams() {}, get teamsView() { return h.view; }, teamsWin: h.main, get teamsPage() { return h.view.webContents; },
   newTeamsPage() { h.view = h.makeView(); }, adoptTeamsPage(v: typeof h.view) { h.view = v; }, pressAt: null }));
-vi.mock('../src/pageLoad', () => ({ status: 'ready', chatsAway() {}, chatsBack: async () => {}, backFromCall: async () => {} }));
+vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, chatsAway() {}, chatsBack: async () => {}, backFromCall: async () => {} }));
 vi.mock('../src/panel', () => ({ closeSettings() {} }));
 vi.mock('../src/linkHandler', () => ({ linkReady() {} }));
 vi.mock('../src/callMotion', () => ({ noTransitions() {}, playMotion: async () => {}, fadeOut: async () => {}, toRect: (b: unknown) => b }));
@@ -97,7 +97,7 @@ async function openCall() { // Teams' call screen in the chats window's page: th
   return callWindow();
 }
 beforeEach(() => {
-  Object.assign(h, { logs: [], toasts: [], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [], waits: [] });
+  Object.assign(h, { logs: [], toasts: [], cards: [], status: 'ready', callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [], waits: [] });
   h.settings.poorNetVideo = false;
 });
 afterEach(async () => {
@@ -226,6 +226,30 @@ test('others\' video pressed where Teams has no such switch: a card says so', as
   h.incoming = 'missing';
   expect(await calls.othersVideo(true, 'the tray')).toBe('missing');
   expect(h.toasts).toEqual(['others.missing']);
+});
+// Review minors of 2026-12-04: pressed while a Teams menu is open in the call window, nothing happened and nothing said why
+test('others\' video pressed while a Teams menu is open: a card says to close it', async () => {
+  await openCall();
+  h.incoming = 'busy';
+  expect(await calls.othersVideo(true, 'the tray')).toBe('busy');
+  expect(h.toasts).toEqual(['others.busy']);
+});
+// ...and the weak connection's card is the call's: Teams' page comes back for the next call, the card must not act there
+test('the weak connection\'s card from one call does nothing in the next', async () => {
+  Object.assign(h, { netBad: true, back: true, status: 'call' }); // no chats page loaded during the call: its page comes back
+  h.settings.poorNetVideo = true;
+  const a = await openCall();
+  await vi.advanceTimersByTimeAsync(5_100);
+  const card = h.cards.find(c => c.title === 'toast.poorNet');
+  expect(card).toBeDefined();
+  h.settings.poorNetVideo = false;
+  a.close();
+  await vi.advanceTimersByTimeAsync(2_000);
+  await openCall();
+  h.logs = [];
+  card.actions[0].run();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(h.logs.filter(l => l.includes('others\' video'))).toEqual([]);
 });
 test('the weak connection\'s own try at it tells nothing', async () => {
   Object.assign(h, { netBad: true, incoming: 'missing' });
