@@ -40,14 +40,20 @@ const query = ref('');
 const searching = computed(() => !!query.value.trim());
 const find = ref<HTMLInputElement>();
 const found = ref(0);
+// The AI programs are a row each; text hidden now (a note shown only with a switch on) is not searched; ’ ʼ ‘ ` as ', ё as е
+const ITEMS = '.group > :not(#aiRows), #aiRows > *';
+const norm = (s: string) => s.toLowerCase().replace(/[’ʼ‘`]/g, "'").replaceAll('ё', 'е');
+const seen = (e: Element) => { const c = e.cloneNode(true) as Element; c.querySelectorAll('[hidden]').forEach(n => n.remove()); return c.textContent ?? ''; };
 function mark() {
-  const q = query.value.trim().toLowerCase();
-  for (const c of document.querySelectorAll('.group > *')) {
-    const text = `${c.closest('.block')?.querySelector(':scope > h3')?.textContent ?? ''}\n${(c.querySelector('.text') ?? c).textContent}`;
-    c.toggleAttribute('data-miss', !!q && (c.matches('.note') || !text.toLowerCase().includes(q)));
+  const q = norm(query.value.trim());
+  for (const c of document.querySelectorAll(ITEMS)) {
+    const text = `${c.closest('.block')?.querySelector(':scope > h3')?.textContent ?? ''}\n${seen(c.querySelector('.text') ?? c)}`;
+    c.toggleAttribute('data-miss', !!q && (c.matches('.note') || !norm(text).includes(q)));
   }
+  const ai = document.getElementById('aiRows');
+  ai?.toggleAttribute('data-miss', !!q && !ai.querySelector(':scope > .row:not([data-miss])'));
   for (const s of document.querySelectorAll('section[data-sec]')) s.toggleAttribute('data-miss', !!q && !s.querySelector('.group > :not([hidden], [data-miss], .note)'));
-  found.value = [...document.querySelectorAll('.group > *')].filter(c => c.checkVisibility()).length;
+  found.value = [...document.querySelectorAll(ITEMS)].filter(c => c.checkVisibility()).length;
 }
 watch([query, () => state.shown, () => state.status], () => nextTick(mark));
 const title = computed(() => (searching.value ? t('set.found', { n: found.value }) : t(SECTIONS.find(s => s.id === current.value)!.title)));

@@ -136,9 +136,10 @@ return {
     await load('notify');
     const all = await heads();
     check('groups: «Сповіщення» in its groups', JSON.stringify(all) === JSON.stringify(['', T('set.grp.from'), T('set.grp.when'), T('set.sec.remind')]), JSON.stringify(all));
-    await load('ai', { settings: { aiOff: true } });
+    // with AI off the app has no ready AI (aiuse.ts aiReady): every AI group goes, the switch's own stays (review minor 2026-12-07)
+    await load('ai', { settings: { aiOff: true }, status: { ready: false, aiOff: true } });
     const off = await heads();
-    check('groups: «Не використовувати ШІ» hides the group left empty («Агент»)', !off.includes(T('set.agent')) && off.includes(T('set.models')), JSON.stringify(off));
+    check('groups: «Не використовувати ШІ» hides the groups left empty', JSON.stringify(off) === '[""]', JSON.stringify(off));
   },
   async modelNames() {
     await load('ai');
@@ -347,6 +348,18 @@ return {
     await load('notify', { status: { ready: false } });
     await type('find', T('set.triage').slice(0, 6)); await sleep(200);
     check('search: a row hidden for AI stays hidden', !(await shown(T('set.triage'))));
+  },
+  async searchSeen() { // review minors 2026-12-07: the search found text the user cannot see (a hidden note, the AI programs as
+    // one row), and took ’ for another letter than '
+    await load('ai');
+    await type('find', 'не запускаються'); await sleep(200); // only in «Не використовувати ШІ»'s note, hidden while AI is on
+    const hidden = !(await shown(T('set.aiOff'))) && await shown(T('set.notFound'));
+    await type('find', 'Codex'); await sleep(200);
+    const one = await shown('Codex') && !(await shown('Claude Code'));
+    await load();
+    await type('find', "зв'язок"); await sleep(200); // the keyboard's ', the text's ’
+    const apostrophe = await shown(T('set.poorNetVideo'));
+    check('searchSeen: no match in hidden text, one AI program a row, \' finds ’', hidden && one && apostrophe, JSON.stringify({ hidden, one, apostrophe }));
   },
   async searchKeys() {
     await load();
