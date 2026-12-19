@@ -40,7 +40,7 @@ startApi();
 await new Promise(r => server!.once('listening', r));
 afterAll(() => server?.close());
 
-// a request signed as tb.mjs signs it
+// a request signed as tb.mts signs it
 const request = (method: string, path: string, body?: unknown) => {
   const nonce = crypto.randomBytes(16).toString('hex'), ts = String(Date.now());
   const sig = crypto.createHmac('sha256', 'k').update([method, path, ts, nonce].join('\n')).digest('hex');
@@ -59,7 +59,7 @@ test('GET /summary: the caller gone (`--mcp` cut it at 60 s) stops the summary, 
   await vi.waitFor(() => expect(h.signal?.aborted).toBe(true));
 });
 
-test('POST /draft: from an agent (its project) the toast names the project; from tb.mjs it stays «Claude» (2026-12-16)', async () => {
+test('POST /draft: from an agent (its project) the toast names the project; from tb.mts it stays «Claude» (2026-12-16)', async () => {
   const answered = (req: http.ClientRequest) => new Promise(r => req.on('response', res => { res.resume(); res.on('end', r); }));
   await answered(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'ok', project: 'soroka' }));
   expect(h.toast.mock.lastCall?.[0].title).toBe(t('toast.agentSuggests', { project: 'soroka' }));

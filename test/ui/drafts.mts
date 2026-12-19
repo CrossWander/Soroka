@@ -1,18 +1,18 @@
-// electron test/ui/drafts.cjs [page.html]: the panel's «Replies» tab and its head against a stand-in of the app (lib.cjs),
+// electron test/ui/drafts.mts [page.html]: the panel's «Replies» tab and its head against a stand-in of the app (lib.mts),
 // the built page by default. Cards are the page's <article>s, found by their note; everything else by its visible text.
-const { run } = require('./lib.cjs');
-const fixture = require('./fixture.json');
+import { run } from './lib.mts';
+import fixture from './fixture.json' with { type: 'json' };
 
 run('dist/ui/drafts/index.html', `!!document.querySelector('[role="tablist"]') && !!document.querySelector('article, p')`, ({ T, sleep, js, load, shown, click, called, emit, typeIn, key, check }) => {
 // in the page: card n's element (by its note), and one of its parts
-const card = n => `[...document.querySelectorAll('article')].find(a => a.textContent.includes(${JSON.stringify(fixture.drafts.find(d => d.n === n).note)}))`;
-const field = n => `${card(n)}.querySelector('textarea')`;
-const button = (n, text) => `[...${card(n)}.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)})`;
-const visible = expr => js(`(e => !!e && e.checkVisibility())(${expr})`);
+const card = (n: string) => `[...document.querySelectorAll('article')].find(a => a.textContent.includes(${JSON.stringify(fixture.drafts.find(d => d.n === n)!.note)}))`;
+const field = (n: string) => `${card(n)}.querySelector('textarea')`;
+const button = (n: string, text: string) => `[...${card(n)}.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)})`;
+const visible = (expr: string) => js(`(e => !!e && e.checkVisibility())(${expr})`);
 const PIC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')}`;
 // the picture on screen and loaded: a picture the page's CSP blocks is there, with no size
-const loaded = sel => `(i => !!i && i.checkVisibility() && i.complete && i.naturalWidth > 0)(document.querySelector(${JSON.stringify(sel)}))`;
-const set = (k, v) => js(`__stub.set(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
+const loaded = (sel: string) => `(i => !!i && i.checkVisibility() && i.complete && i.naturalWidth > 0)(document.querySelector(${JSON.stringify(sel)}))`;
+const set = (k: string, v: unknown) => js(`__stub.set(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
 
 return {
   async ask() {
@@ -20,7 +20,7 @@ return {
     const ask = { project: 'soroka', question: 'Коли реліз?', at: Date.now() };
     const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ask, from: 'ai', kind: 'request', last: '', text: 'Олено, коли плануєте реліз 2.4? Мені треба знати, чи встигаю з міграцією, бо від цього залежить, що я візьму в цей спринт.', variants: ['а', 'б'] } : d));
     await load(undefined, { drafts });
-    const part = sel => visible(`${card('1')}.querySelector(${JSON.stringify(sel)})`);
+    const part = (sel: string) => visible(`${card('1')}.querySelector(${JSON.stringify(sel)})`);
     const gone = [await part('.suggest'), await part('.react'), await part('.quote'), await part('.variants button'), await part('.quick button'),
       await visible(button('1', T('summary.handoff')))];
     const left = [await visible(button('1', T('drafts.send'))), await visible(button('1', T('drafts.reject'))), await visible(button('1', T('act.openChat'))), await part('select.later')];
@@ -32,7 +32,7 @@ return {
   async post() { // an agent's reply into a channel post's thread: no quote, 😊, ✨, variants, quick replies, ↗ — the post opens, Send, Reject
     const post = { kind: 'request', from: 'ai', project: 'soroka', post: '1766000000000', last: '', text: 'Це очікувана поведінка', variants: ['а'] };
     await load(undefined, { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, ...post } : d)) });
-    const part = sel => visible(`${card('1')}.querySelector(${JSON.stringify(sel)})`);
+    const part = (sel: string) => visible(`${card('1')}.querySelector(${JSON.stringify(sel)})`);
     const gone = [await part('.suggest'), await part('.react'), await part('.quote'), await part('.variants button'), await part('.quick button'),
       await visible(button('1', T('summary.handoff'))), await visible(button('1', T('drafts.allow')))];
     const left = [await visible(button('1', T('drafts.send'))), await visible(button('1', T('drafts.reject'))), await visible(button('1', T('act.openChat')))];
@@ -45,9 +45,9 @@ return {
     const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...agent, error: T('drafts.laterNew') } : d.n === '2' ? { ...d, ...agent, post: '1766000000000' } : d.n === '3' ? { ...d, error: 'x' } : d));
     await load(undefined, { drafts });
     // a held send is a look, not a failure: its line under the field in the strip's amber; another error stays an error
-    const warn = n => js(`${card(n)}.querySelector('.err').classList.contains('warn')`);
+    const warn = (n: string) => js(`${card(n)}.querySelector('.err').classList.contains('warn')`);
     const tones = [await warn('1'), await warn('3')];
-    const strip = n => js(`(e => e && e.checkVisibility() ? e.innerText : '')(${card(n)}.querySelector('.newer'))`);
+    const strip = (n: string) => js(`(e => e && e.checkVisibility() ? e.innerText : '')(${card(n)}.querySelector('.newer'))`);
     const [one, two, three] = [await strip('1'), await strip('2'), await strip('3')];
     check('later: an agent\'s card shows what was written after the agent got its chat or thread, the user\'s own as «you», text not markup; none on other cards',
       one.includes(T('drafts.laterChat')) && one.includes('Іван') && one.includes('<b>Вже</b> не треба') && one.includes(T('nest.you')) && !one.includes('Я:')
@@ -70,7 +70,7 @@ return {
     await load(undefined, { drafts });
     // the cards in sight, in order, and the marked ones' line (2026-12-17: «сворачивай помеченные внизу списка»)
     const order = () => js(`[...document.querySelectorAll('#list > article, #list > p.group')].filter(e => e.checkVisibility()).map(e => e.tagName === 'P' ? e.textContent.trim() : e.querySelector('.note span').textContent)`);
-    const low = d => d.n === '1' || d.n === '2', rest = fixture.drafts.filter(d => !low(d)).map(d => d.note);
+    const low = (d: { n: string }) => d.n === '1' || d.n === '2', rest = fixture.drafts.filter(d => !low(d)).map(d => d.note);
     const folded = await order();
     await js(`document.querySelector('#marked button').click()`);
     await sleep(100);
@@ -113,7 +113,7 @@ return {
   },
   async variant() {
     await load();
-    const v = fixture.drafts[0].variants[1];
+    const v = fixture.drafts[0].variants![1];
     await js(`[...${card('1')}.querySelectorAll('button')].find(b => b.textContent === ${JSON.stringify(v)}).click()`);
     check('variant: a click puts it in the field', (await js(`${field('1')}.value`)) === v);
   },

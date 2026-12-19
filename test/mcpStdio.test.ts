@@ -1,4 +1,4 @@
-// `Soroka.exe --mcp` over stdio: the lines read from fd 0, and the call forwarded to the running Soroka signed as tb.mjs signs it.
+// `Soroka.exe --mcp` over stdio: the lines read from fd 0, and the call forwarded to the running Soroka signed as tb.mts signs it.
 import crypto from 'node:crypto';
 import { expect, test } from 'vitest';
 import { forward, lineReader, mcpPort, timeoutFor } from '../src/mcpStdio';
@@ -45,7 +45,7 @@ function api(status: number, body: unknown, { badSig = false } = {}) {
   return { seen, fetchFn };
 }
 
-test('forward: signs like tb.mjs, checks the answer', async () => {
+test('forward: signs like tb.mts, checks the answer', async () => {
   const ok = api(200, { draft: '7' });
   const before = Date.now();
   expect(await forward('/draft', { chat: 'c', text: 't' }, { token: TOKEN, port: 8765, fetchFn: ok.fetchFn })).toEqual({ draft: '7' });

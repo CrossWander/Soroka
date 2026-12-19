@@ -1,16 +1,26 @@
-// electron test/ui/shots.cjs <page> <page.html> <outDir>: the page's states, light and dark, as PNGs named
-// <theme>-<width>-<state>.png, to put an old page next to its new one (compare.cjs). Animations stopped, so a spinner draws
+// electron test/ui/shots.mts <page> <page.html> <outDir>: the page's states, light and dark, as PNGs named
+// <theme>-<width>-<state>.png, to put an old page next to its new one (compare.mts). Animations stopped, so a spinner draws
 // the same each time. Offscreen: nothing is shown on screen; one window for all (a second one's first load failed here).
-// A page not listed below brings its own spec in test/ui/<page>.shots.cjs: module.exports = { widths, height, ready, states }.
-const { app, BrowserWindow, nativeTheme } = require('electron');
-const fs = require('fs');
-const path = require('path');
-const stub = require('./stub-main.cjs');
-const fixture = require('./fixture.json');
-const magpie = require(path.join(__dirname, '..', '..', 'dist', 'icon.js')).magpiePicture(); // as main gives it
+// A page not listed below brings its own spec in test/ui/<page>.shots.mts: export default { widths, height, ready, states } satisfies Spec.
+import { app, BrowserWindow, nativeTheme } from 'electron';
+import fs from 'fs';
+import { createRequire } from 'module';
+import path from 'path';
+import * as stub from './stub-main.mts';
+import fixture from './fixture.json' with { type: 'json' };
+const magpie = (createRequire(import.meta.url)(path.join(import.meta.dirname, '..', '..', 'dist', 'icon.js')) as { magpiePicture(): string }).magpiePicture(); // as main gives it
+
+// A page's shots: the window's widths and height, ready a page expression true once it is filled, and its states: query more
+// of the address, over the stand-in's overrides (stub-preload.cts), act page code run once it is ready.
+export interface Spec {
+  widths: number[];
+  height: number;
+  ready: string;
+  states: Record<string, { query?: Record<string, string>; over?: Record<string, unknown>; act?: string }>;
+}
 
 const PANEL = `!!document.querySelector('[role="tablist"]')`;
-const PAGES = {
+const PAGES: Record<string, Spec> = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
     states: { ...Object.fromEntries(['general', 'status', 'notify', 'calls', 'replies', 'summary', 'ai', 'teams'].map(at => [at, { query: { at } }])),
       triage: { query: { at: 'ai' }, over: { settings: { triage: true }, status: { triage: { day: 'Fri Dec 04 2026', judged: 50, marked: 34, answered: 2 } } } },
@@ -29,16 +39,16 @@ const PAGES = {
     nest: { over: { answers: { 'summary:nest': fixture.nest }, preset: { chatId: '#' } } }, nestNone: { over: { answers: { 'summary:nest': null }, preset: { chatId: '#' } } },
     code: { over: { preset: { chatId: 'c1', period: 'q', history: [{ q: 'Де рахується підсумок звіту?', a: 'У src/report/total.ts:42: сума береться з рядків звіту без повернень; повернення віднімаються в src/report/returns.ts:17.' }], resume: '0b1c2d3e-0000-4000-8000-000000000001' } }, act: "document.querySelector('#code').click()" } } },
 };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const [name, page, out] = process.argv.slice(2);
-const own = path.join(__dirname, `${name}.shots.cjs`);
-const spec = PAGES[name] ?? (fs.existsSync(own) ? require(own) : undefined);
+const own = path.join(import.meta.dirname, `${name}.shots.mts`);
+const spec: Spec | undefined = PAGES[name] ?? (fs.existsSync(own) ? (await import(`./${name}.shots.mts`)).default : undefined);
 app.whenReady().then(async () => {
-  if (!spec) throw new Error(`a page: ${Object.keys(PAGES).join(', ')}, or one with test/ui/<page>.shots.cjs`);
+  if (!spec) throw new Error(`a page: ${Object.keys(PAGES).join(', ')}, or one with test/ui/<page>.shots.mts`);
   fs.mkdirSync(out, { recursive: true });
   const win = new BrowserWindow({ show: false, width: spec.widths[0], height: spec.height, useContentSize: true, webPreferences: { offscreen: true, preload: stub.preload } });
   let n = 0;
-  for (const theme of ['light', 'dark']) {
+  for (const theme of ['light', 'dark'] as const) {
     nativeTheme.themeSource = theme;
     for (const width of spec.widths) {
       win.setContentSize(width, spec.height);

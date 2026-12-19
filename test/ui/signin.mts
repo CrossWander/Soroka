@@ -1,7 +1,7 @@
-// electron test/ui/signin.cjs [page.html]: the sign-in card against a stand-in of the app (lib.cjs), the built page by default.
+// electron test/ui/signin.mts [page.html]: the sign-in card against a stand-in of the app (lib.mts), the built page by default.
 // Main sends the card its state as it loads and on every change (the signin event): the checks send it as atLoad or by emit.
 // The card is the page's .card; its title is .title, its text the div after it; buttons by their visible text.
-const { run } = require('./lib.cjs');
+import { run } from './lib.mts';
 
 // ready: the texts are in. The card itself comes with the first state, so it cannot be waited for here.
 run('dist/ui/signin/index.html', `document.documentElement.lang === 'uk'`, ({ T, sleep, js, load, click, called, emit, check }) => {
@@ -10,9 +10,9 @@ const STATES = {
   wait: { title: 'signin.wait', text: 'signin.waitText', buttons: ['signin.show'], tip: true },
   done: { title: 'signin.done', text: 'signin.doneText', buttons: [], tip: false },
 };
-const at = state => ({ atLoad: [['signin', state]] });
-const visible = selector => js(`(e => !!e && e.checkVisibility())(document.querySelector(${JSON.stringify(selector)}))`);
-const text = selector => js(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`);
+const at = (state: string) => ({ atLoad: [['signin', state]] });
+const visible = (selector: string) => js(`(e => !!e && e.checkVisibility())(document.querySelector(${JSON.stringify(selector)}))`);
+const text = (selector: string) => js(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`);
 const height = () => js(`document.querySelector('.card').offsetHeight`);
 const classes = () => js(`[...document.querySelector('.card').classList].join(' ')`);
 
@@ -71,7 +71,7 @@ return {
     await sleep(2200);
     const seen = await js(`__seen`);
     check('slides: the card is not up before main sized the window; the next states keep it up', before === 'card ask' && (await classes()) === 'card done shown'
-      && seen.length > 0 && seen.every(c => c.split(' ').includes('shown')), JSON.stringify({ before, seen }));
+      && seen.length > 0 && seen.every((c: string) => c.split(' ').includes('shown')), JSON.stringify({ before, seen }));
   },
   async atLoad() { // the app shows the last state it got as the page loaded
     await load(undefined, { atLoad: [['signin', 'ask'], ['signin', 'wait']] });

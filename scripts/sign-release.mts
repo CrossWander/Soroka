@@ -1,10 +1,10 @@
 // The signature an installed Soroka checks before it runs an update (UPDATE_KEY in src/main.ts). The release workflow signs
 // with the key kept as the secret UPDATE_SIGNING_KEY of the GitHub environment "release"; it never goes into the repository.
-//   node scripts/sign-release.mjs keygen        makes the key pair once: the private key in %USERPROFILE%\.soroka-signing\update-key.pem,
+//   node scripts/sign-release.mts keygen        makes the key pair once: the private key in %USERPROFILE%\.soroka-signing\update-key.pem,
 //                                                the public key printed for UPDATE_KEY
-//   node scripts/sign-release.mjs secret        puts the private key on the clipboard for the GitHub secret, kept out of the
+//   node scripts/sign-release.mts secret        puts the private key on the clipboard for the GitHub secret, kept out of the
 //                                                clipboard history and the cloud clipboard, and clears the clipboard after the paste
-//   node scripts/sign-release.mjs sign <file>   writes <file>.sig; the key comes from SOROKA_UPDATE_KEY (the secret: base64 of
+//   node scripts/sign-release.mts sign <file>   writes <file>.sig; the key comes from SOROKA_UPDATE_KEY (the secret: base64 of
 //                                                its PKCS#8 DER, one line, so GitHub masks it whole in logs) or the local file
 // The signature covers the file name, so one release's installer cannot be offered as another version.
 import crypto from 'node:crypto';
@@ -20,7 +20,7 @@ const privateKey = () => (process.env.SOROKA_UPDATE_KEY
   ? crypto.createPrivateKey({ key: Buffer.from(process.env.SOROKA_UPDATE_KEY, 'base64'), format: 'der', type: 'pkcs8' })
   : crypto.createPrivateKey(fs.readFileSync(KEY)));
 // Windows PowerShell with the clipboard (STA); the script as -EncodedCommand, so no quoting can break it
-const powershell = (script, input) => spawnSync('powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+const powershell = (script: string, input?: string) => spawnSync('powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
   { input, encoding: 'utf8' });
 
 if (cmd === 'keygen') {
@@ -52,6 +52,6 @@ foreach ($f in 'ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClip
   fs.writeFileSync(`${file}.sig`, `${crypto.sign(null, Buffer.from(`${name} ${hash}`), privateKey()).toString('base64')}\n`);
   console.log(`${name}: sha256 ${hash}, signed`);
 } else {
-  console.error('usage: node scripts/sign-release.mjs keygen | secret | sign <file>');
+  console.error('usage: node scripts/sign-release.mts keygen | secret | sign <file>');
   process.exit(2);
 }

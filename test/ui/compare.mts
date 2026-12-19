@@ -1,7 +1,7 @@
-// electron test/ui/compare.cjs <dirA> <dirB>: per PNG of dirA, the pixels that differ in its namesake in dirB. Exit 1 if any.
-const { app, nativeImage } = require('electron');
-const fs = require('fs');
-const path = require('path');
+// electron test/ui/compare.mts <dirA> <dirB>: per PNG of dirA, the pixels that differ in its namesake in dirB. Exit 1 if any.
+import { app, nativeImage } from 'electron';
+import fs from 'fs';
+import path from 'path';
 app.whenReady().then(() => {
   const [a, b] = process.argv.slice(2).map(p => path.resolve(p));
   let bad = 0;

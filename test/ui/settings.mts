@@ -1,11 +1,11 @@
-// npm run test:ui (electron test/ui/settings.cjs [page.html]): the settings page's behaviour against a stand-in of the app
-// (lib.cjs), the built page by default. Fields by [name], everything else by its visible text.
-const { run } = require('./lib.cjs');
+// npm run test:ui (electron test/ui/settings.mts [page.html]): the settings page's behaviour against a stand-in of the app
+// (lib.mts), the built page by default. Fields by [name], everything else by its visible text.
+import { run } from './lib.mts';
 
 run('dist/ui/settings/index.html', `document.documentElement.classList.contains('ready')`, ({ T, sleep, js, load, shown, calls, key, check, typeIn, size }) => {
 const sets = async () => (await calls()).filter(c => c[0] === 'settings:set').map(c => c[1]);
-const type = (name, text) => typeIn(`[name="${name}"]`, text);
-const unfold = async name => { await js(`__find(${JSON.stringify(T(name))}).click()`); await sleep(150); }; // a folded row (Fold.vue) opened by its name
+const type = (name: string, text: string) => typeIn(`[name="${name}"]`, text);
+const unfold = async (name: string) => { await js(`__find(${JSON.stringify(T(name))}).click()`); await sleep(150); }; // a folded row (Fold.vue) opened by its name
 
 return {
   async autoSend() { // the agents let write into a one-on-one by themselves today, each taken back here (src/autoSend.ts)
@@ -303,7 +303,7 @@ return {
     check('statusRefused: its fold stays open', await js(`document.querySelector('[name="statusWindows.0.from"]').checkVisibility()`));
   },
   async folds() {
-    const vis = sel => js(`(e => !!e && e.checkVisibility())(document.querySelector(${JSON.stringify(sel)}))`);
+    const vis = (sel: string) => js(`(e => !!e && e.checkVisibility())(document.querySelector(${JSON.stringify(sel)}))`);
     await load('status');
     check('folds: the schedule opens folded, its summary «вимкнено»', !(await vis('[name="statusWindows.0.from"]')) && await shown(T('set.off')));
     const head = () => js(`[...document.querySelector('[data-sec="status"] .fold-head').querySelectorAll('*')].map(e => JSON.stringify(e.getBoundingClientRect())).join()`);
@@ -383,9 +383,9 @@ return {
   },
   async callKeys() {
     await load('teams');
-    const row = name => `[...document.querySelectorAll('.row')].find(r => r.querySelector('.text')?.textContent.trim() === ${JSON.stringify(T(name))})`;
-    const kbds = name => js(`[...${row(name)}.querySelectorAll('kbd')].map(k => k.textContent)`);
-    const press = (name, init) => js(`(b => { b.click(); b.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...${JSON.stringify(init)} })); })(${row(name)}.querySelector('button'))`);
+    const row = (name: string) => `[...document.querySelectorAll('.row')].find(r => r.querySelector('.text')?.textContent.trim() === ${JSON.stringify(T(name))})`;
+    const kbds = (name: string) => js(`[...${row(name)}.querySelectorAll('kbd')].map(k => k.textContent)`);
+    const press = (name: string, init: KeyboardEventInit) => js(`(b => { b.click(); b.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...${JSON.stringify(init)} })); })(${row(name)}.querySelector('button'))`);
     const [mic, camera] = [await kbds('set.keyMic'), await kbds('set.keyCamera')];
     check('callKeys: the microphone and camera rows show Ctrl Alt M and Ctrl Alt O, the note says they are for calls',
       JSON.stringify([mic, camera]) === '[["Ctrl","Alt","M"],["Ctrl","Alt","O"]]' && await shown(T('set.keysNote')), JSON.stringify([mic, camera]));

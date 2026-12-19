@@ -1,6 +1,6 @@
 // `Soroka.exe --mcp` (entry.ts): the MCP server an AI agent starts, over stdio. It loads nothing of the app — no window, no
 // single-instance lock, no Teams — and forwards each tool call to the running Soroka through its local API, signed with
-// token.txt as tb.mjs signs: the token stays in Soroka's own processes. JSON-RPC lines on fd 0 and fd 1: Electron's main
+// token.txt as tb.mts signs: the token stays in Soroka's own processes. JSON-RPC lines on fd 0 and fd 1: Electron's main
 // process on Windows ends process.stdin at once, and fd 0 read directly works (the 2026-12-12 probe). Logs go to stderr.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ export function lineReader(onLine: (line: string) => void) {
   };
 }
 
-// A call to the running Soroka's API, signed as tb.mjs signs it (method, path, time, a one-time nonce); its answer must be
+// A call to the running Soroka's API, signed as tb.mts signs it (method, path, time, a one-time nonce); its answer must be
 // signed to that nonce, or another program holds the port. The API's own error text comes back as the error.
 // timeoutMs: a program on the port that takes the call and never answers would hold this one and every call after it.
 // No body: a GET (the reading routes), its query in the signed path.
@@ -75,7 +75,7 @@ export function serve() {
     if (!fs.existsSync(tokenFile)) throw new Error('Soroka has never run on this computer');
     return fs.readFileSync(tokenFile, 'utf8').trim();
   };
-  // ?via=mcp: Soroka refuses it while «Доступ агентів» is off (agentAccess.ts agentRefused); tb.mjs's /draft goes on.
+  // ?via=mcp: Soroka refuses it while «Доступ агентів» is off (agentAccess.ts agentRefused); tb.mts's /draft goes on.
   const write = (o: unknown) => fs.writeSync(1, `${JSON.stringify(o)}\n`);
   // project: the name its notes and questions are signed with (projectName): the client's roots, asked once it is initialized
   // and again when they change; a call waits for them up to 2 s

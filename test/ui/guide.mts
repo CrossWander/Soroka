@@ -1,26 +1,26 @@
-// electron test/ui/guide.cjs [page.html]: the first-run guide against a stand-in of the app (lib.cjs), the built page by
+// electron test/ui/guide.mts [page.html]: the first-run guide against a stand-in of the app (lib.mts), the built page by
 // default. The switches and the Jira field by their aria-label, buttons by their visible text; guide:get from the overrides.
-const { run } = require('./lib.cjs');
+import { run } from './lib.mts';
 
 const GUIDE = { ai: { ready: true, name: 'Claude Code' }, aiOff: false, jiraUrl: 'https://jira.example.com', quietFrom: '', quietTo: '', remindAfter: '240', digestAt: '' };
 const NO_AI = { ai: { ready: false, name: '' } };
-const guide = (g = {}) => ({ answers: { 'guide:get': { ...GUIDE, ...g } } });
+const guide = (g: object = {}) => ({ answers: { 'guide:get': { ...GUIDE, ...g } } });
 
 run('dist/ui/guide/index.html', `document.documentElement.classList.contains('ready') && !!document.getElementById('title')?.textContent`, ({ T, sleep, js, load, shown, called, emit, typeIn, key, check }) => {
-const field = label => `document.querySelector('input[aria-label="${label}"]')`;
+const field = (label: string) => `document.querySelector('input[aria-label="${label}"]')`;
 const SW = { ai: field(T('guide.ai')), jira: field(T('guide.jira')), quiet: field(T('set.quiet')), remind: field(T('guide.remind')), digest: field(T('set.digest')) };
 const PIC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')}`;
 // the picture on screen and loaded: a picture the page's CSP blocks is there, with no size
-const loaded = sel => `(i => !!i && i.checkVisibility() && i.complete && i.naturalWidth > 0)(document.querySelector(${JSON.stringify(sel)}))`;
+const loaded = (sel: string) => `(i => !!i && i.checkVisibility() && i.complete && i.naturalWidth > 0)(document.querySelector(${JSON.stringify(sel)}))`;
 const URL = field(T('guide.jiraUrl'));
 // the visible button with that text («Далі» is two buttons, one of them hidden)
-const press = async text => { await js(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)} && b.checkVisibility()).click()`); await sleep(100); };
+const press = async (text: string) => { await js(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)} && b.checkVisibility()).click()`); await sleep(100); };
 // the step on screen: its title, «Сорока · n з N», the dots (1: this one), the focused button
 const at = () => js(`[document.getElementById('title').textContent, document.querySelector('.head span').textContent,
   [...document.querySelectorAll('.dots span')].map(d => d.classList.contains('on') ? 1 : 0).join(''), document.activeElement?.textContent.trim()]`);
-const step = (n, i, total, main) => [T(`guide.s${n}.title`), T('guide.of', { n: i, total }), [...Array(total)].map((_, k) => (k === i - 1 ? 1 : 0)).join(''), main];
+const step = (n: number, i: number, total: number, main: string) => [T(`guide.s${n}.title`), T('guide.of', { n: i, total }), [...Array(total)].map((_, k) => (k === i - 1 ? 1 : 0)).join(''), main];
 const walk = async () => { const seen = [await at()]; while (seen.length < 4 && seen.at(-1)[0] !== T('guide.s4.title')) { await press(T('guide.next')); seen.push(await at()); } return seen; };
-const answer = g => js(`__stub.set('answers', ${JSON.stringify(guide(g).answers)})`); // what guide:get answers from now on
+const answer = (g?: object) => js(`__stub.set('answers', ${JSON.stringify(guide(g).answers)})`); // what guide:get answers from now on
 const status = () => js(`(s => [s.textContent, s.classList.contains('warn')])(document.getElementById('status'))`);
 const closes = async () => (await called('guide:close')).map(a => a[0] ?? null);
 
@@ -43,7 +43,7 @@ return {
   },
   async at() {
     const got = [];
-    for (const [n, g] of [['3', {}], ['3', NO_AI], ['2', {}], ['4', {}], ['7', {}]]) { await load(n, guide(g)); got.push((await at())[0]); }
+    for (const [n, g] of [['3', {}], ['3', NO_AI], ['2', {}], ['4', {}], ['7', {}]] as const) { await load(n, guide(g)); got.push((await at())[0]); }
     check('at: ?at= starts at that step; step 3 without an AI is the last one; an unknown step is the first',
       JSON.stringify(got) === JSON.stringify([3, 4, 2, 4, 1].map(n => T(`guide.s${n}.title`))), JSON.stringify(got));
   },
@@ -62,11 +62,11 @@ return {
   },
   async switches() {
     await load('2', guide({ aiOff: true, remindAfter: '' }));
-    for (const k of ['ai', 'quiet', 'remind', 'digest']) { await js(`${SW[k]}.click()`); await sleep(300); }
+    for (const k of ['ai', 'quiet', 'remind', 'digest'] as const) { await js(`${SW[k]}.click()`); await sleep(300); }
     const on = await called('settings:set');
     const saved = await status();
     await load('2', guide({ quietFrom: '19:00', quietTo: '09:00', digestAt: '09:00' }));
-    for (const k of ['ai', 'quiet', 'remind', 'digest']) { await js(`${SW[k]}.click()`); await sleep(300); }
+    for (const k of ['ai', 'quiet', 'remind', 'digest'] as const) { await js(`${SW[k]}.click()`); await sleep(300); }
     const off = await called('settings:set');
     const want = [[[{ aiOff: false }], [{ quietFrom: '19:00', quietTo: '09:00' }], [{ remindAfter: '240' }], [{ digestAt: '09:00' }]],
       [[{ aiOff: true }], [{ quietFrom: '', quietTo: '' }], [{ remindAfter: '' }], [{ digestAt: '' }]]];

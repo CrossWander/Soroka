@@ -19,7 +19,7 @@ export type Draft = { chatId: string; title: string; note: string; last: string;
   remindAt?: number; reminded?: boolean; urgent?: boolean; triage?: { day: string; answer: boolean }; hushed?: boolean; preview?: string; msgs?: Msg[]; kept?: boolean;
   from?: 'ai'; project?: string; direct?: boolean; back?: boolean; failed?: boolean; ready?: number; opened?: boolean; ask?: Asked; post?: string;
   since?: number; later?: Later[] };
-// from: an AI session's draft (POST /draft), project: whose (tb.mjs: «Claude»), direct: into a one-on-one (its card may give the
+// from: an AI session's draft (POST /draft), project: whose (tb.mts: «Claude»), direct: into a one-on-one (its card may give the
 // agent leave to write there by itself today: src/autoSend.ts); post: a reply into this channel post's thread (chatId: the channel;
 // src/channelPost.ts), from an agent the post was handed to; back: came back by a reminder (its snooze ended, or "still no answer");
 // failed: its send failed; ready: when a result the user asked for (variants, improved text) came, or failed (src/badge.ts)

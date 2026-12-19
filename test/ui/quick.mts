@@ -1,9 +1,11 @@
-// electron test/ui/quick.cjs [page.html]: the quick view of the chats during a call (web/quick) against a stand-in of the app
-// (lib.cjs), the built page by default. Rows are the list's .row, found by their title; the open chat by its header.
-const { run, lit } = require('./lib.cjs');
-const fs = require('fs'), path = require('path');
+// electron test/ui/quick.mts [page.html]: the quick view of the chats during a call (web/quick) against a stand-in of the app
+// (lib.mts), the built page by default. Rows are the list's .row, found by their title; the open chat by its header.
+import { run, lit } from './lib.mts';
+import fixture from './fixture.json' with { type: 'json' };
+import fs from 'fs';
+import path from 'path';
 // keepLook's script for Teams' page as main has it (the built src/quickView.ts), run on a stand-in of Teams' page below
-const READ = eval(fs.readFileSync(path.join(__dirname, '..', '..', 'dist', 'quickView.js'), 'utf8').match(/const READ = (`[^`]*`);/)[1]);
+const READ = eval(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'dist', 'quickView.js'), 'utf8').match(/const READ = (`[^`]*`);/)![1]);
 // Teams' page, dark, as far as the bubbles go (2026-12-18, recorded: the view's had no padding or corners, the user's none):
 // another's bubble painted by its outer box, an inner box in the same colour with no padding; one with a quote; the user's
 // painted by a layer beside the text's box, which has the chat's colour
@@ -24,10 +26,10 @@ const TEAMS = `<div class="fui-FluentProvider" style="font: 14px/20px 'Segoe UI'
   </div></div></div>`;
 
 run('dist/ui/quick/index.html', "!!document.querySelector('.row')", ({ T, sleep, js, load, shown, click, called, emit, check }) => {
-const row = title => `[...document.querySelectorAll('.row')].find(r => r.querySelector('.n span').textContent === ${JSON.stringify(title)})`;
+const row = (title: string) => `[...document.querySelectorAll('.row')].find(r => r.querySelector('.n span').textContent === ${JSON.stringify(title)})`;
 const head = () => js(`document.querySelector('.head b').textContent`);
 const texts = () => js(`[...document.querySelectorAll('.msgs .bub')].map(b => b.innerText)`);
-const pick = async title => { await js(`${row(title)}.click()`); await sleep(300); };
+const pick = async (title: string) => { await js(`${row(title)}.click()`); await sleep(300); };
 
 return {
   async list() {
@@ -121,10 +123,10 @@ return {
     const sent = (await called('quick:spot')).map(([chat, s]) => [chat, s && s.mid, s && s.at]);
     const up = sent.find(s => s[1]), last = sent.at(-1);
     check('spot: scrolled up, the first message in sight and its offset; at the newest, none',
-      !!up && up[0] === 'c2' && up[1] === want[0] && up[2] === want[1] && last[1] === null, JSON.stringify({ sent, want }));
+      !!up && up[0] === 'c2' && up[1] === want[0] && up[2] === want[1] && last![1] === null, JSON.stringify({ sent, want }));
   },
   async long() { // Review Focus 5: very long titles and previews cut on one line
-    const chats = require('./fixture.json').quick.chats.map(c => (c.id === 'c4' ? { ...c, title: 'Д'.repeat(200), preview: 'П'.repeat(300) } : c));
+    const chats = fixture.quick.chats.map(c => (c.id === 'c4' ? { ...c, title: 'Д'.repeat(200), preview: 'П'.repeat(300) } : c));
     await load(undefined, { quick: { chats } });
     const [tall, short, cut] = await js(`(rows => [rows[3].offsetHeight, rows[4].offsetHeight, rows[3].querySelector('.n span').scrollWidth > rows[3].querySelector('.n span').clientWidth])([...document.querySelectorAll('.row')])`);
     check('long titles cut on one line', tall === short && cut, JSON.stringify({ tall, short, cut }));
@@ -161,7 +163,7 @@ return {
     // wide as its lines, its author dim and small, its words bold
     const long = { id: 'l1', at: 3_700_000, author: 'Іван Петренко', mine: false, text: 'Довге повідомлення '.repeat(12), images: 0, files: [], reactions: [] };
     const longMine = { ...long, id: 'l2', at: 3_760_000, mine: true };
-    const msgs = { c2: [...require('./fixture.json').quickMsgs.c2, long, longMine] };
+    const msgs = { c2: [...fixture.quickMsgs.c2, long, longMine] };
     await load(undefined, { quick: { look: { vars: { '--bub-max': '330px', '--mine-max': 'calc(100vw - 700px)' } } }, quickMsgs: msgs });
     const got = await js(`(q => { const b = q('.m:not(.mine) .bub'), l = q('[data-mid="l1"] .bub'), qt = q('.q'), s = getComputedStyle(qt);
       return { radius: getComputedStyle(b).borderTopLeftRadius, wide: l.getBoundingClientRect().width, narrow: qt.getBoundingClientRect().width < qt.parentElement.getBoundingClientRect().width - 32 - 20,
@@ -171,7 +173,7 @@ return {
     await load(undefined, { quickMsgs: msgs });
     const plain = await js(`(q => ['l1', 'l2'].map(id => Math.round(100 * q('[data-mid="' + id + '"] .bub').getBoundingClientRect().width / (q('.msgs').clientWidth - 144))))(s => document.querySelector(s))`);
     check('bubbles: Teams\' corners, a long one wraps at Teams\' width, the user\'s by its own rule; none read: at 80%; a quote framed, as wide as its lines, its author small, its words bold',
-      got.radius === '6px' && got.wide <= 330 && got.wide > 300 && got.mine === 700 && plain.every(p => p >= 79 && p <= 80)
+      got.radius === '6px' && got.wide <= 330 && got.wide > 300 && got.mine === 700 && plain.every((p: number) => p >= 79 && p <= 80)
       && got.narrow && got.frame === '1px 4px' && got.who === '12px' && got.words === '600', JSON.stringify({ got, plain }));
   },
   async going() {

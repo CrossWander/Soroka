@@ -1,32 +1,32 @@
-// electron test/ui/react.cjs [page.html]: the reactions window against a stand-in of the app (lib.cjs), the built page by
+// electron test/ui/react.mts [page.html]: the reactions window against a stand-in of the app (lib.mts), the built page by
 // default. Reactions are the buttons of class `emoji`, found by their title: Teams' label in Russian, otherwise the id's
 // words. Teams' pictures cannot load here (the harness has no network): the glyphs stand in, on the old page and the new.
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
-const { run } = require('./lib.cjs');
+import fs from 'fs';
+import path from 'path';
+import vm from 'vm';
+import { run } from './lib.mts';
 
 // Teams' reactions as the page has them, [category, Teams tab, [[id, glyph, label (ru)], ...]], from its data file
-const src = fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'react', 'reactions.ts'), 'utf8');
-const REACTIONS = vm.runInNewContext(`(${src.slice(src.indexOf('= [') + 2).replace(/;\s*$/, '')})`);
-const byId = new Map(); // the first of an id is the one the page knows (its tab)
+const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'web', 'react', 'reactions.ts'), 'utf8');
+const REACTIONS: [category: string, tab: number, items: [id: string, glyph: string, ru: string][]][] = vm.runInNewContext(`(${src.slice(src.indexOf('= [') + 2).replace(/;\s*$/, '')})`);
+const byId = new Map<string, { id: string; glyph: string; ru: string; tab: number }>(); // the first of an id is the one the page knows (its tab)
 for (const [, tab, items] of REACTIONS) for (const [id, glyph, ru] of items) if (!byId.has(id)) byId.set(id, { id, glyph, ru, tab });
-const label = id => id.replace(/^[0-9a-f]+(_[0-9a-f]+)*_/, '').replace(/[-_]+/g, ' ');
-const hits = q => [...byId.values()].filter(r => r.ru.toLowerCase().includes(q) || r.id.includes(q.replace(/\s+/g, ''))).slice(0, 300);
+const label = (id: string) => id.replace(/^[0-9a-f]+(_[0-9a-f]+)*_/, '').replace(/[-_]+/g, ' ');
+const hits = (q: string) => [...byId.values()].filter(r => r.ru.toLowerCase().includes(q) || r.id.includes(q.replace(/\s+/g, ''))).slice(0, 300);
 const QUICK = ['yes', 'heart', 'laugh', 'surprised', 'sad', 'angry']; // Teams' six
 const answers = { 'react:get': { title: 'Олена Приклад', recent: ['party', 'clap', 'yes', 'gone_from_teams', 'heart'] } };
 const CDN = 'https://teams.public.onecdn.static.microsoft/evergreen-assets/personal-expressions/v2/assets/emoticons';
-const category = cat => REACTIONS.findIndex(c => c[0] === cat);
+const category = (cat: string) => REACTIONS.findIndex(c => c[0] === cat);
 
 run('dist/ui/react/index.html', `!!document.querySelector('#grid .emoji')`, ({ T, sleep, js, load, typeIn, key, called, check }) => {
 const open = (over = {}) => load(undefined, { answers, ...over });
-const titles = area => js(`[...document.querySelectorAll('${area} .emoji')].map(b => b.title)`);
+const titles = (area: string) => js(`[...document.querySelectorAll('${area} .emoji')].map(b => b.title)`);
 const on = () => js(`[...document.querySelectorAll('#tabs button')].flatMap((b, i) => b.classList.contains('on') ? [i] : [])`);
-const tab = cat => `document.querySelectorAll('#tabs button')[${category(cat)}]`;
-const emoji = (area, k) => `document.querySelectorAll('${area} .emoji')[${k}]`;
+const tab = (cat: string) => `document.querySelectorAll('#tabs button')[${category(cat)}]`;
+const emoji = (area: string, k: number) => `document.querySelectorAll('${area} .emoji')[${k}]`;
 const n = () => js(`new URLSearchParams(location.search).get('n')`);
 const status = () => js(`(s => [s.textContent, s.classList.contains('error')])(document.querySelector('#status'))`);
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 return {
   async title() {
@@ -72,7 +72,7 @@ return {
   async search() {
     await open();
     const bad = [];
-    const find = async text => { await typeIn('#search', text); await sleep(150); return titles('#grid'); };
+    const find = async (text: string) => { await typeIn('#search', text); await sleep(150); return titles('#grid'); };
     for (const [text, q] of [['СЕРДЕЧК', 'сердечк'], ['heart', 'heart'], ['  Party ', 'party'], ['Big Eyes', 'big eyes'], ['a', 'a']]) { // Teams' label in any case, the id (its words run together), trimmed
       const got = await find(text);
       if (!same(got, hits(q).map(r => label(r.id))) || !got.length) bad.push(`${text}: ${got.length} of ${hits(q).length}`);
@@ -102,7 +102,7 @@ return {
   async pick() {
     await open();
     const nn = await n();
-    const click = async expr => { await js(`${expr}.click()`); await sleep(150); };
+    const click = async (expr: string) => { await js(`${expr}.click()`); await sleep(150); };
     await click(emoji('#grid', 0));
     await click(tab('objects'));
     await click(emoji('#grid', 3));
@@ -111,7 +111,7 @@ return {
     await sleep(100);
     await click(emoji('#grid', 1));
     const [smile, thing, found] = [REACTIONS[0][2][0][0], REACTIONS[category('objects')][2][3][0], hits('сердечк')[1].id];
-    const want = [[nn, smile, 1], [nn, thing, REACTIONS[category('objects')][1]], [nn, 'yes', byId.get('yes').tab], [nn, found, byId.get(found).tab]];
+    const want = [[nn, smile, 1], [nn, thing, REACTIONS[category('objects')][1]], [nn, 'yes', byId.get('yes')!.tab], [nn, found, byId.get(found)!.tab]];
     check('pick: a click sends the chat, the reaction and its Teams tab, from a category, the quick row and a search', same(await called('react:pick'), want), JSON.stringify(await called('react:pick')));
   },
   async busy() {
@@ -165,7 +165,7 @@ return {
     const tabs = await js(`[...document.querySelectorAll('#tabs button')].map(b => b.textContent)`);
     const grid = await js(`${seen}.filter(b => b.closest('#grid')).map(b => b.textContent)`);
     check('offline: the glyph stands in for Teams\' picture on the quick row, the categories and the grid',
-      left === 0 && same(quick, [...QUICK, 'party', 'clap'].map(id => byId.get(id).glyph)) && same(tabs, REACTIONS.map(c => c[2][0][1]))
+      left === 0 && same(quick, [...QUICK, 'party', 'clap'].map(id => byId.get(id)!.glyph)) && same(tabs, REACTIONS.map(c => c[2][0][1]))
       && grid.length > 50 && same(grid, REACTIONS[0][2].map(i => i[1]).slice(0, grid.length)), JSON.stringify({ left, quick, tabs, grid: grid.length }));
   },
   async text() { // Teams' texts are text

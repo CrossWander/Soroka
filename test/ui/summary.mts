@@ -1,18 +1,18 @@
-// electron test/ui/summary.cjs [page.html]: the panel's «Summary» tab against a stand-in of the app (lib.cjs), the built page
+// electron test/ui/summary.mts [page.html]: the panel's «Summary» tab against a stand-in of the app (lib.mts), the built page
 // by default. The chat is the page's first <select>, the period its second; everything else by its visible text.
-const { run } = require('./lib.cjs');
-const fixture = require('./fixture.json');
+import { run } from './lib.mts';
+import fixture from './fixture.json' with { type: 'json' };
 
 run('dist/ui/summary/index.html', `!!document.querySelector('[role="tablist"]') && document.querySelector('select')?.options.length > 3`, ({ T, sleep, js, load, click, called, emit, typeIn, check }) => {
 // on screen, visibility too: «Stop» shares its button with «Summarize» and is hidden by visibility
-const seen = text => js(`[...document.querySelectorAll('body *')].some(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === ${JSON.stringify(text)})
+const seen = (text: string) => js(`[...document.querySelectorAll('body *')].some(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === ${JSON.stringify(text)})
   && e.checkVisibility({ visibilityProperty: true }))`);
-const has = text => js(`document.body.innerText.includes(${JSON.stringify(text)})`);
+const has = (text: string) => js(`document.body.innerText.includes(${JSON.stringify(text)})`);
 const chat = () => js(`document.querySelector('select').value`);
-const pick = id => js(`(s => { s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))`);
+const pick = (id: string) => js(`(s => { s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))`);
 const PIC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')}`;
 // the picture on screen and loaded: a picture the page's CSP blocks is there, with no size
-const loaded = sel => `(i => !!i && i.checkVisibility() && i.complete && i.naturalWidth > 0)(document.querySelector(${JSON.stringify(sel)}))`;
+const loaded = (sel: string) => `(i => !!i && i.checkVisibility() && i.complete && i.naturalWidth > 0)(document.querySelector(${JSON.stringify(sel)}))`;
 const ask = `input[placeholder="${T('summary.askPh')}"]`;
 
 return {
@@ -45,7 +45,7 @@ return {
     // who wrote it, unless the chat's name says so: a one-on-one («Олена Приклад»), the self-chat («Марко (ви)»); the user's own
     // in another chat: «ви»
     const where = await js(`[...document.querySelectorAll('#nest .where')].map(e => e.textContent)`);
-    const who = where.every(s => s.split(' · ').length === (/^(Олена Приклад|Марко \(ви\)) · /.test(s) ? 2 : 3)) && where.filter(s => s.endsWith(` · ${T('nest.you')}`)).length === 1;
+    const who = where.every((s: string) => s.split(' · ').length === (/^(Олена Приклад|Марко \(ви\)) · /.test(s) ? 2 : 3)) && where.filter((s: string) => s.endsWith(` · ${T('nest.you')}`)).length === 1;
     check('nest: picked, it builds itself — issues, files, links; who wrote it unless the chat\'s name says so; no AI, no period, no run',
       JSON.stringify(heads) === JSON.stringify([T('nest.tasks'), T('nest.files'), T('nest.links')]) && ai.every(x => !x) && issue && who && where.length === 5
       && (await js(`document.querySelectorAll('select')[1].disabled`)) && (await called('summary:nest')).length === 1 && !(await called('summary:run')).length,

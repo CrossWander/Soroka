@@ -1,18 +1,20 @@
-// electron test/ui/toast.cjs [page.html]: the message card against a stand-in of the app (lib.cjs), the built page by
+// electron test/ui/toast.mts [page.html]: the message card against a stand-in of the app (lib.mts), the built page by
 // default. The card is what main sends (src/toast.ts toast()), as an event; its parts by the ids the old page gave them
 // (the sample card's keys, guide.sample.<id>, are those ids). Time runs on a fake clock the check puts in the page before
 // the card comes (the page arms its timers only for a card): __tick(ms) runs what falls due. Hover is a real mouse move:
 // the page asks :hover. The answers to what the card asks come from the overrides (answers, slow, fail).
-const { BrowserWindow } = require('electron');
-const { run } = require('./lib.cjs');
+import { BrowserWindow } from 'electron';
+import { run } from './lib.mts';
 
 run('dist/ui/toast/index.html', `document.documentElement.lang === 'uk' && !!document.getElementById('card')`, ({ T, sleep, js, load, typeIn, key, called, emit, check }) => {
 const RULES = new Intl.PluralRules('uk');
-const plural = n => `${n} ${T(`msg.${RULES.select(n)}`)}`;
+const plural = (n: number) => `${n} ${T(`msg.${RULES.select(n)}`)}`;
 const CUT = 'Подивись, будь ласка, задачу з датами релізу і скажи, чи встигаємо ми до п’ятниці…'; // Teams cut it: 50+ and «…»
-const msg = (text, who, time = '10:05') => ({ text, time, ...(who ? { who } : {}) });
+// a message on the card as main sends it (src/shared/drafts.ts Msg)
+type Msg = { who?: string; text: string; time: string; me?: boolean };
+const msg = (text: string, who?: string, time = '10:05'): Msg => ({ text, time, ...(who ? { who } : {}) });
 const plain = (over = {}) => ({ title: 'Сорока', message: 'Готово: три нові чати', actions: [], icon: '', life: 4000, closeLabel: T('toast.close'), ...over });
-const card = (msgs, reply = {}, over = {}) => ({ title: 'Олена Приклад', message: msgs.at(-1)?.text ?? '', tone: 'accent', actions: ['📝 Підсумок'], icon: '', life: 10_000,
+const card = (msgs: Msg[], reply = {}, over = {}) => ({ title: 'Олена Приклад', message: msgs.at(-1)?.text ?? '', tone: 'accent', actions: ['📝 Підсумок'], icon: '', life: 10_000,
   closeLabel: T('toast.close'), reply: { n: '7', variants: [], ai: true, quick: [], msgs, brief: false, agent: false, marks: [], ...reply }, ...over });
 const ONE = [msg('Привіт! Глянеш задачу до обіду?')];
 const TWO = [msg('Привіт!', undefined, '10:01'), msg('Глянеш задачу до обіду?', undefined, '10:02')];
@@ -31,27 +33,27 @@ const CLOCK = `(() => { let now = 0, id = 0; const timers = new Map(); const rea
   window.clearTimeout = i => { timers.delete(i); };
   window.__tick = ms => { const end = now + ms; for (;;) { let due; for (const e of timers) if (e[1].at <= end && (!due || e[1].at < due[1].at)) due = e;
     if (!due) break; timers.delete(due[0]); now = due[1].at; due[1].fn(); } now = end; }; })(); 0`;
-const tick = ms => js(`__tick(${ms}); 0`);
+const tick = (ms: number) => js(`__tick(${ms}); 0`);
 // a page, the clock, then the card; a moment for it to measure itself, slide up and arm
-const show = async (payload, over) => { await load(undefined, over); await js(CLOCK); await emit('toast', payload); await sleep(300); };
+const show = async (payload: object, over?: Record<string, unknown>) => { await load(undefined, over); await js(CLOCK); await emit('toast', payload); await sleep(300); };
 const hidden = async () => (await called('toast:hidden')).length;
-const q = sel => `document.querySelector(${JSON.stringify(sel)})`;
-const press = async sel => { await js(`${q(sel)}.click(); 0`); await sleep(150); };
-const seen = sel => js(`!!${q(sel)}?.checkVisibility()`);
-const text = sel => js(`${q(sel)}?.textContent`);
-const value = sel => js(`${q(sel)}.value`);
+const q = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
+const press = async (sel: string) => { await js(`${q(sel)}.click(); 0`); await sleep(150); };
+const seen = (sel: string) => js(`!!${q(sel)}?.checkVisibility()`);
+const text = (sel: string) => js(`${q(sel)}?.textContent`);
+const value = (sel: string) => js(`${q(sel)}.value`);
 const hint = () => js(`[${q('#hint')}.textContent, ${q('#hint')}.classList.contains('error')]`);
 const focused = () => js(`document.activeElement?.id ?? ''`);
-const disabled = sel => js(`${q(sel)}.disabled`);
+const disabled = (sel: string) => js(`${q(sel)}.disabled`);
 // the messages on screen: per run its author (and colour class), its bubbles' texts, its time
-const runs = () => js(`[...document.querySelectorAll('#talk .run')].map(r => ({ who: r.querySelector('.who')?.textContent ?? '', cls: r.querySelector('.who')?.className ?? '',
+const runs = (): Promise<{ who: string; cls: string; texts: string[]; time: string }[]> => js(`[...document.querySelectorAll('#talk .run')].map(r => ({ who: r.querySelector('.who')?.textContent ?? '', cls: r.querySelector('.who')?.className ?? '',
   texts: [...r.querySelectorAll('.bubble')].map(b => b.textContent), time: r.querySelector('time').textContent }))`);
 const older = () => js(`(l => l && l.checkVisibility() ? l.textContent : '')(${q('#talk')}.querySelector(':scope > .link'))`);
-const bubble = i => `document.querySelectorAll('#talk .bubble')[${i}]`;
-const mouse = async (x, y) => { BrowserWindow.getAllWindows()[0].webContents.sendInputEvent({ type: 'mouseMove', x, y }); await sleep(150); };
+const bubble = (i: number) => `document.querySelectorAll('#talk .bubble')[${i}]`;
+const mouse = async (x: number, y: number) => { BrowserWindow.getAllWindows()[0].webContents.sendInputEvent({ type: 'mouseMove', x, y }); await sleep(150); };
 const hover = async () => { const [x, y] = await js(`(r => [Math.round(r.x + r.width / 2), Math.round(r.y + 12)])(${q('#card')}.getBoundingClientRect())`); await mouse(x, y); };
 const unhover = () => mouse(4, 4); // above the card: the page there is the window's transparent part
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 return {
   // ---- the timers ----
@@ -642,7 +644,7 @@ return {
   async size() {
     await show(card(TWO, { agent: true }));
     const height = () => js(`${q('#card')}.offsetHeight + 32`);
-    const last = async () => (await called('toast:size')).at(-1)[0];
+    const last = async () => (await called('toast:size')).at(-1)![0];
     const first = [await last(), await height()];
     await press('#more');
     const menu = [await last(), await height(), await js(`${q('#menu')}.offsetHeight + 6`)];
@@ -705,10 +707,10 @@ return {
     await key('Enter');
     said.push((await hint())[0]);
     const menu = await seen('#menu');
-    const invoked = [...new Set((await js('__stub.calls()')).map(c => c[0]))];
+    const invoked = [...new Set((await js('__stub.calls()')).map((c: unknown[]) => c[0]))];
     await press('#close');
     await tick(240);
-    const S = k => T(`guide.sample.${k}`);
+    const S = (k: string) => T(`guide.sample.${k}`);
     check('sample: every button but ✕, and Enter in the field, says what it does instead of doing it; only the window\'s size is asked; ✕ closes it',
       same(look, [true, false, true, [S('hint'), false]]) && same(said, [S('ai'), S('send'), S('react'), S('react'), S('react'), S('more'), S('other'), S('send')]) && !menu
       && same(invoked, ['i18n:get', 'toast:size']) && (await hidden()) === 1, JSON.stringify({ look, said, menu, invoked }));

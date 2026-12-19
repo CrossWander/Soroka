@@ -1,24 +1,29 @@
-// The message card's states for shots.cjs, 392 px wide (src/toast.ts CARD). The card is what main sends (src/toast.ts toast()),
+// The message card's states for shots.mts, 392 px wide (src/toast.ts CARD). The card is what main sends (src/toast.ts toast()),
 // sent by the stand-in once the page has loaded, with the app's own icon; the card sits at the bottom of its window, a menu
 // above it. A state's act clicks as the user would; a field's caret is hidden, so a blink never tells two runs apart.
-const path = require('path');
-const { T } = require('./stub-main.cjs');
+import type { Spec } from './shots.mts';
+import { createRequire } from 'module';
+import path from 'path';
+import { T } from './stub-main.mts';
+import { lit } from './lib.mts';
 
-const icon = `data:image/png;base64,${require(path.join(__dirname, '..', '..', 'dist', 'icon.js')).png(72).toString('base64')}`;
-const msg = (text, who, time = '10:05') => ({ text, time, ...(who ? { who } : {}) });
-const card = (msgs, reply = {}, over = {}) => ({ title: 'Олена Приклад', message: msgs.at(-1)?.text ?? '', tone: 'accent', actions: ['📝 Підсумок'], icon, life: 0,
+const icon = `data:image/png;base64,${(createRequire(import.meta.url)(path.join(import.meta.dirname, '..', '..', 'dist', 'icon.js')) as { png(size: number): Buffer }).png(72).toString('base64')}`;
+// a message on the card as main sends it (src/shared/drafts.ts Msg)
+type Msg = { who?: string; text: string; time: string; me?: boolean };
+const msg = (text: string, who?: string, time = '10:05'): Msg => ({ text, time, ...(who ? { who } : {}) });
+const card = (msgs: Msg[], reply = {}, over = {}) => ({ title: 'Олена Приклад', message: msgs.at(-1)?.text ?? '', tone: 'accent', actions: ['📝 Підсумок'], icon, life: 0,
   closeLabel: T('toast.close'), reply: { n: '7', variants: [], ai: true, quick: [], msgs, brief: false, agent: false, marks: [], ...reply }, ...over });
 const TWO = [msg('Привіт!', undefined, '10:01'), msg('Глянеш задачу до обіду? Там лише питання по датах релізу.', undefined, '10:02')];
 const GROUP = [msg('Хто бере реліз?', 'Андрій Коваль', '09:58'), msg('Я можу', 'Олена Приклад', '10:00'), msg('Але після обіду, зранку в мене дзвінки', 'Олена Приклад', '10:01'),
   msg('Добре, тоді о 14:00 @Сорока, підключишся?', 'Іван Петренко', '10:03'), msg('Домовились', 'Андрій Коваль', '10:04')];
 GROUP[3].me = true;
-const at = (toast, over = {}) => ({ atLoad: [['toast', toast]], ...over });
+const at = (toast: object, over = {}) => ({ atLoad: [['toast', toast]], ...over });
 const caret = `document.head.append(Object.assign(document.createElement('style'), { textContent: 'input { caret-color: transparent !important; }' }))`;
-const click = sel => `document.querySelector(${JSON.stringify(sel)}).click()`;
-const type = (sel, text) => `(f => { f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input')); })(document.querySelector(${JSON.stringify(sel)}))`;
-const later = (ms, code) => `setTimeout(() => { ${code}; }, ${ms})`; // after what an earlier click waits for
+const click = (sel: string) => `document.querySelector(${lit(sel)}).click()`;
+const type = (sel: string, text: string) => `(f => { f.value = ${lit(text)}; f.dispatchEvent(new Event('input')); })(document.querySelector(${lit(sel)}))`;
+const later = (ms: number, code: string) => `setTimeout(() => { ${code}; }, ${ms})`; // after what an earlier click waits for
 
-module.exports = {
+export default {
   widths: [392],
   height: 560,
   ready: `!!document.querySelector('.card.shown')`,
@@ -52,4 +57,4 @@ module.exports = {
     channel: { over: at({ title: 'Загальний · 2 згадки', message: '', actions: ['📝 Підсумок'], icon, life: 0, closeLabel: T('toast.close'),
       stack: { key: 'chan:Загальний', msgs: [msg('@Сорока глянь реліз', 'Андрій Коваль', '09:40'), msg('@Сорока і тест теж', 'Іван Петренко', '09:52')] } }) },
   },
-};
+} satisfies Spec;

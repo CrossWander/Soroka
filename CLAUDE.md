@@ -17,7 +17,7 @@ Electron + TypeScript + Vue tray app around Teams web. Build, run, checks and th
 
 ## Talking to the running app from a dev session
 
-`node tb.mjs …` from the repo root calls the local API (never curl from Git Bash: it mangles Cyrillic). Exit 3: the app is
+`node tb.mts …` from the repo root calls the local API (never curl from Git Bash: it mangles Cyrillic). Exit 3: the app is
 not running; exit 4: an answer not signed by Soroka (another program on the port, or an older Soroka) — say so, do not try
 another way; HTTP 503: still connecting, or Teams wants a sign-in.
 

@@ -1,21 +1,21 @@
-// electron test/ui/share.cjs [page.html]: the screen picker against a stand-in of the app (lib.cjs), the built page by default.
+// electron test/ui/share.mts [page.html]: the screen picker against a stand-in of the app (lib.mts), the built page by default.
 // As Teams desktop's share tray: the screens as pictures, the windows as a list with their programs' icons, the one chosen
 // large on the right with its name. An item is a .pick button; everything else is found by its visible text. The pictures
 // are tiny data: URLs.
-const { run } = require('./lib.cjs');
+import { run } from './lib.mts';
 
-const svg = fill => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9" fill="${fill}"/></svg>`).toString('base64')}`;
-const source = (id, name, screen, fill, icon = '') => ({ id, name, screen, thumb: svg(fill), icon });
+const svg = (fill: string) => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9" fill="${fill}"/></svg>`).toString('base64')}`;
+const source = (id: string, name: string, screen: boolean, fill: string, icon = '') => ({ id, name, screen, thumb: svg(fill), icon });
 // a window comes first in the list on purpose: the screens are still shown (and chosen) first
 const WINDOWS = [source('window:1:0', 'Блокнот', false, '#468', svg('#123')), source('window:2:0', 'Таблиця.xlsx', false, '#684')];
 const ONE = [WINDOWS[0], source('screen:0:0', 'Screen 1', true, '#864'), WINDOWS[1]];
 const TWO = [source('screen:0:0', 'Screen 1', true, '#864'), source('screen:1:0', 'Screen 2', true, '#648')];
 // fresh: the list read just now; else the one read earlier in the call (or none yet), the fresh one comes as the 'share' event
-const sources = (list, fresh = true) => ({ answers: { 'share:sources': { sources: list, fresh } } });
+const sources = (list: object[], fresh = true) => ({ answers: { 'share:sources': { sources: list, fresh } } });
 
 run('dist/ui/share/index.html', `!!document.querySelector('footer button')?.textContent`, ({ T, js, load, shown, click, called, key, emit, sleep, check }) => {
 const PICKS = `[...document.querySelectorAll('.pick')]`;
-const picks = () => js(`${PICKS}.map(b => [b.textContent.trim(), b.title, b.getAttribute('aria-pressed')])`);
+const picks = (): Promise<[text: string, title: string, pressed: string | null][]> => js(`${PICKS}.map(b => [b.textContent.trim(), b.title, b.getAttribute('aria-pressed')])`);
 const headings = () => js(`[...document.querySelectorAll('h2')].map(h => h.textContent)`);
 const goOn = () => js(`![...document.querySelectorAll('footer button')].find(b => b.textContent === ${JSON.stringify(T('share.go'))}).disabled`);
 const preview = () => js(`[document.querySelector('aside img')?.getAttribute('src') ?? '', document.querySelector('aside .what')?.textContent ?? '']`);

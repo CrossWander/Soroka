@@ -1,21 +1,23 @@
-// electron test/ui/call.cjs [page.html]: the incoming call card against a stand-in of the app (lib.cjs), the built page by
+// electron test/ui/call.mts [page.html]: the incoming call card against a stand-in of the app (lib.mts), the built page by
 // default. Its parts by their classes (.card, .kind, .title, .avatar, .buttons, .close); the ring is what main sends
 // (src/calls.ts ringView), as an event at load (atLoad) or later (emit).
-const { run } = require('./lib.cjs');
+import { run } from './lib.mts';
 
 run('dist/ui/call/index.html', `document.querySelectorAll('.buttons button').length > 0`, ({ T, sleep, js, load, called, emit, check }) => {
 // Teams' own toast: its buttons by their number there, the order the user sees is the card's
 const call = { kind: 'call', title: 'Олена Приклад', message: '', live: true, buttons: [
   { label: 'Прийняти', reject: false }, { label: 'Відхилити', reject: true }, { label: 'Прийняти з відео', reject: false }, { label: 'Повідомлення', reject: false }] };
 const meeting = { kind: 'meeting', title: 'Планування', message: 'Іван Петренко', live: true, buttons: [{ label: 'Приєднатися', reject: false }, { label: 'Закрити', reject: true }] };
-const at = ring => ({ atLoad: [['ring', ring]] });
+const at = (ring: object) => ({ atLoad: [['ring', ring]] });
 // what the card shows: the lines, the avatar, the buttons (class, visible text, title)
-const card = () => js(`({ live: document.querySelector('.card').classList.contains('live'), avatar: document.querySelector('.avatar').textContent,
+type Card = { live: boolean; avatar: string; kind: string; kindTitle: string; error: boolean; title: string; titleTitle: string;
+  buttons: [cls: string, text: string, title: string, disabled: boolean][] };
+const card = (): Promise<Card> => js(`({ live: document.querySelector('.card').classList.contains('live'), avatar: document.querySelector('.avatar').textContent,
   kind: document.querySelector('.kind').textContent, kindTitle: document.querySelector('.kind').title, error: document.querySelector('.kind').classList.contains('error'),
   title: document.querySelector('.title').textContent, titleTitle: document.querySelector('.title').title,
   buttons: [...document.querySelectorAll('.buttons button')].map(b => [b.className, b.textContent.trim(), b.title, b.disabled]) })`);
 const buttons = async () => (await card()).buttons.map(([cls, text, title]) => [cls, text, title]);
-const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 return {
   async order() {

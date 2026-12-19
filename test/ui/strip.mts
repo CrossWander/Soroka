@@ -1,17 +1,22 @@
-// electron test/ui/strip.cjs [page.html]: the strip over Teams against a stand-in of the app (lib.cjs), the built page by
+// electron test/ui/strip.mts [page.html]: the strip over Teams against a stand-in of the app (lib.mts), the built page by
 // default. What it shows is the app's answer to strip:get, and every `strip` event replaces it. navigator.windowControlsOverlay
 // is not there offscreen, so the measuring of Windows' buttons (strip:controls) is left to the live check.
-const { run, lit } = require('./lib.cjs');
-const path = require('path');
+import { createRequire } from 'module';
+import path from 'path';
+import { run, lit } from './lib.mts';
+// the built src/teams.ts and src/teamsUi.ts, as far as teamsBar drives them (dist has no types)
+type Teams = { attach(contents: { getURL(): string; executeJavaScript(code: string): Promise<unknown>; debugger: object }): void };
+type TeamsUi = { watchUi(icon: string, ...on: (() => void)[]): Promise<void>; showUi(ui: { chips: object; bar: object; post: null }): Promise<void> };
+const require = createRequire(import.meta.url);
 // Teams' header as far as Soroka's buttons go (src/teamsUi.ts watchUi): its start slot, Teams' «···» in a box of its own
 const HEADER = `<div data-tid="title-bar" style="display: flex; align-items: center; height: 48px; background: #0a0a0a; color: #fff">
   <div data-tid="titlebar-start-slot"></div><span style="flex: 1"></span><div><button id="more-options-header">···</button></div></div>`;
 
 const STATE = { badge: { red: 0, dot: false }, busy: '', note: '', active: true, panel: false, settings: false, covered: false };
-const of = over => ({ ...STATE, ...over });
+const of = (over: object) => ({ ...STATE, ...over });
 
 run('dist/ui/strip/index.html', `!!document.querySelector('#drafts[aria-pressed]')`, ({ T, sleep, js, load, click, called, emit, check }) => {
-const state = over => load(undefined, { answers: { 'strip:get': of(over) } });
+const state = (over: object) => load(undefined, { answers: { 'strip:get': of(over) } });
 const badge = () => js(`(b => b && [b.textContent, b.className])(document.querySelector('#drafts .badge'))`);
 const pressed = () => js(`['drafts', 'settings'].map(id => document.getElementById(id).getAttribute('aria-pressed'))`);
 const status = () => js(`(s => [s.textContent, s.title, s.classList.contains('busy'), getComputedStyle(s, '::before').content])(document.getElementById('status'))`);
@@ -47,13 +52,13 @@ return {
   },
   async teamsBar() { // the same pill in Teams' header (src/teamsUi.ts), before «no network» and Soroka's ▤ ⚙; ticking in the page,
     // a click tells the app 'call'; gone after the call
-    const dist = path.join(__dirname, '..', '..', 'dist'), teams = require(path.join(dist, 'teams.js')), ui = require(path.join(dist, 'teamsUi.js'));
+    const dist = path.join(import.meta.dirname, '..', '..', 'dist'), teams = require(path.join(dist, 'teams.js')) as Teams, ui = require(path.join(dist, 'teamsUi.js')) as TeamsUi;
     await load();
     await js(`(() => { document.open(); document.write(${lit(HEADER)}); document.close(); window.tbAct = a => (window.__acts ??= []).push(a); })()`);
     teams.attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: code => js(code), debugger: { isAttached: () => true, on() {}, sendCommand: async () => ({}) } });
     await ui.watchUi('', () => {}, () => {}, () => {});
     const bar = { badge: { red: 0, dot: false }, busy: '', net: null, panel: false, settings: false, controls: 138, window: 1000, tips: { drafts: 'd', settings: 's' } };
-    const show = over => ui.showUi({ chips: {}, bar: { ...bar, ...over }, post: null });
+    const show = (over: object) => ui.showUi({ chips: {}, bar: { ...bar, ...over }, post: null });
     const read = () => js(`(c => c && [c.textContent.replace(/\\+/g, ' ').trim(), c.title,
       [...c.parentElement.children].map(e => [...e.attributes].map(a => a.name).find(n => n.startsWith('data-tb')) ?? '').filter(Boolean).join(' ')])(document.querySelector('[data-tb-call]'))`);
     const call = { since: Date.now() - 125_000, label: T('call.pill'), tip: T('call.pillTip') };

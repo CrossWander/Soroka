@@ -1,19 +1,21 @@
 // A stand-in for src/preload.ts in the harness, sandboxed as the real one (a renderer without the sandbox does not start on
-// this machine): the same window.bridge (invoke/on), answered from fixture.json and the uk texts that stub-main.cjs hands
+// this machine): the same window.bridge (invoke/on), answered from fixture.json and the uk texts that stub-main.mts hands
 // over. The URL hash may hold JSON overrides ({ settings: {...}, status: {...}, token: ... }); preset: the summary tab's preset,
 // sent once the page has loaded, as main sends it (src/summary.ts showSummary). For any page: answers: { channel: result }
 // for channels without a case below; atLoad: [[event, payload], ...] sent once it has loaded, as main sends a card's first
 // state on did-finish-load; slow: { channel: ms }; fail: [channels].
 // window.__stub: calls() — every invoke so far; emit(event, payload) — an event from "main".
-const { contextBridge, ipcRenderer } = require('electron');
+// CommonJS, as a sandboxed preload is: it runs as stub-main.mts's stripped copy (a sandboxed renderer does not strip types).
+// The fixture, its overrides and what the page passes are any: JSON from either side.
+const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
 const { fixture, strings } = ipcRenderer.sendSync('stub:data');
 const over = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {};
 for (const [k, v] of Object.entries(over)) fixture[k] = v && typeof v === 'object' && !Array.isArray(v) && fixture[k] ? { ...fixture[k], ...v } : v;
 const settings = { ...fixture.settings };
-const calls = [], listeners = {};
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const calls: unknown[][] = [], listeners: Record<string, ((payload: unknown) => void)[]> = {};
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 contextBridge.exposeInMainWorld('bridge', {
-  invoke: async (channel, ...args) => {
+  invoke: async (channel: string, ...args: any[]) => {
     calls.push([channel, ...args]);
     if (fixture.slow?.[channel]) await sleep(fixture.slow[channel]); // over: { slow: { channel: ms } }
     if (fixture.fail?.includes(channel)) { await sleep(100); throw new Error('stub: failed'); } // over: { fail: [channels] }
@@ -43,14 +45,14 @@ contextBridge.exposeInMainWorld('bridge', {
       case 'summary:agent': await sleep(300); return 'Claude Code';
       case 'quick:get': return fixture.quick;
       // a message's at under a day: ms after today's midnight, so its day reads «today» on any run
-      case 'quick:messages': return fixture.quickMsgs?.[args[0]]?.map(m => (m.at < 864e5 ? { ...m, at: new Date().setHours(0, 0, 0, 0) + m.at } : m)) ?? null;
+      case 'quick:messages': return fixture.quickMsgs?.[args[0]]?.map((m: { at: number }) => (m.at < 864e5 ? { ...m, at: new Date().setHours(0, 0, 0, 0) + m.at } : m)) ?? null;
       default: return fixture.answers?.[channel];
     }
   },
-  on: (event, fn) => { (listeners[event] ??= []).push(fn); },
+  on: (event: string, fn: (payload: unknown) => void) => { (listeners[event] ??= []).push(fn); },
 });
-const emit = (event, payload) => { for (const fn of listeners[event] ?? []) fn(payload); };
+const emit = (event: string, payload: unknown) => { for (const fn of listeners[event] ?? []) fn(payload); };
 // set(key, value): what the app answers from now on (a card list changed, before emit('drafts'))
-contextBridge.exposeInMainWorld('__stub', { calls: () => JSON.parse(JSON.stringify(calls)), emit, set: (k, v) => { fixture[k] = v; } });
+contextBridge.exposeInMainWorld('__stub', { calls: () => JSON.parse(JSON.stringify(calls)), emit, set: (k: string, v: unknown) => { fixture[k] = v; } });
 if (fixture.preset) addEventListener('load', () => setTimeout(() => emit('summary:preset', fixture.preset)));
 if (fixture.atLoad) addEventListener('load', () => setTimeout(() => { for (const [event, payload] of fixture.atLoad) emit(event, payload); }));

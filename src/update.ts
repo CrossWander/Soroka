@@ -16,7 +16,7 @@ const newer = (a: string, b: string) => {
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
   return false;
 };
-// An installer runs only with its release's signature (scripts/sign-release.mjs in the release job, the key a secret of the
+// An installer runs only with its release's signature (scripts/sign-release.mts in the release job, the key a secret of the
 // GitHub environment "release", which only tag runs get): a file swapped in a release, or put there by anything but that
 // job, is not run. The signature covers the file name, so one release's installer cannot pass for another version.
 const UPDATE_KEY = crypto.createPublicKey('-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwdwj95MyhSQA3ZEf3yPmIumHKpnTfPGIxQQShJK/ub0=\n-----END PUBLIC KEY-----\n');

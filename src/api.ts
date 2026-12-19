@@ -1,4 +1,4 @@
-// Local API for Claude sessions (tb.mjs); requests and answers signed with token.txt
+// Local API for Claude sessions (tb.mts); requests and answers signed with token.txt
 import http from 'node:http';
 import crypto from 'node:crypto';
 import * as teams from './teams';
@@ -22,8 +22,8 @@ import { fromPostKey, postKey } from './channelPost';
 import { given, sinceFor, newer } from './later';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
-// tb.mjs signs each request (method, path, time, a one-time nonce) with HMAC-SHA256 under the token; Soroka signs its
-// answer to that nonce, so tb.mjs shows nothing a stand-in on the port made up.
+// tb.mts signs each request (method, path, time, a one-time nonce) with HMAC-SHA256 under the token; Soroka signs its
+// answer to that nonce, so tb.mts shows nothing a stand-in on the port made up.
 const sign = (...parts: string[]) => crypto.createHmac('sha256', TOKEN).update(parts.join('\n')).digest('hex');
 const answering = new WeakMap<http.ServerResponse, string>(); // the request's nonce, which the answer is signed to
 const json = (res: http.ServerResponse, code: number, body: unknown) => {
@@ -128,7 +128,7 @@ export function startApi() {
         return json(res, 200, await inChat(c.id, () => teamsSend.send(c, withLabel(text))));
       }
       if (route === 'POST /draft') { // an answer card the user sends or rejects; nothing leaves without their click
-        const { chat, text, note, project } = await body(req); // from tb.mjs and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
+        const { chat, text, note, project } = await body(req); // from tb.mts and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
         const who = typeof project === 'string' && project ? project : 'Claude';
         // a channel post handed over (channelPost.ts): a card for its thread, never at once (the leave is for one-on-ones)
@@ -171,7 +171,7 @@ export function startApi() {
         if (leave) log(`auto-send: ${who} past 10 an hour, a card instead`);
         const n = addDraft({ chatId: c.id, title: c.title, note: typeof note === 'string' && note.trim() ? note : c.title, last: '', text, kind: 'request', preview: c.preview,
           from: 'ai', project: who, direct, ...after });
-        // through --mcp any agent (Codex, Gemini, Copilot) with its project, as ask_colleague's toast; tb.mjs is Claude's (2026-12-16)
+        // through --mcp any agent (Codex, Gemini, Copilot) with its project, as ask_colleague's toast; tb.mts is Claude's (2026-12-16)
         toast({ title: typeof project === 'string' && project ? t('toast.agentSuggests', { project }) : t('toast.claudeSuggests'), message: `${c.title}: ${text}`, tone: 'accent', long: true, click: () => showDrafts(true) });
         return json(res, 200, { draft: n });
       }
@@ -202,7 +202,7 @@ export function startApi() {
       }
       json(res, 404, { error: 'not found' });
     } catch (e) { json(res, (e as { status?: number }).status ?? 500, { error: errorText(e) }); }
-  }).on('error', e => { // the port taken: Claude sessions reach that program instead, and tb.mjs refuses its answers
+  }).on('error', e => { // the port taken: Claude sessions reach that program instead, and tb.mts refuses its answers
     log('api:', e.message);
     toast({ title: t('toast.apiBusy', { port: PORT }), message: t('toast.apiBusyText'), tone: 'error', long: true });
   }).listen(PORT, '127.0.0.1', () => log(`api on 127.0.0.1:${PORT}`));

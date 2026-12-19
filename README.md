@@ -127,18 +127,18 @@ Releases are built by GitHub Actions: push a tag `vX.Y.Z` that matches the versi
 
 ## Local API for AI sessions
 
-Soroka serves an API on `127.0.0.1:8765` for AI sessions on your computer, such as Claude Code. Every request and every answer is signed with the token in `%APPDATA%\Soroka\token.txt` (HMAC-SHA256); the token itself is never sent. `tb.mjs` wraps it:
+Soroka serves an API on `127.0.0.1:8765` for AI sessions on your computer, such as Claude Code. Every request and every answer is signed with the token in `%APPDATA%\Soroka\token.txt` (HMAC-SHA256); the token itself is never sent. `tb.mts` wraps it:
 
 ```bash
-node tb.mjs chats                         # the chat list: * unread, @ mention
-node tb.mjs unread                        # unread personal chats and mentions
-node tb.mjs read "<chat>" [n]             # the last n messages
-node tb.mjs summary "<chat>" [n] [plain]  # a summary; plain: without AI
-node tb.mjs draft "<chat>" "<text>"       # a card for you to approve
-node tb.mjs send "<chat>" "<text>"        # sent after you click «Send» in a card
-node tb.mjs gifs "<query>"                # find GIFs, sends nothing
-node tb.mjs notify "<title>" "<text>"     # a card with a message for you
-node tb.mjs calls [YYYY-MM-DD]            # calls held in Soroka that day: start, end, minutes
+node tb.mts chats                         # the chat list: * unread, @ mention
+node tb.mts unread                        # unread personal chats and mentions
+node tb.mts read "<chat>" [n]             # the last n messages
+node tb.mts summary "<chat>" [n] [plain]  # a summary; plain: without AI
+node tb.mts draft "<chat>" "<text>"       # a card for you to approve
+node tb.mts send "<chat>" "<text>"        # sent after you click «Send» in a card
+node tb.mts gifs "<query>"                # find GIFs, sends nothing
+node tb.mts notify "<title>" "<text>"     # a card with a message for you
+node tb.mts calls [YYYY-MM-DD]            # calls held in Soroka that day: start, end, minutes
 ```
 
 ## How it works

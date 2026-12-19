@@ -12,7 +12,7 @@ test('tellsAgent: the hand-off names draft_reply only to an agent whose program 
 });
 import { LANGS, setLang, t } from '../src/i18n';
 
-test('agentRefused: a card asked through `--mcp` while «Доступ агентів» is off is refused; tb.mjs is not', () => {
+test('agentRefused: a card asked through `--mcp` while «Доступ агентів» is off is refused; tb.mts is not', () => {
   expect(agentRefused('/draft?via=mcp', false)).toBe(true);
   expect(agentRefused('/draft?via=mcp', true)).toBe(false);
   expect(agentRefused('/draft', false)).toBe(false);

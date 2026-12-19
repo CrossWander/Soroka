@@ -1,23 +1,23 @@
-// electron test/ui/mini.cjs [page.html]: the call's compact window against a stand-in of the app (lib.cjs), the built page by
+// electron test/ui/mini.mts [page.html]: the call's compact window against a stand-in of the app (lib.mts), the built page by
 // default. What main sends each second is the `mini` event; the page's clock stands still (Date.now fixed in the page), so the
 // time on the card is known. Buttons are found by their title or their text, the card's lines by their classes.
-const { run, lit } = require('./lib.cjs');
+import { run, lit } from './lib.mts';
 
 run('dist/ui/mini/index.html', `!!document.querySelector('button')`, ({ T, sleep, js, load, called, emit, check }) => {
 const SINCE = 1_800_000_000_000;
 const view = (over = {}) => ({ mic: true, video: true, hand: false, count: 3, speaker: '', people: [], title: 'Планування спринту', since: SINCE, folded: false, tucked: '', others: false, ...over });
 // `s` seconds into the call, then the call as main sends it (the first one sets the clock's start and whether it is folded)
-const send = async (over, s = 754) => { await js(`Date.now = () => ${SINCE + s * 1000}; 0`); await emit('mini', view(over)); await sleep(100); };
+const send = async (over?: object, s = 754) => { await js(`Date.now = () => ${SINCE + s * 1000}; 0`); await emit('mini', view(over)); await sleep(100); };
 // a button on screen, by its title or its text
-const btn = label => `[...document.querySelectorAll('button')].find(b => b.checkVisibility() && (b.title === ${JSON.stringify(label)} || b.textContent.trim() === ${JSON.stringify(label)}))`;
-const press = label => js(`${btn(label)}.click()`);
+const btn = (label: string) => `[...document.querySelectorAll('button')].find(b => b.checkVisibility() && (b.title === ${JSON.stringify(label)} || b.textContent.trim() === ${JSON.stringify(label)}))`;
+const press = (label: string) => js(`${btn(label)}.click()`);
 const read = () => js(`(() => { const q = s => document.querySelector(s), who = q('.name > span:last-child');
   return { kind: q('.kind').textContent, kindTitle: q('.kind').title, who: who.textContent, whoTitle: who.title, dots: q('.dots').checkVisibility(), avatar: q('.avatar').textContent,
     speaking: q('.card').classList.contains('speaking') }; })()`);
 const box = () => js(`(r => [Math.ceil(r.width), Math.ceil(r.height)])(document.getElementById('box').getBoundingClientRect())`);
 const shown = () => js(`({ card: document.querySelector('.card').checkVisibility(), bar: document.querySelector('.bar').checkVisibility() })`);
 // the visible tab against the shown card or bar: [its left - theirs, their right - its right, its height - theirs], or null
-const tabAt = form => js(`(() => { const t = [...document.querySelectorAll('button.tab')].find(b => b.checkVisibility()), f = document.querySelector(${lit(form)}).getBoundingClientRect();
+const tabAt = (form: string) => js(`(() => { const t = [...document.querySelectorAll('button.tab')].find(b => b.checkVisibility()), f = document.querySelector(${lit(form)}).getBoundingClientRect();
   if (!t) return null; const r = t.getBoundingClientRect(); return [Math.round(r.left - f.left), Math.round(f.right - r.right), Math.round(r.height - f.height)]; })()`);
 const sizes = async () => (await called('mini:size')).map(a => a.join('x'));
 

@@ -1,6 +1,6 @@
 // The user's leave for an agent to write into a one-on-one by itself until the day ends: given on the agent's card in
 // «Відповіді» («Надіслати й дозволити до кінця дня», drafts.ts sendDraft), never through the API. Per chat and per agent
-// (its project; tb.mjs is «Claude»), 10 messages a rolling hour a chat: a looping agent goes back to cards. Group chats and
+// (its project; tb.mts is «Claude»), 10 messages a rolling hour a chat: a looping agent goes back to cards. Group chats and
 // channels never: what the others write there could steer the agent (the user's pick, 2026-12-16). Node only: vitest loads it.
 import type { AutoSend } from './shared/drafts';
 
