@@ -18,10 +18,19 @@ import { quiet } from './filters';
 import { toast } from './toast';
 import { t } from './i18n';
 
-// Three tries a piece. A Teams menu that moved (502) is said once per Soroka version and step, out of the quiet hours (in
-// them the flag stays unset: the next failure says it); a page reloading or slow only goes to the log.
+// Three tries a piece. A Teams menu that moved (502) is said once per Soroka version and step, out of the quiet hours (one
+// met in them is said at their end); a page reloading or slow only goes to the log. A status Teams could not say costs no try.
 const tries = new Map<string, number>();
-let busy = false;
+let busy = false, unsaid = ''; // unsaid: a moved menu's step met in the quiet hours
+function warn(step: string) {
+  const warned = `${app.getVersion()}|${step}`;
+  if (state.statusWarned === warned) return;
+  unsaid = quiet() ? step : '';
+  if (unsaid) return;
+  state.statusWarned = warned;
+  saveState();
+  toast({ title: t('toast.statusFailed'), message: t('toast.statusFailedText'), tone: 'error', stay: true }); // often comes while the user is away
+}
 // the user's hands now: the computer left a minute, Teams' window shown, in focus
 const hands = () => ({ idle: powerMonitor.getSystemIdleState(60) !== 'active', inUse: windowInUse(), focused: teamsWin.isFocused() });
 async function scheduled(p: Piece) {
@@ -31,7 +40,8 @@ async function scheduled(p: Piece) {
     await serial(async () => {
       // again in the queue: a reload or a summary may have held it while the user came back or the piece ended
       if (status !== 'ready' || !due(p, Date.now(), state.statusSet, hands())) return;
-      if (!autoStatus(await myStatus())) return; // the next minute looks again, to the piece's end
+      const shows = await myStatus().catch(() => null); // reloading: the next minute looks again, to the piece's end
+      if (shows === null || !autoStatus(shows)) return;
       state.statusSet = [...state.statusSet, p.key].slice(-6); // marked before the clicks, as the digest is
       saveState();
       const end = slotEnd(p.end);
@@ -43,12 +53,7 @@ async function scheduled(p: Piece) {
     tries.set(p.key, n);
     log(`status: ${p.status} failed (${n}/3):`, errorText(e));
     if (n < 3) { state.statusSet = state.statusSet.filter(k => k !== p.key); saveState(); return; }
-    const warned = `${app.getVersion()}|${step}`;
-    if (step && state.statusWarned !== warned && !quiet()) {
-      state.statusWarned = warned;
-      saveState();
-      toast({ title: t('toast.statusFailed'), message: t('toast.statusFailedText', { step }), tone: 'error', stay: true }); // often comes while the user is away
-    }
+    if (step) warn(step);
   } finally { busy = false; }
 }
 
@@ -63,6 +68,7 @@ setInterval(() => {
   const now = new Date(), piece = statusWindow(settings.statusWindows, now);
   if (status === 'ready') void myStatus().then(statusWord).then(w => { if (w !== shown) { shown = w; log(`teams status: ${w || '?'}`); } }, () => {});
   if (piece) void scheduled(piece);
+  if (unsaid) warn(unsaid);
   if (!settings.presenceDays.includes(now.getDay()) || holdNudge(piece, state.statusSet, now.getTime()) || status !== 'ready'
     || (settings.presence !== 'always' && powerMonitor.getSystemIdleState(60) !== 'active')) return;
   nudgePresence().catch(() => {}); // reloading: the next minute tries again

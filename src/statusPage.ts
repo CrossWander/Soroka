@@ -5,7 +5,7 @@
 // statuses Available, Busy, Do not disturb, Be right back, Appear away, Appear offline; "reset after" 30 min, 1 hour,
 // 2 hours, Today, This week, Custom (half-hour slots of a day, past ones disabled).
 export type StatusArg = { index: number; endMs: number };
-export const statusPage = async ({ index, endMs }: StatusArg): Promise<'set' | { missing: string }> => {
+export const statusPage = async ({ index, endMs }: StatusArg): Promise<'set' | 'unconfirmed' | { missing: string }> => {
   const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
   const find = async <E extends Element = HTMLElement>(sel: string) => {
     for (let i = 0; i < 20; i++) { const e = document.querySelector<E>(sel); if (e) return e; await sleep(100); }
@@ -52,5 +52,7 @@ export const statusPage = async ({ index, endMs }: StatusArg): Promise<'set' | {
   const done = await find('#me-control-set-availability-update-availability-button');
   if (!done) return { missing: 'done' };
   done.click();
-  return 'set';
+  // set once the panel has gone with its button; one still open did not take it: no step of the menu missing, tried again
+  for (let i = 0; i < 20 && done.isConnected; i++) await sleep(100);
+  return done.isConnected ? 'unconfirmed' : 'set';
 };

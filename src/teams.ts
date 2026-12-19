@@ -181,11 +181,11 @@ const KEYS: Record<string, { key: string; code: string; windowsVirtualKeyCode: n
   a: { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 },
 };
 export const CTRL = 2, SHIFT = 8;
-export async function press(name: string, modifiers = 0) {
+export async function press(name: string, modifiers = 0, page = wc) {
   const { text, ...key } = KEYS[name];
   const typed = modifiers & CTRL ? undefined : text;
-  await cdp('Input.dispatchKeyEvent', { type: typed ? 'keyDown' : 'rawKeyDown', modifiers, ...key, text: typed });
-  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', modifiers, ...key });
+  await cdp('Input.dispatchKeyEvent', { type: typed ? 'keyDown' : 'rawKeyDown', modifiers, ...key, text: typed }, page);
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', modifiers, ...key }, page);
 }
 
 const TYPES: Record<string, string> = {
@@ -373,15 +373,24 @@ export async function selfChat() {
 // The user's own status as their avatar button names it ("Ваш профиль, состояние Не беспокоить"), in Teams' language.
 export const myStatus = (): Promise<string> => run(() => document.getElementById('idna-me-control-avatar-trigger')?.getAttribute('aria-label') ?? '');
 // A status until a time, through Teams' own Duration panel (statusPage.ts): Teams' server ends it, Soroka never resets it.
-// The menus close with Escape, only while one is still open.
+// The menus close with Escape, only while one is still open, in the page they were opened in: a call may take the main page
+// meanwhile (calls.ts popOutCall). The keyboard then goes back where it was (Teams leaves it on the avatar).
 const STATUS_AT: Record<StatusCategory, number> = { DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 }; // in Teams' list of statuses
 const STATUS_UI = '[data-tid="me-control-menu-dialog"],[data-tid="me-control-set-availability"],[data-tid="me-control-set-presence-status-popover"]';
 export async function setStatusUntil(status: StatusCategory, end: Date): Promise<void> {
+  const page = wc;
+  await run(() => document.activeElement?.setAttribute('data-tb-focus', ''), null, page).catch(() => {});
   try {
-    const r = await run(statusPage, { index: STATUS_AT[status], endMs: end.getTime() });
+    const r = await run(statusPage, { index: STATUS_AT[status], endMs: end.getTime() }, page);
+    if (r === 'unconfirmed') throw fail(504, 'Teams kept its status panel open after Done');
     if (typeof r === 'object') throw Object.assign(fail(502, `${r.missing} not found in Teams`), { step: r.missing });
   } finally {
-    for (let i = 0; i < 4 && await run(sel => !!document.querySelector(sel), STATUS_UI).catch(() => false); i++) await press('Escape').catch(() => {});
+    for (let i = 0; i < 4 && await run(sel => !!document.querySelector(sel), STATUS_UI, page).catch(() => false); i++) await press('Escape', 0, page).catch(() => {});
+    await run(() => {
+      const e = document.querySelector<HTMLElement>('[data-tb-focus]');
+      e?.removeAttribute('data-tb-focus');
+      if (e?.isConnected && e !== document.body) e.focus();
+    }, null, page).catch(() => {});
   }
 }
 // The input Teams' idle tracker counts (it listens on window for scroll, wheel, touch, mouse and key events, trusted or
