@@ -16,7 +16,7 @@ export let panelTab: Tab | null = null; // null: the panel is closed
 export let panelView: WebContentsView | null = null; // the tab's page on screen: it comes once it has loaded (openPanel)
 export let panelGoing: WebContentsView | null = null; // the closed panel's page while it slides off
 export let settingsView: WebContentsView | null = null; // the settings: a layer over the Teams page, as in Teams
-export let settingsCover = false; // the settings, faded in, are under Windows' buttons: these take their colours
+export let settingsCover = false; // the first-run guide, faded in, is under Windows' buttons: these take its colours (the settings sit under the title bar)
 // when "Replies" was last on screen: a result asked for after that gets the purple dot (src/badge.ts)
 let panelSeenAt = Date.now();
 export const badgeNow = () => badge(pending(), panelTab === 'drafts' ? Infinity : panelSeenAt);

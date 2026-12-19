@@ -24,12 +24,12 @@ let bar: teamsUi.Bar | null = null;
 export let raised: teamsUi.Bar | null = null; // the bar the Teams page is up to the top with (onBar)
 let controls = 138; // the width of Windows' — ☐ ✕ in DIP, as web/strip/ measures it: 3 × 46 until then
 export const top = () => (raised ? 0 : quickHead()?.height ?? STRIP); // the quick view's Teams' header: the strip as tall
-// the top of the panel and the settings when they start at the top: a band that moves the window, clear of Windows' buttons
+// the top of the panel and the guide when they start at the top: a band that moves the window, clear of Windows' buttons
 const frame = () => ({ top: raised?.height ?? 0, right: raised ? controls : 0 });
 const sendFrame = () => { for (const v of [...Object.values(panelPages), settingsView]) v?.webContents.send('frame', frame()); };
 export const below = (top: number) => { const [width, height] = teamsWin.getContentSize(); return { x: 0, y: top, width, height: height - top }; };
 // the caption buttons' colours follow what is under them: Teams' header, or the strip's colours (the strip, and the band of the
-// panel and the settings, which take the window's right end when open)
+// panel and the guide, which take the window's right end when open)
 export const overlay = () => { const head = raised ?? quickHead(); return { height: head?.height ?? STRIP, ...(head && !panelView && !panelGoing && !settingsCover ? { color: head.bg, symbolColor: head.fg }
   : nativeTheme.shouldUseDarkColors ? { color: '#1f1f1f', symbolColor: '#ffffff' } : { color: '#ebebeb', symbolColor: '#242424' }) }; };
 let lastOverlay = '';

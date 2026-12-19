@@ -91,7 +91,7 @@ const CODEX_OK = ['api_key_model_discovery', 'auth_elicitation', 'compaction_ima
 const codexOn = async (exe: string) => (await run(exe, ['features', 'list'])).split('\n').map(l => l.trim().split(/\s+/))
   .filter(w => w.length > 2 && w.at(-1) === 'true').map(w => w[0]);
 // No tools at all, so what a chat says cannot make them read files, run programs or open sites: only these answer on their own
-// (drafts mode, "AI sorts", the daily digest) and take over from another AI past its limit (Ollama only when picked: main's
+// (drafts mode, "AI sorts", the daily digest) and take over from another AI past its limit (Ollama only when picked: aiuse.ts
 // modelFor). The others run tools by their own rules, with no switch that turns them all off, so they answer only when the
 // user asks, and see chats only once the user allowed it.
 export const SEALED = ['claude', 'codex', 'ollama'];

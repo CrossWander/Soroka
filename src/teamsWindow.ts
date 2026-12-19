@@ -73,7 +73,7 @@ export async function applyOfficeMenu() {
 // The Teams page of the main window. A call takes it to a window of its own (popOutCall), and a new one comes here.
 export function newTeamsPage() {
   const view = teamsView = new WebContentsView({ webPreferences: { session: session.fromPartition('persist:teams'), backgroundThrottling: false } }); // keeps timers running and the page "visible" while hidden
-  view.setBackgroundColor(panelBg()); // not white until Teams draws: it may wait unloaded during a call (chatsAway)
+  view.setBackgroundColor(panelBg()); // not white until Teams draws: it may wait unloaded during a call (pageLoad.ts chatsAway)
   teamsWin.contentView.addChildView(view, 0); // under the settings, if they are open
   const page = teamsPage = view.webContents;
   layout();
@@ -89,7 +89,7 @@ export function newTeamsPage() {
     else if (main() && m.type === 'mouseWheel') wheelAt = Date.now();
   });
   // its window.open: session.ts openWindow, set for every page (web-contents-created)
-  // a page load drops the watcher: our loads go through connect(), this covers Teams reloading itself
+  // a page load drops the watcher: our loads go through pageLoad.ts connect(), this covers Teams reloading itself
   page.on('did-finish-load', () => { if (status === 'ready' && main()) void watch(); });
   // a new document (a load, F5, the sign-in page) has no header until its watcher finds one: Soroka's strip meanwhile.
   // On its commit, not its start: a navigation that never commits (a download, a stopped load) leaves the page as it was.
@@ -131,7 +131,8 @@ const onWatch = () => ({ picture: pickPicture(), title: t('teams.pickTitle'), li
 let leftChat: teams.LeftOff | undefined, opening: (() => Promise<unknown>) | undefined, openingChat: string | undefined;
 // The user's last click or key in the Teams page, and when they last brought the window back: a chat they picked or a text
 // they started since then stays, Soroka's way back waits in the queue and comes too late for it.
-export let touchedAt = 0, cameAt = 0, wheelAt = 0; // wheelAt: a scroll in the page, for the network's catch-up (catchUp)
+export let touchedAt = 0, wheelAt = 0; // wheelAt: a scroll in the page, for the network's catch-up (pageLoad.ts catchUp)
+let cameAt = 0;
 // the user's last press in the main window's Teams, on screen: a call started there comes out of it (calls.ts pressedButton)
 export let pressAt: { x: number; y: number; at: number } | null = null;
 // One click on the tray icon: the Teams window, as in the Teams app. During a call, while its Teams is away or loading,
@@ -152,7 +153,7 @@ function show(quick: boolean) {
   (quickPage() ?? teamsPage).focus();
   comeBack(); // also when the focus did not come (a card's click may not give it)
 }
-// No reload here: the user waited for Teams to load each time they opened it; a long-lived page is refreshed while hidden (reloadIfNeeded).
+// No reload here: the user waited for Teams to load each time they opened it; a long-lived page is refreshed while hidden (pageLoad.ts reloadIfNeeded).
 // What a card opens, or back to the chat a call took the page from; otherwise the user's chat is still open, as in Teams.
 // In the queue, after a load asked before; a second call is a no-op. Teams loaded and on the quick view's chat: the view goes.
 function comeBack() {

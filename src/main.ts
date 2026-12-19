@@ -160,7 +160,7 @@ app.whenReady().then(async () => {
         actions: [{ label: t('act.renew'), run: () => ai.login('claude') }] });
   });
   if (firstRun) showTeams(); // Teams' own loading screen at once, not ~5 s of nothing till Microsoft's sign-in page shows
-  startNetwork(); // before the load: started offline, it loads at once when the network comes (reloadNow), not 5 min on
+  startNetwork(); // before the load: started offline, it loads at once when the network comes (pageLoad.ts reloadNow), not 5 min on
   watchNetwork();
   await serial(() => connect(true));
   if (firstRun) showSettings('guide'); // after the sign-in: over the Teams page they would hide its sign-in form
