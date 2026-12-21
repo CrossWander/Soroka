@@ -245,15 +245,26 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
     // activity, the post or the newest reply shown under it, 7 days old at most (a message's id is its time in ms). The
     // channel is in the id of the post's replies block (response-surface-<channel>); the replies' count is the only number
     // in the text of its "open the replies" button (response-summary-<post>), wherever Teams' language puts it ("…: 8",
-    // "8 replies…"), the button absent when all are shown. Read at the click: Teams may reuse a post's elements for another.
+    // "8 replies…"), the button absent when all are shown. And on the post of its thread view, its "open the replies" or the
+    // post opened from Activity (seen live 2026-12-21): the first message there, with the post's avatar (the first may be a
+    // reply once Teams scrolls the post out), its id inside it, the channel on the reply box's send button
+    // (data-track-thread-id), all replies shown. Read at the click: Teams may reuse a post's elements for another.
     // A button out of a post (Teams turned it into a deleted one) or with AI off does not stay.
+    const CHANNEL_POST = '[data-tid="channel-pane-message"][data-mid]', PANE = '[data-tid="channel-replies-pane-message"]';
+    const refOf = (post: Element) => (post.matches(PANE)
+      ? { conv: document.querySelector('[data-tid="sendMessageCommands-send"]')?.getAttribute('data-track-thread-id')?.match(/19:[\w.-]+@thread\.(tacv2|skype)/)?.[0] ?? '',
+        mid: post.querySelector('[data-mid]')?.getAttribute('data-mid') ?? '' }
+      : { conv: (post.querySelector('[data-tid="response-surface"]')?.id ?? '').replace(/^response-surface-/, ''), mid: post.getAttribute('data-mid') ?? '' });
     const posts = () => {
       const p = w.__tbUi?.post, key = p ? p.label + '\n' + p.tip : '';
-      for (const e of document.querySelectorAll('[data-tb-post]')) if (!p || !e.closest('[data-tid="channel-pane-message"][data-mid]')) e.remove();
-      for (const post of document.querySelectorAll('[data-tid="channel-pane-message"][data-mid]')) {
-        const row = post.querySelector('[data-tid="channel-message-reaction-summary"]'), li = post.closest('li') ?? post;
-        const last = Math.max(Number(post.getAttribute('data-mid')) || 0, ...[...li.querySelectorAll('[id^="timestamp-"]')].map(e => Number(e.id.slice(10)) || 0));
-        const want = !!p && !!row && !!post.querySelector('[data-tid="response-surface"]') && Date.now() - last < 7 * 86_400_000;
+      const first = document.querySelector('[data-tid="close-l2-view-button"]') && document.querySelector(PANE);
+      const list = [...document.querySelectorAll(CHANNEL_POST), ...(first?.querySelector('[data-tid="post-message-header-avatar"]') ? [first] : [])];
+      for (const e of document.querySelectorAll('[data-tb-post]')) if (!p || !list.some(x => x.contains(e))) e.remove();
+      for (const post of list) {
+        const row = post.querySelector('[data-tid="channel-message-reaction-summary"]'), { conv, mid } = refOf(post);
+        const around = post === first ? post.closest('[data-tid="channel-replies-viewport"]') ?? post : post.closest('li') ?? post;
+        const last = Math.max(Number(mid) || 0, ...[...around.querySelectorAll('[id^="timestamp-"]')].map(e => Number(e.id.slice(10)) || 0));
+        const want = !!p && !!row && !!conv && Date.now() - last < 7 * 86_400_000;
         let b = row?.querySelector(':scope > [data-tb-post]') as HTMLElement | null;
         for (const e of post.querySelectorAll('[data-tb-post]')) if (e !== b || !want || (e as any).__tbKey !== key) { e.remove(); if (e === b) b = null; }
         if (!want || b) continue;
@@ -262,9 +273,9 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
         nb.title = p.tip; nb.setAttribute('aria-label', p.tip); nb.textContent = p.label;
         nb.addEventListener('click', e => {
           e.stopPropagation();
-          const at = (e.currentTarget as Element).closest('[data-tid="channel-pane-message"]'), mid = at?.getAttribute('data-mid') ?? '';
-          const conv = (at?.querySelector('[data-tid="response-surface"]')?.id ?? '').replace(/^response-surface-/, '');
-          const nums = (document.getElementById(`response-summary-${mid}`)?.textContent ?? '').match(/\d+/g) ?? [];
+          const at = (e.currentTarget as Element).closest(`${CHANNEL_POST}, ${PANE}`);
+          if (!at) return;
+          const { conv, mid } = refOf(at), nums = at.matches(PANE) ? [] : (document.getElementById(`response-summary-${mid}`)?.textContent ?? '').match(/\d+/g) ?? [];
           const total = nums.length === 1 ? Number(nums[0]) : 0; // two numbers (a name with digits): unknown, as none
           w[postName]?.(JSON.stringify({ conv, mid, total }));
         });

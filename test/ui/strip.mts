@@ -6,7 +6,7 @@ import path from 'path';
 import { run, lit } from './lib.mts';
 // the built src/teams.ts and src/teamsUi.ts, as far as teamsBar drives them (dist has no types)
 type Teams = { attach(contents: { getURL(): string; executeJavaScript(code: string): Promise<unknown>; debugger: object }): void };
-type TeamsUi = { watchUi(icon: string, ...on: (() => void)[]): Promise<void>; showUi(ui: { chips: object; bar: object; post: null }): Promise<void> };
+type TeamsUi = { watchUi(icon: string, ...on: (() => void)[]): Promise<void>; showUi(ui: { chips: object; bar: object; post: { label: string; tip: string } | null }): Promise<void> };
 const require = createRequire(import.meta.url);
 // Teams' header as far as Soroka's buttons go (src/teamsUi.ts watchUi): its start slot, Teams' «···» in a box of its own
 const HEADER = `<div data-tid="title-bar" style="display: flex; align-items: center; height: 48px; background: #0a0a0a; color: #fff">
@@ -76,6 +76,45 @@ return {
       !!first && first[0] === `${T('call.pill')} · 2:05` && later?.[0] === `${T('call.pill')} · 2:06` && first[1] === T('call.pillTip')
       && first[2] === 'data-tb-call data-tb-group' && order === 'data-tb-call data-tb-net data-tb-group' && JSON.stringify(acts) === '["call"]' && gone,
       JSON.stringify({ first, later, acts, order, gone }));
+  },
+  async posts() { // «↗ Агент» under a channel's post, and in its thread view (its "open the replies", or the post opened from
+    // Activity; 2026-12-21, «открыл пост из действий и пусто»): only on the post, not its replies; a click hands its channel, id
+    // and replies' count to the app; none on a post past 7 days or with AI off
+    const dist = path.join(import.meta.dirname, '..', '..', 'dist'), teams = require(path.join(dist, 'teams.js')) as Teams, ui = require(path.join(dist, 'teamsUi.js')) as TeamsUi;
+    const conv = '19:abc_DEF-1@thread.tacv2', mid = String(Date.now() - 3_600_000), reply = String(Date.now() - 60_000), old = String(Date.now() - 8 * 86_400_000);
+    const row = '<div data-tid="channel-message-reaction-summary"><button>☺</button></div>';
+    const CHANNEL = `<ul><li><div data-tid="channel-pane-message" data-mid="${mid}">${row}<div data-tid="response-surface" id="response-surface-${conv}">
+      <button id="response-summary-${mid}">Відповіді: 3</button></div></div></li></ul>`;
+    const pane = (id: string, head: string) => `<div data-tid="channel-replies-pane-message"><div data-mid="${id}"><span data-tid="${head}"></span><span id="timestamp-${id}"></span>${row}</div></div>`;
+    const THREAD = (post: string, last = reply) => `<button data-tid="close-l2-view-button">←</button><div data-tid="channel-replies-viewport">${pane(post, 'post-message-header-avatar')}
+      ${pane(last, 'reply-message-header')}</div><div><button data-tid="sendMessageCommands-send" data-track-thread-id="${conv}">➤</button></div>`;
+    const page = async (html: string) => {
+      await load();
+      await js(`(() => { document.open(); document.write(${lit(html)}); document.close(); window.tbPost = p => (window.__posts ??= []).push(p); })()`);
+      teams.attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: code => js(code), debugger: { isAttached: () => true, on() {}, sendCommand: async () => ({}) } });
+      await ui.watchUi('', () => {}, () => {}, () => {});
+    };
+    const show = (post: { label: string; tip: string } | null) => ui.showUi({ chips: {}, bar: {}, post });
+    const post = { label: '↗ Агент', tip: 'агенту' };
+    const read = () => js(`[...document.querySelectorAll('[data-tb-post]')].map(b => [b.textContent, b.title, b.parentElement.getAttribute('data-tid'),
+      (p => !!p && p === document.querySelector('[data-tid="channel-replies-pane-message"]'))(b.closest('[data-tid="channel-replies-pane-message"]'))])`);
+    const click = async () => { await js(`document.querySelector('[data-tb-post]')?.click()`); return js('window.__posts ?? []'); };
+    await page(CHANNEL);
+    await show(post);
+    const channel = [await read(), await click()];
+    await page(THREAD(mid));
+    await show(post);
+    const thread = [await read(), await click()];
+    await show(null);
+    const off = await read();
+    await page(THREAD(old, String(Number(old) + 60_000))); // its latest reply as old
+    await show(post);
+    const stale = await read();
+    const shown = (at: boolean) => JSON.stringify([[post.label, post.tip, 'channel-message-reaction-summary', at]]);
+    check('posts: «↗ Агент» under a channel\'s post and on the post of its thread view, not its replies; a click hands the channel, the id and the replies\' count; none with AI off or past 7 days',
+      JSON.stringify(channel[0]) === shown(false) && JSON.stringify(channel[1]) === JSON.stringify([JSON.stringify({ conv, mid, total: 3 })])
+      && JSON.stringify(thread[0]) === shown(true) && JSON.stringify(thread[1]) === JSON.stringify([JSON.stringify({ conv, mid, total: 0 })])
+      && JSON.stringify(off) === '[]' && JSON.stringify(stale) === '[]', JSON.stringify({ channel, thread, off, stale }));
   },
   async head() { // the quick view up with Teams' header taken (src/quickView.ts quickHead): its picture over the width, Soroka's ▤ ⚙
     // where they sit in it in Teams' colours, the call's time before them; covered (Teams' page coming up), the picture stays
