@@ -30,7 +30,7 @@ export const watch = () => Promise.all([
   teams.watchChats(() => { log('unread chats changed'); void tick(); }), // the timer still checks if this fails
   teamsCalls.watchRings(onRing),
   teams.watchToasts(x => { // what Teams shows in this page, to learn from
-    log(`teams toast: ${x.kind} · ${x.title} · ${x.outline}`);
+    log(`teams toast: ${x.kind} · ${x.outline}`); // its title names people: not in the log
     // Teams shows them for the channels (a mention, a post in a followed channel), hidden now: Soroka's card stands for it.
     // In a call too, from the call's page (2026-12-16: a reply in a followed channel then brought no card, then or later)
     if (x.kind === 'normal-notification' && (status === 'ready' || status === 'call')) void fromTeamsToast(x);
