@@ -194,6 +194,8 @@ const S: Record<string, [string, string, string]> = {
   'card.agentTip': ['Розібрати в агенті: переписка, картинки й знайдені ray-id — вашому ШІ-агенту в папці проєкту. Чат стане прочитаним.', 'Look into it in the agent: the chat, its pictures and the ray-ids found go to your AI agent in the project folder. The chat gets read.', 'Разобрать в агенте: переписка, картинки и найденные ray-id — вашему ИИ-агенту в папке проекта. Чат станет прочитанным.'],
   'card.agentFound': ['Знайдено: {what}', 'Found: {what}', 'Найдено: {what}'],
   'card.agentPeriod': ['Інший період', 'Another period', 'Другой период'],
+  'card.agentQuestion': ['Відповідь на питання агента · {project}', 'An answer to the agent’s question · {project}', 'Ответ на вопрос агента · {project}'],
+  'card.agentReply': ['Відповідь на повідомлення агента · {project}', 'An answer to the agent’s message · {project}', 'Ответ на сообщение агента · {project}'],
   'card.agentDone': ['Передано: {name}', 'Handed to {name}', 'Передано: {name}'],
   'post.tip': ['Передати агенту', 'Hand to the agent', 'Передать агенту'],
   'err.teamsLink': ['Не вдалося відкрити посилання Teams', 'Could not open the Teams link', 'Не удалось открыть ссылку Teams'],

@@ -1,6 +1,6 @@
 // An agent's question to a colleague: the notes' hourly limit, the answers found in the chat, the question's state.
 import { expect, test } from 'vitest';
-import { agreed, answersIn, askToast, hideAnswers, mergeAnswers, newReactions, noteAllowed, noteGate, questionView, reactionTitle, readNow, replyCard, watched } from '../src/askAnswers';
+import { AGENT_WATCH_MS, agentReplyTo, agreed, answersIn, askToast, hideAnswers, mergeAnswers, newReactions, noteAllowed, noteGate, questionView, reactionTitle, readNow, replyCard, watched } from '../src/askAnswers';
 import { agentRefused } from '../src/agentAccess';
 import type { Draft } from '../src/shared/drafts';
 
@@ -141,7 +141,24 @@ test('reaction cards: the reactions not carded yet; a day of watching; who with 
   expect(newReactions([r('1', 'Олена', '😮'), r('2', 'Петро'), r('3', 'Іван', '😢'), r('4', 'Іра', '👍'), r('5', 'Ліна', '❤'), r('6', 'Оля', '👍🏽')], ['1']).map(a => a.id)).toEqual(['3']);
   expect([agreed('👍'), agreed('👍🏻'), agreed('❤️'), agreed('❤'), agreed('😆'), agreed('yes')]).toEqual([true, true, true, true, false, false]);
   expect(reactionTitle([r('1', 'Олена Приклад', '😮'), r('3', 'Петро', '😢')])).toBe('Олена Приклад 😮 · Петро 😢');
+  // watched 3 days after the question went (2026-12-21: the answer often comes the next day, the agent long gone)
   const day = 86_400_000;
-  expect([watched({ project: 'p', question: 'q', at: 0 }, 10), watched({ project: 'p', question: 'q', at: 0, sent: 5 }, day), watched({ project: 'p', question: 'q', at: 0, sent: 5 }, day + 6)])
-    .toEqual([false, true, false]);
+  expect([watched({ project: 'p', question: 'q', at: 0 }, 10), watched({ project: 'p', question: 'q', at: 0, sent: 5 }, 2.5 * day),
+    watched({ project: 'p', question: 'q', at: 0, sent: 5 }, 3 * day + 6)]).toEqual([false, true, false]);
+});
+
+// A new message in a chat where an agent's message went (2026-12-21): its card says it answers the agent, and «↗ Агент»
+// starts from that message. The latest agent card sent into the chat at or before the message, 3 days at most.
+test('agentReplyTo: the agent\'s message a new one answers', () => {
+  const day = 86_400_000, now = 10 * day;
+  const asked = { chatId: 'c', status: 'sent' as const, from: 'ai' as const, project: 'p', ask: { project: 'p', question: 'q?', at: now - day - 9, sent: now - day } };
+  const replied = { chatId: 'c', status: 'sent' as const, from: 'ai' as const, project: 'r', sentAt: now - 2 * day };
+  expect(agentReplyTo({ 1: asked }, 'c', now)).toEqual({ project: 'p', at: now - day, question: true });
+  expect(agentReplyTo({ 1: replied }, 'c', now)).toEqual({ project: 'r', at: now - 2 * day, question: false });
+  expect(agentReplyTo({ 1: asked, 2: replied }, 'c', now)?.project).toBe('p'); // the latest
+  expect(agentReplyTo({ 1: replied }, 'c', now - 2 * day + AGENT_WATCH_MS + 1), 'past 3 days').toBeUndefined();
+  expect(agentReplyTo({ 1: asked }, 'c', now - day - 1), 'before the send').toBeUndefined();
+  expect(agentReplyTo({ 1: asked }, 'other', now), 'another chat').toBeUndefined();
+  for (const d of [{ ...asked, status: 'pending' as const }, { ...asked, status: 'rejected' as const }, { ...replied, from: undefined }])
+    expect(agentReplyTo({ 1: d }, 'c', now), JSON.stringify(d)).toBeUndefined();
 });

@@ -7,7 +7,7 @@ import { marksOf } from './handoff';
 import { t } from './i18n';
 import { file, log, errorText, state, saveState, waiting, settings, type Draft, type Msg } from './base';
 import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft, requestDone } from './filters';
-import { askToast, replyCard } from './askAnswers';
+import { agentReplyTo, askToast, replyCard } from './askAnswers';
 import { toast, toastWin, toastDraft, carded, toastQueue, intoCard, ding } from './toast';
 import { trimRam, trimmedAt } from './memory';
 import { aiReady, mode, line, askAi, modelFor } from './aiuse';
@@ -71,8 +71,10 @@ function announce(n: string, why?: string) {
   if (d.ask) return toast({ ...askToast(d), click: () => showDrafts(true) }); // an agent's question: nothing on the toast answers the chat
   const ready = !!d.variants?.length;
   // the card itself opens the chat; replying, Teams' quick reactions and the rest are in the card (web/toast)
+  // an answer to an agent's message says so first, before the card's own state
+  const answers = d.agentReply && t(d.agentReply.question ? 'card.agentQuestion' : 'card.agentReply', { project: d.agentReply.project });
   toast({ title: d.note, message: d.last, tone: 'accent', long, click: i => openInTeams(d.chatId, (state.drafts[n]?.msgs ?? msgs)[i ?? 0] ?? { text: d.last, time: '' }),
-    hint: why ?? (d.error ? t('toast.replyFailed') : ready ? t('toast.replyReady') : undefined),
+    hint: [answers, why ?? (d.error ? t('toast.replyFailed') : ready ? t('toast.replyReady') : undefined)].filter(Boolean).join(' · ') || undefined,
     reply: { n, variants: d.variants ?? [], ai: aiReady(), quick: quickReplies(), msgs, brief: aiReady() && !aiSkipped(d.title),
       agent: !settings.aiOff && !!pickAgent(), marks: marksOf(msgs), noAnswer: mark },
     actions: [{ label: `📝 ${t('act.summary')}`, run: () => showSummary(d.chatId, undefined, undefined, d.title) }] });
@@ -219,7 +221,10 @@ async function scan(openId?: string, given?: teams.Chat[]) {
       fs.appendFileSync(file('events.log'), JSON.stringify({ at: new Date().toISOString(), chat: c.title, type: c.type, last }) + '\n');
     const note = c.type === 'direct' ? c.title : t(c.mention ? 'toast.mention' : fyi ? 'toast.group' : 'toast.keyword', { title: c.title });
     const old = waiting().find(([, d]) => d.chatId === c.id && replyCard(d))?.[0], urgent = c.mention || keywordHit(c);
-    if (!old) { found.push(addDraft({ chatId: c.id, title: c.title, note, last, text: '', context, kind: fyi ? 'fyi' : 'incoming', urgent, opened, msgs: [{ ...msg, me: c.type !== 'direct' && !fyi }] })); continue; }
+    // after an agent's question or reply into this chat (3 days): its card says so, and «↗ Агент» starts there (2026-12-21)
+    const agentReply = agentReplyTo(state.drafts, c.id, c.lastAt ?? Date.now()), answers = agentReply ? { agentReply } : {};
+    if (agentReply) log(`an agent's ${agentReply.question ? 'question' : 'message'} answered in a ${c.type} chat`);
+    if (!old) { found.push(addDraft({ chatId: c.id, title: c.title, note, last, text: '', context, kind: fyi ? 'fyi' : 'incoming', urgent, opened, msgs: [{ ...msg, me: c.type !== 'direct' && !fyi }], ...answers })); continue; }
     // A newer message joins what the card answers, and wakes a snoozed one. A direct chat's card gathers all the user has not
     // read, and so does a group's of every message; a group's starts again from the message that called it, unless its card
     // is still up (then that one keeps its why). Text the user typed for it stays; variants made for it stay in sight until
@@ -230,7 +235,7 @@ async function scan(openId?: string, given?: teams.Chat[]) {
     // the card is an incoming one now, a request's or a nudge's too (an answer that came while the reminder was being written)
     const kind: Draft['kind'] = (up || quietly ? d.kind === 'fyi' : fyi) ? 'fyi' : 'incoming';
     // an AI session's draft not sent yet keeps its text and its red (2026-12-16: the next message wiped the agent's words)
-    Object.assign(d, { last, context, variants: quietly ? undefined : d.variants, text: d.kept || d.from === 'ai' ? d.text : '', kind, msgs, opened: d.opened || opened,
+    Object.assign(d, { ...answers, last, context, variants: quietly ? undefined : d.variants, text: d.kept || d.from === 'ai' ? d.text : '', kind, msgs, opened: d.opened || opened,
       ...(up || quietly ? {} : { note, urgent }), ...(quietly ? {} : { at: Date.now(), remindAt: undefined, reminded: false, triage: d.kept ? d.triage : undefined,
         back: undefined, ready: undefined }) }); // an incoming card now: no reminder's red, no dot (src/badge.ts); one typed in keeps
     // its «No answer needed»: it does not jump up from under the user's hands

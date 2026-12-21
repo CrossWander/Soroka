@@ -194,6 +194,7 @@ async function sendDraft(n: string, text: string, quote = false, allow = false) 
     if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
     else await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));
     d.status = 'sent';
+    if (d.from === 'ai') d.sentAt = Date.now(); // an agent's message: a new one in its chat answers it (askAnswers.ts agentReplyTo)
     if (d.ask) d.ask.sent = Date.now(); // an agent's question: its answers count from now (asks.ts)
     if (allow && d.from === 'ai' && d.direct && d.project && !d.ask && !d.post) {
       state.autoSend = allowAgent(state.autoSend, { chatId: d.chatId, title: d.title, project: d.project }, Date.now());

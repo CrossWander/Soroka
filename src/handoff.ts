@@ -36,6 +36,9 @@ export function findMarks(texts: string[]): Marks {
 export const markNames = (m: Marks): (keyof Marks)[] => KINDS.filter(k => m[k].length);
 export const marksOf = (msgs: { text: string }[]) => markNames(findMarks(msgs.map(m => m.text)));
 
+// A card answering an agent's message (Draft.agentReply): its «↗ Агент» "by question" takes the chat from that message on, 5 s
+// of clock drift before it; another period picked: undefined, that period's own
+export const sinceAgent = (period: string, since?: number) => (period === 'q' && since !== undefined ? { since: since - 5_000 } : undefined);
 // "By question": the talk the newest message belongs to — back from it while the messages follow each other closely.
 // ids are epoch ms (teams.Message).
 export function byQuestion<T extends { id: string }>(msgs: T[], gapMs: number): T[] {

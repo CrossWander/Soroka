@@ -38,6 +38,8 @@ export default {
       tone: 'accent', full: true, actions: [], icon, life: 0, closeLabel: T('toast.close') }) },
     one: { over: at(card([msg('Привіт! Глянеш задачу до обіду?')], { brief: true }, { hint: T('toast.replyReady') })) },
     run: { over: at(card(TWO, { brief: true, agent: true })) },
+    // a message after an agent's question in its chat (watcher.ts announce, 2026-12-21): the hint says so
+    agentAnswer: { over: at(card([msg('Так, деплой у пʼятницю, після 18:00.')], { agent: true }, { hint: T('card.agentQuestion', { project: 'Soroka' }) })) },
     group: { over: at(card(GROUP.slice(2), { agent: true, marks: ['ray'] })) },
     earlier: { over: at(card(GROUP, { brief: true })) },
     all: { over: at(card(GROUP, { brief: true })), act: click('#talk > .link') },

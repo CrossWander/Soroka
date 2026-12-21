@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import * as teams from './teams';
 import * as store from './store';
 import * as claude from './claude';
-import { agentPrompt, byQuestion, cleanHandoffs, findMarks, markNames, renderChat, writeHandoff, type ChatLine, type Talk } from './handoff';
+import { agentPrompt, byQuestion, sinceAgent, cleanHandoffs, findMarks, markNames, renderChat, writeHandoff, type ChatLine, type Talk } from './handoff';
 import * as agents from './agents';
 import { applyAccess, replyBack, tellsAgent } from './agentAccess';
 import { accessFound, runAccess } from './accessRun';
@@ -55,7 +55,8 @@ handle('dir:pick', async () => {
 // questions asked about it here, in chat.md of a folder of its own (handoff.ts); the agent opens in the project folder with a
 // short request to read it. "Not to AI" holds as everywhere the AI reads. Returns the agent's name.
 // A channel's card has no chat to read: its messages go as they are.
-type AgentSource = { chatId: string; title: string; period: string; question?: string; history?: Talk[] } | { title: string; msgs: Msg[] }
+// since: a card answering an agent's message, its send (Draft.agentReply): «by question» starts there (handoff.ts sinceAgent)
+type AgentSource = { chatId: string; title: string; period: string; question?: string; history?: Talk[]; since?: number } | { title: string; msgs: Msg[] }
   | { title: string; post: teamsUi.PostRef }; // a channel post with its replies (its «↗ Агент» in the page)
 // The agent chosen in the settings; none chosen (or it is gone): the first one that only fills the request in — one that sends
 // at once only when the user chose it
@@ -109,7 +110,7 @@ async function handOff(src: AgentSource, { local = false, signal }: { local?: bo
     });
     lines = pictured(msgs, data);
   } else {
-    const { n = 500, gap, ...period } = range(src.period);
+    const { n = 500, gap, ...period }: ReturnType<typeof range> = sinceAgent(src.period, src.since) ?? range(src.period);
     const switched = (e: unknown): never => { throw (e as { switched?: boolean }).switched ? new Error(t('err.chatSwitched')) : e; };
     const veil = t('veil.reading', { title: src.title });
     if (local && store.state() === 'ok') {
@@ -190,7 +191,7 @@ handle('draft:agent', logged('agent', (_e, n: string, period: unknown) => {
   const d = state.drafts[String(n)];
   if (!d) throw new Error(t('err.handled'));
   if (toastDraft === String(n)) keepCard(); // the user waits on its card: it stays
-  return toAgent({ chatId: d.chatId, title: d.title, period: ['q', 'd0', 'd7', 'n50'].includes(String(period)) ? String(period) : 'q' });
+  return toAgent({ chatId: d.chatId, title: d.title, period: ['q', 'd0', 'd7', 'n50'].includes(String(period)) ? String(period) : 'q', since: d.agentReply?.at });
 }));
 // From the summary tab: its chat and period, with the talk there; the last question asked is the agent's question
 handle('summary:agent', logged('summary agent', async (_e, chatId: string, title: string, period: string, ask: unknown) => {

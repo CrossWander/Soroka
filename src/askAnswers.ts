@@ -1,6 +1,6 @@
 // An agent's question to a colleague (MCP ask_colleague) and the colleague's answers: what the API gives the agent, and the
 // rules that find the answers in the chat. Node only: it loads in vitest; asks.ts reads the chat and keeps the card.
-import type { Answer, Asked, Draft } from './shared/drafts';
+import type { AgentReply, Answer, Asked, Draft } from './shared/drafts';
 
 // unsent: the card waits for the user's «Надіслати»; rejected: the user turned it down, or it went after a day untouched;
 // sent: no answer yet; answered: one or more. fresh: younger than FRESH_MS, the agent may keep waiting. inCall: Soroka
@@ -36,9 +36,21 @@ export function answersIn(msgs: Read[], sent: number, hidden: (who: string) => b
     .map(({ at: _, ...a }): Answer => (hidden(a.who) ? { id: a.id, who: a.who, text: '', hidden: true } : a));
 }
 // A reaction brings the user a card of its own (asks.ts watchReactions): it changes nothing in the chat list, so no chat card
-// comes for it. Watched a day after the question went; each reaction carded once; the title says who, with what. 👍 and ❤️
+// comes for it. Watched 3 days after the question went; each reaction carded once; the title says who, with what. 👍 and ❤️
 // are a yes (the user, 2026-12-16): no card, the agent reads them so; any other the user should look at.
-export const watched = (ask: Asked, now: number) => !!ask.sent && now - ask.sent <= 86_400_000;
+export const AGENT_WATCH_MS = 3 * 86_400_000; // an answer often comes the next day, the agent long gone (2026-12-21)
+export const watched = (ask: Asked, now: number) => !!ask.sent && now - ask.sent <= AGENT_WATCH_MS;
+// The agent's message a new one in the chat answers (its card says so; «↗ Агент» starts from it): the latest agent's card
+// sent into this chat at or before the message (at: its time, ms), 3 days at most
+export function agentReplyTo(drafts: Record<string, Pick<Draft, 'chatId' | 'status' | 'from' | 'project' | 'sentAt' | 'ask'>>, chatId: string, at: number): AgentReply | undefined {
+  let best: AgentReply | undefined;
+  for (const d of Object.values(drafts)) {
+    const sent = d.sentAt ?? d.ask?.sent;
+    if (d.chatId !== chatId || d.status !== 'sent' || d.from !== 'ai' || !sent || sent > at || at - sent > AGENT_WATCH_MS || (best && best.at >= sent)) continue;
+    best = { project: d.project ?? '', at: sent, question: !!d.ask };
+  }
+  return best;
+}
 export const agreed = (e: string) => ['👍', '❤'].includes(e.replace(/[\u{1F3FB}-\u{1F3FF}️]/gu, '')); // any skin tone, either heart
 export const newReactions = (found: Answer[], carded: string[]) => found.filter(a => a.reaction && !agreed(a.reaction) && !carded.includes(a.id));
 export const reactionTitle = (list: Answer[]) => list.map(a => `${a.who} ${a.reaction}`).join(' · ');
