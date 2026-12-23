@@ -5,7 +5,8 @@
 // open it; a chat that cannot be read leaves the one shown, and Teams' target with it. Nothing else takes a click.
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { invoke, on } from '../shared/bridge';
-import { locale, t } from '../shared/i18n';
+import { dayLabel, dayOf, hm } from '../shared/day';
+import { t } from '../shared/i18n';
 import type { QuickChat, QuickLook, QuickMsg } from '../../src/shared/quick';
 
 const props = defineProps<{ chats: QuickChat[]; first: string; look?: QuickLook; band: number }>();
@@ -42,15 +43,6 @@ const PALETTE = [['#e9ddd7', '#4d291c'], ['#fdefca', '#7c5e13'], ['#cfdae0', '#1
   ['#d6efe6', '#0b5a3c'], ['#fbe0d2', '#7a3a1b'], ['#dce4f5', '#24396b']] as const;
 const initials = (s: string) => { const [a = '', b] = s.match(/\p{L}+/gu) ?? []; return (b ? a.charAt(0) + b.charAt(0) : a.slice(0, 2)).toUpperCase(); };
 const colour = (s: string) => { const [background, color] = PALETTE[Math.abs([...s].reduce((h, c) => (h * 31 + c.codePointAt(0)!) | 0, 0)) % PALETTE.length]!; return { background, color }; };
-const two = (n: number) => String(n).padStart(2, '0');
-const hm = (at: number) => { const d = new Date(at); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
-const dayOf = (at: number) => new Date(at).toDateString();
-const dayLabel = (at: number) => {
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  return dayOf(at) === dayOf(Date.now()) ? t('quick.today') : dayOf(at) === yesterday.toDateString() ? t('quick.yesterday')
-    : new Date(at).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
-};
 // as Teams groups them: one author's messages within 5 minutes on a day under one name and time, 2 px apart
 const newDay = (i: number) => i === 0 || dayOf(msgs.value[i]!.at) !== dayOf(msgs.value[i - 1]!.at);
 const starts = (i: number) => {

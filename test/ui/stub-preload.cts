@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('bridge', {
       case 'frame:get': return fixture.frame;
       case 'drafts:get': return fixture.drafts;
       case 'drafts:badge': return fixture.badge;
+      case 'notices:get': return fixture.notices ?? [];
       case 'jira:issue': return fixture.jiraIssue;
       case 'chats:list': return fixture.chats;
       case 'summary:last': return fixture.summaryLast?.[args[0]];

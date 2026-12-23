@@ -59,6 +59,7 @@ const S: Record<string, [string, string, string]> = {
   'strip.improveEmpty': ['Спершу напишіть текст', 'Type your text first', 'Сначала напишите текст'],
   'strip.summaryTip': ['Підсумок відкритого чату · Ctrl+Shift+S', 'Summary of the open chat · Ctrl+Shift+S', 'Выжимка открытого чата · Ctrl+Shift+S'],
   'strip.draftsTip': ['Відповіді, що чекають на надсилання', 'Replies waiting to be sent', 'Ответы, которые ждут отправки'],
+  'strip.bellTip': ['Сповіщення за 7 днів', 'Notifications of the last 7 days', 'Уведомления за 7 дней'],
   'strip.settingsTip': ['Налаштування', 'Settings', 'Настройки'],
   'teams.pickTitle': ['Сорока на варті', 'Soroka is on watch', 'Сорока на страже'],
   'teams.pickLine': ['Нові повідомлення прийдуть карткою — або виберіть чат ліворуч', 'New messages come as cards, or pick a chat on the left', 'Новые сообщения придут карточкой — или выберите чат слева'],
@@ -334,6 +335,12 @@ const S: Record<string, [string, string, string]> = {
   // answers window
   'drafts.title': ['Сорока — відповіді', 'Soroka — replies', 'Сорока — ответы'],
   'drafts.head': ['Відповіді', 'Replies', 'Ответы'],
+  'notices.head': ['Сповіщення', 'Notifications', 'Уведомления'],
+  'notices.hint': ['Усе, що Сорока показувала картками. Клік відкриває лист, чат або зустріч.', 'Everything Soroka showed as cards. A click opens the letter, the chat or the meeting.', 'Всё, что Сорока показывала карточками. Клик открывает письмо, чат или встречу.'],
+  'notices.days': ['За 7 днів', 'The last 7 days', 'За 7 дней'],
+  'notices.clear': ['Очистити', 'Clear', 'Очистить'],
+  'notices.empty': ['За 7 днів нічого не приходило.', 'Nothing came in the last 7 days.', 'За 7 дней ничего не приходило.'],
+  'notices.new': ['Нове', 'New', 'Новое'], // read aloud before a line not seen yet
   'drafts.hide': ['Сховати панель', 'Hide the panel', 'Скрыть панель'],
   'drafts.empty': ['Відповідей, що чекають, немає', 'No replies are waiting', 'Ответов, которые ждут, нет'],
   'drafts.hint': ['Без «Надіслати» нічого не йде. Enter — надіслати, Shift+Enter — новий рядок.', 'Nothing goes out without “Send”. Enter sends, Shift+Enter starts a new line.', 'Без «Отправить» ничего не уходит. Enter — отправить, Shift+Enter — новая строка.'],
