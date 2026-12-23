@@ -11,11 +11,17 @@ import { lettersRequest, parseLetters, type Letter } from './ews';
 import { ask, mailSite } from './mail';
 import { keep } from './notices';
 
-// after: the time from which a letter is new; 0: from the next look on (the first one, or switched off since). listed: the
-// newest letter in the bell's list: a letter held back from its card is listed as it comes, once
-const KEPT = 'mail-letters.json';
-let { after, listed } = readJson(KEPT, { after: 0, listed: 0 });
-const from = (at: number) => writeJson(KEPT, { after: after = at, listed });
+// after: the time from which letters are looked at; 0: from the next look on (the first one, or switched off since). An hour
+// behind the newest one told of: a letter held up on its way reaches the Inbox after a later one. told, lines: which of them
+// a card told of, and which are in the bell's list (one held back from its card is listed as it comes): a letter's id, its time
+const KEPT = 'mail-letters.json', LATE = 3_600_000;
+type Ids = Record<string, number>;
+let { after, told, lines } = readJson(KEPT, { after: 0, told: {} as Ids, lines: {} as Ids });
+function from(at: number) {
+  after = at;
+  const since = (ids: Ids) => Object.fromEntries(Object.entries(ids).filter(([, t]) => t > after - 1000)); // the server's times are whole seconds
+  writeJson(KEPT, { after, told: told = since(told), lines: lines = since(lines) });
+}
 
 let lost = false; // the letters could not be read the last time: said in the log once, till they are
 
@@ -29,16 +35,15 @@ async function look() {
   const r = await ask(lettersRequest(new Date(after)));
   const list = r?.status === 200 ? parseLetters(r.text) : null;
   if (lost !== !list) log((lost = !list) ? `mail: letters not read${r ? ` (${r.status})` : ''}` : 'mail: letters read again');
-  if (!list?.length) return;
-  const lines = list.filter(l => l.toMe && l.at > listed);
-  for (const l of lines) keep({ key: `letter:${l.id}`, kind: 'letter', title: l.from || t('mail.letter'), text: l.subject, at: l.at, open: { letter: letterUrl(l.link, site.url) } });
-  if (lines.length) { listed = Math.max(...lines.map(l => l.at)); from(after); }
-  if (quiet() || screenBusy()) return lines.length ? log(`mail: ${lines.length} new letters in the list, the card held`) : undefined; // what is still unread after it comes as one
-  // a second on: the server's times are whole seconds, and the newest one would come again. ponytail: another letter of that
-  // same second that arrives after this look is not told of; keep the ids told if that ever matters
-  from(Math.max(...list.map(l => l.at)) + 1000);
-  const mine = list.filter(l => l.toMe);
-  log(`mail: ${list.length} new letters, ${mine.length} to the user, ${list.filter(l => l.link).length} with a link`);
+  const fresh = list?.filter(l => !told[l.id]) ?? [];
+  if (!fresh.length) return;
+  const mine = fresh.filter(l => l.toMe), unlisted = mine.filter(l => !lines[l.id]);
+  for (const l of unlisted) keep({ key: `letter:${l.id}`, kind: 'letter', title: l.from || t('mail.letter'), text: l.subject, at: l.at, open: { letter: letterUrl(l.link, site.url) } });
+  if (unlisted.length) { for (const l of unlisted) lines[l.id] = l.at; from(after); }
+  if (quiet() || screenBusy()) return unlisted.length ? log(`mail: ${unlisted.length} new letters in the list, the card held`) : undefined; // what is still unread after it comes as one
+  for (const l of fresh) told[l.id] = l.at;
+  from(Math.max(after, ...fresh.map(l => l.at - LATE)));
+  log(`mail: ${fresh.length} new letters, ${mine.length} to the user, ${fresh.filter(l => l.link).length} with a link`);
   if (mine.length) show(mine, site.url);
 }
 

@@ -23,8 +23,8 @@ stream of cards about mailing lists, or cards that stay in the way.
 1. **Which letters.** Unread, in the Inbox, with the user named in «Кому» personally: Exchange's own mark on a letter
    (`PidTagMessageToMe`). A copy («Копія») or a letter to a group address has none. A meeting invitation counts as a
    letter; a cancelled meeting's notice and others' answers to an invitation do not.
-2. **Reading.** Every minute, one small EWS request (`FindItem` on the Inbox: received after the newest one told of, 100 at
-   most), with the login of the calendar. It never marks anything read. Asked for: the id, the sender's name, the subject,
+2. **Reading.** Every minute, one small EWS request (`FindItem` on the Inbox: received since an hour before the newest one told of,
+   as one held up on its way comes after a later one; 100 at most), with the login of the calendar. It never marks anything read. Asked for: the id, the sender's name, the subject,
    the first 255 characters (`item:Preview`), the time received, the mail site's own link to it.
 3. **One new letter:** an ordinary card, 4 s, longer while the mouse is on it: «✉ sender», the subject, about two lines of
    the text. A click opens the letter on the mail site, in the browser. No buttons.
@@ -36,7 +36,7 @@ stream of cards about mailing lists, or cards that stay in the way.
    meanwhile elsewhere does not come.
 6. **Settings, «Пошта»:** one switch, «Сповіщати про нові листи», on; «Лише листи, де ви в «Кому»» under it.
 7. **The link** opens only if it is https on the mail's own host; else the mail site itself opens.
-8. **On disk** only the time of the newest letter told of; no sender, subject or text. In the log only counts («mail: 2 new
+8. **On disk** only the ids and times of the letters told of in that hour; no sender, subject or text. In the log only counts («mail: 2 new
    letters»). Nothing of a letter goes to the AI.
 
 ## Approaches

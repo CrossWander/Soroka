@@ -2,7 +2,7 @@
 // would see it. The mail's answers are made up here as src/ews.ts reads them; the requests themselves: test/ews.test.ts.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-type L = { id: string; from?: string; subject?: string; text?: string; at: number; link?: string; toMe?: boolean };
+type L = { id: string; from?: string; subject?: string; text?: string; at: number; came?: number; link?: string; toMe?: boolean }; // came: its time to the millisecond, `at` as the server says it
 const h = vi.hoisted(() => ({ box: [] as any[], asked: [] as number[], away: false, status: 200, site: null as { url: string; savedAt: number } | null, kept: null as any, logs: [] as string[], toasts: [] as any[], list: [] as any[],
   dings: [] as boolean[], opened: [] as string[], quiet: false, busy: false, idle: 'active', settings: { mailLetters: true } }));
 vi.mock('electron', () => ({ powerMonitor: { getSystemIdleState: (s: number) => (s === 300 ? h.idle : 'active') }, shell: { openExternal: async (u: string) => { h.opened.push(u); } } }));
@@ -16,7 +16,7 @@ vi.mock('../src/notices', () => ({ keep: (n: unknown) => { h.list.push(n); } }))
 vi.mock('../src/ews', () => ({ lettersRequest: (after: Date) => String(after.getTime()), parseLetters: (x: string) => JSON.parse(x) }));
 vi.mock('../src/mail', () => ({ mailSite: () => h.site, ask: async (body: string) => {
   h.asked.push(Number(body));
-  return h.away ? null : { status: h.status, text: JSON.stringify(h.box.filter(l => l.at > Number(body)).sort((a, b) => b.at - a.at)) };
+  return h.away ? null : { status: h.status, text: JSON.stringify(h.box.filter(l => (l.came ?? l.at) > Number(body)).sort((a, b) => b.at - a.at)) };
 } }));
 
 const MIN = 60_000, START = new Date(2026, 11, 23, 10, 0).getTime(), SITE = 'https://mail.example.test/owa/';
@@ -80,7 +80,7 @@ test('a letter not to the user themselves: no card, and looked at once', async (
   await start();
   comes({ id: 'cc', at: START + 5_000, toMe: false });
   await wait(2 * MIN);
-  expect([h.toasts, h.asked]).toEqual([[], [START, START, START + 6_000]]);
+  expect([h.toasts, h.asked]).toEqual([[], [START, START, START]]);
   expect(h.logs).toEqual(['mail: 1 new letters, 0 to the user, 1 with a link']);
 });
 test('quiet hours, a full screen: no card, the list has each at once; the user away: nothing asked; then all still unread in one card', async () => {
@@ -127,6 +127,41 @@ test('the click: the letter on the mail\'s own address, whatever host the link n
   expect(h.opened).toEqual(['https://mail.example.test/owa/?ItemID=X%2B1', 'https://mail.example.test/owa/?ae=Item&a=Open&id=2',
     'https://mail.example.test/owa', 'https://mail.example.test/owa', 'https://mail.example.test/owa', 'https://mail.example.test/owa']);
 });
+// Held up on its way, or moved in from the junk: it was never told of
+test('a letter that reaches the Inbox after a later one: told of too, once; not when it is over an hour behind', async () => {
+  await start();
+  comes({ id: 'A', at: START + 50_000 });
+  await wait(MIN);
+  comes({ id: 'late', at: START + 20_000, subject: 'Запізнілий' });
+  comes({ id: 'same', at: START + 50_000, subject: 'Тієї ж секунди' });
+  await wait(MIN);
+  expect(h.toasts.map(o => o.title)).toEqual(['✉ Олена Приклад', '✉ mail.letters 2']);
+  expect(h.list.map(x => x.key)).toEqual(['letter:A', 'letter:same', 'letter:late']);
+  const all = h.box;
+  h.box = []; // read, then marked unread again
+  await wait(MIN);
+  h.box = all;
+  await wait(MIN);
+  await start(); // nor after a restart
+  expect([h.toasts.length, h.list.length]).toEqual([2, 3]);
+  comes({ id: 'B', at: START + 120 * MIN });
+  await wait(MIN);
+  comes({ id: 'old', at: START + 59 * MIN });
+  comes({ id: 'late2', at: START + 61 * MIN });
+  await wait(2 * MIN);
+  expect(h.list.slice(3).map(x => x.key)).toEqual(['letter:B', 'letter:late2']);
+  const last = { B: START + 120 * MIN, late2: START + 61 * MIN };
+  expect([h.toasts.length, h.kept]).toEqual([4, { after: START + 60 * MIN, told: last, lines: last }]);
+});
+// The server's times are whole seconds, its letters come between them: the hour's edge falls inside a letter's own second
+test('a letter in the very second of the hour\'s edge is not told of again', async () => {
+  await start();
+  comes({ id: 'A', at: START + MIN, came: START + MIN + 400 });
+  await wait(2 * MIN);
+  comes({ id: 'B', at: START + 61 * MIN });
+  await wait(3 * MIN);
+  expect([h.asked.at(-1), h.list.map(x => x.key), h.toasts.length]).toEqual([START + MIN, ['letter:A', 'letter:B'], 2]);
+});
 test('another login saved: nothing older than that; no login: nothing asked', async () => {
   await start();
   comes({ id: 'theirs', at: START + 90_000 });
@@ -160,10 +195,10 @@ test('letters that cannot be read: said in the log once, and once when they are 
   await wait(2 * MIN);
   expect(h.logs).toEqual(['mail: letters not read', 'mail: letters read again', 'mail: letters not read (500)']);
 });
-test('kept on disk: the times alone; in the log: counts', async () => {
+test('kept on disk: ids and times alone; in the log: counts', async () => {
   await start();
   comes({ id: 'A', at: START + 1_000 }); comes({ id: 'B', at: START + 2_000, toMe: false, link: '' });
   await wait(MIN);
-  expect(h.kept).toEqual({ after: START + 3_000, listed: START + 1_000 });
+  expect(h.kept).toEqual({ after: START, told: { A: START + 1_000, B: START + 2_000 }, lines: { A: START + 1_000 } });
   expect(h.logs).toEqual(['mail: 2 new letters, 1 to the user, 1 with a link']);
 });
