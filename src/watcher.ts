@@ -8,7 +8,6 @@ import { t } from './i18n';
 import { file, log, errorText, state, saveState, waiting, settings, type Draft, type Msg } from './base';
 import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft, requestDone } from './filters';
 import { agentReplyTo, askToast, replyCard } from './askAnswers';
-import { keep } from './notices';
 import { toast, toastWin, toastDraft, carded, toastQueue, intoCard, ding } from './toast';
 import { trimRam, trimmedAt } from './memory';
 import { aiReady, mode, line, askAi, modelFor } from './aiuse';
@@ -172,9 +171,8 @@ let mentioned = new Set<string>(); // the groups unread with an @mention at the 
 // openId: the chat open in the window, whose new messages Teams reads at once while the window is up behind other programs.
 // given: the chats read already from the local data alone (callTick: during a call, with no chats page to read on screen)
 let relook: NodeJS.Timeout | undefined; // the next look, soon after one where the local data and the drawn list disagreed
-type Found = { n: string; at?: number }; // a draft with something new, and when that came (Teams' local data alone knows)
 async function scan(openId?: string, given?: teams.Chat[]) {
-  const found: Found[] = [];
+  const found: string[] = [];
   // the two update a moment apart, either first: that look reads the drawn list, and the next comes in 2 s, not in 30
   const chats = given ?? await store.readChats(() => { relook ??= setTimeout(() => { relook = undefined; void tick(); }, 2000); });
   const local = chats.some(c => c.lastId); // from Teams' local data
@@ -226,8 +224,7 @@ async function scan(openId?: string, given?: teams.Chat[]) {
     // after an agent's question or reply into this chat (3 days): its card says so, and «↗ Агент» starts there (2026-12-21)
     const agentReply = agentReplyTo(state.drafts, c.id, c.lastAt ?? Date.now()), answers = agentReply ? { agentReply } : {};
     if (agentReply) log(`an agent's ${agentReply.question ? 'question' : 'message'} answered in a ${c.type} chat`);
-    const at = c.lastAt || undefined;
-    if (!old) { found.push({ at, n: addDraft({ chatId: c.id, title: c.title, note, last, text: '', context, kind: fyi ? 'fyi' : 'incoming', urgent, opened, msgs: [{ ...msg, me: c.type !== 'direct' && !fyi }], ...answers }) }); continue; }
+    if (!old) { found.push(addDraft({ chatId: c.id, title: c.title, note, last, text: '', context, kind: fyi ? 'fyi' : 'incoming', urgent, opened, msgs: [{ ...msg, me: c.type !== 'direct' && !fyi }], ...answers })); continue; }
     // A newer message joins what the card answers, and wakes a snoozed one. A direct chat's card gathers all the user has not
     // read, and so does a group's of every message; a group's starts again from the message that called it, unless its card
     // is still up (then that one keeps its why). Text the user typed for it stays; variants made for it stay in sight until
@@ -243,7 +240,7 @@ async function scan(openId?: string, given?: teams.Chat[]) {
         back: undefined, ready: undefined }) }); // an incoming card now: no reminder's red, no dot (src/badge.ts); one typed in keeps
     // its «No answer needed»: it does not jump up from under the user's hands
     draftsChanged();
-    if (!quietly) found.push({ at, n: old });
+    if (!quietly) found.push(old);
   }
   return found;
 }
@@ -276,11 +273,10 @@ export async function tick() {
 }
 // each message on its own, nothing waits for the AI: drafts mode's variants and "AI marks" its mark follow the card; in quiet
 // hours, or over a full-screen app (by the setting), the card waits for them to end (remind)
-function announceFound(found: Found[]) {
-  for (const { n, at } of found) {
+function announceFound(found: string[]) {
+  for (const n of found) {
     const d = state.drafts[n], auto = mode() === 'drafts' && !skipDraft(d) && !carded(n) && d.kind !== 'fyi'; // a card up already: its ✨ makes them on demand
     const again = !auto && !!d.variants?.length; // variants made before this message joined the card (scan): made again with it
-    keep({ key: `chat:${d.chatId}`, kind: 'message', title: d.note, text: d.last, at, open: { chat: d.chatId, text: d.last } }); // in the quiet hours too: they hold the card, not the list
     const sort = sortable(n); // before its card: one up already takes the message, unsorted
     if (quiet() || screenBusy(d.urgent)) { d.hushed = true; saveState(); }
     else { ding(d.kind !== 'fyi'); announce(n, auto || again ? t('toast.replyBusy') : undefined); } // fyi: a group's every message
@@ -335,7 +331,6 @@ async function checkActivity(dataOnly = false) {
     if (chatTitles.has(a.where)) continue; // a mention in a chat: its own card came from the chat list already
     if (readsChannel(a.thread)) { log('activity: in the channel in sight, no card'); continue; }
     log(`activity: ${a.kind} in ${a.where}`);
-    keep({ key: `chan:${a.thread || a.where}`, kind: 'message', title: a.where, text: [a.title, a.text].filter(Boolean).join(': '), at: a.at || undefined, open: { activity: a.id } }); // two channels may share a name
     ding(a.kind === 'iconsMention'); // the user mentioned; everyone or a group of theirs: not important
     // One card per channel: a mention while its card is up or waits its turn goes into it; the card opens the latest one
     const key = `chan:${a.where}`, msg: Msg = { who: a.title, text: a.text, time: hhmm(), me: ANNOUNCED.includes(a.kind) };
@@ -410,7 +405,6 @@ function toastCard(x: teams.TeamsToast, came: number) {
   log('activity: from Teams\' toast');
   ding(false); // a channel's: whose, its text does not say for sure
   const title = x.lines[0] ?? x.title, message = x.lines.slice(1).join('\n');
-  keep({ key: `chan:${channel || title}`, kind: 'message', title, text: x.lines.slice(1).join(': '), at: came, open: 'teams' });
   toast({ title, message, tone: 'accent', long: true, channel, click: showTeams,
     actions: [{ label: t('act.openTeams'), run: showTeams }, ...agentAction(title, { msgs: [{ text: message, time: hhmm(came) }], post: postOf(x.id) })] });
 }

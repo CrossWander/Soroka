@@ -20,7 +20,7 @@ const STAGE = (share: boolean) => `<div data-tid="stage-layout"><div data-tid="S
 const HEADER = `<div data-tid="title-bar" style="display: flex; align-items: center; height: 48px; background: #0a0a0a; color: #fff">
   <div data-tid="titlebar-start-slot"></div><span style="flex: 1"></span><div><button id="more-options-header">···</button></div></div>`;
 
-const STATE = { badge: { red: 0, dot: false }, bell: { dot: false, open: false }, busy: '', note: '', active: true, panel: false, settings: false, covered: false };
+const STATE = { badge: { red: 0, dot: false }, mail: { dot: false, open: false }, busy: '', note: '', active: true, panel: false, settings: false, covered: false };
 const of = (over: object) => ({ ...STATE, ...over });
 
 run('dist/ui/strip/index.html', `!!document.querySelector('#drafts[aria-pressed]')`, ({ T, sleep, js, load, click, called, emit, check }) => {
@@ -65,7 +65,7 @@ return {
     await js(`(() => { document.open(); document.write(${lit(HEADER)}); document.close(); window.tbAct = a => (window.__acts ??= []).push(a); })()`);
     teams.attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: code => js(code), debugger: { isAttached: () => true, on() {}, sendCommand: async () => ({}) } });
     await ui.watchUi('', () => {}, () => {}, () => {});
-    const bar = { badge: { red: 0, dot: false }, bell: { dot: false, open: false }, busy: '', net: null, panel: false, settings: false, controls: 138, window: 1000, tips: { drafts: 'd', bell: 'b', settings: 's' } };
+    const bar = { badge: { red: 0, dot: false }, mail: { dot: false, open: false }, busy: '', net: null, panel: false, settings: false, controls: 138, window: 1000, tips: { drafts: 'd', mail: 'm', settings: 's' } };
     const show = (over: object) => ui.showUi({ chips: {}, bar: { ...bar, ...over }, post: null });
     const read = () => js(`(c => c && [c.textContent.replace(/\\+/g, ' ').trim(), c.title,
       [...c.parentElement.children].map(e => [...e.attributes].map(a => a.name).find(n => n.startsWith('data-tb')) ?? '').filter(Boolean).join(' ')])(document.querySelector('[data-tb-call]'))`);
@@ -80,20 +80,22 @@ return {
     const order = (await read())?.[2];
     await show({ call: null });
     const gone = await js(`!document.querySelector('[data-tb-call]')`);
-    // the bell between ▤ and ⚙ (2026-12-23): drawn, its tip, the dot, pressed while the list is up; a click tells 'bell'
+    // ✉ between ▤ and ⚙ (2026-12-23): drawn, its tip, the dot, pressed while the list is up; a click tells 'mail'; no mail connected: none
     const buttons = () => js(`[...document.querySelectorAll('[data-tb-group] button')].map(b => [b.dataset.tbAct, b.title, b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), !!b.querySelector('.tb-dot'), b.querySelectorAll('svg path').length])`); // its size comes with Teams' page styles (UI_CSS), not here
-    await js(`document.querySelector('[data-tb-act="bell"]')?.click(); 0`);
+    await js(`document.querySelector('[data-tb-act="mail"]')?.click(); 0`);
     const quiet = [await buttons(), await js('window.__acts')];
-    // the settings open: a press in the header closes them, but on ▤ 🔔 ⚙, whose actions see to them (titleBar.ts panelButton)
+    // the settings open: a press in the header closes them, but on ▤ ✉ ⚙, whose actions see to them (titleBar.ts panelButton)
     await show({ settings: true });
-    await js(`window.__acts = []; for (const e of [...document.querySelectorAll('[data-tb-act="drafts"], [data-tb-act="bell"], [data-tb-act="settings"]'), document.querySelector('[data-tb-bar]')]) e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); 0`);
+    await js(`window.__acts = []; for (const e of [...document.querySelectorAll('[data-tb-act="drafts"], [data-tb-act="mail"], [data-tb-act="settings"]'), document.querySelector('[data-tb-bar]')]) e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); 0`);
     const pressedAway = await js('window.__acts');
-    check('teamsBar: with the settings open a press in the header but on ▤ 🔔 ⚙ closes them', JSON.stringify(pressedAway) === '["closeSettings"]', JSON.stringify(pressedAway));
-    await show({ bell: { dot: true, open: true } });
+    check('teamsBar: with the settings open a press in the header but on ▤ ✉ ⚙ closes them', JSON.stringify(pressedAway) === '["closeSettings"]', JSON.stringify(pressedAway));
+    await show({ mail: { dot: true, open: true } });
     const up = (await buttons())[1];
-    check('teamsBar: 🔔 between ▤ and ⚙ with its tip and a dot, pressed while its list is up; a click tells \'bell\'',
-      JSON.stringify(quiet[0].map((b: unknown[]) => b.slice(0, 5))) === JSON.stringify([['drafts', 'd', 'd', 'false', false], ['bell', 'b', 'b', 'false', false], ['settings', 's', 's', 'false', false]])
-      && quiet[0][1][5] === 2 && JSON.stringify(quiet[1]) === '["call","bell"]' && up?.[3] === 'true' && up[4], JSON.stringify({ quiet, up }));
+    await show({ mail: null });
+    const none = (await buttons()).map((b: unknown[]) => b[0]);
+    check('teamsBar: ✉ between ▤ and ⚙ with its tip and a dot, pressed while its list is up; a click tells \'mail\'; no mail: no ✉',
+      JSON.stringify(quiet[0].map((b: unknown[]) => b.slice(0, 5))) === JSON.stringify([['drafts', 'd', 'd', 'false', false], ['mail', 'm', 'm', 'false', false], ['settings', 's', 's', 'false', false]])
+      && quiet[0][1][5] === 2 && JSON.stringify(quiet[1]) === '["call","mail"]' && up?.[3] === 'true' && up[4] && none.join() === 'drafts,settings', JSON.stringify({ quiet, up, none }));
     check('teamsBar: the pill in Teams\' header before «no network» and ▤ ⚙, the time ticking, its tip; a click tells \'call\'; gone after the call',
       !!first && first[0] === `${T('call.pill')} · 2:05` && later?.[0] === `${T('call.pill')} · 2:06` && first[1] === T('call.pillTip')
       && first[2] === 'data-tb-call data-tb-group' && order === 'data-tb-call data-tb-net data-tb-group' && JSON.stringify(acts) === '["call"]' && gone,
@@ -171,23 +173,25 @@ return {
       got.pic === 800 && got.h === 48 && !got.name && got.right >= 664 && got.right <= 672 && got.call === `${T('call.pill')} · 2:05`
       && got.bg === 'rgb(43, 43, 64)' && got.fg === 'rgb(127, 133, 245)' && covered[0] && !covered[1], JSON.stringify({ got, covered }));
   },
-  async bell() { // between ▤ and ⚙, the same size as they; the dot, pressed while the list is up; a click
+  async mail() { // ✉ between ▤ and ⚙, the same size as they; the dot, pressed while the list is up; a click; no mail connected: none
     await state({});
     const read = () => js(`(b => [!!b.querySelector('.badge.dot'), b.getAttribute('aria-pressed'), [...b.parentElement.children].map(e => e.id).join(' '), Math.round(b.getBoundingClientRect().width),
-      Math.round(b.querySelector('svg').getBoundingClientRect().width)])(document.getElementById('bell'))`);
+      Math.round(b.querySelector('svg').getBoundingClientRect().width)])(document.getElementById('mail'))`);
     const plain = await read();
-    await js(`document.getElementById('bell').click(); 0`);
+    await js(`document.getElementById('mail').click(); 0`);
     const acts = (await called('strip:act')).map(a => a[0]);
-    await state({ bell: { dot: true, open: true } });
+    await state({ mail: { dot: true, open: true } });
     const up = await read();
-    check('bell: between ▤ and ⚙, a dot when something came, pressed while its list is up; a click tells the app',
-      JSON.stringify(plain) === JSON.stringify([false, 'false', 'drafts bell settings', 32, 17]) && acts.includes('bell') && up[0] && up[1] === 'true', JSON.stringify({ plain, acts, up }));
+    await state({ mail: null });
+    const none = await js(`[...document.querySelector('.group').children].map(e => e.id).join(' ')`);
+    check('mail: ✉ between ▤ and ⚙, a dot when something came, pressed while its list is up; a click tells the app; no mail: no ✉',
+      JSON.stringify(plain) === JSON.stringify([false, 'false', 'drafts mail settings', 32, 17]) && acts.includes('mail') && up[0] && up[1] === 'true' && none === 'drafts settings', JSON.stringify({ plain, acts, up, none }));
   },
   async names() {
     await state({});
-    const got = await js(`['name', 'drafts', 'bell', 'settings'].map(id => { const e = document.getElementById(id); return [e.textContent.trim(), e.title, e.getAttribute('aria-label')]; })`);
+    const got = await js(`['name', 'drafts', 'mail', 'settings'].map(id => { const e = document.getElementById(id); return [e.textContent.trim(), e.title, e.getAttribute('aria-label')]; })`);
     check('names: the name, and the three buttons with their tips as labels', JSON.stringify(got) === JSON.stringify([[T('strip.menu'), '', null],
-      ['▤', T('strip.draftsTip'), T('strip.draftsTip')], ['', T('strip.bellTip'), T('strip.bellTip')], ['⚙', T('strip.settingsTip'), T('strip.settingsTip')]]), JSON.stringify(got));
+      ['▤', T('strip.draftsTip'), T('strip.draftsTip')], ['', T('strip.mailTip'), T('strip.mailTip')], ['⚙', T('strip.settingsTip'), T('strip.settingsTip')]]), JSON.stringify(got));
   },
   async layout() { // the bar as Windows' own: 32 px over the whole width; it moves the window, its buttons do not
     await state({});

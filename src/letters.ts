@@ -1,6 +1,6 @@
 // New letters of the work mail: once a minute, one short card for the unread ones in the Inbox with the user in «To» (the user,
 // 2026-12-23: «только не долго светились», «только где я в «Кому»»). Its click opens the letter on the mail's site. Read by
-// nobody but the user: nothing marks a letter, logs its words or gives them to the AI. Kept for the bell's list (notices.ts,
+// nobody but the user: nothing marks a letter, logs its words or gives them to the AI. Kept for the list (notices.ts,
 // encrypted, a week): who, the subject and the link, never the text.
 import { powerMonitor, shell } from 'electron';
 import { log, errorText, readJson, writeJson, settings } from './base';
@@ -13,7 +13,7 @@ import { keep } from './notices';
 
 // after: the time from which letters are looked at; 0: from the next look on (the first one, or switched off since). An hour
 // behind the newest one told of: a letter held up on its way reaches the Inbox after a later one. told, lines: which of them
-// a card told of, and which are in the bell's list (one held back from its card is listed as it comes): a letter's id, its time
+// a card told of, and which are in the list (one held back from its card is listed as it comes): a letter's id, its time
 const KEPT = 'mail-letters.json', LATE = 3_600_000;
 type Ids = Record<string, number>;
 let { after, told, lines } = readJson(KEPT, { after: 0, told: {} as Ids, lines: {} as Ids });

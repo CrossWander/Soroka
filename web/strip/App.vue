@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The strip over Teams: the window's title bar while Teams' own header is not there. The app's name, what it is doing (or
 // the note about Teams; no network in a pill of its own), ▤ with its mark (src/badge.ts: red with the count of cards waiting on the user's click, a dot for
-// a result they asked for), 🔔 with a dot when something came (src/notices.ts) and ⚙. What it shows comes from the app (state.ts); its texts are text only.
+// a result they asked for), ✉ with a dot when a letter or a meeting came (src/notices.ts; none with no mail connected) and ⚙. What it shows comes from the app (state.ts); its texts are text only.
 import { computed, ref, watch } from 'vue';
 import { invoke } from '../shared/bridge';
 import { t } from '../shared/i18n';
@@ -64,7 +64,7 @@ if (wco) { wco.addEventListener('geometrychange', measure); addEventListener('re
     </button>
     <span class="group">
     <button id="drafts" class="icon" :title="t('strip.draftsTip')" :aria-label="t('strip.draftsTip')" :aria-pressed="strip.panel" @click="invoke('strip:act', 'drafts')">▤<span v-if="strip.badge.red || strip.badge.dot" class="badge" :class="{ dot: !strip.badge.red }">{{ count }}</span></button>
-    <button id="bell" class="icon" :title="t('strip.bellTip')" :aria-label="t('strip.bellTip')" :aria-pressed="strip.bell.open" @click="invoke('strip:act', 'bell')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a6 6 0 0 0-6 6V14l-1.7 3h15.4L18 14V9.5a6 6 0 0 0-6-6z" /><path d="M9.8 20a2.4 2.4 0 0 0 4.4 0" /></svg><span v-if="strip.bell.dot" class="badge dot"></span></button>
+    <button v-if="strip.mail" id="mail" class="icon" :title="t('strip.mailTip')" :aria-label="t('strip.mailTip')" :aria-pressed="strip.mail.open" @click="invoke('strip:act', 'mail')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 6.5 12 13l8.5-6.5" /></svg><span v-if="strip.mail.dot" class="badge dot"></span></button>
     <button id="settings" class="icon" :title="t('strip.settingsTip')" :aria-label="t('strip.settingsTip')" :aria-pressed="strip.settings" @click="invoke('strip:act', 'settings')">⚙</button>
     </span>
     </span>

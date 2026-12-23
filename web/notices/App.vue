@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The bell's list (src/notices.ts): what came in the last 7 days, newest first under its day; a click opens the letter, the chat
-// or the meeting. The app sends the lines without their links and gets an id back.
+// The mail's list (src/notices.ts): the letters and meetings of the last 7 days, newest first under their day; a click opens the
+// letter or the meeting. The app sends the lines without their links and gets an id back.
 import { computed, ref } from 'vue';
 import type { Notice } from '../../src/shared/notices';
 import { invoke, on } from '../shared/bridge';
@@ -33,9 +33,7 @@ const label = (n: Notice) => (n.fresh ? `${t('notices.new')}: ${[n.title, n.text
       <component :is="n.opens ? 'button' : 'div'" v-for="n in day" :key="n.id" :class="['line', { fresh: n.fresh }]" :aria-label="label(n)" @click="n.opens && invoke('notices:open', n.id)">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <template v-if="n.kind === 'letter'"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 6.5 12 13l8.5-6.5" /></template>
-          <template v-else-if="n.kind === 'meeting'"><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></template>
-          <path v-else-if="n.kind === 'call'" d="M6.5 4 9 9l-2 1.6a12 12 0 0 0 6.4 6.4L15 15l5 2.5c0 1.6-1 2.5-2.5 2.5C10.5 20 4 13.5 4 6.5 4 5 4.9 4 6.5 4z" />
-          <path v-else d="M4 5h16v11H10l-4 3.5V16H4z" />
+          <template v-else><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></template>
         </svg>
         <span class="row"><span class="who">{{ n.title }}</span><time>{{ hm(n.at) }}</time></span>
         <span v-if="n.text" class="what">{{ n.text }}</span>
@@ -48,7 +46,7 @@ const label = (n: Notice) => (n.fresh ? `${t('notices.new')}: ${[n.title, n.text
 </template>
 
 <style>
-/* The bell's list, on the right of the Teams page: its line on the left, its head (PanelHead.vue) on top */
+/* The mail's list, on the right of the Teams page: its line on the left, its head (PanelHead.vue) on top */
 html, body { height: 100%; }
 body { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; border-left: 1px solid var(--line); box-sizing: border-box; }
 .hint { color: var(--muted); font-size: 12px; margin: 8px 14px; }

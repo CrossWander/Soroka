@@ -3,6 +3,15 @@
 **Asked 2026-12-23:** «а можно как то видеть список того что пришло?», «только как-то по человечески, может на форме сверху
 там где настройки», «типа как колокольчик с уведомлениями». The picture was approved the same day: «да, подходит».
 
+> **Changed the same evening: an envelope, the mail alone.** The user: «может все таки не колокольчик стоило делать, а то с
+> тимсом перекликается», «зачем нужно там хранить сообщения чатов не понятно, да и упоминания и посты каналов и пропущенные
+> звонки есть в тимс». The picture was approved: «да, делай как на картинке». What is below stands, but:
+>
+> - ✉ in place of 🔔; its dot means a letter or a meeting and nothing else. No mail connected: no ✉.
+> - The list is called «Пошта» and has the letters and the mail's meetings alone. Chat messages, mentions, channel posts and
+>   missed calls are not in it: Teams has them itself, its own bell among them. Their cards come as before.
+> - Lines of those kinds kept by the build before leave the list and the file at the first start.
+
 ## Why
 
 A card is on screen for 4–10 seconds and then gone; the tray's «Останні сповіщення» keeps ten titles until a restart, and

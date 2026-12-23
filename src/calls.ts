@@ -18,7 +18,6 @@ import { closeSettings } from './panel';
 import { card, speakerHold, tuck, tucked, untucked, onScreens, type Rect, type Side } from './compact';
 import { linkReady, takeLink } from './linkHandler';
 import { teamsArg } from './ews';
-import { keep } from './notices';
 import { noTransitions, playMotion, fadeOut, toRect } from './callMotion';
 import { motionKind, type Motion } from './shared/motion';
 import { trayBounds, refreshTray } from './tray';
@@ -751,9 +750,7 @@ async function missedLook() {
       saveState();
       log(`calls: missed, ${m.kind}, ${m.ids.length}`);
       const open = m.chatId ? () => openInTeams(m.chatId) : showTeams;
-      const title = [t('toast.missed'), m.name].filter(Boolean).join(': '), text = m.times.join(', ');
-      keep({ key: `call:${m.ids[0]}`, kind: 'call', title, text, at: m.at, open: m.chatId ? { chat: m.chatId } : 'teams' });
-      toast({ title, message: text, tone: 'accent', long: true, click: open,
+      toast({ title: [t('toast.missed'), m.name].filter(Boolean).join(': '), message: m.times.join(', '), tone: 'accent', long: true, click: open,
         actions: m.chatId ? [{ label: t('act.openChat'), run: open }] : [] });
     }
   } finally { missedBusy = false; }

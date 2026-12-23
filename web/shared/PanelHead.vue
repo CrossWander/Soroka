@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The panel's head, the same on both of its tabs (the bell's list has a title of its own instead: beside Windows' buttons a third
+// The panel's head, the same on both of its tabs (the mail's list has a title of its own instead: beside Windows' buttons a third
 // tab did not fit): the two tabs, "Replies" with its mark (src/badge.ts: red with the count of
 // cards waiting on the user's click, a dot for a result they asked for), and ✕. The other tab asks the app for its page.
 import { ref } from 'vue';

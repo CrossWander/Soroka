@@ -1,4 +1,4 @@
-// The bell's list in the panel: the texts first, then the page (App.vue) in place of the body.
+// The mail's list in the panel: the texts first, then the page (App.vue) in place of the body.
 import '../shared/panel.css';
 import { createApp } from 'vue';
 import App from './App.vue';

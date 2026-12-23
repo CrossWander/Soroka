@@ -49,7 +49,7 @@ export interface Invoke {
   // the panel: «Replies» (a card is its number n) and «Summary»
   'panel:tab': (tab: 'drafts' | 'summary') => unknown;
   'panel:close': () => unknown;
-  // the bell's list (notices.ts), newest first; a line is opened by its id
+  // the mail's list (notices.ts), newest first; a line is opened by its id
   'notices:get': () => Notice[];
   'notices:open': (id: string) => unknown;
   'notices:clear': () => unknown;
@@ -116,7 +116,7 @@ export interface Invoke {
 export interface Events {
   frame: Frame;
   drafts: unknown; // the cards changed: the panel asks again
-  notices: unknown; // the bell's list changed: its page asks again
+  notices: unknown; // the mail's list changed: its page asks again
   'summary:preset': Preset;
   toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string }; 'toast:mark': { n: string };
   strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState; share: ShareSource[]; motion: MotionMsg;

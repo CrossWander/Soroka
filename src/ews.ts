@@ -48,7 +48,7 @@ const ok = (xml: string) => /<m:\w*ResponseMessage ResponseClass="Success"/.test
 
 export function parseMeetings(xml: string): MailMeeting[] | null {
   if (!ok(xml)) return null;
-  return items(xml).filter(i => i.id).map(({ x, id, changeKey }) => ({ id, changeKey, subject: field(x, 'Subject'),
+  return items(xml).filter(i => i.id).map(({ x, id, changeKey }) => ({ id, changeKey, subject: field(x, 'Subject').trim(),
     start: Date.parse(field(x, 'Start')), end: Date.parse(field(x, 'End')), place: field(x, 'Location'),
     cancelled: field(x, 'IsCancelled') === 'true', response: field(x, 'MyResponseType'), allDay: field(x, 'IsAllDayEvent') === 'true' }));
 }

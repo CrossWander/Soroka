@@ -12,14 +12,14 @@ import type { NetView } from './shared/windows';
 // in its titlebar-end-slot) moves the window, Soroka's ▤ and ⚙ stand before its "···", Soroka's icon at its left end,
 // and Windows' — ☐ ✕ are drawn over its right end (a padding keeps Teams' own buttons clear of them).
 // closeSettings: a press in the header but on ⚙ while the settings are open (they sit under the header, src/panel.ts)
-export type UiAct = 'suggest' | 'improve' | 'summary' | 'drafts' | 'bell' | 'settings' | 'closeSettings' | 'call';
-const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'bell', 'settings', 'closeSettings', 'call'] satisfies UiAct[];
+export type UiAct = 'suggest' | 'improve' | 'summary' | 'drafts' | 'mail' | 'settings' | 'closeSettings' | 'call';
+const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'mail', 'settings', 'closeSettings', 'call'] satisfies UiAct[];
 // labels: "✨ Suggest reply" — the first word is the icon; ai: the AI ones are shown; running: a spinner, clicks wait
 export type Chips = { suggest: string; improve: string; summary: string; tips: Record<'suggest' | 'improve' | 'summary', string>; empty: string; ai: boolean; running: UiAct[] };
-// badge: the mark on ▤ (src/badge.ts); bell: 🔔's dot, its list open (src/notices.ts); busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
+// badge: the mark on ▤ (src/badge.ts); mail: ✉'s dot, its list open (src/notices.ts), null with no mail connected; busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
 // controls: the width Windows' buttons take over the window's right end, window: the window's width, in px
 // call: a call going on in its own window, the user's join (its pill ticks from it), its words and tip; null: none
-export type BarUi = { badge: { red: number; dot: boolean }; bell: { dot: boolean; open: boolean }; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; bell: string; settings: string };
+export type BarUi = { badge: { red: number; dot: boolean }; mail: { dot: boolean; open: boolean } | null; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; mail: string; settings: string };
   call: { since: number; label: string; tip: string } | null };
 // post: the label and tip of «↗ Агент» under a channel's recent posts; null (AI off, no agent): none
 export type PageUi = { chips: Chips; bar: BarUi; post: { label: string; tip: string } | null };
@@ -133,7 +133,7 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
     w.__tbUiWatch?.disconnect();
     clearTimeout(w.__tbBarLost);
     w.__tbBarSent = undefined; // a new watcher: the app hears where things are again
-    // the settings open under the header: a press anywhere in it but on ▤ 🔔 ⚙ (which see to them themselves) closes them first, or
+    // the settings open under the header: a press anywhere in it but on ▤ ✉ ⚙ (which see to them themselves) closes them first, or
     // Teams' search and menus would open under them; once a page. Not Soroka's own press (teams.ts click, marked right before
     // it: the theme and language it sets through Teams' "···" go on unseen under the settings); a mark never pressed expires
     if (!w.__tbHeadPress) {
@@ -196,12 +196,12 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
         const mark = document.createElement('span');
         if (b.badge.red) { mark.className = 'tb-badge'; mark.textContent = b.badge.red > 9 ? '9+' : String(b.badge.red); }
         else mark.className = b.busy ? 'tb-spin' : 'tb-dot';
-        const ns = 'http://www.w3.org/2000/svg', bell = document.createElementNS(ns, 'svg'), came = document.createElement('span');
-        bell.setAttribute('viewBox', '0 0 24 24'); bell.setAttribute('aria-hidden', 'true');
-        for (const d of ['M12 3.5a6 6 0 0 0-6 6V14l-1.7 3h15.4L18 14V9.5a6 6 0 0 0-6-6z', 'M9.8 20a2.4 2.4 0 0 0 4.4 0']) { const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); bell.append(path); }
+        const ns = 'http://www.w3.org/2000/svg', letter = document.createElementNS(ns, 'svg'), came = document.createElement('span');
+        letter.setAttribute('viewBox', '0 0 24 24'); letter.setAttribute('aria-hidden', 'true');
+        for (const d of ['M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M3.5 6.5 12 13l8.5-6.5']) { const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); letter.append(path); }
         came.className = 'tb-dot';
         group.replaceChildren(button('drafts', '▤', b.busy || b.tips.drafts, b.panel, ...(b.badge.red || b.busy || b.badge.dot ? [mark] : [])),
-          button('bell', bell, b.tips.bell, b.bell.open, ...(b.bell.dot ? [came] : [])),
+          ...(b.mail ? [button('mail', letter, b.tips.mail, b.mail.open, ...(b.mail.dot ? [came] : []))] : []),
           button('settings', '⚙', b.tips.settings, b.settings));
       }
       // no network: Wi-Fi struck through and its minutes; connecting again: a spinner (titleBar.ts netView). On the header itself,

@@ -281,7 +281,7 @@ test("the log tells how far Teams moved the user's place after it was put there"
 test('the window no smaller than desktop Teams\' own', () => {
   expect(h.win!.opts).toMatchObject({ minWidth: 360, minHeight: 360 });
 });
-// The bell's list: out of sight it would count what comes meanwhile as looked at
+// The mail's list: out of sight it would count what comes meanwhile as looked at
 test('hidden, minimized, Windows signing out: the panel is told', () => {
   h.list.length = 0;
   for (const ev of ['hide', 'minimize', 'session-end']) h.win!.handlers[ev]();

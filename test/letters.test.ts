@@ -11,7 +11,7 @@ vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join('
 vi.mock('../src/i18n', () => ({ t: (k: string, p?: { n: number }) => (p ? `${k} ${p.n}` : k) }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding: (important: boolean) => { h.dings.push(important); } }));
 vi.mock('../src/filters', () => ({ quiet: () => h.quiet, screenBusy: () => h.busy }));
-vi.mock('../src/notices', () => ({ keep: (n: unknown) => { h.list.push(n); } })); // the bell's list
+vi.mock('../src/notices', () => ({ keep: (n: unknown) => { h.list.push(n); } })); // the mail's list
 // the server's side of the request: unread, received after that time, the newest first
 vi.mock('../src/ews', () => ({ lettersRequest: (after: Date) => String(after.getTime()), parseLetters: (x: string) => JSON.parse(x) }));
 vi.mock('../src/mail', () => ({ mailSite: () => h.site, ask: async (body: string) => {

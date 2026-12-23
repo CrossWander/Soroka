@@ -27,6 +27,7 @@ const AGAIN = 10 * 60_000;
 let refusedAt = 0; // the first refusal, till the login is taken
 const paused = () => Date.now() - refusedAt < AGAIN;
 export const mailBad = () => bad;
+export const mailOn = () => fs.existsSync(LOGIN); // a login is saved, good or refused: ✉ is there
 
 // A SOAP request to EWS with this login: the answer, or null with none in 15 s (no VPN; counted from the start, or one that
 // Chromium never took up would stop every read and reminder after it) or a failed request. The login is
@@ -113,9 +114,9 @@ handle('mail:loginSet', async (e, value) => {
     if (!r || r.status !== 200 || !parseMeetings(r.text)) { log(`mail: not reachable${r ? ` (${r.status})` : ''}`); throw new Error(t('set.mailAway')); }
     const was = saved(), since = was?.url === login.url && was.user === login.user ? mailSite()?.savedAt : undefined; // a new password alone: the letters since the refusal are still told of
     fs.writeFileSync(LOGIN, safeStorage.encryptString(JSON.stringify({ ...login, since: since ?? Date.now() })), { mode: 0o600 });
-    if (since === undefined) dropNotices(['letter', 'meeting']); // another mailbox: the old one's lines go
+    if (since === undefined) dropNotices(); // another mailbox: the old one's lines go
   }
-  if (value === '') { meetings = []; until = 0; fs.rmSync(file(KEPT), { force: true }); dropNotices(['letter', 'meeting']); } // no login: nothing to remind of
+  if (value === '') { meetings = []; until = 0; fs.rmSync(file(KEPT), { force: true }); dropNotices(); } // no login: nothing to remind of
   bad = false; refusedAt = 0; told = ''; readAt = 0; logins++; // the next tick reads with it
   log(value === '' ? 'mail: login removed' : 'mail: login saved');
 });
@@ -188,7 +189,7 @@ const tellBad = () => tell('mail.refused', [{ label: t('mail.toSettings'), run: 
 const shown = new Set<string>();
 // The time and the place, without the link in it (the card's button)
 const lineOf = (m: MailMeeting) => [span(m), m.place.replace(/[;,]?\s*https?:\S+/g, '').trim()].filter(Boolean).join(' · ');
-// Its line in the bell's list, the same for both cards
+// Its line in the list, the same for both cards
 function list(m: MailMeeting) {
   const title = m.subject || t('mail.meeting');
   keep({ key: `meeting:${m.start}:${title}`, kind: 'meeting', title, text: lineOf(m), open: m.link ? { meeting: m.link } : null });

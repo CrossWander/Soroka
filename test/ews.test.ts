@@ -49,6 +49,7 @@ test('parseMeetings: each meeting\'s fields, decoded once; no link before its bo
     { id: 'B2', changeKey: 'CKB2', subject: 'Свято', start: Date.parse('2026-12-24T00:00:00Z'), end: Date.parse('2026-12-25T00:00:00Z'),
       place: '', cancelled: true, response: 'Organizer', allDay: true },
   ]);
+  expect(parseMeetings(found(item('C4', '<t:Subject> </t:Subject><t:Start>2026-12-23T08:00:00Z</t:Start><t:End>2026-12-23T08:30:00Z</t:End>')))?.[0].subject).toBe(''); // a card and the list then say «meeting»
   expect(parseMeetings(found(item('C3', '<t:Subject>Звіт &amp; план &lt;Q1&gt;</t:Subject><t:Start>2026-12-23T08:00:00Z</t:Start><t:End>2026-12-23T08:30:00Z</t:End>')))?.[0].subject)
     .toBe('Звіт & план <Q1>');
 });

@@ -1,4 +1,4 @@
-// A time, and its day in words, as the quick view and the bell's list write them
+// A time, and its day in words, as the quick view and the mail's list write them
 import { locale, t } from './i18n';
 
 const two = (n: number) => String(n).padStart(2, '0');

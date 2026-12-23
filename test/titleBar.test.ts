@@ -3,7 +3,7 @@
 import { expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ up: false, head: null as unknown, handlers: {} as Record<string, (...a: unknown[]) => any>,
-  call: 0, shown: 0, status: 'starting', uis: [] as any[], tab: null as string | null, dot: false, did: [] as string[], settings: null as object | null })); // call: a call's join in its own window (calls.ts callOn); uis: what Teams' header was given
+  call: 0, shown: 0, status: 'starting', uis: [] as any[], tab: null as string | null, dot: false, mail: true, did: [] as string[], settings: null as object | null })); // call: a call's join in its own window (calls.ts callOn); uis: what Teams' header was given
 vi.mock('electron', () => ({ nativeTheme: { shouldUseDarkColors: false } }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, settings: {}, handle: (c: string, fn: (...a: unknown[]) => unknown) => { h.handlers[c] = fn; } }));
 vi.mock('../src/teamsUi', () => ({ showUi: async (ui: unknown) => { h.uis.push(ui); } }));
@@ -16,7 +16,8 @@ vi.mock('../src/schedule', () => ({ hhmm: () => '' }));
 vi.mock('../src/teamsWindow', () => ({ teamsPage: {}, summaryHere: async () => {},
   teamsWin: { isDestroyed: () => false, isFocused: () => true, getContentSize: () => [1000, 800], setTitleBarOverlay() {}, webContents: { send() {} } } }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, refresh() {} }));
-vi.mock('../src/notices', () => ({ bellDot: () => h.dot })); // the bell's list
+vi.mock('../src/notices', () => ({ mailDot: () => h.dot })); // the mail's list
+vi.mock('../src/mail', () => ({ mailOn: () => h.mail }));
 vi.mock('../src/panel', () => ({ panelPages: {}, get panelTab() { return h.tab; }, showNotices: () => { h.did.push('list'); }, panelView: null, panelGoing: null, get settingsView() { return h.settings; }, settingsCover: false,
   layout() {}, badgeNow: () => ({ red: 0, dot: false }), closePanel: () => { h.did.push('close'); }, showDrafts: () => { h.did.push('replies'); }, showSettings() {}, closeSettings: () => { h.did.push('settings gone'); h.settings = null; } }));
 vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickHead: () => h.head }));
@@ -96,27 +97,31 @@ test("the call's pill: in the strip and Teams' header while a call goes on in it
 });
 
 // Each button opens its own page of the panel, and closes the panel only while that is up (▤: the summary's tab too, as before)
-test('the bell and ▤: each opens its own, closes its own', () => {
-  const press = (tab: string | null) => { h.tab = tab; h.did = []; tb.ACTIONS.bell(); tb.ACTIONS.drafts(); return h.did; };
+test('✉ and ▤: each opens its own, closes its own', () => {
+  const press = (tab: string | null) => { h.tab = tab; h.did = []; tb.ACTIONS.mail(); tb.ACTIONS.drafts(); return h.did; };
   expect([null, 'notices', 'drafts', 'summary'].map(press)).toEqual([['list', 'replies'], ['close', 'replies'], ['list', 'close'], ['list', 'close']]);
 });
-test('the bell in the strip and in Teams\' header: its dot, pressed while the list is up; ▤ is not pressed then', () => {
+test('✉ in the strip and in Teams\' header: its dot, pressed while the list is up; ▤ is not pressed then; no mail: none', () => {
   h.status = 'ready';
   Object.assign(h, { tab: null, dot: true });
   tb.pushStrip();
-  expect(h.handlers['strip:get']()).toMatchObject({ bell: { dot: true, open: false }, panel: false });
-  expect(h.uis.at(-1).bar).toMatchObject({ bell: { dot: true, open: false }, panel: false, tips: { bell: 'strip.bellTip' } });
+  expect(h.handlers['strip:get']()).toMatchObject({ mail: { dot: true, open: false }, panel: false });
+  expect(h.uis.at(-1).bar).toMatchObject({ mail: { dot: true, open: false }, panel: false, tips: { mail: 'strip.mailTip' } });
   Object.assign(h, { tab: 'notices', dot: false });
   tb.pushStrip();
-  expect(h.handlers['strip:get']()).toMatchObject({ bell: { dot: false, open: true }, panel: false });
-  expect(h.uis.at(-1).bar).toMatchObject({ bell: { dot: false, open: true }, panel: false });
+  expect(h.handlers['strip:get']()).toMatchObject({ mail: { dot: false, open: true }, panel: false });
+  expect(h.uis.at(-1).bar).toMatchObject({ mail: { dot: false, open: true }, panel: false });
   h.tab = 'summary';
-  expect(h.handlers['strip:get']()).toMatchObject({ bell: { open: false }, panel: true });
+  expect(h.handlers['strip:get']()).toMatchObject({ mail: { open: false }, panel: true });
+  h.mail = false;
+  tb.pushStrip();
+  expect([h.handlers['strip:get']().mail, h.uis.at(-1).bar.mail]).toEqual([null, null]);
+  h.mail = true;
   Object.assign(h, { tab: null, status: 'starting' });
 });
 // the panel opened under them, or the one there already closed unseen
-test('the bell and ▤ with the settings open over the panel: they go, the panel shows', () => {
-  const press = (tab: string | null) => { h.tab = tab; h.did = []; for (const b of ['bell', 'drafts']) { h.settings = {}; tb.ACTIONS[b](); } return h.did; };
+test('✉ and ▤ with the settings open over the panel: they go, the panel shows', () => {
+  const press = (tab: string | null) => { h.tab = tab; h.did = []; for (const b of ['mail', 'drafts']) { h.settings = {}; tb.ACTIONS[b](); } return h.did; };
   for (const tab of [null, 'notices', 'drafts']) expect(press(tab), String(tab)).toEqual(['settings gone', 'list', 'settings gone', 'replies']);
   h.tab = null;
 });

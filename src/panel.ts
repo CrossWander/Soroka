@@ -10,7 +10,7 @@ import { teamsWin, teamsPage, teamsView, showTeams } from './teamsWindow';
 import { noticesSeen } from './notices';
 import { placeQuick } from './quickView';
 
-// the panel on the right of the Teams page: its pages (web/drafts and web/summary, two tabs; web/notices, the bell's list), one on screen at a time
+// the panel on the right of the Teams page: its pages (web/drafts and web/summary, two tabs; web/notices, the mail's list), one on screen at a time
 export type Tab = 'drafts' | 'summary' | 'notices';
 export const panelPages: Partial<Record<Tab, WebContentsView>> = {};
 export let panelTab: Tab | null = null; // null: the panel is closed
@@ -52,7 +52,7 @@ function slide(view: WebContentsView, from: number, to: number, ms: number, done
 }
 
 // The panel on the right of the Teams page, beside it rather than over it, with two tabs: the answers (web/drafts) and
-// the summary (web/summary); and the bell's list (web/notices), a page of its own in the same place. A tab's page lives until the panel closes, so a summary goes on while "Replies" is on
+// the summary (web/summary); and the mail's list (web/notices), a page of its own in the same place. A tab's page lives until the panel closes, so a summary goes on while "Replies" is on
 // screen; closed, the panel's pages go: renderers less while it is not looked at. All but a summary still running in the
 // background: its page stays, out of sight, till the panel closes again after the run.
 // A new page is white until it draws, so it gets its colours and comes on screen once loaded; the closed panel slides in
@@ -138,7 +138,7 @@ export function showDrafts(show = false) {
   if (show) showTeams();
   openPanel('drafts').send('drafts');
 }
-export const showNotices = () => openPanel('notices').send('notices'); // the bell's list; its page may have been kept under another tab
+export const showNotices = () => openPanel('notices').send('notices'); // the mail's list; its page may have been kept under another tab
 // The window hidden or minimized: the list goes, or what comes meanwhile would count as looked at once another tab takes its
 // place. A summary still going on under it, which closing the panel stops, comes back instead
 export function noticesAway() {

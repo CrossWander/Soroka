@@ -42,7 +42,7 @@ const h = vi.hoisted(() => {
     handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], waits: [] as boolean[], more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '' } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
-  return Object.assign(h, { missed: [] as any[], list: [] as any[] });
+  return Object.assign(h, { missed: [] as any[] });
 });
 vi.mock('electron', () => {
   const display = { id: 1, bounds: h.AREA, workArea: h.AREA };
@@ -75,7 +75,6 @@ vi.mock('../src/toast', () => ({ cardWindow: () => new h.Win(), setMini() {}, ra
 vi.mock('../src/network', () => ({ settledNow: () => true, onNetChange() {}, online: () => true }));
 vi.mock('../src/store', () => ({ meetings: () => h.meetings, callsIn: async () => h.events, calls: async () => (h.missed.length ? { calls: [], chats: [] } : null) }));
 vi.mock('../src/storeMap', () => ({ missedCalls: () => h.missed.splice(0) }));
-vi.mock('../src/notices', () => ({ keep: (n: unknown) => { h.list.push(n); } })); // the bell's list
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
 vi.mock('../src/teamsWindow', () => ({ showTeams() {}, openInTeams() {}, get teamsView() { return h.view; }, teamsWin: h.main, get teamsPage() { return h.view.webContents; },
   newTeamsPage() { h.view = h.makeView(); }, adoptTeamsPage(v: typeof h.view) { h.view = v; }, pressAt: null }));
@@ -477,11 +476,10 @@ test('Join on the mail meeting\'s card during another call: the card says why an
   await h.handlers['ring:click']({}, 0);
   expect([h.taken.length, calls.ring]).toEqual([1, null]);
 });
-test('a missed call: its card and a line in the bell\'s list, with its chat; one with no chat opens Teams', async () => {
+test('a missed call: its card, with its chat to open; one with no chat opens Teams', async () => {
   h.state.missedSeen = [];
-  h.missed = [{ ids: ['c1', 'c2'], name: 'Іван Петренко', chatId: '19:x@unq.gbl.spaces', times: ['14:19', '14:25'], at: 1425, kind: 'TwoParty' }, { ids: ['c3'], name: '', chatId: '', times: ['15:00'], at: 1500, kind: 'TwoParty' }];
+  h.missed = [{ ids: ['c1', 'c2'], name: 'Іван Петренко', chatId: '19:x@unq.gbl.spaces', times: ['14:19', '14:25'], kind: 'TwoParty' }, { ids: ['c3'], name: '', chatId: '', times: ['15:00'], kind: 'TwoParty' }];
   await vi.advanceTimersByTimeAsync(120_000);
   expect(h.toasts).toEqual(['toast.missed: Іван Петренко', 'toast.missed']);
-  expect(h.list).toEqual([{ key: 'call:c1', kind: 'call', title: 'toast.missed: Іван Петренко', text: '14:19, 14:25', at: 1425, open: { chat: '19:x@unq.gbl.spaces' } },
-    { key: 'call:c3', kind: 'call', title: 'toast.missed', text: '15:00', at: 1500, open: 'teams' }]);
+  expect(h.cards.slice(-2).map(c => [c.message, c.actions.length])).toEqual([['14:19, 14:25', 1], ['15:00', 0]]);
 });

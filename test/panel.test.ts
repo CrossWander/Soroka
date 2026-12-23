@@ -1,4 +1,4 @@
-// The panel on the right of the Teams window (src/panel.ts): the bell's list counts as looked at only while the window is in
+// The panel on the right of the Teams window (src/panel.ts): the mail's list counts as looked at only while the window is in
 // sight (the review of 2026-12-23), and comes up fresh each time.
 import { beforeEach, expect, test, vi } from 'vitest';
 

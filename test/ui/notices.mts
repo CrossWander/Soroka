@@ -1,14 +1,14 @@
-// electron test/ui/notices.mts [page.html]: the bell's list in the panel against a stand-in of the app (lib.mts), the built page
+// electron test/ui/notices.mts [page.html]: the mail's list in the panel against a stand-in of the app (lib.mts), the built page
 // by default. Its lines come from the overrides (notices), their times by the clock of the run.
 import { run } from './lib.mts';
 
 run('dist/ui/notices/index.html', `!!document.querySelector('.ptabs') && document.documentElement.lang !== ''`, ({ T, js, load, called, emit, size, key, check, sleep, click }) => {
 const day = (ago: number, h: number, m = 0) => { const d = new Date(); d.setDate(d.getDate() - ago); d.setHours(h, m, 0, 0); return d.getTime(); };
 let n = 0;
-const line = (over: object = {}) => ({ id: `i${++n}`, kind: 'message', title: 'Олена Приклад', text: 'Глянеш задачу до обіду?', at: day(0, 0, 1), fresh: false, opens: true, ...over });
+const line = (over: object = {}) => ({ id: `i${++n}`, kind: 'letter', title: 'Олена Приклад', text: 'Договір на підпис', at: day(0, 0, 1), fresh: false, opens: true, ...over });
 const LONG = `<b>Дуже</b> 🎉 ${'довга тема листа '.repeat(20)}`;
 const LINES = [line({ id: 'L', kind: 'letter', title: LONG, text: LONG, at: day(0, 0, 5), fresh: true }), line({ id: 'M', kind: 'meeting', title: 'Звіт за тиждень', text: '16:00–16:30 · Кімната 5', at: day(0, 0, 4), opens: false }),
-  line({ id: 'C', kind: 'call', title: 'Пропущений дзвінок: Іван Петренко', text: '', at: day(1, 14, 25) }), line({ id: 'O', at: day(5, 9, 7) })];
+  line({ id: 'C', title: 'Іван Петренко', text: '', at: day(1, 14, 25) }), line({ id: 'O', at: day(5, 9, 7) })];
 const lines = () => js(`[...document.querySelectorAll('.line')].map(e => ({ tag: e.tagName, title: e.querySelector('.who').textContent, text: e.querySelector('.what')?.textContent ?? null, time: e.querySelector('time').textContent,
   icon: !!e.querySelector('svg path, svg rect'), tall: Math.round(e.getBoundingClientRect().height), markup: !!e.querySelector('b'), focus: e.tabIndex }))`);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -84,7 +84,7 @@ return {
     check('comes: a new line on top, the one being read does not move', first === 'Нове' && Math.abs(after - before) <= 1, JSON.stringify({ before, after, first }));
   },
   async framed() { // at the window's top: the title and ✕ clear of Windows' buttons, in each language
-    for (const [lang, words] of [['uk', T('notices.head')], ['en', 'Notifications'], ['ru', 'Уведомления']]) {
+    for (const [lang, words] of [['uk', T('notices.head')], ['en', 'Mail'], ['ru', 'Почта']]) {
       await load(undefined, { notices: LINES });
       await emit('frame', { top: 48, right: 138 });
       await js(`document.querySelector('.ptabs h1').textContent = ${JSON.stringify(words)}; 0`);

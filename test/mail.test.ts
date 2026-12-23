@@ -36,7 +36,7 @@ vi.mock('../src/i18n', () => ({ t: (k: string, p?: { n: number }) => (p ? `${k} 
 vi.mock('../src/panel', () => ({ settingsView: { webContents: h.sender }, settingsPage: 'settings', showSettings: (...a: unknown[]) => { h.shown.push(a); } }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding: (important: boolean) => { h.dings.push(important); } }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
-vi.mock('../src/notices', () => ({ keep: (n: unknown) => { h.list.push(n); }, dropNotices: (kinds: string[]) => { h.list.push(kinds); } })); // the bell's list
+vi.mock('../src/notices', () => ({ keep: (n: unknown) => { h.list.push(n); }, dropNotices: () => { h.list.push(fs.existsSync(path.join(h.dir, 'mail-login.bin')) ? 'another mailbox' : 'no mail'); } })); // its list
 vi.mock('../src/calls', () => ({ mailMeetingCard: (m: unknown) => { if (!h.ringUp) h.started.push(m); return !h.ringUp; }, inMeeting: (s: string) => !!s && s === h.inMeeting,
   callStart: () => h.callStart, get ring() { return h.ring; } }));
 h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-mail-test-'));
@@ -97,7 +97,9 @@ test('not saved: no answer in 15 s (no VPN), no encryption, another page', async
 test('removed: no login; the log never names the login, the password or the address', async () => {
   h.answer = async r => { await r.login(HOST); r.respond(200, OK); };
   await save(LOGIN);
+  const on = mail.mailOn(); // ✉ in the title bar by it
   await save('');
+  expect([on, mail.mailOn()]).toEqual([true, false]);
   expect([saved(), await h.handlers['mail:login']()]).toEqual([null, null]);
   expect(h.logs.join('\n')).not.toMatch(/EXAMPLE|Secr3t|wrong|example\.test/);
   expect(h.logs).toContain('mail: login saved');
@@ -272,7 +274,7 @@ test('the login removed: its meetings go too, and an answer on its way adds none
   h.answer = async r => { await save(''); await has(r); };
   h.list = [];
   await m.readMail();
-  expect(h.list).toEqual([['letter', 'meeting']]); // its letters and meetings leave the bell's list with it
+  expect(h.list).toEqual(['no mail']); // its letters and meetings leave the list with it, the login gone by then
   expect([m.mailMeetings(), kept(), m.mailBad()]).toEqual([[], null, false]);
   expect(h.logs.join('\n')).not.toMatch(/EXAMPLE|Secr3t|example\.test|Звіт|meetup-join/);
 });
@@ -535,7 +537,7 @@ test('a new password for the same mailbox keeps the time it was saved at; anothe
   await save({ ...LOGIN, password: 'N3w!!' });
   expect(h.list).toEqual([]);
   await save({ ...LOGIN, user: 'EXAMPLE\\other' });
-  expect(h.list).toEqual([['letter', 'meeting']]); // the bell's list: the other mailbox's lines go
+  expect(h.list).toEqual(['another mailbox']); // the other one's lines go
   expect([first, same, m.mailSite()!.savedAt]).toEqual([new Date(2026, 11, 23, 10, 0).getTime(), first, new Date(2026, 11, 23, 12, 0).getTime()]);
   vi.useRealTimers();
 });
@@ -558,7 +560,7 @@ test('an answer to a login changed meanwhile is none; the site as saved, and whe
   expect(m.mailSite()).toBeNull();
 });
 // 15 minutes before and at the start: one meeting, one line (its key) with the link, true an hour later too: no «now», no «in 15 min»
-test('the bell\'s list: a meeting by its name, time, place and link, the same line for both cards; none for the one the user is in', async () => {
+test('the list: a meeting by its name, time, place and link, the same line for both cards; none for the one the user is in', async () => {
   const m = await startedAt(at(9, 44));
   mailHas([{ id: 'A', subject: 'Звіт', start: at(10, 0).toISOString(), end: at(10, 30).toISOString(), place: 'Кімната 5' },
     { id: 'B', subject: '', start: at(10, 0).toISOString(), end: at(11, 0).toISOString() },
