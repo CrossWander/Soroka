@@ -29,7 +29,7 @@ const darkSignIn = () => {
 };
 export function createTeamsWindow() {
   teamsSession();
-  teamsWin = new BrowserWindow({ show: false, width: 1400, height: 900, title: 'Soroka', icon: APP_ICON, titleBarStyle: 'hidden', titleBarOverlay: overlay(),
+  teamsWin = new BrowserWindow({ show: false, width: 1400, height: 900, minWidth: 360, minHeight: 360 /* desktop Teams' own (2026-12-23) */, title: 'Soroka', icon: APP_ICON, titleBarStyle: 'hidden', titleBarOverlay: overlay(),
     webPreferences: { preload } });
   teamsWin.removeMenu();
   teamsWin.loadFile(built('strip'), { query: { icon: APP_ICON_URL } });

@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, status: 'ready', stuck: false, trims: [] as string[],
   navAt: 0, current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
-  win: undefined as undefined | { handlers: Record<string, () => void> }, page: {} as Record<string, (...a: any[]) => void>,
+  win: undefined as undefined | { handlers: Record<string, () => void>; opts: object }, page: {} as Record<string, (...a: any[]) => void>,
   // the quick view (quickView.ts): what was opened and closed, whether it is up; the store's state; a call's chats page away
   quick: [] as string[][], bars: [] as unknown[], up: false, storeState: 'ok', away: false, at: [] as unknown[][],
   // the chat Teams is still on, read after each opening (teams.settledChat), in turn; a hook run as Teams opens one
@@ -17,7 +17,7 @@ vi.mock('electron', () => {
   class BrowserWindow {
     handlers: Record<string, () => void> = {};
     webContents = { on() {} }; contentView = { addChildView() {} };
-    constructor() { h.win = this; }
+    constructor(public opts: object) { h.win = this; }
     on(ev: string, fn: () => void) { this.handlers[ev] = fn; }
     removeMenu() {} loadFile() {} hide() {} show() {} focus() {} restore() {}
     isVisible() { return h.visible; } isMinimized() { return false; } isFocused() { return false; } getContentBounds() { return { x: 0, y: 0 }; }
@@ -276,6 +276,10 @@ test("the log tells how far Teams moved the user's place after it was put there"
   h.spot = { chat: 'P', mid: 'm5', at: 30 }; h.moves.push(-104);
   await handOver('P');
   expect(h.logs.filter(l => l.includes("user's place"))).toEqual(["quick view: Teams still on the chat, at the user's place (Teams moved it, put back by -104 px)"]);
+});
+// 2026-12-23: the window went down to a small rectangle; desktop Teams stops at 360×360 (its mainWindowMinimumSize)
+test('the window no smaller than desktop Teams\' own', () => {
+  expect(h.win!.opts).toMatchObject({ minWidth: 360, minHeight: 360 });
 });
 // The bell's list: out of sight it would count what comes meanwhile as looked at
 test('hidden, minimized, Windows signing out: the panel is told', () => {

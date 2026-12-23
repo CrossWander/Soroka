@@ -21,10 +21,10 @@ export let settingsCover = false; // the first-run guide, faded in, is under Win
 // when "Replies" was last on screen: a result asked for after that gets the purple dot (src/badge.ts)
 let panelSeenAt = Date.now();
 export const badgeNow = () => badge(pending(), panelTab === 'drafts' ? Infinity : panelSeenAt);
-const PANEL = 360;
+const PANEL = 360, LEAST = 360; // LEAST: as narrow as Teams' page gets (desktop Teams' own least window): in a narrow window the panel lies over it
 let arriving: WebContentsView | null = null; // the panel's page sliding in: over Teams, which narrows once it is in (openPanel)
 export const layout = () => {
-  const r = below(top()), teams = panelView && panelView !== arriving ? { ...r, width: r.width - PANEL } : r;
+  const r = below(top()), teams = panelView && panelView !== arriving ? { ...r, width: Math.max(r.width - PANEL, Math.min(r.width, LEAST)) } : r;
   teamsView.setBounds(teams);
   placeQuick(teams); // the quick view over Teams while it loads in a call
   if (panelView !== arriving) panelView?.setBounds({ ...r, x: r.width - PANEL, width: PANEL });
