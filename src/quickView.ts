@@ -100,10 +100,12 @@ const READ = `(() => {
   // the compose box: the first box with a background around its editor
   const box = document.querySelector('[id^="new-message-"]'), cb = box && fill(box);
   if (cb) { const s = css(cb.el); put('--compose', cb.bg); put('--compose-line', s.borderTopWidth !== '0px' ? s.borderTopColor : ''); put('--compose-radius', s.borderTopLeftRadius); }
-  // Teams' header with Soroka's ▤ ⚙ in it (teamsUi): where it is and its colours, where the group sits and its colours
+  // Teams' header with Soroka's ▤ ⚙ in it (teamsUi): where it is and its colours, where the group sits and its colours. Not
+  // with Soroka's call or network pill in it: the strip draws its own live one over the picture (2026-12-23, screenshot: two
+  // «Дзвінок триває» one over the other); the one taken before stays
   const hex = c => '#' + (c.match(/[\\d.]+/g) ?? []).slice(0, 3).map(n => Math.round(Number(n)).toString(16).padStart(2, '0')).join('');
   const grp = bar?.querySelector('[data-tb-group]'), hr = bar?.getBoundingClientRect(), gr = grp?.getBoundingClientRect(), hb = bar && fill(bar);
-  const head = hr?.width && gr?.width && hb ? { left: Math.round(hr.left), top: Math.round(hr.top), width: Math.round(hr.width), height: Math.round(hr.height),
+  const head = hr?.width && gr?.width && hb && !bar.querySelector('[data-tb-call], [data-tb-net]') ? { left: Math.round(hr.left), top: Math.round(hr.top), width: Math.round(hr.width), height: Math.round(hr.height),
     bg: hex(hb.bg), fg: hex(getComputedStyle(bar).color), group: { x: Math.round(gr.left - hr.left), w: Math.round(gr.width) },
     brand: getComputedStyle(grp).backgroundColor, brandFg: getComputedStyle(grp.querySelector('button') ?? grp).color } : null;
   const r = nav?.getBoundingClientRect(), h = bar?.getBoundingClientRect();

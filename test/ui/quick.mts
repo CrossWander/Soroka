@@ -159,6 +159,16 @@ return {
       && /^theirs div#content max 298px 298 < div\.fui-ChatMessage__body 330 < div\.fui-ChatMessage\[chat-pane-message\] \d+; mine div#content \d+ < div#message\.fui-ChatMyMessage__body\[chat-pane-message\] max calc\(100% - 140px\) \d+$/.test(got?.widths ?? ''),
       JSON.stringify({ v, off: got?.off, none, bubbles: got?.bubbles, widths: got?.widths }));
   },
+  async headPills() { // 2026-12-23, screenshot: Teams' header taken during a call had Soroka's own call pill in it, and the
+    // strip drew its live pill over the picture's — the two texts one over the other
+    await load();
+    const bar = '<div data-tid="title-bar" style="height: 48px; background: #0a0a0a"></div>';
+    const grp = '<div data-tid="title-bar" style="height: 48px; background: #0a0a0a"><span data-tb-group style="display: inline-block; width: 72px; height: 32px; background: #2b2b40"><button>▤</button></span></div>';
+    const read = (html: string) => js(`(() => { document.open(); document.write(${lit(TEAMS.replace(bar, html))}); document.close(); return !!(${READ})?.head; })()`);
+    const got = [await read(grp), await read(grp.replace('<span data-tb-group', '<button data-tb-call>Дзвінок триває · 1:00</button><span data-tb-group')),
+      await read(grp.replace('<span data-tb-group', '<span data-tb-net>offline</span><span data-tb-group'))];
+    check("Teams' header: taken with only Soroka's ▤ ⚙ in it, not with its call's or network's pill", got.join() === 'true,false,false', JSON.stringify(got));
+  },
   async bubbles() { // 2026-12-18, recorded: Teams' bubbles have 6 px corners and wrap at their width; a quote is a framed box as
     // wide as its lines, its author dim and small, its words bold
     const long = { id: 'l1', at: 3_700_000, author: 'Іван Петренко', mine: false, text: 'Довге повідомлення '.repeat(12), images: 0, files: [], reactions: [] };
