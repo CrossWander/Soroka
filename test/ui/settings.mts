@@ -123,7 +123,7 @@ return {
   async sections() {
     await load();
     const nav = await js(`[...document.querySelectorAll('nav button')].map(b => b.textContent.trim())`);
-    check('sections: eight, in order', JSON.stringify(nav) === JSON.stringify(['general', 'status', 'notify', 'calls', 'replies', 'summary', 'ai', 'teams'].map(s => T(`set.sec.${s}`))), JSON.stringify(nav));
+    check('sections: nine, in order', JSON.stringify(nav) === JSON.stringify(['general', 'status', 'notify', 'calls', 'mail', 'replies', 'summary', 'ai', 'teams'].map(s => T(`set.sec.${s}`))), JSON.stringify(nav));
     await load('notify');
     check('sections: the reminders are under «Сповіщення»', !!(await js(`!!document.querySelector('section[data-sec="notify"] [name="remindAfter"]')`)));
     await load('status');
@@ -192,11 +192,11 @@ return {
     const fields = `['mailUrl', 'mailUser', 'mailPassword', 'mailSave'].map(id => document.getElementById(id).checkVisibility())`;
     const login = { user: 'EXAMPLE\\user', host: 'mail.example.test' };
     const del = `document.getElementById('mailDelete').checkVisibility()`; // «Видалити» is the Jira token's too
-    await load('calls', { mail: { ...login, bad: false } });
+    await load('mail', { mail: { ...login, bad: false } });
     const ok = [await shown(T('set.mailOk', login)), (await js(fields)).every((v: boolean) => !v), await js(del)];
-    await load('calls', { mail: null });
+    await load('mail', { mail: null });
     const none = [(await js(fields)).every(Boolean), !(await js(del)), !(await shown(T('set.mailRejected')))];
-    await load('calls', { mail: { ...login, bad: true } });
+    await load('mail', { mail: { ...login, bad: true } });
     const bad = [await shown(T('set.mailRejected')), (await js(fields)).every(Boolean), await js(del)];
     check('mail: connected / none / refused since', [...ok, ...none, ...bad].every(Boolean), JSON.stringify({ ok, none, bad }));
   },

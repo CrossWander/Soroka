@@ -385,6 +385,7 @@ const S: Record<string, [string, string, string]> = {
   'set.sec.teams': ['Teams і клавіші', 'Teams and keys', 'Teams и клавиши'],
   'set.sec.status': ['Статус', 'Status', 'Статус'],
   'set.sec.calls': ['Дзвінки', 'Calls', 'Звонки'],
+  'set.sec.mail': ['Пошта', 'Mail', 'Почта'],
   'set.grp.from': ['Від кого', 'From whom', 'От кого'],
   'set.grp.when': ['Коли', 'When', 'Когда'],
   'set.grp.writes': ['Як пише ШІ', 'How the AI writes', 'Как пишет ИИ'],
@@ -546,7 +547,6 @@ const S: Record<string, [string, string, string]> = {
   'set.jiraTokenNoCrypt': ['Windows не може зашифрувати токен — не збережено', 'Windows cannot encrypt the token, so it was not saved', 'Windows не может зашифровать токен — не сохранён'],
   'set.jiraTokenAway': ['Jira не відповіла ({status}) — не збережено', 'Jira did not answer ({status}), so it was not saved', 'Jira не ответила ({status}) — не сохранён'],
   // the work mail's calendar (src/mail.ts, web/settings/rows/MailLogin.vue)
-  'set.mail': ['Пошта (календар)', 'Mail (calendar)', 'Почта (календарь)'],
   'set.mailLogin': ['Вхід у пошту', 'Mail sign-in', 'Вход в почту'],
   'set.mailNote': ['Зустрічі з календаря робочої пошти: картка за 15 хв і на початку. Логін і пароль зберігаються зашифрованими Windows.',
     'Meetings from the work mail\'s calendar: a card 15 min before and at the start. The login and password are kept encrypted by Windows.',
