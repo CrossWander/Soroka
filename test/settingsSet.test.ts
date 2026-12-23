@@ -10,7 +10,7 @@ vi.mock('../src/base', () => ({
 }));
 vi.mock('../src/aiuse', () => ({ refreshAi: () => new Promise<void>(r => { h.look = r; }), usable: () => [], models: () => ({}), aiInfo: [], aiReady: () => false }));
 for (const m of ['teams', 'store', 'storeMap', 'ai', 'agents', 'i18n', 'jira', 'api', 'toast', 'session', 'summary', 'drafts', 'triage', 'watcher', 'teamsLinks',
-  'linkHandler', 'network', 'panel', 'pageLoad', 'teamsWindow', 'calls', 'update', 'guide', 'agentuse', 'presence']) vi.doMock(`../src/${m}`, () => ({}));
+  'linkHandler', 'network', 'panel', 'pageLoad', 'teamsWindow', 'calls', 'update', 'guide', 'agentuse', 'presence', 'mail']) vi.doMock(`../src/${m}`, () => ({}));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
 await import('../src/main');
 

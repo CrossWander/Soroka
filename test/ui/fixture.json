@@ -116,6 +116,7 @@
       "now": true
     }
   ],
+  "mail": null,
   "token": {
     "user": "Test User",
     "other": false,

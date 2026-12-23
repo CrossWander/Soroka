@@ -188,6 +188,18 @@ return {
     const none = [await js(pwd), !(await shown(T('set.jiraTokenDelete'))), !(await shown(T('set.jiraTokenOther')))];
     check('token: works / another address / refused / none', [...ok, ...other, ...bad, ...none].every(Boolean), JSON.stringify({ ok, other, bad, none }));
   },
+  async mail() { // the work mail's login (rows/MailLogin.vue): saved and working, none, refused since
+    const fields = `['mailUrl', 'mailUser', 'mailPassword', 'mailSave'].map(id => document.getElementById(id).checkVisibility())`;
+    const login = { user: 'EXAMPLE\\user', host: 'mail.example.test' };
+    const del = `document.getElementById('mailDelete').checkVisibility()`; // «Видалити» is the Jira token's too
+    await load('calls', { mail: { ...login, bad: false } });
+    const ok = [await shown(T('set.mailOk', login)), (await js(fields)).every((v: boolean) => !v), await js(del)];
+    await load('calls', { mail: null });
+    const none = [(await js(fields)).every(Boolean), !(await js(del)), !(await shown(T('set.mailRejected')))];
+    await load('calls', { mail: { ...login, bad: true } });
+    const bad = [await shown(T('set.mailRejected')), (await js(fields)).every(Boolean), await js(del)];
+    check('mail: connected / none / refused since', [...ok, ...none, ...bad].every(Boolean), JSON.stringify({ ok, none, bad }));
+  },
   async note() {
     await load('ai');
     const short = T('set.triageShort'), full = T('set.triageNote');

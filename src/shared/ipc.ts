@@ -33,6 +33,9 @@ export interface Invoke {
   'dir:pick': () => string | undefined;
   'jira:token': () => { user: string; other: boolean; bad: boolean } | null;
   'jira:tokenSet': (value: string) => unknown;
+  // the work mail's calendar (mail.ts): the login saved, whose and where (never the password); saved after the mail took it ('' removes)
+  'mail:login': () => { user: string; host: string; bad: boolean } | null;
+  'mail:loginSet': (value: { url: string; user: string; password: string } | '') => unknown;
   'style:learn': () => string;
   'ai:login': (id: string) => unknown;
   'ai:install': (id: string) => unknown;

@@ -33,6 +33,7 @@ import './update';
 import './guide';
 import { accessChanged, pickAgent } from './agentuse';
 import './presence';
+import './mail'; // the work mail's calendar: its handles (settings)
 
 // ---------- settings & state ----------
 // What only the main process can check: the models the AIs ready offer, the agents found here (shared/settings.ts validate).

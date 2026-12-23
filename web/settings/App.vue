@@ -24,9 +24,10 @@ import Triage from './rows/Triage.vue';
 import Keys from './rows/Keys.vue';
 import StatusSchedule from './rows/StatusSchedule.vue';
 import Presence from './rows/Presence.vue';
+import MailLogin from './rows/MailLogin.vue';
 
 const CUSTOM: Record<Custom, Component> = { triage: Triage, jiraToken: JiraToken, notifyTest: NotifyTest, quietHours: QuietHours, style: Style, aiPrograms: AiPrograms,
-  modelsCheck: ModelsCheck, agent: Agent, agentAccess: AgentAccess, projectDir: ProjectDir, teamsState: TeamsState, selfCheck: SelfCheck, keys: Keys, statusSchedule: StatusSchedule, presence: Presence };
+  modelsCheck: ModelsCheck, agent: Agent, agentAccess: AgentAccess, projectDir: ProjectDir, teamsState: TeamsState, selfCheck: SelfCheck, keys: Keys, statusSchedule: StatusSchedule, presence: Presence, mailLogin: MailLogin };
 
 const at = new URLSearchParams(location.search).get('at');
 state.section = SECTIONS.some(s => s.id === at) ? at! : 'general';
