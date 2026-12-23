@@ -3,10 +3,10 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { Channel, EventName, Same } from './shared/ipc';
 
 const CHANNELS = ['i18n:get', 'settings:get', 'settings:set', 'settings:close', 'status:get', 'ai:login', 'ai:install', 'teams:show', 'teams:check', 'report:copy', 'notify:test', 'style:learn',
-  'drafts:get', 'drafts:badge', 'draft:send', 'draft:suggest', 'draft:open', 'draft:reject', 'draft:snooze', 'panel:tab', 'panel:close', 'notices:get', 'notices:open', 'react:open', 'react:get', 'react:pick', 'ring:click', 'ring:dismiss', 'ring:size',
+  'drafts:get', 'drafts:badge', 'draft:send', 'draft:suggest', 'draft:open', 'draft:reject', 'draft:snooze', 'panel:tab', 'panel:close', 'notices:get', 'notices:open', 'calendar:get', 'calendar:join', 'react:open', 'react:get', 'react:pick', 'ring:click', 'ring:dismiss', 'ring:size',
   'chats:list', 'summary:run', 'summary:stop', 'summary:last', 'summary:handoff', 'summary:reply', 'summary:resume', 'draft:handoff', 'models:get', 'models:check', 'open:jira', 'open:link', 'jira:issue', 'jira:login', 'jira:token', 'jira:tokenSet', 'mail:login', 'mail:loginSet', 'mail:open', 'share:sources', 'share:pick', 'toast:size', 'toast:hidden', 'toast:click', 'toast:focus', 'toast:hold', 'draft:keep', 'strip:get', 'strip:act', 'strip:controls', 'strip:covered', 'frame:get', 'mini:size', 'mini:act', 'motion:state', 'signin:size', 'signin:act', 'draft:whole', 'draft:brief', 'draft:ask', 'draft:continue', 'agents:list', 'access:state', 'autosend:list', 'autosend:revoke', 'dir:pick', 'draft:agent', 'summary:agent', 'summary:nest',
   'guide:get', 'guide:close', 'guide:where', 'quick:get', 'quick:messages', 'quick:pick', 'quick:spot'] as const;
-const EVENTS = ['drafts', 'notices', 'toast', 'toast:variants', 'toast:mark', 'toast:msgs', 'summary:preset', 'strip', 'frame', 'ring', 'mini', 'signin', 'share', 'motion', 'quick:going', 'quick:open'] as const;
+const EVENTS = ['drafts', 'notices', 'calendar', 'toast', 'toast:variants', 'toast:mark', 'toast:msgs', 'summary:preset', 'strip', 'frame', 'ring', 'mini', 'signin', 'share', 'motion', 'quick:going', 'quick:open'] as const;
 // tsc stops here when these lists and the contract (shared/ipc.ts) differ, either way: a channel renamed, added or dropped on one side
 type Expect<T extends true> = T;
 export type ListsMatch = [Expect<Same<(typeof CHANNELS)[number], Channel>>, Expect<Same<(typeof EVENTS)[number], EventName>>];

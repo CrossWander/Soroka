@@ -22,10 +22,11 @@ const soap = (body: string) => '<?xml version="1.0" encoding="utf-8"?>'
   + `<soap:Header><t:RequestServerVersion Version="Exchange2013"/></soap:Header><soap:Body>${body}</soap:Body></soap:Envelope>`;
 const FIELDS = ['item:Subject', 'calendar:Start', 'calendar:End', 'calendar:Location', 'calendar:IsCancelled', 'calendar:MyResponseType', 'calendar:IsAllDayEvent'];
 
-// The meetings between the two times, recurring ones as their occurrences (a calendar view)
+// The meetings between the two times, recurring ones as their occurrences (a calendar view); 1000 at most: a busy month
+// past fewer would lose its last days without a word
 export const calendarRequest = (from: Date, to: Date) => soap('<m:FindItem Traversal="Shallow"><m:ItemShape><t:BaseShape>IdOnly</t:BaseShape>'
   + `<t:AdditionalProperties>${FIELDS.map(f => `<t:FieldURI FieldURI="${f}"/>`).join('')}</t:AdditionalProperties></m:ItemShape>`
-  + `<m:CalendarView StartDate="${from.toISOString()}" EndDate="${to.toISOString()}" MaxEntriesReturned="200"/>`
+  + `<m:CalendarView StartDate="${from.toISOString()}" EndDate="${to.toISOString()}" MaxEntriesReturned="1000"/>`
   + '<m:ParentFolderIds><t:DistinguishedFolderId Id="calendar"/></m:ParentFolderIds></m:FindItem>');
 
 // The bodies of these meetings, as HTML: their join links are in them

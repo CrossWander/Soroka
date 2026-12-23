@@ -24,6 +24,7 @@ test('ewsUrl: the mail\'s origin and EWS\'s path; https only', () => {
 
 test('calendarRequest: the calendar folder\'s view between the two times, with the fields read', () => {
   const x = calendarRequest(new Date('2026-12-22T22:00:00Z'), new Date('2026-12-24T22:00:00Z'));
+  expect(x).toContain('MaxEntriesReturned="1000"'); // a busy month past 200 lost its last days
   expect(x).toContain('<m:CalendarView StartDate="2026-12-22T22:00:00.000Z" EndDate="2026-12-24T22:00:00.000Z"');
   expect(x).toContain('DistinguishedFolderId Id="calendar"');
   for (const f of ['item:Subject', 'calendar:Start', 'calendar:End', 'calendar:Location', 'calendar:IsCancelled', 'calendar:MyResponseType', 'calendar:IsAllDayEvent'])

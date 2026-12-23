@@ -1,0 +1,161 @@
+// The mail's calendar by months: the days of the grid and which day a meeting is on (src/shared/calendar.ts), a month read on
+// demand and kept in memory (src/calendar.ts). Made-up meetings; the requests and the answers themselves: test/ews.test.ts.
+process.env.TZ = 'Europe/Kyiv'; // before any Date: the clock changes twice a year whatever the computer's zone
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { monthDays, onDay, type Month } from '../src/shared/calendar';
+import type { MailMeeting } from '../src/ews';
+
+// ---------- the days ----------
+test('the grid: whole weeks from a Monday, each day from its midnight', () => {
+  const d = (y: number, m: number) => { const all = monthDays(y, m); return [all.length, new Date(all[0]!).toDateString(), new Date(all.at(-1)!).toDateString()]; };
+  expect(d(2026, 11)).toEqual([35, 'Mon Nov 30 2026', 'Sun Jan 03 2027']);
+  expect(d(2027, 1)).toEqual([28, 'Mon Feb 01 2027', 'Sun Feb 28 2027']); // four weeks exactly
+  expect(d(2027, 4)).toEqual([42, 'Mon Apr 26 2027', 'Sun Jun 06 2027']);
+  for (const m of [2, 9]) expect(monthDays(2027, m).every(t => new Date(t).getHours() === 0)).toBe(true); // the clock changes in them
+});
+test('a meeting is on each of its days and no other', () => {
+  const at = (d: number, h = 0) => new Date(2026, 11, d, h).getTime();
+  const days = (start: number, end: number) => [22, 23, 24, 25, 26].filter(d => onDay({ start, end }, at(d)));
+  expect(days(at(23, 10), at(23, 11))).toEqual([23]);
+  expect(days(at(23, 23), at(24, 1))).toEqual([23, 24]);
+  expect(days(at(23), at(26))).toEqual([23, 24, 25]); // three whole days: the end is not one of them
+  expect(days(at(23), at(23))).toEqual([23]);
+  const autumn = (d: number, h = 0) => new Date(2027, 9, d, h).getTime(); // the 31st of October has 25 hours
+  expect([30, 31].filter(d => onDay({ start: autumn(31, 23), end: autumn(31, 23) + 30 * 60_000 }, autumn(d)))).toEqual([31]);
+});
+
+// ---------- the months ----------
+const h = vi.hoisted(() => ({ asked: [] as string[], answer: (() => null) as () => unknown, week: [] as any[], site: null as { url: string; savedAt: number } | null, bad: false, inIt: '',
+  logs: [] as string[], events: [] as string[], opened: [] as string[], handlers: {} as Record<string, (...a: any[]) => any> }));
+vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, handle: (c: string, fn: (...a: any[]) => any) => { h.handlers[c] = fn; } }));
+vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
+vi.mock('../src/calls', () => ({ inMeeting: (s: string) => s === h.inIt }));
+vi.mock('../src/panel', () => ({ toPanel: (e: string) => { h.events.push(e); } }));
+vi.mock('../src/notices', () => ({ openMeeting: (link: string) => { h.opened.push(link); } }));
+vi.mock('../src/ews', () => ({ calendarRequest: (from: Date, to: Date) => `${from.toDateString()} – ${to.toDateString()}`, parseMeetings: (x: string) => JSON.parse(x) }));
+vi.mock('../src/mail', () => ({ mailSite: () => h.site, mailBad: () => h.bad, mailMeetings: () => h.week, ask: async (body: string) => { h.asked.push(body); return h.answer(); } }));
+
+const MIN = 60_000, START = new Date(2026, 11, 23, 10, 0).getTime(), TEAMS = 'https://teams.microsoft.com/meet/123?p=x';
+const at = (d: number, hour = 0, m = 0) => new Date(2026, 11, d, hour, m).getTime();
+const meeting = (id: string, o: Partial<MailMeeting> = {}): MailMeeting => ({ id, changeKey: 'K', subject: 'Звіт', start: at(23, 16), end: at(23, 17), place: 'Кімната 5', cancelled: false,
+  response: 'Accept', allDay: false, ...o });
+const gives = (...list: MailMeeting[]) => { h.answer = () => ({ status: 200, text: JSON.stringify(list) }); };
+const slow = (r: unknown) => () => new Promise(done => setTimeout(done, 15_000, r));
+const get = (year = 2026, month = 11): Month => h.handlers['calendar:get']!({}, year, month);
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const read = async (...a: [number, number] | []) => { get(...a); await wait(0); return get(...a); };
+const ids = (m: Month) => m.meetings.map(x => x.id);
+beforeEach(async () => {
+  vi.useFakeTimers({ now: START });
+  Object.assign(h, { asked: [], answer: () => null, week: [], site: { url: 'https://mail.example.test/owa/', savedAt: 1 }, bad: false, inIt: '', logs: [], events: [], opened: [], handlers: {} });
+  vi.resetModules();
+  await import('../src/calendar');
+});
+afterEach(() => { vi.useRealTimers(); });
+
+test('a month: its grid asked for once, given without links; all-day first, then by the time', async () => {
+  gives(meeting('B', { place: `Кімната 5; ${TEAMS}` }), meeting('A', { start: at(23, 10), end: at(23, 11), subject: '', place: '' }), meeting('D', { allDay: true, start: at(23), end: at(24) }));
+  expect(get()).toEqual({ meetings: [], at: 0, reading: true, failed: '' });
+  await wait(0);
+  expect([h.asked, h.events]).toEqual([['Mon Nov 30 2026 – Mon Jan 04 2027'], ['calendar']]);
+  const got = get();
+  expect(got).toEqual({ at: START, reading: false, failed: '', meetings: [
+    { id: 'D', title: 'Звіт', place: 'Кімната 5', start: at(23), end: at(24), allDay: true, join: false },
+    { id: 'A', title: 'mail.meeting', place: '', start: at(23, 10), end: at(23, 11), allDay: false, join: false },
+    { id: 'B', title: 'Звіт', place: 'Кімната 5', start: at(23, 16), end: at(23, 17), allDay: false, join: false }] });
+  expect(h.asked.length).toBe(1);
+});
+test('read again once it is 5 minutes old, not before', async () => {
+  gives(meeting('A'));
+  await read();
+  await wait(5 * MIN - 1_000);
+  expect([get().reading, h.asked.length]).toEqual([false, 1]);
+  await wait(1_000);
+  expect([get().reading, ids(get()), h.asked.length]).toEqual([true, ['A'], 2]);
+});
+test('flipped through ten months with no answer: the first and the last are asked for, no more', async () => {
+  h.answer = slow(null);
+  for (let m = 0; m < 10; m++) get(2027, m);
+  await wait(60_000);
+  expect(h.asked).toEqual(['Mon Dec 28 2026 – Mon Feb 01 2027', 'Mon Sep 27 2027 – Mon Nov 01 2027']);
+  expect([get(2027, 9).failed, get(2027, 4)]).toEqual(['away', { meetings: [], at: 0, reading: true, failed: '' }]);
+});
+test('no answer: away, with the days kept for the reminders; tried once a minute, said once in the log', async () => {
+  h.week = [meeting('W'), meeting('next', { start: at(40, 10), end: at(40, 11) })];
+  expect(await read()).toMatchObject({ at: 0, reading: false, failed: 'away', meetings: [{ id: 'W' }] });
+  expect(ids(await read(2027, 0))).toEqual(['next']);
+  h.asked = [];
+  for (let i = 0; i < 20; i++) { await wait(MIN / 2); get(); }
+  expect([h.asked.length, h.logs]).toEqual([10, ['mail: the calendar not read (no answer)']]);
+  await wait(MIN);
+  expect(get()).toMatchObject({ failed: 'away', reading: true }); // the word stays while it is tried once more
+  await wait(MIN);
+  gives(meeting('A'));
+  expect(await read()).toMatchObject({ failed: '', meetings: [{ id: 'A' }] });
+  expect(h.logs.at(-1)).toBe('mail: the calendar read, 1 meetings');
+});
+test('a month read before, no answer now: as it was, with its time', async () => {
+  gives(meeting('A'));
+  await read();
+  h.answer = () => ({ status: 503, text: '' });
+  await wait(5 * MIN);
+  expect(await read()).toMatchObject({ at: START, failed: 'away', meetings: [{ id: 'A' }] });
+  expect(h.logs.at(-1)).toBe('mail: the calendar not read (503)');
+});
+test('an answer that is no calendar, a failure on the way: not read, never «no meetings»', async () => {
+  h.answer = () => ({ status: 200, text: 'null' });
+  expect(await read()).toMatchObject({ at: 0, failed: 'away' });
+  h.answer = () => { throw new Error('broken'); };
+  expect(await read(2027, 0)).toMatchObject({ at: 0, reading: false, failed: 'away' });
+});
+test('a refused password is told from no answer', async () => {
+  h.bad = true;
+  expect(await read()).toMatchObject({ at: 0, failed: 'refused' });
+});
+test('not shown: cancelled by the mark or by the word, declined; not answered yet: shown', async () => {
+  h.week = [meeting('mark', { cancelled: true }), meeting('W')];
+  expect(ids(await read())).toEqual(['W']);
+  gives(meeting('mark', { cancelled: true }), meeting('word', { subject: 'Скасовано: Звіт' }), meeting('no', { response: 'Decline' }),
+    meeting('maybe', { response: 'Tentative' }), meeting('new', { response: 'NoResponseReceived' }));
+  await wait(MIN);
+  expect(ids(await read())).toEqual(['maybe', 'new']);
+});
+test('another mailbox, or none: nothing of the one before', async () => {
+  gives(meeting('A'));
+  await read();
+  h.site = { url: 'https://mail.example.test/owa/', savedAt: 2 };
+  expect(get()).toMatchObject({ meetings: [], at: 0, reading: true });
+  await wait(0);
+  h.site = null;
+  h.asked = [];
+  expect([get(), h.asked]).toEqual([{ meetings: [], at: 0, reading: false, failed: 'away' }, []]);
+});
+test('a login changed while a month is read: its answer is not the new mailbox\'s', async () => {
+  h.answer = slow({ status: 200, text: JSON.stringify([meeting('old')]) });
+  get();
+  h.site = { url: 'https://mail.example.test/owa/', savedAt: 2 };
+  gives(meeting('A'));
+  get();
+  await wait(20_000);
+  expect(ids(get())).toEqual(['A']);
+});
+test('join: by the link the reminders know, not while the user is in it; opened by the id alone, a double click once', async () => {
+  gives(meeting('A'), meeting('B', { subject: 'Планування' }), meeting('C'));
+  h.week = [meeting('A', { link: TEAMS }), meeting('B', { subject: 'Планування', link: 'https://zoom.us/j/1' }), meeting('C', { link: '' })];
+  h.inIt = 'Планування';
+  const got = await read();
+  expect(got.meetings.map(m => [m.id, m.join])).toEqual([['A', true], ['B', false], ['C', false]]);
+  expect(JSON.stringify(got)).not.toContain('https:');
+  const join = (id: string) => h.handlers['calendar:join']!({}, id);
+  join('A'); join('A'); join('C'); join('none');
+  expect(h.opened).toEqual([TEAMS]);
+  await wait(1_000);
+  join('A'); join('B');
+  expect(h.opened).toEqual([TEAMS, TEAMS, 'https://zoom.us/j/1']);
+});
+test('the log: how many, never which', async () => {
+  gives(meeting('A', { subject: 'Таємне' }), meeting('B', { cancelled: true }));
+  await read();
+  h.handlers['calendar:join']!({}, 'A');
+  expect(h.logs).toEqual(['mail: the calendar read, 1 meetings']);
+});

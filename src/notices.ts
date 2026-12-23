@@ -73,6 +73,7 @@ export const mailUnread = () => lines().filter(n => n.unread).length;
 export const dropNotices = () => set([]); // another mailbox, or none
 
 handle('notices:get', () => lines().map(({ id, kind, title, text, words, at, unread, open }) => ({ id, kind, title, text, words, at, unread, opens: open !== null })));
+export const openMeeting = (link: string) => { const arg = teamsArg(link); return arg ? takeLink(arg) : shell.openExternal(link); }; // a Teams one here, another in the browser
 let last = { id: '', at: 0 }; // a double click opens once
 handle('notices:open', (_e, id: string) => {
   const n = lines().find(x => x.id === id), open = n?.open;
@@ -80,6 +81,5 @@ handle('notices:open', (_e, id: string) => {
   last = { id, at: Date.now() };
   log(`notices: opened, ${n.kind}`);
   if ('letter' in open) { letterOpened(); return shell.openExternal(open.letter); }
-  const arg = teamsArg(open.meeting);
-  return arg ? takeLink(arg) : shell.openExternal(open.meeting);
+  return openMeeting(open.meeting);
 });

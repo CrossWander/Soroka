@@ -5,6 +5,7 @@ import type { Settings } from './settings';
 import type { AutoSend, Badge, Card, ChatItem, JiraIssue, Msg, NestItem, Preset, Summary, SummaryAsk, Talk } from './drafts';
 import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SignInState, StripState, ToastView } from './windows';
 import type { MotionMsg } from './motion';
+import type { Month } from './calendar';
 import type { Notice } from './notices';
 import type { QuickMsg, QuickState } from './quick';
 
@@ -52,6 +53,9 @@ export interface Invoke {
   // the mail's list (notices.ts), newest first; a line is opened by its id
   'notices:get': () => Notice[];
   'notices:open': (id: string) => unknown;
+  // the mail's calendar (calendar.ts): a month, 0–11, as it is known now; the event `calendar` when a read of one ends
+  'calendar:get': (year: number, month: number) => Month;
+  'calendar:join': (id: string) => unknown;
   'drafts:get': () => Card[];
   'drafts:badge': () => Badge;
   'draft:send': (n: string, text: string, quote: boolean, allow?: boolean) => unknown; // allow: the agent's leave for today (autoSend.ts)
@@ -116,6 +120,7 @@ export interface Events {
   frame: Frame;
   drafts: unknown; // the cards changed: the panel asks again
   notices: unknown; // the mail's list changed: its page asks again
+  calendar: unknown; // a month of the mail's calendar was read, or could not be: its page asks again
   'summary:preset': Preset;
   toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string }; 'toast:mark': { n: string };
   strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState; share: ShareSource[]; motion: MotionMsg;

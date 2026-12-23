@@ -35,6 +35,7 @@ import { accessChanged, pickAgent } from './agentuse';
 import './presence';
 import { startMail } from './mail';
 import { startLetters } from './letters';
+import './calendar';
 
 // ---------- settings & state ----------
 // What only the main process can check: the models the AIs ready offer, the agents found here (shared/settings.ts validate).

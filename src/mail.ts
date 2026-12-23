@@ -10,7 +10,7 @@ import { toast, ding } from './toast';
 import { quiet, screenBusy } from './filters';
 import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, linkIn, meetingChat, type MailMeeting } from './ews';
 import { mailMeetingCard, inMeeting, callStart, ring } from './calls';
-import { due, dueKey, span, SOON } from './meetingsDue';
+import { due, dueKey, placeOf, span, SOON } from './meetingsDue';
 import { keep, dropNotices } from './notices';
 
 // The login: encrypted by Windows for the user's account on this computer (safeStorage: DPAPI), in a file of its own; never
@@ -187,8 +187,7 @@ const tellBad = () => tell('mail.refused', [{ label: t('mail.toSettings'), run: 
 // name only, so one alike may be another meeting: its start is taken for met only in a call begun near it.
 // ponytail: what was shown is in memory; a restart in a meeting's last 15 minutes shows its card again
 const shown = new Set<string>();
-// The time and the place, without the link in it (the card's button)
-const lineOf = (m: MailMeeting) => [span(m), m.place.replace(/[;,]?\s*https?:\S+/g, '').trim()].filter(Boolean).join(' · ');
+const lineOf = (m: MailMeeting) => [span(m), placeOf(m)].filter(Boolean).join(' · ');
 // Its line in the list, the same for both cards
 function list(m: MailMeeting) {
   const title = m.subject || t('mail.meeting');
