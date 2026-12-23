@@ -1,0 +1,22 @@
+// Which of the mail's meetings (mail.ts) to remind of now. Apart from Electron, tested alone (test/meetingsDue.test.ts).
+import type { MailMeeting } from './ews';
+
+const SOON = 15 * 60_000, START = 10 * 60_000;
+// cancelled: the server's mark, or the word the mail puts before the subject (uk, ru, en) where the mark is missing
+const CANCELLED = /^\s*(?:скасовано|отменено|cancell?ed)\s*:/i;
+
+// a reminder already out: once per meeting and start, so a meeting moved to another time reminds again
+export const dueKey = (what: 'soon' | 'start', m: MailMeeting) => `${what}|${m.id}|${m.start}`;
+
+// soon: from 15 minutes before the start; start: for its first 10 minutes, while it goes on
+export function due(meetings: MailMeeting[], now: number, shown: ReadonlySet<string>) {
+  const on = meetings.filter(m => !m.cancelled && !CANCELLED.test(m.subject) && m.response !== 'Decline' && !m.allDay && m.end > now);
+  return {
+    soon: on.filter(m => now >= m.start - SOON && now < m.start && !shown.has(dueKey('soon', m))),
+    start: on.filter(m => now >= m.start && now < m.start + START && !shown.has(dueKey('start', m))),
+  };
+}
+
+// «10:00–10:30», local time
+const hhmm = (at: number) => { const d = new Date(at); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+export const span = (m: MailMeeting) => `${hhmm(m.start)}–${hhmm(m.end)}`;

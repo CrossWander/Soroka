@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import { file, log, handle, errorText, readJson, writeJson } from './base';
 import { t } from './i18n';
 import { settingsView, settingsPage, showSettings } from './panel';
-import { toast } from './toast';
+import { toast, ding } from './toast';
 import { quiet, screenBusy } from './filters';
 import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, type MailMeeting } from './ews';
+import { due, dueKey, span } from './meetingsDue';
 
 // The login: encrypted by Windows for the user's account on this computer (safeStorage: DPAPI), in a file of its own; never
 // in the settings, never in plain text, never in the log, never shown back. Sent only to the mail's own host.
@@ -123,6 +124,21 @@ function tellBad() {
   toast({ title: t('mail.refused'), message: '', tone: 'error', long: true, actions: [{ label: t('mail.toSettings'), run: () => showSettings('settings', 'mail') }] });
 }
 
+// ---------- the reminders ----------
+// 15 minutes before a meeting: a short card, the subject and the time (the user, 2026-12-23: «без ссылки и прочего»). Not
+// held by quiet hours, «Do not disturb» or a full screen: a meeting missed is worse.
+// ponytail: what was shown is in memory; a restart in a meeting's last 15 minutes shows its card again
+const shown = new Set<string>();
+function remind() {
+  const now = Date.now();
+  for (const m of due(meetings, now, shown).soon) {
+    shown.add(dueKey('soon', m));
+    log('mail: a meeting soon, its card');
+    toast({ title: m.subject || t('mail.meeting'), message: `${span(m)} · ${t('mail.soon', { n: Math.ceil((m.start - now) / 60_000) })}`, long: true });
+    ding(true);
+  }
+}
+
 export function startMail() {
   const tick = () => {
     if (bad) tellBad();
@@ -130,4 +146,6 @@ export function startMail() {
   };
   tick();
   setInterval(tick, 60_000);
+  remind(); // from the kept ones, before any read
+  setInterval(remind, 30_000);
 }

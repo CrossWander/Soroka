@@ -7,7 +7,7 @@ import { afterAll, expect, test, vi } from 'vitest';
 
 type Info = { isProxy: boolean; host: string; scheme?: string };
 const h = vi.hoisted(() => ({ reqs: [] as any[], answer: (_r: any): unknown => undefined, crypt: true, logs: [] as string[],
-  handlers: {} as Record<string, (...a: any[]) => any>, dir: '', sender: {}, toasts: [] as any[], shown: [] as unknown[][], idle: 'active' }));
+  handlers: {} as Record<string, (...a: any[]) => any>, dir: '', sender: {}, toasts: [] as any[], dings: [] as boolean[], shown: [] as unknown[][], idle: 'active' }));
 vi.mock('electron', () => {
   class Req {
     headers: Record<string, string> = {}; body = ''; on_: Record<string, (...a: any[]) => void> = {}; aborted = false; logins: unknown[][] = [];
@@ -30,9 +30,9 @@ vi.mock('../src/base', () => ({ file: (n: string) => path.join(h.dir, n), log: (
   handle: (c: string, fn: (...a: any[]) => any) => { h.handlers[c] = fn; },
   readJson: (n: string, d: object) => { try { return { ...d, ...JSON.parse(fs.readFileSync(path.join(h.dir, n), 'utf8')) }; } catch { return { ...d }; } },
   writeJson: (n: string, v: unknown) => fs.writeFileSync(path.join(h.dir, n), JSON.stringify(v)) }));
-vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
+vi.mock('../src/i18n', () => ({ t: (k: string, p?: { n: number }) => (p ? `${k} ${p.n}` : k) }));
 vi.mock('../src/panel', () => ({ settingsView: { webContents: h.sender }, settingsPage: 'settings', showSettings: (...a: unknown[]) => { h.shown.push(a); } }));
-vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); } }));
+vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding: (important: boolean) => { h.dings.push(important); } }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
 h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-mail-test-'));
 afterAll(() => fs.rmSync(h.dir, { recursive: true, force: true }));
@@ -191,18 +191,19 @@ test('the password refused: no more requests, a card a day while the user is the
   vi.useFakeTimers({ now: new Date(2026, 11, 23, 10, 0) });
   h.answer = async r => { await r.login(HOST); r.respond(401, ''); };
   h.idle = 'idle';
-  const n = h.reqs.length;
+  const n = h.reqs.length, told = () => h.toasts.filter(o => o.title === 'mail.refused'); // the kept meeting's own card comes too
+  h.toasts.length = 0;
   m.startMail();
   await vi.advanceTimersByTimeAsync(5 * 60_000);
-  expect([m.mailBad(), h.reqs.length - n, h.toasts.length]).toEqual([true, 1, 0]); // away: the card waits for the user
+  expect([m.mailBad(), h.reqs.length - n, told().length]).toEqual([true, 1, 0]); // away: the card waits for the user
   h.idle = 'active';
   await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
-  expect([h.reqs.length - n, h.toasts.length]).toEqual([1, 1]);
-  expect(h.toasts[0]).toMatchObject({ title: 'mail.refused', tone: 'error', long: true, actions: [{ label: 'mail.toSettings' }] });
-  h.toasts[0].actions[0].run();
+  expect([h.reqs.length - n, told().length]).toEqual([1, 1]);
+  expect(told()[0]).toMatchObject({ title: 'mail.refused', tone: 'error', long: true, actions: [{ label: 'mail.toSettings' }] });
+  told()[0].actions[0].run();
   expect(h.shown).toEqual([['settings', 'mail']]);
   await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
-  expect([h.reqs.length - n, h.toasts.length]).toEqual([1, 2]);
+  expect([h.reqs.length - n, told().length]).toEqual([1, 2]);
   expect(m.mailMeetings().length).toBe(1); // what was read before still reminds
   mailHas([{ id: 'E' }], {});
   await save(LOGIN);
@@ -220,4 +221,33 @@ test('the login removed: its meetings go too, and an answer on its way adds none
   await m.readMail();
   expect([m.mailMeetings(), kept(), m.mailBad()]).toEqual([[], null, false]);
   expect(h.logs.join('\n')).not.toMatch(/EXAMPLE|Secr3t|example\.test|Звіт|meetup-join/);
+});
+
+// ---------- the reminders ----------
+test('15 minutes before: one short card with the subject and the time, no buttons, with the sound; also from the kept ones, without the VPN', async () => {
+  await signedIn();
+  vi.resetModules();
+  let m = await import('../src/mail');
+  vi.useFakeTimers({ now: new Date(2026, 11, 23, 9, 59) });
+  const iso = (hour: number, min: number) => new Date(2026, 11, 23, hour, min).toISOString();
+  mailHas([{ id: 'A', subject: 'Звіт', start: iso(10, 15), end: iso(10, 45) }, { id: 'B', subject: '', start: iso(12, 0), end: iso(13, 0) }], { A: TEAMS });
+  h.toasts.length = 0; h.dings.length = 0;
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(59_000);
+  expect(h.toasts).toEqual([]);
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(h.toasts).toEqual([{ title: 'Звіт', message: '10:15–10:45 · mail.soon 15', long: true }]);
+  expect(h.dings).toEqual([true]);
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect(h.toasts.length).toBe(1);
+  vi.clearAllTimers();
+  // started again with no VPN, 12:00 near: from the file, the minutes left rounded up; a meeting with no subject named so
+  vi.setSystemTime(new Date(2026, 11, 23, 11, 52, 20));
+  h.answer = r => { r.on_.error(new Error('off')); };
+  vi.resetModules();
+  m = await import('../src/mail');
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.toasts.slice(1)).toEqual([{ title: 'mail.meeting', message: '12:00–13:00 · mail.soon 8', long: true }]);
+  vi.useRealTimers();
 });
