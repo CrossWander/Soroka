@@ -336,7 +336,7 @@ const S: Record<string, [string, string, string]> = {
   'drafts.title': ['Сорока — відповіді', 'Soroka — replies', 'Сорока — ответы'],
   'drafts.head': ['Відповіді', 'Replies', 'Ответы'],
   'notices.head': ['Сповіщення', 'Notifications', 'Уведомления'],
-  'notices.hint': ['Усе, що Сорока показувала картками. Клік відкриває лист, чат або зустріч.', 'Everything Soroka showed as cards. A click opens the letter, the chat or the meeting.', 'Всё, что Сорока показывала карточками. Клик открывает письмо, чат или встречу.'],
+  'notices.hint': ['Листи, повідомлення, зустрічі й пропущені дзвінки. Клік відкриває лист, чат або зустріч.', 'Letters, messages, meetings and missed calls. A click opens the letter, the chat or the meeting.', 'Письма, сообщения, встречи и пропущенные звонки. Клик открывает письмо, чат или встречу.'],
   'notices.days': ['За 7 днів', 'The last 7 days', 'За 7 дней'],
   'notices.clear': ['Очистити', 'Clear', 'Очистить'],
   'notices.empty': ['За 7 днів нічого не приходило.', 'Nothing came in the last 7 days.', 'За 7 дней ничего не приходило.'],

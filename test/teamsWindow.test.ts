@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, visi
   // where the user stopped in the view's chat (quickView.ts quickSpot), and Teams' scrolls back to a place (teams.backTo)
   spot: undefined as undefined | { chat: string; mid: string; at: number }, backs: [] as string[],
   // how far Teams moved the place after it was put there (teams.backTo's moved), and the log
-  moves: [] as number[], logs: [] as string[] }));
+  moves: [] as number[], logs: [] as string[], list: [] as string[] })); // list: what the panel's list of notices was told
 vi.mock('electron', () => {
   class BrowserWindow {
     handlers: Record<string, () => void> = {};
@@ -50,7 +50,7 @@ vi.mock('../src/store', () => ({ state: () => h.storeState, history: async () =>
 vi.mock('../src/network', () => ({ online: () => true }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/teamsUi', () => ({ pickHint: async () => {}, UI_CSS: '' }));
-vi.mock('../src/panel', () => ({ layout() {}, panelBg: () => '', closeSettings() {} }));
+vi.mock('../src/panel', () => ({ layout() {}, panelBg: () => '', closeSettings() {}, noticesAway: () => { h.list.push('away'); }, panelLeft: () => { h.list.push('left'); } }));
 vi.mock('../src/session', () => ({ teamsSession() {}, flushSession() {} }));
 vi.mock('../src/titleBar', () => ({ overlay: () => ({}), caption() {}, onBar: (b: unknown) => { h.bars.push(b); }, pushStrip() {}, pushPage() {}, hotkey() {} }));
 vi.mock('../src/main', () => ({ quitting: false }));
@@ -276,4 +276,10 @@ test("the log tells how far Teams moved the user's place after it was put there"
   h.spot = { chat: 'P', mid: 'm5', at: 30 }; h.moves.push(-104);
   await handOver('P');
   expect(h.logs.filter(l => l.includes("user's place"))).toEqual(["quick view: Teams still on the chat, at the user's place (Teams moved it, put back by -104 px)"]);
+});
+// The bell's list: out of sight it would count what comes meanwhile as looked at
+test('hidden, minimized, Windows signing out: the panel is told', () => {
+  h.list.length = 0;
+  for (const ev of ['hide', 'minimize', 'session-end']) h.win!.handlers[ev]();
+  expect(h.list).toEqual(['away', 'away', 'left']);
 });

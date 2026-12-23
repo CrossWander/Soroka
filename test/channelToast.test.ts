@@ -95,7 +95,7 @@ test('the channel opened while its card waits for the local data: no card', asyn
 // a mention found in Activity: its card is the channel's, none while the user reads that channel
 const mention = () => {
   state.activitySeen.push('old'); // the first read only remembers what is there
-  h.items.push({ id: `a${++h.n}`, kind: 'iconsMention', title: 'Олена Приклад', text: 'глянь', where: 'Команда · Загальний', thread: CHANNEL });
+  h.items.push({ id: `a${++h.n}`, kind: 'iconsMention', title: 'Олена Приклад', text: 'глянь', where: 'Команда · Загальний', thread: CHANNEL, at: 1000 + h.n });
 };
 test('a mention in Activity on a post: ↗ hands the post; one with no post found hands its text', async () => {
   mention();
@@ -125,17 +125,24 @@ test('a mention in the channel open in the active window: no card', async () => 
 // the bell's list: one channel, one line while it is new (its key); a post by the time Teams showed it
 test('a mention and a post in the bell\'s list: who, where, what, and what a click opens', async () => {
   mention(); mention();
-  const [newer, older] = h.items.map(i => i.id); // as Teams lists them
+  const [newer, older] = [...h.items]; // as Teams lists them
   vi.useFakeTimers({ now: new Date(2027, 0, 5, 10, 0) });
   await settle(fromTeamsToast(teamsToast({ id: '', title: 'Олена Приклад' })));
-  const line = (id: string) => ({ key: 'chan:Команда · Загальний', kind: 'message', title: 'Команда · Загальний', text: 'Олена Приклад: глянь', open: { activity: id } });
+  const line = (a: { id: string; at: number }) => ({ key: `chan:${CHANNEL}`, kind: 'message', title: 'Команда · Загальний', text: 'Олена Приклад: глянь', at: a.at, open: { activity: a.id } });
   expect(h.list).toEqual([line(older), line(newer)]);
   h.list.length = h.items.length = 0;
   vi.setSystemTime(new Date(2027, 0, 5, 10, 5));
   await settle(fromTeamsToast(teamsToast()));
-  expect(h.list).toEqual([{ key: 'chan:Загальний', kind: 'message', title: 'Загальний', text: `Олена Приклад: Сервіс не відповідає ${h.n}`, at: new Date(2027, 0, 5, 10, 5).getTime(), open: 'teams' }]);
+  expect(h.list).toEqual([{ key: `chan:${CHANNEL}`, kind: 'message', title: 'Загальний', text: `Олена Приклад: Сервіс не відповідає ${h.n}`, at: new Date(2027, 0, 5, 10, 5).getTime(), open: 'teams' }]);
 });
 
+test('a mention whose message is not in the local data yet: no «: » alone; read on screen, no time: now, by its place', async () => {
+  mention();
+  Object.assign(h.items[0], { title: '', text: '', at: 0, thread: undefined });
+  vi.useFakeTimers();
+  await settle(fromTeamsToast(teamsToast({ id: '', title: 'Олена Приклад' })));
+  expect(h.list[0]).toEqual({ key: 'chan:Команда · Загальний', kind: 'message', title: 'Команда · Загальний', text: '', at: undefined, open: { activity: h.items[0].id } });
+});
 // "Never from" and "Only from" by the toast's lines but its last, the post's text: the channel and the author (2026-12-16:
 // the card from the toast came for a muted channel or author, and from everyone with "Only from" set)
 test('a toast of a channel or an author on "Never from": no card; a name in the post\'s text does not count', async () => {

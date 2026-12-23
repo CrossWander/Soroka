@@ -78,7 +78,7 @@ const KINDS: Record<string, string> = {
 };
 // where: a chat's title, or a channel's team and name as the Activity feed writes them
 export const toActivity = (items: StoreActivity[], where: (thread: string) => string): Activity[] =>
-  items.map(a => ({ id: a.id, kind: KINDS[`${a.type}/${a.subtype}`] ?? `${a.type}/${a.subtype}`, title: a.author, text: a.text, where: where(a.thread), thread: a.thread,
+  items.map(a => ({ id: a.id, kind: KINDS[`${a.type}/${a.subtype}`] ?? `${a.type}/${a.subtype}`, title: a.author, text: a.text, where: where(a.thread), thread: a.thread, at: a.at,
     ...(a.root && /@thread\.(?:tacv2|skype)$/.test(a.thread) ? { post: a.root } : {}) })); // a channel's: the post it is on
 
 // The last message announced per chat (watcher.ts scan): "<its id>|time|preview" from the local data, "time|preview" from the
@@ -101,17 +101,18 @@ export const recentChats = (chats: Chat[], now: number) => chats.filter((c, i) =
 // (the first start with these cards, state.missedFrom) and not told yet, one card per person or group call with its times in
 // order; none once a call with them was taken after it (they called again and the user answered, or the user called
 // back). The chat: a group call's thread; a one-on-one's chat id has the caller's guid ("8:orgid:<guid>"); none found: ''.
-export type Missed = { ids: string[]; name: string; chatId: string; times: string[]; kind: string };
+export type Missed = { ids: string[]; name: string; chatId: string; times: string[]; at: number; kind: string }; // at: the last call's time
 export function missedCalls(calls: StoreCall[], chats: { id: string }[], seen: readonly string[], now: number, since = 0): Missed[] {
   const at = (c: StoreCall) => Date.parse(c.at) || 0, day = calls.filter(c => now - at(c) < 86_400_000);
   const cards = new Map<string, Missed>();
   for (const c of day.filter(c => c.state === 'Missed' && c.direction === 'Incoming' && c.id && at(c) > since && !seen.includes(c.id)).sort((a, b) => at(a) - at(b))) {
     if (day.some(x => x.state === 'Accepted' && at(x) > at(c) && (c.thread ? x.thread === c.thread : x.from === c.from || x.to === c.from))) continue;
     const guid = c.from.slice(c.from.lastIndexOf(':') + 1), key = c.thread || c.from;
-    const card = cards.get(key) ?? { ids: [], name: c.name, kind: c.kind, times: [],
+    const card = cards.get(key) ?? { ids: [], name: c.name, kind: c.kind, times: [], at: 0,
       chatId: c.thread || (guid && chats.find(x => x.id.endsWith('@unq.gbl.spaces') && x.id.includes(guid))?.id) || '' };
     card.ids.push(c.id);
     card.times.push(new Date(at(c)).toTimeString().slice(0, 5));
+    card.at = at(c);
     cards.set(key, card);
   }
   return [...cards.values()];

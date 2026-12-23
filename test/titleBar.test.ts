@@ -3,7 +3,7 @@
 import { expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ up: false, head: null as unknown, handlers: {} as Record<string, (...a: unknown[]) => any>,
-  call: 0, shown: 0, status: 'starting', uis: [] as any[], tab: null as string | null, dot: false, did: [] as string[] })); // call: a call's join in its own window (calls.ts callOn); uis: what Teams' header was given
+  call: 0, shown: 0, status: 'starting', uis: [] as any[], tab: null as string | null, dot: false, did: [] as string[], settings: null as object | null })); // call: a call's join in its own window (calls.ts callOn); uis: what Teams' header was given
 vi.mock('electron', () => ({ nativeTheme: { shouldUseDarkColors: false } }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, settings: {}, handle: (c: string, fn: (...a: unknown[]) => unknown) => { h.handlers[c] = fn; } }));
 vi.mock('../src/teamsUi', () => ({ showUi: async (ui: unknown) => { h.uis.push(ui); } }));
@@ -17,8 +17,8 @@ vi.mock('../src/teamsWindow', () => ({ teamsPage: {}, summaryHere: async () => {
   teamsWin: { isDestroyed: () => false, isFocused: () => true, getContentSize: () => [1000, 800], setTitleBarOverlay() {}, webContents: { send() {} } } }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, refresh() {} }));
 vi.mock('../src/notices', () => ({ bellDot: () => h.dot })); // the bell's list
-vi.mock('../src/panel', () => ({ panelPages: {}, get panelTab() { return h.tab; }, showNotices: () => { h.did.push('list'); }, panelView: null, panelGoing: null, settingsView: null, settingsCover: false,
-  layout() {}, badgeNow: () => ({ red: 0, dot: false }), closePanel: () => { h.did.push('close'); }, showDrafts: () => { h.did.push('replies'); }, showSettings() {}, closeSettings() {} }));
+vi.mock('../src/panel', () => ({ panelPages: {}, get panelTab() { return h.tab; }, showNotices: () => { h.did.push('list'); }, panelView: null, panelGoing: null, get settingsView() { return h.settings; }, settingsCover: false,
+  layout() {}, badgeNow: () => ({ red: 0, dot: false }), closePanel: () => { h.did.push('close'); }, showDrafts: () => { h.did.push('replies'); }, showSettings() {}, closeSettings: () => { h.did.push('settings gone'); h.settings = null; } }));
 vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickHead: () => h.head }));
 vi.mock('../src/calls', () => ({ callOn: () => h.call, showCall: () => { h.shown++; } }));
 const tb = await import('../src/titleBar');
@@ -113,4 +113,10 @@ test('the bell in the strip and in Teams\' header: its dot, pressed while the li
   h.tab = 'summary';
   expect(h.handlers['strip:get']()).toMatchObject({ bell: { open: false }, panel: true });
   Object.assign(h, { tab: null, status: 'starting' });
+});
+// the panel opened under them, or the one there already closed unseen
+test('the bell and ▤ with the settings open over the panel: they go, the panel shows', () => {
+  const press = (tab: string | null) => { h.tab = tab; h.did = []; for (const b of ['bell', 'drafts']) { h.settings = {}; tb.ACTIONS[b](); } return h.did; };
+  for (const tab of [null, 'notices', 'drafts']) expect(press(tab), String(tab)).toEqual(['settings gone', 'list', 'settings gone', 'replies']);
+  h.tab = null;
 });

@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { handsOff, setIncomingVideo, netDropped, leftByHangup, leftToSettings, endLook, joins, earlyWindow, netLine } from '../src/teamsCalls';
-import { missedCalls } from '../src/storeMap';
+import { missedCalls, toActivity } from '../src/storeMap';
 import type { StoreCall } from '../src/storePage';
 
 // The weak-connection switch opens Teams' "More" and "View" menus in the call window: never while the user is at it there
@@ -43,9 +43,12 @@ const C = (o: Partial<StoreCall> = {}): StoreCall => ({ id: 'c1', at: iso(14, 19
 const CHATS = [{ id: '19:0000-me_aaaa-1@unq.gbl.spaces' }, { id: '19:grp@thread.v2' }];
 
 test('a missed call: a card with the one-on-one chat; a group call with its thread', () => {
-  expect(missedCalls([C()], CHATS, [], NOW)).toEqual([{ ids: ['c1'], name: 'Олена Приклад', chatId: '19:0000-me_aaaa-1@unq.gbl.spaces', times: ['14:19'], kind: 'TwoParty' }]);
+  expect(missedCalls([C()], CHATS, [], NOW)).toEqual([{ ids: ['c1'], name: 'Олена Приклад', chatId: '19:0000-me_aaaa-1@unq.gbl.spaces', times: ['14:19'], at: Date.parse(iso(14, 19)), kind: 'TwoParty' }]);
   expect(missedCalls([C({ thread: '19:grp@thread.v2', kind: 'MultiParty' })], CHATS, [], NOW)[0].chatId).toBe('19:grp@thread.v2');
   expect(missedCalls([C({ from: '8:orgid:bbbb-2' })], CHATS, [], NOW)[0].chatId).toBe(''); // no chat with them: the card opens Teams
+});
+test('an Activity item keeps its time: the bell\'s list shows when it came', () => {
+  expect(toActivity([{ id: 'a', type: 'mention', subtype: 'person', at: 1234, thread: '19:c@thread.tacv2', author: 'Олена Приклад', text: 'глянь' }], () => 'Загальний')[0].at).toBe(1234);
 });
 test('no card: declined, accepted, outgoing, told already, over a day old', () => {
   for (const c of [C({ state: 'Declined' }), C({ state: 'Accepted' }), C({ direction: 'Outgoing' }), C({ at: iso(14, 59, 4) })])
@@ -65,7 +68,7 @@ test('a call accepted later with the same person takes the card back', () => {
 });
 test('two missed calls from one person: one card with both times; Teams\' seven-digit seconds', () => {
   const two = missedCalls([C({ id: 'c2', at: iso(14, 25) }), C()], CHATS, [], NOW);
-  expect(two.map(m => [m.ids, m.times])).toEqual([[['c1', 'c2'], ['14:19', '14:25']]]);
+  expect(two.map(m => [m.ids, m.times, m.at])).toEqual([[['c1', 'c2'], ['14:19', '14:25'], Date.parse(iso(14, 25))]]);
   const seven = missedCalls([C({ at: '2026-12-05T12:19:02.3671898Z' })], CHATS, [], Date.parse('2026-12-05T13:00:00Z'));
   expect(seven[0].times).toEqual([new Date(Date.parse('2026-12-05T12:19:02.367Z')).toTimeString().slice(0, 5)]);
 });

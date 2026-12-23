@@ -481,7 +481,11 @@ test('a new password for the same mailbox keeps the time it was saved at; anothe
   vi.setSystemTime(new Date(2026, 11, 23, 12, 0));
   await save({ ...LOGIN, password: 'N3w!' });
   const same = m.mailSite()!.savedAt;
+  h.list = [];
+  await save({ ...LOGIN, password: 'N3w!!' });
+  expect(h.list).toEqual([]);
   await save({ ...LOGIN, user: 'EXAMPLE\\other' });
+  expect(h.list).toEqual([['letter', 'meeting']]); // the bell's list: the other mailbox's lines go
   expect([first, same, m.mailSite()!.savedAt]).toEqual([new Date(2026, 11, 23, 10, 0).getTime(), first, new Date(2026, 11, 23, 12, 0).getTime()]);
   vi.useRealTimers();
 });

@@ -121,12 +121,16 @@ export async function working<T>(what: string, fn: () => Promise<T>) {
   activity.push(what); pushStrip();
   try { return await fn(); } finally { activity.splice(activity.indexOf(what), 1); pushStrip(); }
 }
+// ▤ and 🔔: each opens its own page of the panel and closes it again; from the settings, which lie over the panel, always opens
+function panelButton(up: boolean, show: () => void) {
+  if (settingsView) { closeSettings(); show(); } else if (up) closePanel(); else show();
+}
 export const ACTIONS: Record<string, () => void> = {
   suggest: () => (aiReady() ? once('suggest', suggestHere) : explainAi()), // the hotkey works even when the button is hidden
   summary: () => once('summary', summaryHere),
   improve: () => (aiReady() ? once('improve', improveHere) : explainAi()),
-  drafts: () => (replies() ? closePanel() : showDrafts()), // ▤ in the title bar
-  bell: () => (panelTab === 'notices' ? closePanel() : showNotices()), // 🔔 beside it
+  drafts: () => panelButton(replies(), showDrafts), // ▤ in the title bar
+  bell: () => panelButton(panelTab === 'notices', showNotices), // 🔔 beside it
   refresh: () => refresh(), // F5 (pageLoad.ts refresh); read when pressed, as the two modules import each other
   settings: () => (settingsView ? closeSettings() : showSettings()), // ⚙ in the title bar, like ▤
   closeSettings: () => closeSettings(), // a press elsewhere in Teams' header while they are open

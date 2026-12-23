@@ -65,7 +65,11 @@ test('kept over a restart, encrypted; a week, 200 lines', async () => {
   expect(bin).not.toMatch(/Олена|Глянеш/);
   await restart();
   expect([list().map(x => x.text), n.bellDot()]).toEqual([['Глянеш до обіду?'], true]);
-  for (let i = 0; i < 200; i++) message(`m${i}`, `m${i}`, at(12) + i + 1);
+  h.crypt = false; // in memory: 200 writes took the disk 5 s at times
+  for (let i = 0; i < 199; i++) message(`m${i}`, `m${i}`, at(12) + i + 1);
+  h.crypt = true;
+  message('m199', 'm199', at(12) + 200);
+  await restart();
   expect([list().length, list().some(x => x.text === 'Глянеш до обіду?'), list()[0].text]).toEqual([200, false, 'm199']);
   vi.setSystemTime(at(12) + 7 * DAY + 100);
   expect(list().length).toBe(100);
@@ -138,4 +142,44 @@ test('the disk refuses: said in the log, the list goes on; nothing of a line is 
   expect(list().length).toBe(2);
   expect(h.logs.length).toBeGreaterThan(0);
   expect(h.logs.join('\n')).not.toMatch(/Олена|Глянеш|secret|thread/);
+});
+// the review of 2026-12-23: a chat's id went to the page inside its line's id; one kept so by the build before too
+test('the page gets no chat id, not in a line\'s id either; each line its own, also after a restart', async () => {
+  message('19:secret@thread.v2', 'раз'); n.noticesSeen(); message('19:secret@thread.v2', 'два');
+  const kept = JSON.parse(Buffer.from(fs.readFileSync(FILE(), 'utf8'), 'base64').toString());
+  fs.writeFileSync(FILE(), Buffer.from(JSON.stringify(kept.map((x: object) => ({ ...x, id: '1:chat:19:secret@thread.v2' })))).toString('base64'));
+  for (const again of [false, true]) {
+    if (again) await restart();
+    expect([JSON.stringify(list()).includes('secret'), new Set(list().map(x => x.id)).size]).toEqual([false, 2]);
+  }
+  h.did = [];
+  await open(list().find(x => x.text === 'два')!.id);
+  expect(opened()).toEqual([['chat', '19:secret@thread.v2', { text: 'два', time: '' }]]);
+});
+test('a line never without a name', () => {
+  n.keep({ key: 'x', kind: 'message', title: ' ', text: 'глянь', open: null });
+  expect(list()[0].title).toBe('Teams');
+});
+// a scanner or a backup holds the file for a moment: what the user cleared came back with the next start
+test('cleared while another program holds the file: said once, gone once it lets go', async () => {
+  vi.useFakeTimers({ now: at(12), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  message('a');
+  const bin = fs.readFileSync(FILE());
+  fs.rmSync(FILE()); fs.mkdirSync(FILE()); // cannot be removed as a file
+  h.handlers['notices:clear']();
+  vi.advanceTimersByTime(30_000);
+  expect([list(), h.logs.filter(l => l.includes('not kept')).length]).toEqual([[], 1]);
+  fs.rmdirSync(FILE()); fs.writeFileSync(FILE(), bin);
+  vi.advanceTimersByTime(10_000);
+  await restart();
+  expect([list(), fs.existsSync(FILE())]).toEqual([[], false]);
+});
+test('the new file cannot take the old one\'s place (held open): written over it', async () => {
+  message('a', 'раз');
+  const held = vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw new Error('EPERM'); });
+  message('b', 'два');
+  held.mockRestore();
+  expect(fs.readdirSync(h.dir)).toEqual(['notices.bin']);
+  await restart();
+  expect(list().length).toBe(2);
 });

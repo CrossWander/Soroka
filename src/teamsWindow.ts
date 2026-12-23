@@ -13,7 +13,7 @@ import { trimRam, memoryBack } from './memory';
 import { showSummary } from './summary';
 import { online } from './network';
 import { overlay, caption, onBar, pushStrip, pushPage, hotkey } from './titleBar';
-import { layout, panelBg, closeSettings } from './panel';
+import { layout, panelBg, closeSettings, noticesAway, panelLeft } from './panel';
 import { status, watch, chatsBack, teamsStuck, chatsAwayInCall } from './pageLoad';
 import { quickUp, quickPage, openQuick, closeQuick, quickSpot } from './quickView';
 import { quitting } from './main';
@@ -40,18 +40,19 @@ export function createTeamsWindow() {
   teamsWin.on('resize', () => { layout(); pushPage(); }); // the header's room for Windows' buttons goes by the window's width
   teamsWin.webContents.on('before-input-event', hotkey);
   teamsWin.on('close', e => { if (!quitting) { e.preventDefault(); teamsWin.hide(); } }); // like Teams: closing keeps it in the tray
-  teamsWin.on('session-end', flushSession); // Windows signs out or shuts down: no before-quit comes
+  teamsWin.on('session-end', () => { panelLeft(); flushSession(); }); // Windows signs out or shuts down: no before-quit comes
   // hidden or minimized, the page is told so at once, as Teams' own app tells its page: new messages in the user's chat stay
   // unread there, and the chat stays open for their return
   teamsWin.on('hide', () => {
     closeQuick('hidden'); // shown again before Teams is ready, it comes back on the same chat (openingChat)
     closeSettings();
+    noticesAway();
     tellHidden(true, 'hide');
     // trimMemory: ~35 MB of a fresh page. Not once the window is back, before its turn in the queue or during its garbage
     // collection: the page in sight stalled, read back from the page file (2026-12-16)
     if (status === 'ready') serial(async () => { if (windowInUse()) return; await teams.trimMemory(); if (!windowInUse()) trimRam(); }).catch(e => log('hide:', errorText(e)));
   });
-  teamsWin.on('minimize', () => tellHidden(true, 'minimize'));
+  teamsWin.on('minimize', () => { noticesAway(); tellHidden(true, 'minimize'); });
   // back by any way (the taskbar too, which showTeams does not see): the page told, the chats if a call left them unloaded.
   // Not on focus: Windows hands it over when the call window is minimized, and the second Teams loaded (2026-12-15)
   // The quick view too during a call, as the tray's click; not for show()'s own restore, which chose (a link: none). ponytail:

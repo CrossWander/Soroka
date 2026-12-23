@@ -76,6 +76,11 @@ return {
     const buttons = () => js(`[...document.querySelectorAll('[data-tb-group] button')].map(b => [b.dataset.tbAct, b.title, b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), !!b.querySelector('.tb-dot'), b.querySelectorAll('svg path').length])`); // its size comes with Teams' page styles (UI_CSS), not here
     await js(`document.querySelector('[data-tb-act="bell"]')?.click(); 0`);
     const quiet = [await buttons(), await js('window.__acts')];
+    // the settings open: a press in the header closes them, but on ▤ 🔔 ⚙, whose actions see to them (titleBar.ts panelButton)
+    await show({ settings: true });
+    await js(`window.__acts = []; for (const e of [...document.querySelectorAll('[data-tb-act="drafts"], [data-tb-act="bell"], [data-tb-act="settings"]'), document.querySelector('[data-tb-bar]')]) e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); 0`);
+    const pressedAway = await js('window.__acts');
+    check('teamsBar: with the settings open a press in the header but on ▤ 🔔 ⚙ closes them', JSON.stringify(pressedAway) === '["closeSettings"]', JSON.stringify(pressedAway));
     await show({ bell: { dot: true, open: true } });
     const up = (await buttons())[1];
     check('teamsBar: 🔔 between ▤ and ⚙ with its tip and a dot, pressed while its list is up; a click tells \'bell\'',

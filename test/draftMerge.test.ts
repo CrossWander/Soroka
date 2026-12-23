@@ -57,14 +57,14 @@ test("the bell's list: a chat's message as it comes, in the quiet hours too, by 
   h.list.length = 0;
   h.chats = [];
   await tick();
-  h.chats = [{ ...chat('Глянеш задачу?', '12:01'), id: 'c9', title: 'Іван Петренко' }];
+  h.chats = [{ ...chat('Глянеш задачу?', '12:01'), id: 'c9', title: 'Іван Петренко', lastAt: 1201 }]; // hours ago, if the computer slept
   await tick(); await tick();
-  const line = (text: string) => ({ key: 'chat:c9', kind: 'message', title: 'Іван Петренко', text, open: { chat: 'c9', text } });
-  expect(h.list).toEqual([line('Глянеш задачу?')]);
+  const line = (text: string, at?: number) => ({ key: 'chat:c9', kind: 'message', title: 'Іван Петренко', text, at, open: { chat: 'c9', text } }); // at: none where only the drawn list was read
+  expect(h.list).toEqual([line('Глянеш задачу?', 1201)]);
   h.quiet = true;
   h.chats = [{ ...chat('Терміново', '12:02'), id: 'c9', title: 'Іван Петренко' }];
   await tick();
-  expect(h.list).toEqual([line('Глянеш задачу?'), line('Терміново')]);
+  expect(h.list).toEqual([line('Глянеш задачу?', 1201), line('Терміново')]);
   h.quiet = false;
   await tick(); // its card comes now: the line is there already
   expect(h.list.length).toBe(2);

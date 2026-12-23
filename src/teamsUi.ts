@@ -133,7 +133,7 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
     w.__tbUiWatch?.disconnect();
     clearTimeout(w.__tbBarLost);
     w.__tbBarSent = undefined; // a new watcher: the app hears where things are again
-    // the settings open under the header: a press anywhere in it but on ⚙ (which toggles them itself) closes them first, or
+    // the settings open under the header: a press anywhere in it but on ▤ 🔔 ⚙ (which see to them themselves) closes them first, or
     // Teams' search and menus would open under them; once a page. Not Soroka's own press (teams.ts click, marked right before
     // it: the theme and language it sets through Teams' "···" go on unseen under the settings); a mark never pressed expires
     if (!w.__tbHeadPress) {
@@ -141,7 +141,7 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
       document.addEventListener('pointerdown', e => {
         const el = e.target as Element | null, own = Date.now() - (w.__tbOwnPress ?? 0) < 5000;
         w.__tbOwnPress = 0;
-        if (!own && w.__tbUi?.bar.settings && el?.closest?.('[data-tb-bar]') && !el.closest('[data-tb-act="settings"]')) w[name]?.('closeSettings');
+        if (!own && w.__tbUi?.bar.settings && el?.closest?.('[data-tb-bar]') && !el.closest('[data-tb-act]')) w[name]?.('closeSettings');
       }, true);
     }
     // a header back within its second cancels the loss: the next one counts its own second

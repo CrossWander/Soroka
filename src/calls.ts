@@ -752,7 +752,7 @@ async function missedLook() {
       log(`calls: missed, ${m.kind}, ${m.ids.length}`);
       const open = m.chatId ? () => openInTeams(m.chatId) : showTeams;
       const title = [t('toast.missed'), m.name].filter(Boolean).join(': '), text = m.times.join(', ');
-      keep({ key: `call:${m.ids[0]}`, kind: 'call', title, text, open: m.chatId ? { chat: m.chatId } : 'teams' });
+      keep({ key: `call:${m.ids[0]}`, kind: 'call', title, text, at: m.at, open: m.chatId ? { chat: m.chatId } : 'teams' });
       toast({ title, message: text, tone: 'accent', long: true, click: open,
         actions: m.chatId ? [{ label: t('act.openChat'), run: open }] : [] });
     }

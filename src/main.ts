@@ -25,7 +25,7 @@ import { linkInArgv } from './teamsLinks';
 import { registerLinks, takeLink } from './linkHandler';
 import { startNetwork } from './network';
 import { refreshTray, startTray } from './tray';
-import { panelPages, settingsView, badgeNow, showDrafts, showSettings } from './panel';
+import { panelPages, panelLeft, settingsView, badgeNow, showDrafts, showSettings } from './panel';
 import { status, connect, watchNetwork, checkTeams, report, teamsCheck } from './pageLoad';
 import { teamsPage, createTeamsWindow, applyOfficeMenu, showTeams } from './teamsWindow';
 import { callKeys } from './calls';
@@ -141,7 +141,7 @@ app.on('second-instance', (_e, argv) => { const link = linkInArgv(argv); if (lin
 app.on('child-process-gone', (_e, d) => log(`process gone: ${d.type}${d.name ? ` ${d.name}` : ''}: ${d.reason} (${d.exitCode})`)); // the GPU's too
 app.on('window-all-closed', () => { /* keep running in the tray */ });
 // whatever still holds the quit back after 3 s (twice it was a window: a sign-in popup, a toast opened while closing), it ends anyway
-app.on('before-quit', () => { quitting = true; flushSession(); setTimeout(() => { log('quit held up: exiting'); app.exit(0); }, 3000); });
+app.on('before-quit', () => { quitting = true; panelLeft(); flushSession(); setTimeout(() => { log('quit held up: exiting'); app.exit(0); }, 3000); });
 app.whenReady().then(async () => {
   app.dock?.hide();
   if (!settings.language) settings.language = i18n.systemLang(app.getSystemLocale()); // saved with the next settings change

@@ -106,6 +106,7 @@ handle('mail:loginSet', async (e, value) => {
     if (!r || r.status !== 200 || !parseMeetings(r.text)) { log(`mail: not reachable${r ? ` (${r.status})` : ''}`); throw new Error(t('set.mailAway')); }
     const was = saved(), since = was?.url === login.url && was.user === login.user ? mailSite()?.savedAt : undefined; // a new password alone: the letters since the refusal are still told of
     fs.writeFileSync(LOGIN, safeStorage.encryptString(JSON.stringify({ ...login, since: since ?? Date.now() })), { mode: 0o600 });
+    if (since === undefined) dropNotices(['letter', 'meeting']); // another mailbox: the old one's lines go
   }
   if (value === '') { meetings = []; until = 0; fs.rmSync(file(KEPT), { force: true }); dropNotices(['letter', 'meeting']); } // no login: nothing to remind of
   bad = false; told = ''; readAt = 0; logins++; // the next tick reads with it

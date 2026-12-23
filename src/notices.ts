@@ -2,6 +2,7 @@
 // «типа как колокольчик с уведомлениями»). Each card's maker hands its line here (keep); the panel's page (web/notices) draws
 // the lines and gives back an id alone: links and chat ids stay here. The log has a line's kind, never its words.
 import { safeStorage, shell } from 'electron';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { file, handle, log, errorText } from './base';
 import { teamsArg } from './ews';
@@ -26,16 +27,24 @@ function read(): Kept[] {
     const all: Kept[] = JSON.parse(safeStorage.decryptString(fs.readFileSync(KEPT)));
     const good = all.filter(n => n && [n.id, n.key, n.title, n.text].every(s => typeof s === 'string') && typeof n.at === 'number');
     if (good.length < all.length) log('notices: some kept lines not readable');
-    return good;
+    return good.map(n => ({ ...n, id: randomUUID() })); // an id lives as long as the page that has it
   } catch { log('notices: the kept list not readable'); return []; }
 }
+let retry: NodeJS.Timeout | undefined;
 function save() {
+  const again = !!retry;
+  clearTimeout(retry); retry = undefined;
   try {
     if (!kept?.length) return fs.rmSync(KEPT, { force: true });
     if (!safeStorage.isEncryptionAvailable()) return;
-    fs.writeFileSync(`${KEPT}.tmp`, safeStorage.encryptString(JSON.stringify(kept)), { mode: 0o600 });
-    fs.renameSync(`${KEPT}.tmp`, KEPT); // a crash in the middle leaves the old one whole
-  } catch (e) { log('notices: not kept:', errorText(e)); }
+    const bin = safeStorage.encryptString(JSON.stringify(kept)), tmp = `${KEPT}.tmp`;
+    fs.writeFileSync(tmp, bin, { mode: 0o600 });
+    // a crash in the middle leaves the old one whole; that one held open by another program is written over (base.ts writeJson)
+    try { fs.renameSync(tmp, KEPT); } catch { fs.writeFileSync(KEPT, bin, { mode: 0o600 }); fs.rmSync(tmp, { force: true }); }
+  } catch (e) { // tried again till it works, or a list cleared meanwhile would be back at the next start
+    if (!again) log('notices: not kept:', errorText(e));
+    retry = setTimeout(save, 10_000);
+  }
 }
 function lines() {
   kept ??= read();
@@ -51,10 +60,10 @@ function set(next: Kept[]) {
 }
 
 // A line for what came. key: whose it is — the next message of a chat takes the place of its line while that is still new.
-// at: when it came, if not now (a letter's own time)
-export function keep({ at = Date.now(), ...n }: { key: string; kind: NoticeKind; title: string; text: string; at?: number; open: NoticeOpen }) {
+// at: when it came; not known: now. id: a random one, as the page gets it, and a key may hold a chat's id
+export function keep({ at = Date.now(), title, ...n }: { key: string; kind: NoticeKind; title: string; text: string; at?: number; open: NoticeOpen }) {
   const rest = lines().filter(x => x.key !== n.key || !x.fresh);
-  set([{ ...n, id: `${at}:${n.key}`, at, fresh: true }, ...rest].sort((a, b) => b.at - a.at).slice(0, MOST));
+  set([{ ...n, title: title.trim() || 'Teams', id: randomUUID(), at, fresh: true }, ...rest].sort((a, b) => b.at - a.at).slice(0, MOST));
 }
 export const bellDot = () => panelTab !== 'notices' && lines().some(n => n.fresh);
 // The list was left: what was in it is not new any more. A mark on each line, not a time: a letter held in the quiet hours is

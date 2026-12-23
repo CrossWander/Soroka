@@ -65,7 +65,7 @@ const loaded = (page: Electron.WebContents) => new Promise<void>(done => {
   const late = setTimeout(done, 500);
   page.once('did-finish-load', () => { clearTimeout(late); done(); });
 });
-function left() { // the page on screen goes: what it had is seen
+export function panelLeft() { // the page on screen goes, or the app quits: what it had is seen
   if (panelTab === 'drafts') panelSeenAt = Date.now();
   if (panelTab === 'notices') noticesSeen();
 }
@@ -77,7 +77,7 @@ export function openPanel(tab: Tab) {
     page.webContents.loadFile(built(tab), { query: { magpie: magpiePicture() } }); // the empty screens' magpie (web/drafts, web/summary)
     page.webContents.on('before-input-event', hotkey);
   }
-  if (panelTab !== tab) left();
+  if (panelTab !== tab) panelLeft();
   if (panelTab !== tab) log(`panel: ${tab}`);
   panelTab = tab;
   pushStrip();
@@ -97,7 +97,7 @@ export function openPanel(tab: Tab) {
 }
 export function closePanel() {
   if (!panelTab) return;
-  left();
+  panelLeft();
   const going = panelView, pages = (Object.keys(panelPages) as Tab[]).flatMap(tab => {
     const page = panelPages[tab]!.webContents;
     if (tab === 'summary' && summaryRuns.has(page.id)) {
@@ -138,7 +138,14 @@ export function showDrafts(show = false) {
   if (show) showTeams();
   openPanel('drafts').send('drafts');
 }
-export const showNotices = () => void openPanel('notices'); // the bell's list
+export const showNotices = () => openPanel('notices').send('notices'); // the bell's list; its page may have been kept under another tab
+// The window hidden or minimized: the list goes, or what comes meanwhile would count as looked at once another tab takes its
+// place. A summary still going on under it, which closing the panel stops, comes back instead
+export function noticesAway() {
+  if (panelTab !== 'notices') return;
+  const summary = panelPages.summary?.webContents;
+  if (summary && summaryRuns.has(summary.id)) openPanel('summary'); else closePanel();
+}
 
 // The settings cover the Teams page under the title bar, whose ⚙ closes them again (as ▤ the panel); a press elsewhere in
 // Teams' header closes them too (teamsUi: its search or menus would open under them). Their view is transparent: the page
