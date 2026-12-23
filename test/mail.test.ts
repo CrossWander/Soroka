@@ -190,7 +190,7 @@ test('read at the start, then 10 minutes after one that worked, a minute after o
   vi.useRealTimers();
 });
 
-test('the password refused: no more requests, a card a day while the user is there, till a login is saved again', async () => {
+test('the password refused twice: no more requests, a card a day while the user is there, till a login is saved again', async () => {
   vi.resetModules();
   const m = await import('../src/mail');
   vi.useFakeTimers({ now: new Date(2026, 11, 23, 10, 0) });
@@ -200,20 +200,67 @@ test('the password refused: no more requests, a card a day while the user is the
   h.toasts.length = 0;
   m.startMail();
   await vi.advanceTimersByTimeAsync(5 * 60_000);
-  expect([m.mailBad(), h.reqs.length - n, told().length]).toEqual([true, 1, 0]); // away: the card waits for the user
+  expect([m.mailBad(), h.reqs.length - n]).toEqual([false, 1]);
+  await vi.advanceTimersByTimeAsync(6 * 60_000);
+  expect([m.mailBad(), h.reqs.length - n, told().length]).toEqual([true, 2, 0]); // away: the card waits for the user
   h.idle = 'active';
   await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
-  expect([h.reqs.length - n, told().length]).toEqual([1, 1]);
+  expect([h.reqs.length - n, told().length]).toEqual([2, 1]);
   expect(told()[0]).toMatchObject({ title: 'mail.refused', tone: 'error', long: true, actions: [{ label: 'mail.toSettings' }] });
   told()[0].actions[0].run();
   expect(h.shown).toEqual([['settings', 'mail']]);
   await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
-  expect([h.reqs.length - n, told().length]).toEqual([1, 2]);
+  expect([h.reqs.length - n, told().length]).toEqual([2, 2]);
   expect(m.mailMeetings().length).toBe(1); // what was read before still reminds
   mailHas([{ id: 'E' }], {});
   await save(LOGIN);
   await vi.advanceTimersByTimeAsync(60_000);
   expect([m.mailBad(), m.mailMeetings().map(x => x.id)]).toEqual([false, ['E']]);
+  vi.useRealTimers();
+});
+
+// A server's or a domain controller's own trouble answers 401 too: one such stopped the mail till a restart
+test('one refusal alone: nothing sent for 10 minutes, then once more; taken, all goes on, without a card', async () => {
+  await signedIn();
+  vi.resetModules();
+  const m = await import('../src/mail');
+  vi.useFakeTimers({ now: at(8, 0) });
+  Object.assign(h, { toasts: [], idle: 'active' });
+  h.logs.length = 0;
+  const no = async (r: any) => { await r.login(HOST); r.respond(401, ''); }, away = (r: any) => { r.on_.error(new Error('off')); };
+  const n = h.reqs.length, sent = () => h.reqs.length - n;
+  h.answer = no;
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(9 * 60_000);
+  expect([sent(), await m.ask('<letters/>'), sent()]).toEqual([1, null, 1]); // nor the letters
+  h.answer = away; // no VPN when its time comes: that was not the second try
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  mailHas([{ id: 'R' }], {});
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect([m.mailBad(), m.mailMeetings().map(x => x.id)]).toEqual([false, ['R']]);
+  expect(h.logs.filter(l => l !== 'mail: a meeting soon, its card')).toEqual(['mail: sign-in refused, once more in 10 minutes', 'mail: not reachable', 'mail: 1 meetings, 0 with a link']);
+  h.answer = no; // another day's refusal has a second try of its own
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect(m.mailBad()).toBe(false);
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect([m.mailBad(), h.toasts.filter(o => o.title === 'mail.refused').length]).toEqual([true, 1]);
+  vi.useRealTimers();
+});
+
+test('the server ailing between two refusals: they still count as two, not as a new first one each time', async () => {
+  await signedIn();
+  vi.resetModules();
+  const m = await import('../src/mail');
+  vi.useFakeTimers({ now: at(8, 0) });
+  const n = h.reqs.length, answers = (status: number) => { h.answer = async (r: any) => { await r.login(HOST); r.respond(status, ''); }; };
+  answers(401);
+  await m.ask('<x/>');
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  answers(503);
+  expect((await m.ask('<x/>'))?.status).toBe(503);
+  answers(401);
+  await m.ask('<x/>');
+  expect([m.mailBad(), h.reqs.length - n]).toEqual([true, 3]);
   vi.useRealTimers();
 });
 
@@ -434,13 +481,16 @@ test('one request at a time: the password refused to one is not sent by the next
   await signedIn();
   vi.resetModules();
   const m = await import('../src/mail');
+  vi.useFakeTimers({ now: at(8, 0) });
   Object.assign(h, { toasts: [], idle: 'active' });
   h.answer = async r => { await r.login(HOST); r.respond(401, ''); };
-  const n = h.reqs.length;
-  const [, letters] = await Promise.all([m.readMail(), m.ask('<letters/>')]);
-  expect([letters, h.reqs.length - n, m.mailBad(), h.toasts.map(o => o.title)]).toEqual([null, 1, true, ['mail.refused']]);
-  expect(await m.ask('<letters/>')).toBeNull();
-  expect(h.reqs.length - n).toBe(1);
+  const n = h.reqs.length, both = () => Promise.all([m.readMail(), m.ask('<letters/>')]);
+  expect([(await both())[1], h.reqs.length - n, m.mailBad(), h.toasts]).toEqual([null, 1, false, []]);
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect([(await both())[1], h.reqs.length - n, m.mailBad(), h.toasts.map(o => o.title)]).toEqual([null, 2, true, ['mail.refused']]);
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect([(await both())[1], h.reqs.length - n]).toEqual([null, 2]);
+  vi.useRealTimers();
 });
 // Chromium not answering at all: the letters and every meeting's reminder waited for it until a restart
 test('a request that never settles is given up after 15 s: the next one goes', async () => {

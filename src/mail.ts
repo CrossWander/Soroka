@@ -20,9 +20,12 @@ const LOGIN = file('mail-login.bin');
 function saved(): Login | undefined {
   try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(LOGIN))); } catch { return undefined; }
 }
-// the saved password refused: no request till a login is saved again (repeated refusals could lock the account).
-// ponytail: in memory, so a restart sends it once more
+// the saved password refused twice, 10 minutes apart (the first may be the server's own trouble): no request till a login is
+// saved again, as repeated refusals could lock the account. ponytail: in memory, so a restart sends it once more
 let bad = false;
+const AGAIN = 10 * 60_000;
+let refusedAt = 0; // the first refusal, till the login is taken
+const paused = () => Date.now() - refusedAt < AGAIN;
 export const mailBad = () => bad;
 
 // A SOAP request to EWS with this login: the answer, or null with none in 15 s (no VPN; counted from the start, or one that
@@ -67,10 +70,12 @@ export function ask(body: string) {
   const at = logins; // as asked: one that waited its turn is not sent with another login
   const r = turn.then(async () => {
     const login = saved();
-    if (!login || bad || at !== logins) return null;
+    if (!login || bad || paused() || at !== logins) return null;
     const r = await post(login, body);
     if (at !== logins) return null;
+    if (r?.status === 200) refusedAt = 0;
     if (r?.status !== 401) return r;
+    if (!refusedAt) { refusedAt = Date.now(); say('mail: sign-in refused, once more in 10 minutes'); return null; }
     bad = true;
     say('mail: sign-in refused');
     tellBad();
@@ -111,7 +116,7 @@ handle('mail:loginSet', async (e, value) => {
     if (since === undefined) dropNotices(['letter', 'meeting']); // another mailbox: the old one's lines go
   }
   if (value === '') { meetings = []; until = 0; fs.rmSync(file(KEPT), { force: true }); dropNotices(['letter', 'meeting']); } // no login: nothing to remind of
-  bad = false; told = ''; readAt = 0; logins++; // the next tick reads with it
+  bad = false; refusedAt = 0; told = ''; readAt = 0; logins++; // the next tick reads with it
   log(value === '' ? 'mail: login removed' : 'mail: login saved');
 });
 
@@ -141,7 +146,7 @@ async function read() {
     return tellBad();
   }
   const r = await ask(calendarRequest(from, to));
-  if (at !== logins || bad) return;
+  if (at !== logins || bad || paused()) return;
   const list = r?.status === 200 ? parseMeetings(r.text) : null;
   if (!list) {
     awayAt ||= Date.now();

@@ -70,8 +70,9 @@ Success: with the mail site closed, a short card comes 15 minutes before a meeti
      the subject (2026-12-23, found while planning: the wait for the share's end the user approved is not needed).
 6. **«Підключитися».** A Teams link → `takeLink`, exactly as a Teams link from mail opens now. Another web link (Zoom and
    the like) → the browser. No link → no button; the card names the place.
-7. **The password stops working** (a `401` after it worked, e.g. after a password change): reading stops — repeated
-   refused sign-ins could lock the account — and one card says «Пошта не приймає пароль — онови його в налаштуваннях»,
+7. **The password stops working** (a `401` after it worked, e.g. after a password change): nothing is sent for 10
+   minutes, then the login goes once more, as one refusal may be the server's own trouble. Refused again: reading stops —
+   repeated refused sign-ins could lock the account — and one card says «Пошта не приймає пароль — онови його в налаштуваннях»,
    its button opening the settings. Saving again resumes reading.
 8. **The log:** counts and states only («mail: 5 meetings, 2 with a Teams link», «mail: not reachable», «mail: sign-in
    refused»). Never a subject, a name, a link, a login or the address.
