@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('bridge', {
       case 'jira:token': return fixture.token;
       case 'jira:tokenSet': await sleep(300); return undefined;
       case 'mail:login': return fixture.mail;
-      case 'mail:loginSet': await sleep(300); return undefined;
+      case 'mail:loginSet': case 'mail:remove': await sleep(300); return undefined;
       case 'style:learn': await sleep(800); return 'Коротко і по ділу.';
       case 'dir:pick': return 'C:\\Projects';
       case 'teams:check': await sleep(300); return {};

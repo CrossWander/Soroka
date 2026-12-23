@@ -6,6 +6,7 @@ import type { AutoSend, Badge, Card, ChatItem, JiraIssue, Msg, NestItem, Preset,
 import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SignInState, StripState, ToastView } from './windows';
 import type { MotionMsg } from './motion';
 import type { Month } from './calendar';
+import type { MailBox, MailForm } from './mail';
 import type { Notice } from './notices';
 import type { QuickMsg, QuickState } from './quick';
 
@@ -35,10 +36,11 @@ export interface Invoke {
   'dir:pick': () => string | undefined;
   'jira:token': () => { user: string; other: boolean; bad: boolean } | null;
   'jira:tokenSet': (value: string) => unknown;
-  // the work mail's calendar (mail.ts): the login saved, whose and where (never the password); saved after the mail took it ('' removes)
-  'mail:login': () => { url: string; user: string; host: string; bad: boolean } | null;
-  'mail:loginSet': (value: { url: string; user: string; password: string } | '') => unknown;
-  'mail:open': () => unknown; // the whole mailbox, in the browser
+  // the mailboxes connected (accounts.ts); a login is saved after the mail took it, id: in place of that mailbox's
+  'mail:login': () => MailBox[];
+  'mail:loginSet': (value: MailForm, id?: number) => unknown;
+  'mail:remove': (id: number) => unknown;
+  'mail:open': (id?: number) => unknown; // the whole mailbox, in the browser; none given: the first one
   'style:learn': () => string;
   'ai:login': (id: string) => unknown;
   'ai:install': (id: string) => unknown;

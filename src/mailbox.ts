@@ -1,5 +1,6 @@
 // What Soroka asks of the user's mail, whatever kind it is: the letters, the calendar and the reminders know a mailbox by these
-// questions alone (through mail.ts ask). A kind of mail is a file that answers them: exchange.ts. Apart from Electron.
+// questions alone (through accounts.ts ask). A kind of mail is a file that answers them: exchange.ts. Apart from Electron.
+import type { MailKind } from './shared/mail';
 
 // A meeting as read: start, end epoch ms; response: EWS' MyResponseType (Accept, Decline, Organizer…); link: the join link, ''
 // when it has none, undefined while not known: `links` is asked for it then (Exchange has it in the meeting's body alone)
@@ -8,16 +9,19 @@ export type MailMeeting = { id: string; changeKey: string; subject: string; star
 // toMe: the user is named in «To» themselves — not in «Cc», nor by a group's address; link: the letter's own page, '' when it has none
 export type Letter = { id: string; from: string; subject: string; text: string; at: number; link: string; toMe: boolean; unread: boolean };
 
-export type Login = { url: string; user: string; password: string; since?: number }; // since: when this mailbox was first saved
+// url: Exchange's page; server: another mail's; since: when this mailbox was first saved, its id
+export type Login = { kind: MailKind; url: string; user: string; password: string; server?: string; since: number };
 // null: no answer at all. value: null when the answer had none; why: the server's own state, for the log, never a secret;
 // signIn: what became of the login, where the answer tells
 export type Answer<T> = { value: T | null; why: string; signIn?: 'taken' | 'refused' } | null;
 export type Mailbox = {
-  page: string; // where the whole mailbox opens
+  page: string; // where the whole mailbox opens, '' nowhere
   counts(): Promise<Answer<string>>; // differs once the Inbox changed: '3/1204'
   letters(after: Date): Promise<Answer<Letter[]>>; // the newest first
-  meetings(from: Date, to: Date): Promise<Answer<MailMeeting[]>>; // repeating ones as each of their times
-  links(of: MailMeeting[]): Promise<Answer<Map<string, string>>>; // the join links not known yet, by the meeting's id; '' none
+  // a mailbox without a calendar has neither. meetings: repeating ones as each of their times; links: the join links not known yet,
+  // by the meeting's id; '' none
+  meetings?(from: Date, to: Date): Promise<Answer<MailMeeting[]>>;
+  links?(of: MailMeeting[]): Promise<Answer<Map<string, string>>>;
   check(): Promise<Answer<unknown>>; // a login about to be saved: does the mail take it
 };
 

@@ -1,157 +1,87 @@
-// The user's mail: its login kept encrypted, one question at a time with it, and its calendar's week with the reminders. What a mailbox
-// is asked: mailbox.ts; how Exchange answers: exchange.ts.
-import { powerMonitor, safeStorage, shell } from 'electron';
+// The mail's meetings: the week ahead of every mailbox that has a calendar (accounts.ts), read by itself and kept in a file, and
+// the reminders. A month to look at: calendar.ts.
 import fs from 'node:fs';
-import { file, log, handle, errorText, readJson, writeJson } from './base';
+import { file, log, errorText, readJson, writeJson } from './base';
 import { t } from './i18n';
-import { settingsView, settingsPage, showSettings, toPanel } from './panel';
+import { toPanel } from './panel';
 import { toast, ding } from './toast';
-import { quiet, screenBusy } from './filters';
-import { ewsUrl } from './ews';
-import { exchange } from './exchange';
-import { linkIn, meetingChat, type Answer, type Login, type Mailbox, type MailMeeting } from './mailbox';
+import { accounts, alive, lost, onChange, tell, type Account } from './accounts';
+import { linkIn, meetingChat, type MailMeeting } from './mailbox';
 import { mailMeetingCard, inMeeting, callStart, ring } from './calls';
 import { due, dueKey, placeOf, span } from './meetingsDue';
 import { SOON } from './shared/calendar';
 import { keep, dropNotices } from './notices';
 
-// The login: encrypted by Windows for the user's account on this computer (safeStorage: DPAPI), in a file of its own; never
-// in the settings, never in plain text, never in the log, never shown back. Sent only to the mail's own host.
-const LOGIN = file('mail-login.bin');
-function saved(): Login | undefined {
-  try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(LOGIN))); } catch { return undefined; }
-}
-// the saved password refused twice, 10 minutes apart (the first may be the server's own trouble): no request till a login is
-// saved again, as repeated refusals could lock the account. ponytail: in memory, so a restart sends it once more
-let bad = false;
-const AGAIN = 10 * 60_000;
-let refusedAt = 0; // the first refusal, till the login is taken
-const paused = () => Date.now() - refusedAt < AGAIN;
-export const mailBad = () => bad;
-export const mailRefused = () => bad || paused(); // no request goes for that reason now
-export const mailOn = () => fs.existsSync(LOGIN); // a login is saved, good or refused: ✉ is there
-
-// A question to the saved mailbox, for the reminders here, the calendar (calendar.ts) and the letters (letters.ts): one at a time, so
-// a refused password goes once. null: no login, no answer, refused (said here), or the login changed meanwhile.
-let turn: Promise<unknown> = Promise.resolve();
-export function ask<T>(question: (box: Mailbox) => Promise<Answer<T>>): Promise<Answer<T>> {
-  const at = logins; // as asked: one that waited its turn is not sent with another login
-  const r = turn.then(async () => {
-    const login = saved();
-    if (!login || bad || paused() || at !== logins) return null;
-    const r = await question(exchange(login));
-    if (at !== logins) return null;
-    if (r?.signIn === 'taken') refusedAt = 0;
-    if (r?.signIn !== 'refused') return r;
-    if (!refusedAt) { refusedAt = Date.now(); say('mail: sign-in refused, once more in 10 minutes'); return null; }
-    bad = true;
-    say('mail: sign-in refused');
-    tellBad();
-    return null;
-  });
-  turn = r.catch(() => {});
-  return r;
-}
-// The mail's address as saved, and since when this mailbox is: letters older than that are another one's
-export function mailSite() {
-  const s = saved();
-  try { return s ? { url: exchange(s).page, savedAt: s.since ?? Math.ceil(fs.statSync(LOGIN).mtimeMs) } : null; } catch { return null; }
-}
-
-handle('mail:login', () => {
-  const s = saved();
-  if (!s) return null;
-  try { return { url: s.url, user: s.user, host: new URL(s.url).hostname, bad }; } catch { return null; }
-});
-// The whole mailbox in the browser: a letter's own page there has no way to it (Exchange 2016, 2026-12-23)
-handle('mail:open', () => { const site = mailSite(); if (site) void shell.openExternal(site.url); });
-// Saves a login the mail takes ('' removes it): tried first. Only from the settings page.
-handle('mail:loginSet', async (e, value) => {
-  if (e.sender !== settingsView?.webContents || settingsPage !== 'settings') return; // the guide shares the layer, not this
-  if (value === '') fs.rmSync(LOGIN, { force: true });
-  else {
-    const login = { url: String(value.url).trim(), user: String(value.user).trim(), password: String(value.password) };
-    try { ewsUrl(login.url); } catch { throw new Error(t('set.mailUrlBad')); }
-    if (!login.user || !login.password) throw new Error(t('set.mailRefused'));
-    if (!safeStorage.isEncryptionAvailable()) throw new Error(t('set.mailNoCrypt')); // never kept in plain text instead
-    const r = await exchange(login).check();
-    if (r?.signIn === 'refused') { log('mail: sign-in refused'); throw new Error(t('set.mailRefused')); }
-    if (!r?.value) { log(`mail: not reachable${r ? ` (${r.why})` : ''}`); throw new Error(t('set.mailAway')); }
-    const was = saved(), since = was?.url === login.url && was.user === login.user ? mailSite()?.savedAt : undefined; // a new password alone: the letters since the refusal are still told of
-    fs.writeFileSync(LOGIN, safeStorage.encryptString(JSON.stringify({ ...login, since: since ?? Date.now() })), { mode: 0o600 });
-    if (since === undefined) forget(); // another mailbox
-  }
-  if (value === '') forget(); // no login: nothing to remind of
-  bad = false; refusedAt = 0; told = ''; readAt = 0; logins++; // the next tick reads with it
-  back();
-  log(value === '' ? 'mail: login removed' : 'mail: login saved');
-});
-
 // ---------- the calendar: the meetings of today and the week after ----------
 // Read every 10 minutes and kept in a file: they remind with the VPN off too, on Monday from Friday's read. A read that
 // failed changes nothing and is tried again in a minute: nothing tells that the VPN came up.
 const KEPT = 'mail-meetings.json';
-let { meetings, until, at: keptAt } = readJson(KEPT, { meetings: [] as MailMeeting[], until: 0, at: 0 }); // until: the end of what was read; at: when it was
-for (const m of meetings) if (!m.link) delete m.link; // looked for again once a run: a newer Soroka may know more links
-let awayAt = 0; // since when reads fail
-let readAt = 0, reading: Promise<void> | null = null, said = ''; // the last read that worked; the one going on; its line in the log, said when it changes
-let logins = 0; // counts the logins saved and removed: an answer to the one before is dropped
-export const mailMeetings = () => meetings;
-// The same with its days, for the calendar (calendar.ts): from the day it was read on, up to `until`
-export const mailWeek = () => { const d = new Date(until); return { meetings, at: keptAt, from: d.setDate(d.getDate() - 8), until }; };
-function forget() { meetings = []; until = keptAt = 0; fs.rmSync(file(KEPT), { force: true }); dropNotices(); }
-// Since when the mail is worth asking again: it answers after it did not, or has another login; the calendar on screen asks at once
-let backAt = 0;
-export const mailBack = () => backAt;
-function back() { backAt = Date.now(); toPanel('calendar'); }
-const say = (line: string) => { if (line !== said) log(said = line); };
-
-export async function readMail() {
-  if (!bad) await (reading ??= read().finally(() => { reading = null; }));
+type Week = { meetings: MailMeeting[]; until: number; at: number }; // until: the end of what was read; at: when it was
+let weeks: Map<number, Week> | undefined; // by the mailbox's id; read at the first use, as the logins say whose the version before's one is
+function kept() {
+  if (weeks) return weeks;
+  const k = readJson(KEPT, { weeks: {} as Record<string, Week>, meetings: [] as MailMeeting[], until: 0, at: 0 });
+  weeks = new Map(Object.entries(k.weeks).map(([id, w]) => [+id, w]));
+  if (k.meetings.length) weeks.set(accounts()[0]?.id ?? 0, { meetings: k.meetings, until: k.until, at: k.at }); // the version before had one mailbox
+  for (const m of mailMeetings()) if (!m.link) delete m.link; // looked for again once a run: a newer Soroka may know more links
+  return weeks;
 }
-async function read() {
-  const at = logins, from = new Date(), to = new Date();
+function save() { // of the mailboxes there are
+  const all = kept();
+  for (const id of all.keys()) if (!accounts().some(a => a.id === id)) all.delete(id);
+  if (all.size) writeJson(KEPT, { weeks: Object.fromEntries(all) }); else fs.rmSync(file(KEPT), { force: true });
+}
+onChange(() => { save(); dropNotices(); });
+export const mailMeetings = () => [...kept().values()].flatMap(w => w.meetings);
+// One mailbox's with its days, for the calendar (calendar.ts): from the day it was read on, up to `until`
+export const mailWeek = (id: number) => {
+  const { meetings, until, at } = kept().get(id) ?? { meetings: [], until: 0, at: 0 }, d = new Date(until);
+  return { meetings, at, from: d.setDate(d.getDate() - 8), until };
+};
+
+// awayAt: since when reads fail; readAt: the last read that worked; reading: the one going on; said: its line in the log, said
+// when it changes. By the account itself: a login saved again begins anew, the next tick reads with it
+type State = { awayAt: number; readAt: number; reading: Promise<void> | null; said: string };
+const states = new WeakMap<Account, State>();
+function stateOf(a: Account) {
+  let s = states.get(a);
+  if (!s) states.set(a, s = { awayAt: 0, readAt: 0, reading: null, said: '' });
+  return s;
+}
+
+export async function readMail(a: Account) {
+  const s = stateOf(a);
+  if (a.calendar && !a.bad()) await (s.reading ??= read(a, s).finally(() => { s.reading = null; }));
+}
+async function read(a: Account, s: State) {
+  const from = new Date(), to = new Date(), say = (line: string) => { if (line !== s.said) a.say(s.said = line); };
   from.setHours(0, 0, 0, 0);
   to.setHours(8 * 24, 0, 0, 0); // by the clock
-  if (!saved()) {
-    if (!fs.existsSync(LOGIN)) return;
-    bad = true; // Windows no longer gives it back: as good as refused
-    say('mail: login not readable');
-    return tellBad();
-  }
-  const r = await ask(box => box.meetings(from, to)), list = r?.value;
-  if (at !== logins || bad || paused()) return;
+  const r = await a.ask(async box => await box.meetings?.(from, to) ?? null), list = r?.value;
+  if (!alive(a)) return;
+  if (a.refused()) { s.said = ''; return; } // said by itself
+  const week = kept().get(a.id);
   if (!list) {
-    awayAt ||= Date.now();
-    if (Date.now() > until && Date.now() - awayAt >= 10 * 60_000) tell('mail.notRead'); // nothing kept for today: said, not silence
-    return say(r ? `mail: calendar not read (${r.why})` : 'mail: not reachable');
+    s.awayAt ||= Date.now();
+    if (Date.now() > (week?.until ?? 0) && Date.now() - s.awayAt >= 10 * 60_000) tell('mail.notRead', a); // nothing kept for today: said, not silence
+    return say(r ? `calendar not read (${r.why})` : 'not reachable');
   }
-  const wasAway = awayAt > 0;
-  awayAt = 0;
+  const wasAway = s.awayAt > 0;
+  s.awayAt = 0;
   // a meeting's body is read once, for its link; again when the meeting changed (its change key)
-  const known = new Map(meetings.map(m => [`${m.id}|${m.changeKey}`, m.link]));
+  const known = new Map(week?.meetings.map(m => [`${m.id}|${m.changeKey}`, m.link]));
   for (const m of list) { const link = known.get(`${m.id}|${m.changeKey}`); if (link !== undefined) m.link = link; }
   const unread = list.filter(m => m.link === undefined);
-  const b = unread.length ? await ask(box => box.links(unread)) : null;
-  if (at !== logins) return;
+  const b = unread.length ? await a.ask(async box => await box.links?.(unread) ?? null) : null;
+  if (!alive(a)) return;
   const links = b?.value ?? new Map<string, string>(); // not read: asked again next time
   for (const m of unread) { const link = links.get(m.id); if (link !== undefined) m.link = link || linkIn(m.place); }
-  meetings = list; until = to.getTime(); keptAt = readAt = Date.now();
-  writeJson(KEPT, { meetings, until, at: keptAt });
-  if (wasAway) back();
-  say(`mail: ${list.length} meetings, ${list.filter(m => m.link).length} with a link`);
+  s.readAt = Date.now();
+  kept().set(a.id, { meetings: list, until: to.getTime(), at: s.readAt });
+  save();
+  if (wasAway) { a.backAt = Date.now(); toPanel('calendar'); } // the calendar on screen asks at once
+  say(`${list.length} meetings, ${list.filter(m => m.link).length} with a link`);
 }
-
-// The password refused, or no meetings read for today: said once a day, while the user is there to see it — nothing new
-// reminds of a meeting then
-let told = '';
-function tell(key: 'mail.refused' | 'mail.notRead', actions?: { label: string; run: () => void }[]) {
-  const day = `${key} ${new Date().toDateString()}`;
-  if (told === day || quiet() || screenBusy() || powerMonitor.getSystemIdleState(60) !== 'active') return;
-  told = day;
-  toast({ title: t(key), message: '', tone: 'error', long: true, actions });
-}
-const tellBad = () => tell('mail.refused', [{ label: t('mail.toSettings'), run: () => showSettings('settings', 'mail') }]);
 
 // ---------- the reminders ----------
 // 15 minutes before a meeting: a short card, the subject and the time (the user, 2026-12-23: «без ссылки и прочего»). Not
@@ -161,44 +91,54 @@ const tellBad = () => tell('mail.refused', [{ label: t('mail.toSettings'), run: 
 // ponytail: what was shown is in memory; a restart in a meeting's last 15 minutes shows its card again
 const shown = new Set<string>();
 const lineOf = (m: MailMeeting) => [span(m), placeOf(m)].filter(Boolean).join(' · ');
-// Its line in the list, the same for both cards
-function list(m: MailMeeting) {
+// Its line in the list, the same for both cards; of: whose it is
+function list(of: number, m: MailMeeting) {
   const title = m.subject || t('mail.meeting');
-  keep({ key: `meeting:${m.start}:${title}`, title, text: lineOf(m), open: m.link ? { meeting: m.link } : null });
+  keep({ of, key: `meeting:${m.start}:${title}`, title, text: lineOf(m), open: m.link ? { meeting: m.link } : null });
 }
-async function remind() {
-  const ahead = due(meetings, Date.now(), shown);
+// Each mailbox's by itself: one that does not answer holds nobody else's card
+async function remind(id: number) {
+  const a = accounts().find(x => x.id === id), meetings = () => kept().get(id)?.meetings ?? [];
+  const ahead = due(meetings(), Date.now(), shown);
   if (!ahead.soon.length && !ahead.start.length) return;
   // one cancelled since the last read must not remind: read again first; with no VPN what was kept does, up to 45 s later
-  if (Date.now() - readAt > 60_000) await readMail();
-  const now = Date.now(), { soon, start } = due(meetings, now, shown);
+  if (a && Date.now() - stateOf(a).readAt > 60_000) await readMail(a);
+  const now = Date.now(), { soon, start } = due(meetings(), now, shown);
   for (const m of start) {
     if (inMeeting(m.subject)) { if (callStart() >= m.start - SOON) shown.add(dueKey('start', m)); continue; }
     const link = m.link ?? '', title = m.subject || t('mail.meeting');
     const line = lineOf(m);
-    if (mailMeetingCard({ title, line, link, chat: meetingChat(link), start: m.start })) { shown.add(dueKey('start', m)); list(m); }
+    if (mailMeetingCard({ title, line, link, chat: meetingChat(link), start: m.start })) { shown.add(dueKey('start', m)); list(id, m); }
     else if (ring?.now && !shown.has(dueKey('beside', m))) { // two at once: this one's card waits for the other's, which may stay up all its time
       shown.add(dueKey('beside', m));
       toast({ title, message: `${t('mail.now')} · ${line}`, long: true });
-      list(m);
+      list(id, m);
     }
   }
   for (const m of soon) {
     if (inMeeting(m.subject)) continue;
     shown.add(dueKey('soon', m));
     log('mail: a meeting soon, its card');
-    list(m);
+    list(id, m);
     toast({ title: m.subject || t('mail.meeting'), message: `${span(m)} · ${t('mail.soon', { n: Math.ceil((m.start - now) / 60_000) })}`, long: true });
     ding(true);
   }
 }
 
 export function startMail() {
+  const failed = (e: unknown) => log('mail:', errorText(e));
+  let gone = false;
   const tick = () => {
-    if (bad) tellBad();
-    else if (Date.now() - readAt >= 10 * 60_000) void readMail().catch(e => log('mail:', errorText(e)));
+    const was = gone;
+    if ((gone = lost())) { // Windows does not give the logins back: as good as refused; a minute later too, as the file may be held for a moment
+      if (was) tell('mail.refused'); else log('mail: login not readable');
+    }
+    for (const a of accounts()) {
+      if (a.bad()) tell('mail.refused', a);
+      else if (Date.now() - stateOf(a).readAt >= 10 * 60_000) void readMail(a).catch(failed);
+    }
   };
-  const look = () => void remind().catch(e => log('mail:', errorText(e)));
+  const look = () => { for (const id of kept().keys()) void remind(id).catch(failed); };
   tick();
   setInterval(tick, 60_000);
   look();

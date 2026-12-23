@@ -190,20 +190,20 @@ return {
   },
   async mail() { // the work mail's login (rows/MailLogin.vue): saved and working, none, refused since
     const fields = `['mailUrl', 'mailUser', 'mailPassword', 'mailSave'].map(id => document.getElementById(id).checkVisibility())`;
-    const login = { url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test' };
+    const login = { id: 7, kind: 'exchange', name: 'Робоча', url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', server: '', page: true, calendar: true };
     const typed = `['mailUrl', 'mailUser', 'mailPassword'].map(id => document.getElementById(id).value)`;
     const del = `document.getElementById('mailDelete').checkVisibility()`; // «Видалити» is the Jira token's too
-    await load('mail', { mail: { ...login, bad: false } });
+    await load('mail', { mail: [{ ...login, bad: false }] });
     const ok = [await shown(T('set.mailOk', login)), (await js(fields)).every((v: boolean) => !v), await js(del)];
     // «Змінити»: the fields with the address and the login saved, the password to type; the login kept till a new one works
     await js(`document.getElementById('mailEdit').click()`);
     await sleep(50);
     const edit = [(await js(fields)).every(Boolean), JSON.stringify(await js(typed)) === JSON.stringify([login.url, login.user, '']), !(await js(`document.getElementById('mailEdit').checkVisibility()`))];
-    await load('mail', { mail: null });
+    await load('mail', { mail: [] });
     const none = [(await js(fields)).every(Boolean), !(await js(del)), !(await shown(T('set.mailRejected')))];
-    await load('mail', { mail: { ...login, bad: true } });
+    await load('mail', { mail: [{ ...login, bad: true }] });
     const bad = [await shown(T('set.mailRejected')), (await js(fields)).every(Boolean), await js(del), JSON.stringify(await js(typed)) === JSON.stringify([login.url, login.user, ''])];
-    await load('mail', { mail: { ...login, bad: true }, fail: ['mail:loginSet'] }); // no VPN: what was typed stays
+    await load('mail', { mail: [{ ...login, bad: true }], fail: ['mail:loginSet'] }); // no VPN: what was typed stays
     await js(`(p => { p.value = 'x'; p.dispatchEvent(new Event('input')); document.getElementById('mailSave').click(); })(document.getElementById('mailPassword'))`);
     await sleep(700);
     const failed = [JSON.stringify(await js(typed)) === JSON.stringify([login.url, login.user, 'x'])];

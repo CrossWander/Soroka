@@ -14,7 +14,7 @@ import { teamsWin, teamsPage, summaryHere } from './teamsWindow';
 import { status, refresh } from './pageLoad';
 import { panelPages, panelTab, panelView, panelGoing, settingsView, settingsCover, layout, badgeNow, closePanel, showDrafts, showNotices, showSettings, closeSettings } from './panel';
 import { mailUnread } from './notices';
-import { mailOn } from './mail';
+import { mailOn } from './accounts';
 import { quickUp, quickHead } from './quickView';
 import { callOn, showCall } from './calls';
 

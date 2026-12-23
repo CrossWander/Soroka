@@ -5,12 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ dir: '', crypt: true, logs: [] as string[], handlers: {} as Record<string, (...a: any[]) => any>, tab: null as string | null, did: [] as unknown[][] }));
+const h = vi.hoisted(() => ({ dir: '', crypt: true, logs: [] as string[], handlers: {} as Record<string, (...a: any[]) => any>, tab: null as string | null, did: [] as unknown[][], mailboxes: [1], lost: false }));
 vi.mock('electron', () => ({ shell: { openExternal: async (u: string) => { h.did.push(['browser', u]); } },
   safeStorage: { isEncryptionAvailable: () => h.crypt, encryptString: (s: string) => Buffer.from(Buffer.from(s).toString('base64')),
     decryptString: (b: Buffer) => { const s = b.toString(); if (!/^[\w+/=]+$/.test(s)) throw new Error('not ours'); return Buffer.from(s, 'base64').toString(); } } }));
 vi.mock('../src/base', () => ({ file: (n: string) => path.join(h.dir, n), log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: (e: Error) => e.message,
   handle: (c: string, fn: (...a: any[]) => any) => { h.handlers[c] = fn; } }));
+vi.mock('../src/accounts', () => ({ accounts: () => h.mailboxes.map(id => ({ id, name: () => (h.mailboxes.length > 1 ? `Пошта ${id}` : '') })), lost: () => h.lost })); // the ids of the mailboxes connected
 vi.mock('../src/panel', () => ({ get panelTab() { return h.tab; }, toPanel: (e: string) => { h.did.push(['panel', e]); } }));
 vi.mock('../src/titleBar', () => ({ pushStrip: () => { h.did.push(['strip']); } }));
 vi.mock('../src/letters', () => ({ letterOpened: () => { h.did.push(['looked']); } }));
@@ -25,22 +26,22 @@ async function restart() { vi.resetModules(); n = await import('../src/notices')
 beforeEach(async () => {
   vi.useFakeTimers({ now: at(12), toFake: ['Date'] });
   fs.rmSync(FILE(), { force: true });
-  Object.assign(h, { crypt: true, logs: [], tab: null, did: [] });
+  Object.assign(h, { crypt: true, logs: [], tab: null, did: [], mailboxes: [1], lost: false });
   box = [];
   await restart();
 });
 const list = () => h.handlers['notices:get']() as import('../src/shared/notices').Notice[];
 const open = (id: string) => h.handlers['notices:open']({}, id);
 const opened = () => h.did.filter(d => !['panel', 'strip', 'looked'].includes(d[0] as string));
-type L = Parameters<typeof n.putLetters>[0][number];
+type L = Parameters<typeof n.putLetters>[1][number];
 const one = (id: string, text = 'Глянеш до обіду?', when = Date.now(), unread = true): L => ({ key: `letter:${id}`, title: 'Олена Приклад', text, words: 'Доброго дня', at: when, unread, open: { letter: `https://mail.example.test/owa/?ItemID=${id}` } });
 let box: L[] = []; // the mailbox: one more letter in it
-const letter = (...a: Parameters<typeof one>) => n.putLetters(box = [...box.filter(l => l.key !== `letter:${a[0]}`), one(...a)]);
+const letter = (...a: Parameters<typeof one>) => n.putLetters(1, box = [...box.filter(l => l.key !== `letter:${a[0]}`), one(...a)]);
 
 test('newest first by the time it came, a meeting by its card\'s; the page gets what it draws and nothing to open by itself', () => {
   letter('a', 'раз', at(10)); letter('b', 'два', at(12)); letter('c', 'три', at(11));
   vi.setSystemTime(at(13));
-  n.keep({ key: 'meeting:1', title: 'Звіт', text: '16:00', open: null });
+  n.keep({ of: 1, key: 'meeting:1', title: 'Звіт', text: '16:00', open: null });
   expect(list().map(x => [x.text, x.unread, x.opens])).toEqual([['16:00', false, false], ['два', true, true], ['три', true, true], ['раз', true, true]]);
   expect(Object.keys(list()[1]).sort()).toEqual(['at', 'id', 'kind', 'opens', 'text', 'title', 'unread', 'words']);
   expect(h.did.slice(0, 2)).toEqual([['panel', 'notices'], ['strip']]);
@@ -53,7 +54,7 @@ test('kept over a restart, encrypted, the first words left out; a week, 200 line
   expect(Buffer.from(bin, 'base64').toString()).not.toContain('Доброго');
   await restart();
   expect([list().map(x => [x.text, x.words]), n.mailUnread()]).toEqual([[['Глянеш до обіду?', undefined]], 1]);
-  n.putLetters([one('a'), ...Array.from({ length: 200 }, (_, i) => one(`m${i}`, `m${i}`, at(12) + i + 1))]);
+  n.putLetters(1, [one('a'), ...Array.from({ length: 200 }, (_, i) => one(`m${i}`, `m${i}`, at(12) + i + 1))]);
   await restart();
   expect([list().length, list().some(x => x.text === 'Глянеш до обіду?'), list()[0].text]).toEqual([200, false, 'm199']);
   vi.setSystemTime(at(12) + 7 * DAY + 100);
@@ -83,7 +84,7 @@ test('a click opens what the line is about', async () => {
     ['zoom', { meeting: 'https://us02web.zoom.us/j/123' }, ['browser', 'https://us02web.zoom.us/j/123']],
     ['nothing', null, null]];
   for (const [key, what, did] of lines) {
-    if (key === 'letter') n.putLetters([{ ...one('A'), title: key }]); else n.keep({ key, title: key, text: '', open: what });
+    if (key === 'letter') n.putLetters(1, [{ ...one('A'), title: key }]); else n.keep({ of: 1, key, title: key, text: '', open: what });
     h.did = [];
     await open(list().find(x => x.title === key)!.id);
     expect(opened(), key).toEqual(did ? [did] : []);
@@ -105,9 +106,10 @@ test('pressed twice: opened once; a line gone or unknown: nothing', async () => 
 });
 test('dropped with the mail\'s login: no lines, no file, no count', () => {
   letter('a');
-  n.keep({ key: 'meeting:1', title: 'Звіт', text: '16:00', open: null });
+  n.keep({ of: 1, key: 'meeting:1', title: 'Звіт', text: '16:00', open: null });
   expect(list().length).toBe(2);
   h.did = [];
+  h.mailboxes = [];
   n.dropNotices();
   expect([list(), fs.existsSync(FILE()), n.mailUnread(), h.did]).toEqual([[], false, 0, [['panel', 'notices'], ['strip']]]);
 });
@@ -151,6 +153,7 @@ test('dropped while another program holds the file: said once, gone once it lets
   letter('a');
   const bin = fs.readFileSync(FILE());
   fs.rmSync(FILE()); fs.mkdirSync(FILE()); // cannot be removed as a file
+  h.mailboxes = [];
   n.dropNotices();
   vi.advanceTimersByTime(30_000);
   expect([list(), h.logs.filter(l => l.includes('not kept')).length]).toEqual([[], 1]);
@@ -167,4 +170,40 @@ test('the new file cannot take the old one\'s place (held open): written over it
   expect(fs.readdirSync(h.dir)).toEqual(['notices.bin']);
   await restart();
   expect(list().length).toBe(2);
+});
+
+// ---------- several mailboxes ----------
+test('two mailboxes: one list by the time, each line with whose it is, the unread of both counted; one put anew leaves the other\'s', () => {
+  letter('a', 'раз', at(10));
+  expect(list()[0]).not.toHaveProperty('box'); // the only one: not said
+  h.mailboxes = [1, 2];
+  n.putLetters(2, [one('b', 'два', at(11)), one('c', 'три', at(9), false)]);
+  n.keep({ of: 2, key: 'meeting:1', title: 'Звіт', text: '16:00', open: null });
+  expect([list().map(x => [x.text, x.box]), n.mailUnread()]).toEqual([[['16:00', 'Пошта 2'], ['два', 'Пошта 2'], ['раз', 'Пошта 1'], ['три', 'Пошта 2']], 2]);
+  n.putLetters(2, []);
+  expect(list().map(x => x.text)).toEqual(['16:00', 'раз']);
+  n.putLetters(1, []);
+  expect(list().map(x => x.text)).toEqual(['16:00']);
+});
+test('one mailbox removed takes its lines alone, from the disk too; those the build before kept are the first one\'s', async () => {
+  letter('a');
+  n.keep({ of: 1, key: 'meeting:1', title: 'Звіт', text: '16:00', open: null });
+  const kept = JSON.parse(Buffer.from(fs.readFileSync(FILE(), 'utf8'), 'base64').toString()) as object[];
+  fs.writeFileSync(FILE(), Buffer.from(JSON.stringify(kept.map(x => ({ ...x, of: undefined })))).toString('base64'));
+  h.mailboxes = [1, 2];
+  await restart();
+  n.putLetters(2, [one('b', 'два')]);
+  expect(list().filter(x => x.box === 'Пошта 1').length).toBe(2);
+  h.mailboxes = [2];
+  n.dropNotices();
+  await restart();
+  expect([list().map(x => x.text), n.mailUnread()]).toEqual([['два'], 1]);
+});
+test('the logins not readable for now: nothing dropped', async () => {
+  letter('a');
+  Object.assign(h, { mailboxes: [], lost: true });
+  await restart();
+  expect([list().length, n.mailUnread()]).toEqual([1, 1]);
+  Object.assign(h, { mailboxes: [7], lost: false }); // another one saved in their place
+  expect([list(), fs.existsSync(FILE())]).toEqual([[], false]);
 });

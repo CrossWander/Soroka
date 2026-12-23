@@ -1,9 +1,10 @@
 // The work mail's letters (src/letters.ts): the list has them as the mailbox does, read or not; a new one gets one short card, held
 // while nobody would see it. The mail's answers are made up here as a mailbox gives them (src/mailbox.ts); Exchange's own: test/exchange.test.ts.
+// Most tests have one mailbox, `site`; those at the end a second one, `more`.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 type L = { id: string; from?: string; subject?: string; text?: string; at: number; link?: string; toMe?: boolean; unread?: boolean };
-const h = vi.hoisted(() => ({ box: [] as any[], asked: [] as string[], away: false, status: 200, counts: true, site: null as { url: string; savedAt: number } | null, kept: null as any, logs: [] as string[], toasts: [] as any[], list: [] as any[],
+const h = vi.hoisted(() => ({ box: [] as any[], asked: [] as string[], away: false, status: 200, counts: true, site: null as { url: string; savedAt: number } | null, more: null as { url: string; savedAt: number; box: any[]; away?: boolean } | null, kept: null as any, logs: [] as string[], toasts: [] as any[], lists: {} as Record<number, any[]>, get list() { return Object.values(this.lists).flat(); },
   puts: 0, dings: [] as boolean[], opened: [] as string[], quiet: false, busy: false, idle: 'active', settings: { mailLetters: true } }));
 vi.mock('electron', () => ({ powerMonitor: { getSystemIdleState: (s: number) => (s === 300 ? h.idle : 'active') }, shell: { openExternal: async (u: string) => { h.opened.push(u); } } }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, settings: h.settings,
@@ -11,15 +12,26 @@ vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join('
 vi.mock('../src/i18n', () => ({ t: (k: string, p?: { n: number }) => (p ? `${k} ${p.n}` : k) }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding: (important: boolean) => { h.dings.push(important); } }));
 vi.mock('../src/filters', () => ({ quiet: () => h.quiet, screenBusy: () => h.busy }));
-vi.mock('../src/notices', () => ({ putLetters: (l: unknown[]) => { h.puts++; h.list = l; } })); // the list behind ✉
+vi.mock('../src/notices', () => ({ putLetters: (of: number, l: unknown[]) => { h.puts++; h.lists[h.site?.savedAt === of ? 0 : of] = l; } })); // the list behind ✉; 0: whatever mailbox `site` is
 // the mailbox: the Inbox's two counts; the letters received after a time, the newest first
-vi.mock('../src/mail', () => ({ mailSite: () => h.site, ask: (question: (box: object) => unknown) => question({
+const account = vi.hoisted(() => (site: { url: string; savedAt: number }, box: object, tag = '', name = '') => ({ id: site.savedAt, page: site.url, name: () => name, say: (line: string) => { h.logs.push(`mail${tag}: ${line}`); }, ask: (question: (b: object) => unknown) => question(box) }));
+const work = vi.hoisted(() => ({
   counts: async () => { h.asked.push('counts'); return h.away ? null : h.counts ? { value: `${h.box.filter(l => l.unread).length}/${h.box.length}`, why: '200' } : { value: null, why: '500' }; },
   letters: async (after: Date) => {
     h.asked.push('letters');
     if (h.away) return null;
     return { value: h.status === 200 ? JSON.parse(JSON.stringify(h.box.filter(l => l.at > after.getTime()).sort((a, b) => b.at - a.at))) : null, why: String(h.status) };
-  } }) }));
+  } }));
+vi.mock('../src/accounts', () => {
+  let was = { key: '', more: null as object | null, all: [] as { id: number }[] }; // the same objects till a login is saved
+  const accounts = () => {
+    const key = JSON.stringify(h.site), several = !!h.more, more = h.more!;
+    if (key !== was.key || more !== was.more) was = { key, more, all: [...(h.site ? [account(h.site, work, several ? ' (exchange)' : '', several ? 'Робоча' : '')] : []), ...(several ? [account(more, {
+      counts: async () => (more.away ? null : { value: `${more.box.length}`, why: '200' }), letters: async () => (more.away ? null : { value: more.box, why: '200' }) }, ' (gmail)', 'Gmail')] : [])] };
+    return was.all;
+  };
+  return { accounts, alive: (a: object) => accounts().includes(a as never) };
+});
 
 const MIN = 60_000, START = new Date(2026, 11, 23, 10, 0).getTime(), DAY = 86_400_000, SITE = 'https://mail.example.test/owa/';
 const comes = (l: L) => { const full = { from: 'Олена Приклад', subject: 'Договір на підпис', text: 'Доброго дня!', link: `${SITE}?ItemID=${l.id}&exvsurl=1`, toMe: true, unread: true, ...l }; h.box.push(full); return full; };
@@ -29,7 +41,7 @@ const list = () => h.list.map(l => [l.key.replace('letter:', ''), l.unread]);
 async function start() { vi.clearAllTimers(); vi.resetModules(); const m = await import('../src/letters'); m.startLetters(); await wait(0); return m; }
 beforeEach(() => {
   vi.useFakeTimers({ now: START });
-  Object.assign(h, { box: [], asked: [], away: false, status: 200, counts: true, site: { url: SITE, savedAt: START - DAY }, kept: null, logs: [], toasts: [], list: [], puts: 0, dings: [], opened: [], quiet: false, busy: false, idle: 'active' });
+  Object.assign(h, { box: [], asked: [], away: false, status: 200, counts: true, site: { url: SITE, savedAt: START - DAY }, more: null, kept: null, logs: [], toasts: [], lists: {}, puts: 0, dings: [], opened: [], quiet: false, busy: false, idle: 'active' });
   h.settings.mailLetters = true;
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -102,11 +114,11 @@ test('another mailbox: its letters at once, whatever its counts; a login changed
   await wait(MIN);
   expect(list()).toEqual([['Z', true]]);
   h.box = []; comes({ id: 'Y', at: START - 5_000, unread: false });
-  let looks = 0; const site = h.site;
-  Object.defineProperty(h, 'site', { configurable: true, get: () => (looks++ ? { ...site!, savedAt: START + 2 } : site) });
+  const read = work.letters, puts = h.puts;
+  work.letters = async after => { h.site = { url: SITE, savedAt: START + 2 }; return read(after); };
   await wait(MIN);
-  Object.defineProperty(h, 'site', { configurable: true, writable: true, value: site });
-  expect([looks > 1, list()]).toEqual([true, [['Z', true]]]);
+  work.letters = read;
+  expect([h.puts, list()]).toEqual([puts, [['Z', true]]]);
 });
 test('no login: nothing asked; the user away: nothing asked till they are back', async () => {
   h.site = null;
@@ -276,4 +288,54 @@ test('the times the build before kept (told of up to an hour back): nothing told
   comes({ id: 'B', at: START - 2 * 3_600_000 });
   await start();
   expect(h.toasts).toEqual([]);
+});
+
+// ---------- several mailboxes ----------
+const letter = (id: string, at: number, o: object = {}) => ({ id, from: 'Банк Приклад', subject: 'Виписка', text: 'Ваша виписка', at, link: `https://home.example.test/${id}`, toMe: true, unread: true, ...o });
+test('two mailboxes: the letters of each put as its own, the card says whose they are, the log which one', async () => {
+  comes({ id: 'W', at: START - 1_000 });
+  h.more = { url: 'https://home.example.test/', savedAt: START - DAY + 1, box: [letter('H', START - 2_000)] };
+  await start();
+  expect(Object.entries(h.lists).map(([of, l]) => [of, l.map(x => x.key)])).toEqual([['0', ['letter:W']], [`${START - DAY + 1}`, ['letter:H']]]);
+  expect(h.logs).toEqual(['mail (exchange): 1 letters of 7 days, 1 unread', 'mail (gmail): 1 letters of 7 days, 1 unread']);
+  h.more.box = [letter('H2', START + 1_000), ...h.more.box];
+  comes({ id: 'W2', at: START + 2_000 });
+  await wait(MIN);
+  expect(h.toasts.map(o => o.title)).toEqual(['✉ Олена Приклад · Робоча', '✉ Банк Приклад · Gmail']);
+  h.toasts[1].actions[0].run();
+  expect(h.opened).toEqual(['https://home.example.test/']);
+});
+test('no VPN for an hour: the other mailbox\'s letters come with their cards, the work ones stay in the list', async () => {
+  comes({ id: 'W', at: START - 1_000 });
+  h.more = { url: '', savedAt: START - DAY + 1, box: [] };
+  await start();
+  const works = work.counts;
+  work.counts = () => new Promise(() => {}); // not even «no answer»
+  for (let i = 1; i <= 3; i++) { h.more.box = [letter(`H${i}`, Date.now() + 1_000), ...h.more.box]; await wait(20 * MIN); }
+  work.counts = works;
+  expect([h.toasts.length, h.lists[0]!.length, h.lists[START - DAY + 1]!.length]).toEqual([3, 1, 3]);
+});
+test('a mailbox added: no card for what came to it before; the letters told of in the other are not told of again', async () => {
+  await start();
+  comes({ id: 'W', at: START + 1_000 });
+  await wait(MIN);
+  expect(h.toasts.length).toBe(1);
+  h.more = { url: '', savedAt: Date.now(), box: [letter('old', Date.now() - 5_000)] };
+  await start();
+  await wait(MIN);
+  expect(h.toasts.length).toBe(1);
+  h.more.box = [letter('new', Date.now() + 1_000), ...h.more.box];
+  await wait(MIN);
+  expect(h.toasts.length).toBe(2);
+});
+test('a mailbox without a page: a letter without a link opens nothing, from the list or the card, which has no button', async () => {
+  h.site = null;
+  h.more = { url: '', savedAt: START - DAY, box: [letter('L', START - 1_000, { link: '' })] };
+  await start();
+  expect(h.list.map(l => l.open)).toEqual([null]);
+  h.more.box = [letter('N', START + 1_000, { link: '' }), ...h.more.box];
+  await wait(MIN);
+  const [card] = h.toasts;
+  card.click?.();
+  expect([h.toasts.length, card.actions, h.opened]).toEqual([1, undefined, []]);
 });

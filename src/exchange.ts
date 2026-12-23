@@ -10,16 +10,19 @@ import type { Answer, Login, Mailbox } from './mailbox';
 // given once per request (a second ask means it was refused: never sent again), only to the mail's host, never a proxy;
 // a redirect fails the request. The login Chromium kept from the request before is forgotten first: it sent that one by
 // itself, so a refused password went twice, and a new wrong one passed by the old one's word (tried 2026-12-23).
+// A session of its own for each login: Windows signs in a connection, not a request, so on a shared one a login's question could go
+// over a connection signed in with another's
+const sessionOf = (login: Login) => `mail-${login.since}`;
 async function post(login: Login, body: string): Promise<{ status: number; text: string } | null> {
   let url: string, host: string;
   try { url = ewsUrl(login.url); host = new URL(url).hostname; } catch { return null; }
   const start = Date.now(), WAIT = 15_000;
   let late: NodeJS.Timeout | undefined;
-  const forgotten = await Promise.race([session.fromPartition('mail').clearAuthCache().then(() => true), new Promise<false>(r => { late = setTimeout(r, WAIT, false); })]);
+  const forgotten = await Promise.race([session.fromPartition(sessionOf(login)).clearAuthCache().then(() => true), new Promise<false>(r => { late = setTimeout(r, WAIT, false); })]);
   clearTimeout(late);
   if (!forgotten) return null;
   return new Promise(resolve => {
-    const req = net.request({ method: 'POST', url, redirect: 'error', partition: 'mail' });
+    const req = net.request({ method: 'POST', url, redirect: 'error', partition: sessionOf(login) });
     const none = () => { clearTimeout(timer); resolve(null); };
     const timer = setTimeout(() => { req.abort(); none(); }, WAIT - (Date.now() - start));
     let asked = false;
@@ -50,7 +53,7 @@ function letterUrl(link: string, site: string) {
   } catch { return ''; }
 }
 
-export function exchange(login: Login): Mailbox {
+export function exchange(login: Login): Required<Mailbox> {
   // An answer the parser throws at (a character code that is none) is one without a value: the login was taken all the same
   async function answer<T>(body: string, parse: (xml: string) => T | null): Promise<Answer<T>> {
     const r = await post(login, body), why = String(r?.status);
@@ -61,14 +64,14 @@ export function exchange(login: Login): Mailbox {
     }
     return r && { value: null, why, ...(r.status === 401 ? { signIn: 'refused' } : {}) };
   }
-  const box: Mailbox = {
+  const box: Required<Mailbox> = {
     page: login.url,
     counts: () => answer(inboxRequest, xml => parseInbox(xml) || null),
     letters: after => answer(lettersRequest(after), xml => parseLetters(xml)?.map(l => ({ ...l, link: letterUrl(l.link, login.url) })) ?? null),
     meetings: (from, to) => answer(calendarRequest(from, to), parseMeetings),
     links: of => answer(bodiesRequest(of), parseBodies),
     async check() { // one read of today's meetings
-      await session.fromPartition('mail').closeAllConnections(); // one signed in with the login before would answer for this one
+      await session.fromPartition(sessionOf(login)).closeAllConnections(); // one signed in with the login before would answer for this one
       const day = new Date(); day.setHours(0, 0, 0, 0);
       return box.meetings(day, new Date(day.getTime() + 86_400_000));
     },

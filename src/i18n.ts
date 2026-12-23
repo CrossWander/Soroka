@@ -591,6 +591,7 @@ const S: Record<string, [string, string, string]> = {
     'Only unread ones in the Inbox with you in To. A card for a few seconds; a click opens the letter in the browser.',
     'Только непрочитанные во «Входящих», где вы в «Кому». Карточка на несколько секунд, клик открывает письмо в браузере.'],
   'mail.letter': ['Лист', 'Letter', 'Письмо'], // one without a sender or a subject
+  'mail.work': ['Робоча', 'Work', 'Рабочая'], // an Exchange mailbox, when there are several
   'mail.box': ['Пошта', 'Mail', 'Почта'], // a letter's card: the whole mailbox, not the letter
   'mail.openBox': ['Відкрити пошту', 'Open the mail', 'Открыть почту'],
   'mail.letters': ['Нових листів: {n}', 'New letters: {n}', 'Новых писем: {n}'],

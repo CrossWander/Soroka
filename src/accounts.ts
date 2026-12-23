@@ -1,0 +1,139 @@
+// The user's mailboxes: each one's login, kept encrypted, and the questions to it, one at a time. Several at once (the user,
+// 2026-12-23): none waits for another, stops with it or gets its answer. What a mailbox is asked: mailbox.ts; how Exchange
+// answers: exchange.ts; who asks: mail.ts (the week, the reminders), calendar.ts, letters.ts.
+import { powerMonitor, safeStorage, shell } from 'electron';
+import fs from 'node:fs';
+import { file, log, handle } from './base';
+import { t } from './i18n';
+import { settingsView, settingsPage, showSettings, toPanel } from './panel';
+import { toast } from './toast';
+import { quiet, screenBusy } from './filters';
+import { ewsUrl } from './ews';
+import { exchange } from './exchange';
+import type { Answer, Login, Mailbox } from './mailbox';
+import type { MailKind } from './shared/mail';
+
+// A mailbox as the rest of the app knows it. A login saved again makes a new one in its place, with the same id when only the
+// password changed: what was asked of the old one is dropped (alive)
+export type Account = {
+  id: number; kind: MailKind; calendar: boolean; // id: when the mailbox was first saved; letters older than that are not new
+  page: string; // where the whole mailbox opens, '' nowhere
+  name(): string; // whose a line is: '' while this is the only mailbox
+  say(line: string): void; // to the log: which mailbox by its kind and number, never its address
+  ask<T>(question: (box: Mailbox) => Promise<Answer<T>>): Promise<Answer<T>>;
+  refused(): boolean; // no request goes now, as the password was refused
+  bad(): boolean; // nor will one till a login is saved again
+  backAt: number; // since when it is worth asking again: it answers after it did not, or has a new login
+};
+type Own = Account & { login: Login };
+
+// The logins: encrypted by Windows for the user's account on this computer (safeStorage: DPAPI), in a file of their own; never
+// in the settings, never in plain text, never in the log, never shown back. Each sent only to its mail's own host.
+const LOGIN = file('mail-login.bin');
+let all: Own[] | undefined; // read at the first use: safeStorage works only once the app is ready
+let unreadable = false;
+function own() {
+  if (all && !unreadable) return all;
+  unreadable = false;
+  try {
+    const got = fs.existsSync(LOGIN) ? JSON.parse(safeStorage.decryptString(fs.readFileSync(LOGIN))) : [];
+    // the version before kept one Exchange login, first without the time it was saved at: the file's own then
+    all = (Array.isArray(got) ? got : [{ kind: 'exchange', since: Math.ceil(fs.statSync(LOGIN).mtimeMs), ...got }]).map(account);
+  } catch { unreadable = true; all = []; } // tried again at the next look: the file may be held for a moment
+  return all;
+}
+export const accounts = (): Account[] => own();
+export const alive = (a: Account) => accounts().includes(a); // to be asked after each await
+export const mailOn = () => fs.existsSync(LOGIN); // a login is saved, good or refused: ✉ is there
+export const lost = () => { own(); return unreadable; }; // it is, but Windows does not give it back
+
+const label = (l: Login) => (l.kind === 'gmail' ? 'Gmail' : l.kind === 'imap' ? l.user.split('@').at(-1)! : t('mail.work'));
+const nameOf = (a: Own) => (own().filter(x => label(x.login) === label(a.login)).length > 1 ? a.login.user : label(a.login));
+
+const AGAIN = 10 * 60_000;
+function account(login: Login): Own {
+  const box = exchange(login);
+  // the saved password refused twice, 10 minutes apart (the first may be the server's own trouble): no request till a login is
+  // saved again, as repeated refusals could lock the account. ponytail: in memory, so a restart sends it once more
+  let bad = false, refusedAt = 0; // refusedAt: the first refusal, till the login is taken
+  const paused = () => Date.now() - refusedAt < AGAIN;
+  let turn: Promise<unknown> = Promise.resolve();
+  const a: Own = { login, id: login.since, kind: login.kind, calendar: !!box.meetings, page: box.page, backAt: 0,
+    name: () => (own().length > 1 ? nameOf(a) : ''),
+    say(line) {
+      const alike = own().filter(x => x.kind === a.kind), n = alike.indexOf(a);
+      log(`mail${own().length > 1 ? ` (${a.kind}${n > 0 ? ` ${n + 1}` : ''})` : ''}: ${line}`);
+    },
+    bad: () => bad,
+    refused: () => bad || paused(),
+    // One question at a time, so a refused password goes once. null: no answer, refused (said here), or the login changed meanwhile
+    ask(question) {
+      const r = turn.then(async () => {
+        if (bad || paused() || !alive(a)) return null; // one that waited its turn is not sent with another login
+        const r = await question(box);
+        if (!alive(a)) return null;
+        if (r?.signIn === 'taken') refusedAt = 0;
+        if (r?.signIn !== 'refused') return r;
+        if (!refusedAt) { refusedAt = Date.now(); a.say('sign-in refused, once more in 10 minutes'); return null; }
+        bad = true;
+        a.say('sign-in refused');
+        tell('mail.refused', a);
+        return null;
+      });
+      turn = r.catch(() => {});
+      return r;
+    } };
+  return a;
+}
+
+// The password refused, or no meetings read for today: said once a day for each mailbox, while the user is there to see it —
+// nothing new reminds of a meeting then. a: none when the logins themselves cannot be read
+const told = new Map<number, string>();
+export function tell(key: 'mail.refused' | 'mail.notRead', a?: Account) {
+  const id = a?.id ?? 0, day = `${key} ${new Date().toDateString()}`;
+  if (told.get(id) === day || quiet() || screenBusy() || powerMonitor.getSystemIdleState(60) !== 'active') return;
+  told.set(id, day);
+  toast({ title: t(key), message: a?.name() ?? '', tone: 'error', long: true,
+    actions: key === 'mail.refused' ? [{ label: t('mail.toSettings'), run: () => showSettings('settings', 'mail') }] : undefined });
+}
+
+// ---------- the settings ----------
+let changed = () => {};
+export const onChange = (fn: () => void) => { changed = fn; }; // a mailbox saved or removed, the list the new one already
+function change(next: Own[]) {
+  if (next.length) fs.writeFileSync(LOGIN, safeStorage.encryptString(JSON.stringify(next.map(a => a.login))), { mode: 0o600 });
+  else fs.rmSync(LOGIN, { force: true });
+  all = next; unreadable = false;
+  changed();
+  toPanel('calendar');
+}
+const inSettings = (e: { sender: unknown }) => e.sender === settingsView?.webContents && settingsPage === 'settings'; // the guide shares the layer, not this
+
+handle('mail:login', () => own().map(a => ({ id: a.id, kind: a.kind, name: nameOf(a), user: a.login.user, url: a.login.url, host: a.kind === 'exchange' ? new URL(a.login.url).hostname : a.login.server ?? '',
+  server: a.login.server ?? '', page: !!a.page, calendar: a.calendar, bad: a.bad() })));
+// The whole mailbox in the browser: a letter's own page there has no way to it (Exchange 2016, 2026-12-23). No id: the first one
+handle('mail:open', (_e, id) => { const a = own().find(x => id === undefined || x.id === id); if (a?.page) void shell.openExternal(a.page); });
+// Saves a login the mail takes, tried first; id: the mailbox it is in place of
+handle('mail:loginSet', async (e, value, id) => {
+  if (!inSettings(e)) return;
+  const login: Login = { kind: value.kind, url: String(value.url).trim(), user: String(value.user).trim(), password: String(value.password), server: value.server?.trim() || undefined, since: Date.now() };
+  try { ewsUrl(login.url); } catch { throw new Error(t('set.mailUrlBad')); }
+  if (!login.user || !login.password) throw new Error(t('set.mailRefused'));
+  if (!safeStorage.isEncryptionAvailable()) throw new Error(t('set.mailNoCrypt')); // never kept in plain text instead
+  const same = (a: Own) => (['kind', 'url', 'user', 'server'] as const).every(k => a.login[k] === login[k]);
+  while (own().some(a => a.id === login.since)) login.since++;
+  login.since = own().find(same)?.id ?? login.since; // a new password alone: the letters since the refusal are still told of
+  const r = await exchange(login).check();
+  if (r?.signIn === 'refused') { log('mail: sign-in refused'); throw new Error(t('set.mailRefused')); }
+  if (!r?.value) { log(`mail: not reachable${r ? ` (${r.why})` : ''}`); throw new Error(t('set.mailAway')); }
+  const list = own(), was = list.filter(a => a.id === id || same(a)), made = account(login);
+  made.backAt = Date.now();
+  told.delete(made.id);
+  change(was.length ? list.flatMap(a => (a === was[0] ? [made] : was.includes(a) ? [] : [a])) : [...list, made]);
+  made.say('login saved');
+});
+handle('mail:remove', (e, id) => {
+  if (!inSettings(e) || !own().some(a => a.id === id)) return;
+  change(own().filter(a => a.id !== id));
+  log('mail: login removed');
+});

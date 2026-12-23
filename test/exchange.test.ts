@@ -16,7 +16,7 @@ vi.mock('electron', () => {
 });
 import { exchange } from '../src/exchange';
 
-const LOGIN = { url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', password: 'Secr3t!' }, TEAMS = 'https://teams.microsoft.com/meet/123?p=x';
+const LOGIN = { kind: 'exchange' as const, url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', password: 'Secr3t!', since: 1 }, TEAMS = 'https://teams.microsoft.com/meet/123?p=x';
 const MEETING: MailMeeting = { id: 'M', changeKey: 'K', subject: 'Звіт', start: 0, end: 1, place: '', cancelled: false, response: 'Accept', allDay: false };
 const success = (x: string) => `<s:Envelope><s:Body><m:ResponseMessage ResponseClass="Success">${x}</m:ResponseMessage></s:Body></s:Envelope>`;
 const COUNTS = success('<t:TotalCount>1204</t:TotalCount><t:UnreadCount>3</t:UnreadCount>');

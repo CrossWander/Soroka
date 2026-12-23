@@ -117,7 +117,7 @@
       "now": true
     }
   ],
-  "mail": null,
+  "mail": [],
   "token": {
     "user": "Test User",
     "other": false,

@@ -1,0 +1,159 @@
+// Several mailboxes at once (src/accounts.ts): each with its own login, turn and rule for a refused password, so that none waits
+// for another, stops with it, or gets its answer. Two made-up Exchange servers by their hosts; one mailbox alone: test/mail.test.ts.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+type Req = { host: string; partition: string; logins: unknown[][]; body: string; respond: (status: number, text?: string) => void; fail: () => void };
+const h = vi.hoisted(() => ({ dir: '', reqs: [] as any[], servers: {} as Record<string, (r: any) => unknown>, logs: [] as string[], toasts: [] as any[], opened: [] as string[], changes: [] as number[][],
+  handlers: {} as Record<string, (...a: any[]) => any>, sender: {}, broken: false }));
+vi.mock('electron', () => ({
+  net: { request: (o: { url: string; partition: string }) => {
+    const on: Record<string, (...a: any[]) => void> = {}, host = new URL(o.url).hostname;
+    const r: Req = { host, partition: o.partition, logins: [], body: '', fail: () => on.error!(new Error('off')), respond: (status, text = '') => {
+      const hs: Record<string, (a?: unknown) => void> = {};
+      on.login!({ isProxy: false, host }, (...a: unknown[]) => { r.logins.push(a); });
+      on.response!({ statusCode: status, on: (ev: string, fn: (a?: unknown) => void) => { hs[ev] = fn; } });
+      hs.data!(Buffer.from(text)); hs.end!();
+    } };
+    return { on: (ev: string, fn: (...a: any[]) => void) => { on[ev] = fn; }, setHeader() {}, abort() {}, write: (b: string) => { r.body += b; }, end: () => { h.reqs.push(r); queueMicrotask(() => h.servers[host]?.(r)); } };
+  } },
+  session: { fromPartition: () => ({ clearAuthCache: async () => {}, closeAllConnections: async () => {} }) }, shell: { openExternal: async (u: string) => { h.opened.push(u); } }, powerMonitor: { getSystemIdleState: () => 'active' },
+  safeStorage: { isEncryptionAvailable: () => true, encryptString: (s: string) => Buffer.from(`enc:${s}`), decryptString: (b: Buffer) => { if (h.broken) throw new Error('key'); return b.toString().slice(4); } } }));
+vi.mock('../src/base', () => ({ file: (n: string) => path.join(h.dir, n), log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: (e: Error) => e.message, handle: (c: string, fn: (...a: any[]) => any) => { h.handlers[c] = fn; },
+  readJson: (n: string, d: object) => { try { return { ...d, ...JSON.parse(fs.readFileSync(path.join(h.dir, n), 'utf8')) }; } catch { return { ...d }; } }, writeJson: (n: string, v: unknown) => fs.writeFileSync(path.join(h.dir, n), JSON.stringify(v)) }));
+vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
+vi.mock('../src/panel', () => ({ settingsView: { webContents: h.sender }, settingsPage: 'settings', showSettings() {}, toPanel() {} }));
+vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding() {} }));
+vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
+h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-accounts-test-'));
+afterAll(() => fs.rmSync(h.dir, { recursive: true, force: true }));
+
+const BIN = path.join(h.dir, 'mail-login.bin'), NOW = new Date(2026, 11, 23, 10, 0).getTime();
+const success = (x: string) => `<s:Envelope><s:Body><m:ResponseMessage ResponseClass="Success">${x}</m:ResponseMessage></s:Body></s:Envelope>`;
+const COUNTS = success('<t:UnreadCount>3</t:UnreadCount><t:TotalCount>9</t:TotalCount>');
+const works = (r: Req) => r.respond(200, r.body.includes('GetFolder') ? COUNTS : success(''));
+const WORK = { kind: 'exchange', url: 'https://work.example.test/owa/', user: 'EXAMPLE\\one', password: 'P1' }, HOME = { kind: 'exchange', url: 'https://home.example.test/owa/', user: 'two', password: 'P2' };
+const load = async () => { vi.resetModules(); const m = await import('../src/accounts'); m.onChange(() => { h.changes.push(m.accounts().map(a => a.id)); }); return m; };
+const save = (v: object, id?: number) => h.handlers['mail:loginSet']!({ sender: h.sender }, v, id);
+const onDisk = () => JSON.parse(fs.readFileSync(BIN, 'utf8').slice(4));
+async function two() { const m = await load(); await save(WORK); vi.setSystemTime(NOW + 1000); await save(HOME); h.reqs.length = 0; return { m, work: m.accounts()[0]!, home: m.accounts()[1]! }; }
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW });
+  for (const f of fs.readdirSync(h.dir)) fs.rmSync(path.join(h.dir, f));
+  Object.assign(h, { reqs: [], servers: { 'work.example.test': works, 'home.example.test': works }, logs: [], toasts: [], opened: [], changes: [], broken: false });
+});
+afterEach(() => { vi.useRealTimers(); });
+
+test('the login of the version before is the first mailbox, nothing asked anew; a second beside it keeps it as it was', async () => {
+  fs.writeFileSync(BIN, `enc:${JSON.stringify({ url: WORK.url, user: WORK.user, password: WORK.password })}`);
+  const at = Math.ceil(fs.statSync(BIN).mtimeMs), m = await load();
+  expect(m.accounts().map(a => [a.id, a.kind, a.page, a.calendar])).toEqual([[at, 'exchange', WORK.url, true]]);
+  expect(h.reqs).toEqual([]);
+  vi.setSystemTime(at + 1000);
+  await save(HOME);
+  expect(onDisk().map((l: { since: number; user: string; password: string }) => [l.since, l.user, l.password])).toEqual([[at, WORK.user, 'P1'], [at + 1000, 'two', 'P2']]);
+  expect((await load()).accounts().map(a => a.id)).toEqual([at, at + 1000]);
+});
+
+test('two mailboxes: each asked with its own login, in a session of its own', async () => {
+  const { work, home } = await two();
+  for (const a of [work, home, work]) expect((await a.ask(b => b.counts()))?.value).toBe('3/9');
+  expect(h.reqs.map(r => [r.host, r.logins])).toEqual([['work.example.test', [['EXAMPLE\\one', 'P1']]], ['home.example.test', [['two', 'P2']]], ['work.example.test', [['EXAMPLE\\one', 'P1']]]]);
+  const [a, b, c] = h.reqs.map(r => r.partition);
+  expect([a === c, a === b]).toEqual([true, false]); // one session would answer the second over a connection signed in as the first
+});
+
+test('one that does not answer keeps the other waiting for nothing', async () => {
+  const { work, home } = await two();
+  h.servers['work.example.test'] = () => {};
+  const slow = work.ask(b => b.counts());
+  expect((await home.ask(b => b.counts()))?.value).toBe('3/9'); // no timer moved
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(await slow).toBeNull();
+});
+
+test('a refused password stops its own mailbox alone, and says which one it is', async () => {
+  const { work, home } = await two();
+  h.servers['home.example.test'] = r => r.respond(401);
+  await home.ask(b => b.counts());
+  expect([home.refused(), home.bad(), work.refused()]).toEqual([true, false, false]);
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  await home.ask(b => b.counts());
+  expect([home.bad(), work.bad(), work.refused(), (await work.ask(b => b.counts()))?.value]).toEqual([true, false, false, '3/9']);
+  expect(h.toasts.map(o => [o.title, o.message])).toEqual([['mail.refused', 'two']]);
+  const n = h.reqs.length;
+  expect([await home.ask(b => b.counts()), h.reqs.length]).toEqual([null, n]);
+  expect(h.handlers['mail:login']!().map((b: { bad: boolean }) => b.bad)).toEqual([false, true]);
+  expect(h.logs.filter(l => l.includes('refused'))).toEqual(['mail (exchange 2): sign-in refused, once more in 10 minutes', 'mail (exchange 2): sign-in refused']);
+});
+
+test('one changed or removed while it is asked: that answer is none, the other\'s is', async () => {
+  const { m, work, home } = await two();
+  const held: Req[] = [];
+  h.servers = { 'work.example.test': r => { held.push(r); }, 'home.example.test': r => { held.push(r); } };
+  let asked = [work.ask(b => b.counts()), home.ask(b => b.counts())];
+  await vi.advanceTimersByTimeAsync(0);
+  await h.handlers['mail:remove']!({ sender: h.sender }, home.id);
+  held.forEach(works);
+  expect((await Promise.all(asked)).map(r => r?.value)).toEqual(['3/9', undefined]);
+  expect([m.alive(home), m.alive(work), h.changes.at(-1), onDisk().length]).toEqual([false, true, [work.id], 1]); // told once the list is the new one
+  held.length = 0;
+  asked = [work.ask(b => b.counts())];
+  await vi.advanceTimersByTimeAsync(0);
+  h.servers['work.example.test'] = works;
+  await save({ ...WORK, password: 'N3w' }, work.id); // a new password alone: the same mailbox
+  held.forEach(works);
+  expect([await asked[0], m.accounts().map(a => a.id), m.alive(work), onDisk()[0].password]).toEqual([null, [work.id], false, 'N3w']);
+  await save({ ...WORK, user: 'EXAMPLE\\three' }, work.id); // another one in its place
+  expect([m.accounts().length, m.accounts()[0]!.id === work.id]).toEqual([1, false]);
+});
+
+test('the names: none for one mailbox; Робоча, Gmail, the domain; two alike by their login; the settings always have one', async () => {
+  let m = await load();
+  await save(WORK);
+  expect([m.accounts()[0]!.name(), h.handlers['mail:login']!()[0]]).toEqual(['', { id: NOW, kind: 'exchange', name: 'mail.work', user: WORK.user, url: WORK.url, host: 'work.example.test', server: '', page: true, calendar: true, bad: false }]);
+  vi.setSystemTime(NOW + 1000);
+  await save(HOME);
+  expect(m.accounts().map(a => a.name())).toEqual(['EXAMPLE\\one', 'two']);
+  expect(JSON.stringify(h.handlers['mail:login']!())).not.toMatch(/P1|P2/); // never the passwords
+  const of = (kind: string, user: string, since: number) => ({ kind, url: 'https://x.example.test/', user, password: 'P', since });
+  fs.writeFileSync(BIN, `enc:${JSON.stringify([of('exchange', 'one', 1), of('gmail', 'a@gmail.example', 2), of('imap', 'b@mail.example', 3)])}`);
+  m = await load();
+  expect(m.accounts().map(a => a.name())).toEqual(['mail.work', 'Gmail', 'mail.example']);
+});
+
+test('each one\'s own page; two saved in the same moment are still two, the same one saved again is one', async () => {
+  const { m, home } = await two();
+  await h.handlers['mail:open']!({}, home.id);
+  await h.handlers['mail:open']!({}, 5);
+  expect(h.opened).toEqual([HOME.url]);
+  await save({ ...HOME, user: 'four' });
+  await save({ ...HOME, user: 'five' });
+  expect(new Set(m.accounts().map(a => a.id)).size).toBe(4);
+  await save({ ...HOME, password: 'N3w' });
+  expect([m.accounts().length, m.accounts()[1]!.id, onDisk()[1].password]).toEqual([4, home.id, 'N3w']);
+});
+
+test('a file Windows no longer gives back: said so, no mailbox, ✉ still there', async () => {
+  await two();
+  h.broken = true;
+  const m = await load();
+  expect([m.accounts(), m.lost(), m.mailOn()]).toEqual([[], true, true]);
+  h.broken = false; // the file was held for a moment
+  expect([m.accounts().length, m.lost()]).toEqual([2, false]);
+  fs.writeFileSync(BIN, 'enc:garbage');
+  const again = await load();
+  expect([again.accounts(), again.lost()]).toEqual([[], true]);
+  await save(HOME); // the settings' way out
+  expect([again.accounts().length, again.lost()]).toEqual([1, false]);
+});
+
+test('only the settings page saves or removes; the log has neither the login, the password nor the address', async () => {
+  const { m, home } = await two();
+  await h.handlers['mail:loginSet']!({ sender: {} }, { ...WORK, user: 'other' });
+  await h.handlers['mail:remove']!({ sender: {} }, home.id);
+  expect(m.accounts().length).toBe(2);
+  expect(h.logs.join()).not.toMatch(/EXAMPLE|two|P1|P2|example\.test/);
+});

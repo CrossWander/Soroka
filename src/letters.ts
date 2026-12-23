@@ -1,13 +1,13 @@
-// The work mail's letters to the user of the last 7 days: the list behind ✉ (notices.ts) has them as the mailbox does, read or
-// not, and a new one gets one short card (the user, 2026-12-23: «только не долго светились», «только где я в «Кому»», the list «по
-// типу как Gmail»). A click opens the letter on the mail's site. Read by nobody but the user: nothing marks a letter, logs its
-// words or gives them to the AI. On the disk: who, the subject and the link, encrypted; the first words in memory only.
+// The letters to the user of the last 7 days, of every mailbox (accounts.ts): the list behind ✉ (notices.ts) has them as the
+// mailbox does, read or not, and a new one gets one short card (the user, 2026-12-23: «только не долго светились», «только где я в
+// «Кому»», the list «по типу как Gmail»). A click opens the letter on the mail's site. Read by nobody but the user: nothing marks a
+// letter, logs its words or gives them to the AI. On the disk: who, the subject and the link, encrypted; the first words in memory only.
 import { powerMonitor, shell } from 'electron';
 import { log, errorText, readJson, writeJson, settings } from './base';
 import { t } from './i18n';
 import { toast, ding } from './toast';
 import { quiet, screenBusy } from './filters';
-import { ask, mailSite } from './mail';
+import { accounts, alive, type Account } from './accounts';
 import type { Letter } from './mailbox';
 import { putLetters } from './notices';
 
@@ -21,64 +21,70 @@ function from(at: number) {
   writeJson(KEPT, { after, told });
 }
 
-let box: { of: number; sign: string; at: number; letters: Letter[] } | null = null; // as last read; of: whose (mailSite's savedAt); sign: the Inbox's counts then
-let lost = false; // the letters could not be read the last time: said in the log once, till they are
-let blind = false; // the server gives no counts: the letters are read every minute then; said once
-let said = '', held = 0; // the log's last line of the list; the letters whose card waits
+// Of one mailbox. By the account itself: a login saved again begins anew
+type State = {
+  asking: boolean; // one look at a time: with no VPN it takes 15 s
+  box: { sign: string; at: number; letters: Letter[] } | null; // as last read; sign: the Inbox's counts then
+  lost: boolean; // the letters could not be read the last time: said in the log once, till they are
+  blind: boolean; // the server gives no counts: the letters are read every minute then; said once
+  said: string; held: number; // the log's last line of the list; the letters whose card waits
+};
+const states = new WeakMap<Account, State>();
 
 // The letters as they are now, null when they cannot be read. The Inbox's two counts first, a small answer: the letters themselves
 // (up to 100, ~1 KB each) only once those changed, and every 10 minutes, as one read and another marked unread change neither
-async function letters(site: { url: string; savedAt: number }) {
-  if (box?.of !== site.savedAt) box = null;
-  const c = await ask(m => m.counts()), sign = c?.value ?? '';
-  if (c && !sign && !blind) { blind = true; log(`mail: the counts not given (${c.why})`); }
+async function letters(a: Account, s: State) {
+  const { box } = s, c = await a.ask(m => m.counts()), sign = c?.value ?? '';
+  if (c && !sign && !s.blind) { s.blind = true; a.say(`the counts not given (${c.why})`); }
   const same = box && sign && sign === box.sign && Date.now() - box.at < AGAIN ? box.letters : null;
-  const r = c && !same ? await ask(m => m.letters(new Date(Date.now() - WEEK))) : null;
-  if (mailSite()?.savedAt !== site.savedAt) return null; // another login saved meanwhile
+  const r = c && !same ? await a.ask(m => m.letters(new Date(Date.now() - WEEK))) : null;
+  if (!alive(a)) return null; // another login saved meanwhile
   const list = same ?? r?.value?.filter(l => l.toMe) ?? null;
-  if (lost !== !list) log((lost = !list) ? `mail: letters not read${r ? ` (${r.why})` : ''}` : 'mail: letters read again');
+  if (s.lost !== !list) a.say((s.lost = !list) ? `letters not read${r ? ` (${r.why})` : ''}` : 'letters read again');
   if (!list || same) return list;
-  box = { of: site.savedAt, sign, at: Date.now(), letters: list };
-  putLetters(list.map(l => ({ key: `letter:${l.id}`, title: l.from || t('mail.letter'), text: l.subject, words: l.text, at: l.at, unread: l.unread, open: { letter: l.link || site.url } })));
-  const line = `mail: ${list.length} letters of 7 days, ${list.filter(l => l.unread).length} unread`;
-  if (line !== said) log(said = line);
+  s.box = { sign, at: Date.now(), letters: list };
+  putLetters(a.id, list.map(l => { const letter = l.link || a.page; return { key: `letter:${l.id}`, title: l.from || t('mail.letter'), text: l.subject, words: l.text, at: l.at, unread: l.unread, open: letter ? { letter } : null }; }));
+  const line = `${list.length} letters of 7 days, ${list.filter(l => l.unread).length} unread`;
+  if (line !== s.said) a.say(s.said = line);
   return list;
 }
 
-async function look() {
-  const site = mailSite();
-  if (!site) return;
+async function look(a: Account, s: State) {
   if (!settings.mailLetters) { if (after) from(0); } // the switch is the cards': the list goes on
   else if (!after) from(Date.now());
-  else if (after < site.savedAt) from(site.savedAt);
   if (powerMonitor.getSystemIdleState(300) !== 'active') return; // nobody there: neither the list nor a card of 4 s is seen
-  const list = await letters(site);
+  const list = await letters(a, s);
   if (!list || !after) return;
-  const fresh = list.filter(l => l.at > after - 1000 && !told[l.id]), hold = quiet() || screenBusy(); // the server's times are whole seconds
+  const since = Math.max(after, a.id) - 1000; // those there before the mailbox was saved are not new ones
+  const fresh = list.filter(l => l.at > since && !told[l.id]), hold = quiet() || screenBusy(); // the server's times are whole seconds
   const unread = fresh.filter(l => l.unread), done = hold ? fresh.filter(l => !l.unread) : fresh;
   if (done.length) { for (const l of done) told[l.id] = l.at; from(after); }
-  if (hold) { if (unread.length > held) log(`mail: ${unread.length} new letters, the card held`); held = unread.length; return; } // what is still unread after it comes as one
-  held = 0;
+  if (hold) { if (unread.length > s.held) a.say(`${unread.length} new letters, the card held`); s.held = unread.length; return; } // what is still unread after it comes as one
+  s.held = 0;
   if (!unread.length) return;
-  log(`mail: ${unread.length} new letters, ${unread.filter(l => l.link).length} with a link`);
-  show(unread, site.url);
+  a.say(`${unread.length} new letters, ${unread.filter(l => l.link).length} with a link`);
+  show(unread, a);
 }
 
 const cut = (s: string) => ([...s].length > 96 ? `${[...s].slice(0, 96).join('').trimEnd()}…` : s);
-function show(letters: Letter[], site: string) {
-  const [l] = letters, n = letters.length, one = n === 1, url = one && l.link || site;
+function show(letters: Letter[], a: Account) {
+  const [l] = letters, n = letters.length, one = n === 1, url = one && l.link || a.page, whose = a.name();
   const names = letters.slice(0, 3).map(x => cut([x.from, x.subject].filter(Boolean).join(' · ')) || t('mail.letter'));
-  toast({ title: `✉ ${one ? l.from || t('mail.letter') : t('mail.letters', { n })}`, tone: 'accent', full: true,
+  toast({ title: `✉ ${one ? l.from || t('mail.letter') : t('mail.letters', { n })}${whose ? ` · ${whose}` : ''}`, tone: 'accent', full: true,
     message: (one ? [cut(l.subject), cut(l.text)] : [...names, n > 3 ? t('mail.lettersMore', { n: n - 3 }) : '']).filter(Boolean).join('\n'),
-    click: () => { void shell.openExternal(url); letterOpened(); },
-    ...(url === site ? {} : { actions: [{ label: t('mail.box'), run: () => void shell.openExternal(site) }] }) }); // the letter's own page has no way to the mailbox
+    click: url ? () => { void shell.openExternal(url); letterOpened(); } : undefined, // a mailbox may have no page
+    ...(!a.page || url === a.page ? {} : { actions: [{ label: t('mail.box'), run: () => void shell.openExternal(a.page) }] }) }); // the letter's own page has no way to the mailbox
   ding(false);
 }
-let asking = false; // one look at a time: with no VPN it takes 15 s
 export function lookNow() {
-  if (asking) return;
-  asking = true;
-  void look().catch(e => log('mail:', errorText(e))).finally(() => { asking = false; });
+  for (const a of accounts()) {
+    let s = states.get(a);
+    if (!s) states.set(a, s = { asking: false, box: null, lost: false, blind: false, said: '', held: 0 });
+    const of = s;
+    if (of.asking) continue;
+    of.asking = true;
+    void look(a, of).catch(e => a.say(errorText(e))).finally(() => { of.asking = false; });
+  }
 }
 export const letterOpened = () => { setTimeout(lookNow, 10_000); }; // the mail's page marks it read: the list and the count learn that soon
 export function startLetters() {

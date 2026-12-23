@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// The work mail's login (src/mail.ts): typed here and handed over (mail:loginSet), the password never read back and kept
-// in no field after a save. The app says whether one is saved, whose and where, and whether the mail still takes it;
-// asked again on every show. To change one («Змінити», or refused): the address and the login filled in, the password to
+// The work mail's login (src/accounts.ts), the first of the mailboxes connected: typed here and handed over (mail:loginSet), the
+// password never read back and kept in no field after a save. The app says whether one is saved, whose and where, and whether the
+// mail still takes it; asked again on every show. To change one («Змінити», or refused): the address and the login filled in, the password to
 // type; the saved one stays till the mail takes the new one, and what was typed till then (the VPN off).
 import { computed, ref, watch } from 'vue';
 import { invoke, errorText } from '../../shared/bridge';
@@ -9,31 +9,32 @@ import { t } from '../../shared/i18n';
 import Row from '../../shared/Row.vue';
 import StatusDot from '../../shared/StatusDot.vue';
 import { state } from '../store';
+import type { MailBox } from '../../../src/shared/mail';
 
-const saved = ref<{ url: string; user: string; host: string; bad: boolean } | null>(null);
+const saved = ref<MailBox>();
 const url = ref(''), user = ref(''), password = ref(''), busy = ref(false), edit = ref(false);
 const works = computed(() => !!saved.value && !saved.value.bad && !edit.value); // shown only as working, to change or remove
 const show = async () => {
-  saved.value = await invoke('mail:login');
+  [saved.value] = await invoke('mail:login');
   url.value ||= saved.value?.url ?? ''; user.value ||= saved.value?.user ?? '';
 };
 watch(() => state.shown, show);
-async function setLogin(value: { url: string; user: string; password: string } | '') {
+async function send(request: Promise<unknown>) {
   busy.value = true;
   try {
-    await invoke('mail:loginSet', value);
+    await request;
     state.footer = t('set.saved');
     password.value = ''; edit.value = false;
-    if (value === '') url.value = user.value = '';
   }
   catch (e) { state.footer = t('set.error', { text: errorText(e) }); }
   finally { busy.value = false; void show(); }
 }
 // Enter in any field too, as the button: not while saving, not with a field empty
 const save = () => {
-  const v = { url: url.value.trim(), user: user.value.trim(), password: password.value };
-  if (!busy.value && v.url && v.user && v.password) void setLogin(v);
+  const v = { kind: 'exchange' as const, url: url.value.trim(), user: user.value.trim(), password: password.value, server: '' };
+  if (!busy.value && v.url && v.user && v.password) void send(invoke('mail:loginSet', v, saved.value?.id));
 };
+const remove = () => send(invoke('mail:remove', saved.value!.id).then(() => { url.value = user.value = ''; }));
 </script>
 
 <template>
@@ -44,6 +45,6 @@ const save = () => {
     <span :hidden="works" style="flex-basis: 100%"></span><!-- the address on a line of its own, the login and password under it -->
     <input type="text" id="mailUser" autocomplete="off" spellcheck="false" maxlength="200" :placeholder="t('set.mailUser')" :hidden="works" v-model="user" @keydown.enter="save">
     <input type="password" id="mailPassword" autocomplete="off" maxlength="300" :placeholder="t('set.mailPassword')" :hidden="works" v-model="password" @keydown.enter="save">
-    <button id="mailSave" :hidden="works" :disabled="busy" @click="save">{{ t('set.mailSave') }}</button><button id="mailEdit" :hidden="!works" :disabled="busy" @click="edit = true">{{ t('set.mailEdit') }}</button><button id="mailDelete" :hidden="!saved" :disabled="busy" @click="setLogin('')">{{ t('set.mailDelete') }}</button>
+    <button id="mailSave" :hidden="works" :disabled="busy" @click="save">{{ t('set.mailSave') }}</button><button id="mailEdit" :hidden="!works" :disabled="busy" @click="edit = true">{{ t('set.mailEdit') }}</button><button id="mailDelete" :hidden="!saved" :disabled="busy" @click="remove">{{ t('set.mailDelete') }}</button>
   </Row>
 </template>

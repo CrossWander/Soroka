@@ -1,6 +1,6 @@
 // The mail's calendar as its page gets it (src/calendar.ts), and what both sides must count alike: the days of a month's grid
 // and which day a meeting is on.
-export type Meeting = { id: string; title: string; place: string; start: number; end: number; allDay: boolean; join: boolean }; // join: its link is known
+export type Meeting = { id: string; title: string; place: string; start: number; end: number; allDay: boolean; join: boolean; box?: string }; // join: its link is known; box: whose it is, when there are several mailboxes
 // read: when each day of the grid (monthDays) was read, 0 never: a long meeting of a day read may be on one that was not;
 // failed: why the last try gave none
 export type Month = { meetings: Meeting[]; read: number[]; reading: boolean; failed: '' | 'away' | 'refused' };

@@ -17,7 +17,7 @@ vi.mock('../src/teamsWindow', () => ({ teamsPage: {}, summaryHere: async () => {
   teamsWin: { isDestroyed: () => false, isFocused: () => true, getContentSize: () => [1000, 800], setTitleBarOverlay() {}, webContents: { send() {} } } }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, refresh() {} }));
 vi.mock('../src/notices', () => ({ mailUnread: () => h.unread })); // the mail's list
-vi.mock('../src/mail', () => ({ mailOn: () => h.mail }));
+vi.mock('../src/accounts', () => ({ mailOn: () => h.mail }));
 vi.mock('../src/panel', () => ({ panelPages: {}, get panelTab() { return h.tab; }, showNotices: () => { h.did.push('list'); }, panelView: null, panelGoing: null, get settingsView() { return h.settings; }, settingsCover: false,
   layout() {}, badgeNow: () => ({ red: 0, dot: false }), closePanel: () => { h.did.push('close'); }, showDrafts: () => { h.did.push('replies'); }, showSettings() {}, closeSettings: () => { h.did.push('settings gone'); h.settings = null; } }));
 vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickHead: () => h.head }));
