@@ -38,12 +38,13 @@ const decode = (s: string) => s.replace(/&(?:#x([\da-f]+)|#(\d+)|(lt|gt|amp|quot
   hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(+dec)
     : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: '\'' } as Record<string, string>)[name.toLowerCase()]);
 const field = (x: string, name: string) => decode(new RegExp(`<t:${name}(?: [^>]*)?>([\\s\\S]*?)</t:${name}>`).exec(x)?.[1] ?? '');
-const items = (xml: string) => [...xml.matchAll(/<t:CalendarItem>([\s\S]*?)<\/t:CalendarItem>/g)].map(m => {
-  const id = /<t:ItemId Id="([^"]*)" ChangeKey="([^"]*)"/.exec(m[1]);
-  return { x: m[1], id: decode(id?.[1] ?? ''), changeKey: decode(id?.[2] ?? '') };
+const items = (xml: string, kinds = 'CalendarItem') => [...xml.matchAll(new RegExp(`<t:(${kinds})>([\\s\\S]*?)</t:\\1>`, 'g'))].map(m => {
+  const id = /<t:ItemId Id="([^"]*)" ChangeKey="([^"]*)"/.exec(m[2]);
+  return { x: m[2], id: decode(id?.[1] ?? ''), changeKey: decode(id?.[2] ?? '') };
 });
-// an answer whose every message succeeded; a fault, an error or anything else is none
-const ok = (xml: string) => /ResponseClass="Success"/.test(xml) && !/ResponseClass="(?:Error|Warning)"/.test(xml);
+// an answer whose every message succeeded; a fault, an error or anything else is none. By the messages' own tags: a subject
+// or a letter's first words may quote such an answer
+const ok = (xml: string) => /<m:\w*ResponseMessage ResponseClass="Success"/.test(xml) && !/<m:\w*ResponseMessage ResponseClass="(?:Error|Warning)"/.test(xml);
 
 export function parseMeetings(xml: string): MailMeeting[] | null {
   if (!ok(xml)) return null;
@@ -65,4 +66,26 @@ export const teamsArg = (link: string) => { const m = TEAMS_JOIN.exec(link); ret
 export function meetingChat(link: string) {
   const seg = TEAMS_JOIN.exec(link)?.[1].split('/')[3] ?? '';
   try { return /^19:meeting_[^@]+@thread\.v2$/.test(decodeURIComponent(seg)) ? decodeURIComponent(seg) : ''; } catch { return ''; }
+}
+
+// ---------- the Inbox's new letters (letters.ts) ----------
+// toMe: the user is named in «To» themselves — not in «Cc», nor by a group's address (Exchange's own mark, PidTagMessageToMe)
+export type Letter = { id: string; from: string; subject: string; text: string; at: number; link: string; toMe: boolean };
+const LETTER_FIELDS = ['item:Subject', 'item:Preview', 'item:DateTimeReceived', 'item:WebClientReadFormQueryString', 'message:From'];
+const than = (how: string, name: string, value: string) => `<t:${how}><t:FieldURI FieldURI="${name}"/><t:FieldURIOrConstant><t:Constant Value="${value}"/></t:FieldURIOrConstant></t:${how}>`;
+// The unread letters received after that time, the newest first
+export const lettersRequest = (after: Date) => soap('<m:FindItem Traversal="Shallow"><m:ItemShape><t:BaseShape>IdOnly</t:BaseShape>'
+  + `<t:AdditionalProperties>${LETTER_FIELDS.map(f => `<t:FieldURI FieldURI="${f}"/>`).join('')}<t:ExtendedFieldURI PropertyTag="0x0057" PropertyType="Boolean"/>`
+  + '</t:AdditionalProperties></m:ItemShape><m:IndexedPageItemView MaxEntriesReturned="100" Offset="0" BasePoint="Beginning"/>'
+  + `<m:Restriction><t:And>${than('IsGreaterThan', 'item:DateTimeReceived', after.toISOString())}${than('IsEqualTo', 'message:IsRead', 'false')}</t:And></m:Restriction>`
+  + '<m:SortOrder><t:FieldOrder Order="Descending"><t:FieldURI FieldURI="item:DateTimeReceived"/></t:FieldOrder></m:SortOrder>'
+  + '<m:ParentFolderIds><t:DistinguishedFolderId Id="inbox"/></m:ParentFolderIds></m:FindItem>');
+
+// Letters and meeting invitations; not a cancelled meeting's notice, nor others' answers to an invitation
+export function parseLetters(xml: string): Letter[] | null {
+  if (!ok(xml)) return null;
+  const line = (x: string, name: string) => field(x, name).replace(/\s+/g, ' ').trim();
+  return items(xml, 'Message|MeetingRequest').filter(i => i.id).map(({ x, id }) => ({ id, from: line(/<t:From>([\s\S]*?)<\/t:From>/.exec(x)?.[1] ?? '', 'Name'),
+    subject: line(x, 'Subject'), text: line(x, 'Preview'), at: Date.parse(field(x, 'DateTimeReceived')),
+    link: field(x, 'WebClientReadFormQueryString'), toMe: /PropertyTag="0x0*57"[^>]*>\s*<t:Value>true</i.test(x) })).filter(l => l.at);
 }

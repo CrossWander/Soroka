@@ -1,6 +1,6 @@
 // The mail's calendar over EWS (src/ews.ts): the requests and the reading of their answers, on made-up answers only.
 import { expect, test } from 'vitest';
-import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, teamsArg, meetingChat } from '../src/ews';
+import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, teamsArg, meetingChat, lettersRequest, parseLetters } from '../src/ews';
 import { teamsLink } from '../src/teamsLinks';
 
 const envelope = (body: string) => '<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">'
@@ -88,4 +88,45 @@ test('a Teams short link is a join link too; a look-alike of Zoom\'s host is non
   expect(body(ZOOM)).toBe(ZOOM);
   expect(body('https://zoom.us/j/5')).toBe('https://zoom.us/j/5');
   expect(body('https://evilzoom.us/j/5')).toBe('');
+});
+
+// ---------- the Inbox's new letters ----------
+test('lettersRequest: the unread ones received after that time, newest first, with who, what, the first words, the link and the «To» mark', () => {
+  const xml = lettersRequest(new Date('2026-12-23T08:00:00Z'));
+  const inOrder = ['<m:FindItem Traversal="Shallow">', '<m:ItemShape>', '<t:FieldURI FieldURI="item:Subject"/>', '<t:FieldURI FieldURI="item:Preview"/>', '<t:FieldURI FieldURI="item:DateTimeReceived"/>',
+    '<t:FieldURI FieldURI="item:WebClientReadFormQueryString"/>', '<t:FieldURI FieldURI="message:From"/>', '<t:ExtendedFieldURI PropertyTag="0x0057" PropertyType="Boolean"/>', '</m:ItemShape>',
+    '<m:IndexedPageItemView MaxEntriesReturned="100" Offset="0" BasePoint="Beginning"/>', '<m:Restriction><t:And>',
+    '<t:IsGreaterThan><t:FieldURI FieldURI="item:DateTimeReceived"/><t:FieldURIOrConstant><t:Constant Value="2026-12-23T08:00:00.000Z"/></t:FieldURIOrConstant></t:IsGreaterThan>',
+    '<t:IsEqualTo><t:FieldURI FieldURI="message:IsRead"/><t:FieldURIOrConstant><t:Constant Value="false"/></t:FieldURIOrConstant></t:IsEqualTo>', '</t:And></m:Restriction>',
+    '<m:SortOrder><t:FieldOrder Order="Descending"><t:FieldURI FieldURI="item:DateTimeReceived"/></t:FieldOrder></m:SortOrder>',
+    '<m:ParentFolderIds><t:DistinguishedFolderId Id="inbox"/></m:ParentFolderIds></m:FindItem>'];
+  let at = -1;
+  for (const part of inOrder) { const next = xml.indexOf(part, at + 1); expect(next, part).toBeGreaterThan(at); at = next; }
+});
+
+const letter = (kind: string, id: string, inner: string) => `<t:${kind}><t:ItemId Id="${id}" ChangeKey="K"/>${inner}</t:${kind}>`;
+const inbox = (items: string, how = 'Success') => `<s:Envelope><s:Body><m:FindItemResponse><m:ResponseMessages><m:FindItemResponseMessage ResponseClass="${how}"><m:RootFolder><t:Items>${items}</t:Items></m:RootFolder></m:FindItemResponseMessage></m:ResponseMessages></m:FindItemResponse></s:Body></s:Envelope>`;
+const mark = (to: boolean) => `<t:ExtendedProperty><t:ExtendedFieldURI PropertyTag="0x57" PropertyType="Boolean"/><t:Value>${to}</t:Value></t:ExtendedProperty>`;
+
+test('parseLetters: letters and invitations, not cancellations or answers; who, what and the first words as text', () => {
+  const xml = inbox(letter('Message', 'A&amp;1', `<t:Subject>Договір &lt;v2&gt; &amp;quot;на підпис&amp;quot;</t:Subject><t:DateTimeReceived>2026-12-23T08:05:00Z</t:DateTimeReceived>
+      <t:WebClientReadFormQueryString>https://mail.example.test/owa/?ItemID=A&amp;exvsurl=1&amp;viewmodel=ReadMessageItem</t:WebClientReadFormQueryString>
+      <t:Preview>Доброго дня!&#xD;
+&#xD;
+  Надсилаю   версію </t:Preview>${mark(true)}<t:From><t:Mailbox><t:Name>Олена &amp; Ко</t:Name></t:Mailbox></t:From>`)
+    + letter('Message', 'B', `<t:Subject>Розсилка</t:Subject><t:DateTimeReceived>2026-12-23T08:04:00Z</t:DateTimeReceived><t:From><t:Mailbox><t:Name>Новини</t:Name></t:Mailbox></t:From>`)
+    + letter('MeetingRequest', 'C', `<t:DateTimeReceived>2026-12-23T08:03:00Z</t:DateTimeReceived>${mark(false)}`)
+    + letter('MeetingCancellation', 'D', mark(true)) + letter('MeetingResponse', 'E', mark(true)));
+  expect(parseLetters(xml)).toEqual([
+    { id: 'A&1', from: 'Олена & Ко', subject: 'Договір <v2> &quot;на підпис&quot;', text: 'Доброго дня! Надсилаю версію', at: Date.parse('2026-12-23T08:05:00Z'),
+      link: 'https://mail.example.test/owa/?ItemID=A&exvsurl=1&viewmodel=ReadMessageItem', toMe: true },
+    { id: 'B', from: 'Новини', subject: 'Розсилка', text: '', at: Date.parse('2026-12-23T08:04:00Z'), link: '', toMe: false },
+    { id: 'C', from: '', subject: '', text: '', at: Date.parse('2026-12-23T08:03:00Z'), link: '', toMe: false }]);
+  expect(parseLetters(inbox(''))).toEqual([]);
+  // a letter that quotes such an answer, a meeting named so: not the answer's own word
+  expect(parseLetters(inbox(letter('Message', 'Q', '<t:DateTimeReceived>2026-12-23T08:05:00Z</t:DateTimeReceived><t:Preview>у лозі ResponseClass="Error"</t:Preview>')))?.length).toBe(1);
+  expect(parseMeetings(found(item('Q', '<t:Subject>ResponseClass="Error"</t:Subject>')))?.length).toBe(1);
+  expect(parseLetters(inbox(letter('Message', 'A', ''), 'Error'))).toBeNull();
+  expect(parseLetters('<html>sign in</html>')).toBeNull();
+  expect(parseLetters(inbox(letter('Message', 'T', '<t:Subject>без часу</t:Subject>')))).toEqual([]); // no time: it could never be told as new
 });
