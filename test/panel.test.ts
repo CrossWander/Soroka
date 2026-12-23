@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 const h = vi.hoisted(() => ({ id: 0, looks: 0, sent: [] as string[], runs: new Map<number, { abort: () => void }>(), width: 1400, teams: 0, settings: { summaryBackground: false } }));
 vi.mock('electron', () => {
   class WebContentsView {
-    webContents = { id: ++h.id, loadFile() {}, on() {}, once() {}, close() {}, focus() {}, isLoadingMainFrame: () => false, send: (e: string) => { h.sent.push(e); } };
+    webContents = { id: ++h.id, loadFile() {}, on() {}, once() {}, close() {}, focus() {}, isLoadingMainFrame: () => false, send: (e: string, what?: string) => { h.sent.push(what ? `${e} ${what}` : e); } };
     setBackgroundColor() {} setBounds() {} getBounds() { return { x: 0, y: 0, width: 360, height: 800 }; }
   }
   return { WebContentsView, nativeTheme: { shouldUseDarkColors: false }, systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: true }) } };
@@ -26,7 +26,7 @@ test('the list opened again, its page kept while the replies were on: it asks fo
   panel.showDrafts();
   h.sent = [];
   panel.showNotices();
-  expect([panel.panelTab, h.sent, h.looks]).toEqual(['notices', ['notices'], 2]);
+  expect([panel.panelTab, h.sent, h.looks]).toEqual(['notices', ['notices open'], 2]); // open: the letters, whichever tab was left on
 });
 // the window as narrow as desktop Teams' own (360): the panel's 360 left Teams' page no width at all
 test('the panel beside Teams, over it where that would leave Teams under 360', async () => {

@@ -343,6 +343,7 @@ const S: Record<string, [string, string, string]> = {
   'cal.prev': ['Попередній місяць', 'Previous month', 'Предыдущий месяц'],
   'cal.next': ['Наступний місяць', 'Next month', 'Следующий месяц'],
   'cal.none': ['Зустрічей немає', 'No meetings', 'Встреч нет'],
+  'cal.unread': ['не прочитано', 'not read', 'не прочитано'], // of a day, for a screen reader
   'cal.allDay': ['весь день', 'all day', 'весь день'],
   'cal.on': ['триває', 'now', 'идёт'],
   'cal.at': ['Оновлено: {t}', 'Updated: {t}', 'Обновлено: {t}'],

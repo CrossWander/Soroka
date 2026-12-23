@@ -3,7 +3,7 @@
 // reads a month as it is shown (src/calendar.ts); the page asks for it again when a read ends (read) and every 30 s, for the clock
 // too: what is over, what goes on, where Join is.
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
-import { monthDays, onDay, SOON, type Meeting, type Month } from '../../src/shared/calendar';
+import { dayAfter, monthDays, onDay, SOON, type Meeting, type Month } from '../../src/shared/calendar';
 import { invoke } from '../shared/bridge';
 import { dayLabel, dayOf, hm } from '../shared/day';
 import { locale, plural, t } from '../shared/i18n';
@@ -51,19 +51,26 @@ const title = computed(() => { // the month alone: with the year uk and ru add �
   return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${year}`;
 });
 const on = (day: number) => (data.value?.meetings ?? []).filter(m => onDay(m, day));
-const days = computed(() => monthDays(shown.value.year, shown.value.month).map(at => ({ at, count: on(at).length, out: new Date(at).getMonth() !== shown.value.month })));
+const days = computed(() => monthDays(shown.value.year, shown.value.month).map((at, i) => ({ at, count: on(at).length, read: data.value?.read[i] ?? 0, out: new Date(at).getMonth() !== shown.value.month })));
+const read = computed(() => days.value.find(d => d.at === picked.value)?.read ?? 0); // when the picked day was, 0 never
 const count = (n: number) => plural(n, 'meet');
-const name = (at: number, n: number) => long(at, { day: 'numeric', month: 'long' }) + (n ? `, ${count(n)}` : '');
-const list = computed(() => on(picked.value).map(m => ({ ...m, past: m.end <= now.value && picked.value === today.value, on: !m.allDay && m.start <= now.value && now.value < m.end, soon: joins(m) })));
+const name = (d: { at: number; count: number; read: number }) => long(d.at, { day: 'numeric', month: 'long' }) + (!d.read ? `, ${t('cal.unread')}` : d.count ? `, ${count(d.count)}` : '');
+const list = computed(() => on(picked.value).map(m => ({ ...m, ...hours(m, picked.value), past: m.end <= now.value && picked.value === today.value, on: !m.allDay && m.start <= now.value && now.value < m.end, soon: joins(m) })));
+// Its hours on that day; of several days, only those the day has: «10:00 …», «… 18:00», all day between. One past midnight is
+// told whole on the day it starts
+function hours(m: Meeting, day: number) {
+  const first = m.start >= day, ends = m.end < dayAfter(day) || first && m.end - m.start < 86_400_000;
+  return m.allDay || !first && !ends ? {} : { from: first ? hm(m.start) : '…', to: ends ? hm(m.end) : '…' };
+}
 const joins = (m: Meeting) => m.join && !m.allDay && now.value >= m.start - SOON && now.value < m.end;
-const heading = computed(() => `${dayLabel(picked.value)}, ${long(picked.value, { weekday: 'long' })}${list.value.length ? ` · ${count(list.value.length)}` : ''}`);
-const none = computed(() => { // «no meetings» is said only of a month that was read
+const heading = computed(() => `${dayLabel(picked.value)}, ${long(picked.value, { weekday: 'long' })}${read.value && list.value.length ? ` · ${count(list.value.length)}` : ''}`);
+const note = computed(() => { // «no meetings» is said only of a day that was read
   const d = data.value;
-  return !d ? '' : d.at ? t('cal.none') : d.failed === 'refused' ? t('mail.refused') : d.failed ? t('mail.notRead') : t('cal.reading');
+  return !d ? '' : read.value ? (list.value.length ? '' : t('cal.none')) : d.failed === 'refused' ? t('mail.refused') : d.failed ? t('mail.notRead') : t('cal.reading');
 });
 const foot = computed(() => {
   const d = data.value;
-  return !d ? '' : d.at ? t('cal.at', { t: (dayOf(d.at) === dayOf(now.value) ? '' : `${dayLabel(d.at)} `) + hm(d.at) }) : d.failed ? t('cal.old') : t('cal.reading');
+  return !d ? '' : read.value ? t('cal.at', { t: (dayOf(read.value) === dayOf(now.value) ? '' : `${dayLabel(read.value)} `) + hm(read.value) }) : d.failed ? t('cal.old') : t('cal.reading');
 });
 </script>
 
@@ -78,15 +85,15 @@ const foot = computed(() => {
     <div ref="grid" class="grid" @keydown="move">
       <span v-for="w in week" :key="w" class="wd" aria-hidden="true">{{ w }}</span>
       <button v-for="d in days" :key="d.at" :class="['cell', { out: d.out, today: d.at === today, pick: d.at === picked }]" :tabindex="d.at === picked ? 0 : -1"
-        :aria-label="name(d.at, d.count)" :aria-current="d.at === today ? 'date' : undefined" :aria-pressed="d.at === picked" @click="pick(d.at)">
+        :aria-label="name(d)" :aria-current="d.at === today ? 'date' : undefined" :aria-pressed="d.at === picked" @click="pick(d.at)">
         <b>{{ new Date(d.at).getDate() }}</b><span class="dots"><u v-for="i in Math.min(d.count, 3)" :key="i" /><s v-if="d.count > 3">+{{ d.count - 3 }}</s></span>
       </button>
     </div>
     <div class="meets">
       <h3 class="day">{{ heading }}</h3>
-      <p v-if="!list.length" class="none">{{ none }}</p>
+      <p class="none" role="status">{{ note }}</p>
       <div v-for="m in list" :key="m.id" :class="['meet', { past: m.past, on: m.on }]">
-        <span class="tm"><template v-if="m.allDay">{{ t('cal.allDay') }}</template><template v-else><b>{{ hm(m.start) }}</b> <i>{{ hm(m.end) }}</i></template></span>
+        <span class="tm"><template v-if="!m.from">{{ t('cal.allDay') }}</template><template v-else><b>{{ m.from }}</b> <i>{{ m.to }}</i></template></span>
         <span class="mt"><b>{{ m.title }}</b><i v-if="m.place || m.on">{{ [m.place, m.on && t('cal.on')].filter(Boolean).join(' · ') }}</i></span>
         <button v-if="m.soon" class="join" @click="invoke('calendar:join', m.id)">{{ t('mail.join') }}</button>
       </div>
@@ -121,6 +128,7 @@ const foot = computed(() => {
 .meets { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 6px; scrollbar-width: thin; }
 .meets .day { margin: 10px 6px 6px; }
 .none { color: var(--muted); margin: 6px; font-size: 13px; }
+.none:empty { margin: 0; }
 .meet { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 7px 8px; border-radius: 8px; }
 .meet i { font-style: normal; color: var(--muted); font-size: 12px; }
 .meet b { font-weight: 600; }

@@ -119,7 +119,7 @@ export interface Invoke {
 export interface Events {
   frame: Frame;
   drafts: unknown; // the cards changed: the panel asks again
-  notices: unknown; // the mail's list changed: its page asks again
+  notices: 'open' | null | undefined; // the mail's list changed: its page asks again; open: ✉ was pressed, the letters come up
   calendar: unknown; // a month of the mail's calendar was read, or could not be: its page asks again
   'summary:preset': Preset;
   toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string }; 'toast:mark': { n: string };

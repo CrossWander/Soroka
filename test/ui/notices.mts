@@ -80,9 +80,15 @@ return {
     const view = () => js(`[document.querySelector('.ptab[aria-selected="true"]').firstChild.textContent, document.querySelectorAll('.line').length, document.querySelectorAll('.grid').length, document.querySelectorAll('.foot').length]`);
     const got = [await view()];
     for (const name of [T('cal.tab'), T('notices.head')]) { await click(name); await sleep(60); got.push(await view()); }
+    for (const what of [undefined, 'open']) { // the list changed: the calendar stays; ✉ pressed: the letters
+      await click(T('cal.tab'));
+      await emit('notices', what);
+      await sleep(60);
+      got.push(await view());
+    }
     await click(T('cal.tab'));
     await js(`document.querySelector('.px').click(); 0`);
-    check('tabs: «Пошта» first, «Календар» beside it, back again', same(got, [[T('notices.head'), 4, 0, 1], [T('cal.tab'), 0, 1, 1], [T('notices.head'), 4, 0, 1]]) && (await called('panel:close')).length === 1, JSON.stringify(got));
+    check('tabs: «Пошта» first, «Календар» beside it, back again; ✉ always opens «Пошта»', same(got, [[T('notices.head'), 4, 0, 1], [T('cal.tab'), 0, 1, 1], [T('notices.head'), 4, 0, 1], [T('cal.tab'), 0, 1, 1], [T('notices.head'), 4, 0, 1]]) && (await called('panel:close')).length === 1, JSON.stringify(got));
   },
   async comes() { // a line that comes while the list is read: on top, what is read stays where it is
     const many = Array.from({ length: 40 }, (_, i) => line({ id: `k${i}`, at: day(1, 20, 59 - i) }));

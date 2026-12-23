@@ -32,8 +32,9 @@ one click away. Failure, even if it works: an empty day shown where the calendar
 6. **Not shown:** cancelled meetings («главное чтобы не показывал задачи которые в статусе отменено») and declined ones.
 7. **Reading:** the shown month is asked for when it is opened, and again every 5 minutes while it is on screen. A month read
    once is shown at once the next time. One request at a time: months flipped past are not asked for.
-8. **No VPN:** the days Soroka keeps for the reminders are shown, any other day says «Зустрічі з пошти не прочитано — увімкнений
-   VPN?». «Зустрічей немає» is said only of a month that was read. The foot says when: «Оновлено: 14:31».
+8. **No VPN:** the days Soroka keeps for the reminders are shown (also when they were read later than the month), any other day says «Зустрічі з пошти не прочитано — увімкнений
+   VPN?», or that the password is not taken. «Зустрічей немає» is said only of a day that was read. The foot says when the picked
+   day was: «Оновлено: 14:31».
 
 ## Not in it
 

@@ -17,7 +17,7 @@ on('calendar', () => { read.value++; });
 const magpie = new URLSearchParams(location.search).get('magpie');
 const list = ref<Notice[]>();
 const load = async () => { list.value = await invoke('notices:get'); };
-on('notices', load);
+on('notices', what => { if (what === 'open') tab.value = 'notices'; void load(); }); // ✉ always brings the letters
 void load();
 const days = computed(() => {
   const by: Notice[][] = [];

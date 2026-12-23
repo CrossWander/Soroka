@@ -138,7 +138,7 @@ export function showDrafts(show = false) {
   openPanel('drafts').send('drafts');
 }
 export function showNotices() { // the mail's list, as the mailbox is now
-  openPanel('notices').send('notices'); // its page may have been kept under another tab
+  openPanel('notices').send('notices', 'open'); // its page may have been kept under another tab, or on the calendar
   lookNow();
 }
 

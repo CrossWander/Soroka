@@ -12,8 +12,8 @@ const meetings = [...some, meeting(Date.now() - 200 * MIN, Date.now() - 185 * MI
   meeting(Date.now() + 60 * MIN, Date.now() + 90 * MIN, 'Звіт за тиждень', 'Кімната 5'), meeting(at(BUSY), at(BUSY + 1), 'День народження відділу', '', { allDay: true }),
   ...['Щоденна зустріч', 'Огляд макетів', 'Дзвінок із постачальником', 'Планування релізу', 'Співбесіда', 'Підсумки дня'].map((name, i) => meeting(at(BUSY, 9 + i), at(BUSY, 9 + i, 30), name, i % 2 ? 'Кімната 5' : 'Teams'))];
 const letters = Array.from({ length: 3 }, (_, i) => ({ id: `l${i}`, kind: 'letter', title: 'Олена Приклад', text: '', at: Date.now(), unread: true, opens: true }));
-const over = (month: object) => ({ notices: letters, answers: { 'calendar:get': { meetings: [], at: Date.now() - MIN, reading: false, failed: '', ...month } } });
+const over = (month: object, read = Date.now() - MIN) => ({ notices: letters, answers: { 'calendar:get': { meetings: [], read: Array(42).fill(read), reading: false, failed: '', ...month } } });
 const tab = `__stub.emit('frame', { top: 48, right: 138 }); document.querySelectorAll('.ptab')[1].click()`;
 const busy = `${tab}; setTimeout(() => [...document.querySelectorAll('.cell:not(.out)')][${BUSY - 1}].click(), 200)`;
 export default { widths: [360], height: 588, ready: `!!document.querySelector('.line')`,
-  states: { today: { over: over({ meetings }), act: tab }, busy: { over: over({ meetings }), act: busy }, unread: { over: over({ at: 0, failed: 'away' }), act: tab }, none: { over: over({}), act: tab } } } satisfies Spec;
+  states: { today: { over: over({ meetings }), act: tab }, busy: { over: over({ meetings }), act: busy }, unread: { over: over({ failed: 'away' }, 0), act: tab }, none: { over: over({}), act: tab } } } satisfies Spec;

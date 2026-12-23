@@ -9,8 +9,10 @@ const at = (month: number, d: number, h = 0, m = 0) => new Date(Y, Mo + month, d
 const title = (month: number) => { const d = new Date(Y, Mo + month, 1); return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
 let n = 0;
 const meeting = (start: number, end: number, over: object = {}) => ({ id: `m${++n}`, title: 'Звіт', place: 'Кімната 5', start, end, allDay: false, join: false, ...over });
-const month = (meetings: object[], over: object = {}) => ({ answers: { 'calendar:get': { meetings, at: Date.now(), reading: false, failed: '', ...over } } });
-const open = async (meetings: object[], over: object = {}) => { await load(undefined, month(meetings, over)); await click(T('cal.tab')); await sleep(80); };
+// at: when its days were read, all of them alike unless `read` is given
+type Over = { at?: number; read?: number[]; reading?: boolean; failed?: string };
+const month = (meetings: object[], { at = Date.now(), ...over }: Over = {}) => ({ answers: { 'calendar:get': { meetings, read: Array(42).fill(at), reading: false, failed: '', ...over } } });
+const open = async (meetings: object[], over: Over = {}) => { await load(undefined, month(meetings, over)); await click(T('cal.tab')); await sleep(80); };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const text = (sel: string) => js(`document.querySelector(${JSON.stringify(sel)})?.textContent.trim() ?? null`);
 const press = async (label: string) => { await js(`document.querySelector('[aria-label="${label}"]').click(); 0`); await sleep(80); };
@@ -69,6 +71,13 @@ return {
     await pick(18);
     check('day: one past midnight is on the next day too', same(await js(`[...document.querySelectorAll('.meet .mt b')].map(e => e.textContent)`), [LONG]));
   },
+  async long() { // one of several days: its own hours only on the days they are of
+    await open([meeting(at(1, 10, 10), at(1, 12, 18)), meeting(at(1, 20, 9), at(1, 27, 9)), meeting(at(1, 15, 23), at(1, 16, 1))]);
+    await press(T('cal.next'));
+    const got: string[] = [];
+    for (const d of [10, 11, 12, 20, 27, 15, 16]) { await pick(d); got.push(await js(`document.querySelector('.tm').innerText.replace(/\\s+/g, ' ').trim()`)); }
+    check('long: from its hour, then all day, then till its hour; past midnight as it is', same(got, ['10:00 …', T('cal.allDay'), '… 18:00', '09:00 …', '… 09:00', '23:00 01:00', '… 01:00']), JSON.stringify(got));
+  },
   async now() { // over, going on, about to begin, later
     const N = Date.now(), close = new Date(N - 60 * MIN).getDate() !== new Date(N + 25 * MIN).getDate();
     if (close) return check('now: skipped, too near midnight: its meetings fall on two days', true);
@@ -85,13 +94,20 @@ return {
     check('before: a past day\'s meetings are not pale', same(await js(`[...document.querySelectorAll('.meet')].map(e => e.matches('.past'))`), [false]));
   },
   async unread() { // «no meetings» is said only of a month that was read
-    const said = async (over: object, meetings: object[] = []) => { await open(meetings, over); return js(`[document.querySelector('.none')?.textContent ?? null, document.querySelector('.foot span').textContent]`); };
+    const words = () => js(`[document.querySelector('.none').textContent || null, document.querySelector('.foot span').textContent]`);
+    const said = async (over: Over, meetings: object[] = []) => { await open(meetings, over); return words(); };
     const hm = (t: number) => new Date(t).toTimeString().slice(0, 5), read = Date.now();
     const got = [await said({ at: 0, reading: true }), await said({ at: 0, failed: 'away' }), await said({ at: 0, failed: 'away', reading: true }), await said({ at: 0, failed: 'refused' }), await said({ at: read }), await said({ at: read, failed: 'away' })];
     check('unread: reading, no answer, a refused password, none', same(got, [[T('cal.reading'), T('cal.reading')], [T('mail.notRead'), T('cal.old')], [T('mail.notRead'), T('cal.old')], [T('mail.refused'), T('cal.old')],
       [T('cal.none'), T('cal.at', { t: hm(read) })], [T('cal.none'), T('cal.at', { t: hm(read) })]]), JSON.stringify(got));
-    const kept = await said({ at: 0, failed: 'away' }, [meeting(new Date(Y, Mo, today.getDate(), 0, 1).getTime(), new Date(Y, Mo, today.getDate(), 23, 58).getTime())]);
-    check('unread: a day kept for the reminders is shown all the same', kept[0] === null && kept[1] === T('cal.old') && (await js(`document.querySelectorAll('.meet').length`)) === 1, JSON.stringify(kept));
+    // the kept week alone: today read, another day not, though a long one of the week is on it
+    const D = today.getDate(), other = D > 14 ? D - 10 : D + 10, today_ = (new Date(Y, Mo, 1).getDay() + 6) % 7 + D - 1;
+    const kept = [await said({ failed: 'away', read: Array.from({ length: 42 }, (_, i) => (i === today_ ? read : 0)) }, [meeting(at(0, D, 0, 1), at(0, D, 23, 58)), meeting(at(0, other), at(0, other + 1), { allDay: true })])];
+    const view = () => js(`[document.querySelectorAll('.meet').length, document.querySelector('.day').textContent.includes('·'), document.querySelector('.cell.pick').getAttribute('aria-label').split(', ')[1]]`);
+    kept.push(await view());
+    await pick(other);
+    kept.push(await words(), await view());
+    check('unread: a kept day is as read; another one says it is not, what is known of it shown without a count', same(kept, [[null, T('cal.at', { t: hm(read) })], [1, true, `1 ${T('meet.one')}`], [T('mail.notRead'), T('cal.old')], [1, false, T('cal.unread')]]), JSON.stringify(kept));
   },
   async comes() { // the app has read the month: the page asks again and shows it, the picked day stays
     await open([], { at: 0, reading: true });
