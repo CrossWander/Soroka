@@ -8,6 +8,7 @@ vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, fil
   settings: { activity: false, aiSkip: '', muteFrom: '', onlyFrom: '', keywords: '', groups: false },
   state: { drafts: {}, seen: {}, asked: {}, activitySeen: [] }, waiting: () => [] }));
 vi.mock('../src/filters', async () => ({ ...(await vi.importActual<object>('../src/filters')), quiet: () => false, screenBusy: () => false, setDnd() {} }));
+vi.mock('../src/notices', () => ({ keep() {}, dropNotices() {} }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/handoff', () => ({ marksOf: () => [] }));
 vi.mock('../src/toast', () => ({ toast() {}, ding() {}, carded: () => false, intoCard: () => false, toastQueue: [], toastWin: null, toastDraft: undefined }));

@@ -8,7 +8,7 @@ import { afterAll, expect, test, vi } from 'vitest';
 type Info = { isProxy: boolean; host: string; scheme?: string };
 const h = vi.hoisted(() => ({ reqs: [] as any[], answer: (_r: any): unknown => undefined, crypt: true, logs: [] as string[],
   handlers: {} as Record<string, (...a: any[]) => any>, dir: '', sender: {}, toasts: [] as any[], dings: [] as boolean[], shown: [] as unknown[][], idle: 'active',
-  started: [] as any[], ringUp: false, ring: null as object | null, inMeeting: '', callStart: 0, session: [] as string[], stuck: false }));
+  started: [] as any[], ringUp: false, ring: null as object | null, inMeeting: '', callStart: 0, session: [] as string[], stuck: false, list: [] as any[] }));
 vi.mock('electron', () => {
   class Req {
     headers: Record<string, string> = {}; body = ''; on_: Record<string, (...a: any[]) => void> = {}; aborted = false; logins: unknown[][] = [];
@@ -36,6 +36,7 @@ vi.mock('../src/i18n', () => ({ t: (k: string, p?: { n: number }) => (p ? `${k} 
 vi.mock('../src/panel', () => ({ settingsView: { webContents: h.sender }, settingsPage: 'settings', showSettings: (...a: unknown[]) => { h.shown.push(a); } }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding: (important: boolean) => { h.dings.push(important); } }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
+vi.mock('../src/notices', () => ({ keep: (n: unknown) => { h.list.push(n); }, dropNotices: (kinds: string[]) => { h.list.push(kinds); } })); // the bell's list
 vi.mock('../src/calls', () => ({ mailMeetingCard: (m: unknown) => { if (!h.ringUp) h.started.push(m); return !h.ringUp; }, inMeeting: (s: string) => !!s && s === h.inMeeting,
   callStart: () => h.callStart, get ring() { return h.ring; } }));
 h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-mail-test-'));
@@ -222,7 +223,9 @@ test('the login removed: its meetings go too, and an answer on its way adds none
   mailHas([{ id: 'F' }], {});
   const has = h.answer;
   h.answer = async r => { await save(''); await has(r); };
+  h.list = [];
   await m.readMail();
+  expect(h.list).toEqual([['letter', 'meeting']]); // its letters and meetings leave the bell's list with it
   expect([m.mailMeetings(), kept(), m.mailBad()]).toEqual([[], null, false]);
   expect(h.logs.join('\n')).not.toMatch(/EXAMPLE|Secr3t|example\.test|Звіт|meetup-join/);
 });
@@ -499,4 +502,21 @@ test('an answer to a login changed meanwhile is none; the site as saved, and whe
   expect(m.mailSite()).toEqual({ url: LOGIN.url, savedAt: Math.ceil(fs.statSync(bin).mtimeMs) });
   await save('');
   expect(m.mailSite()).toBeNull();
+});
+// 15 minutes before and at the start: one meeting, one line (its key) with the link, true an hour later too: no «now», no «in 15 min»
+test('the bell\'s list: a meeting by its name, time, place and link, the same line for both cards; none for the one the user is in', async () => {
+  const m = await startedAt(at(9, 44));
+  mailHas([{ id: 'A', subject: 'Звіт', start: at(10, 0).toISOString(), end: at(10, 30).toISOString(), place: 'Кімната 5' },
+    { id: 'B', subject: '', start: at(10, 0).toISOString(), end: at(11, 0).toISOString() },
+    { id: 'C', subject: 'Своя', start: at(10, 0).toISOString(), end: at(11, 0).toISOString() }], { A: TEAMS });
+  Object.assign(h, { started: [], toasts: [], list: [], inMeeting: 'Своя', callStart: at(9, 50).getTime() });
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  const key = (name: string) => `meeting:${at(10, 0).getTime()}:${name}`, A = { key: key('Звіт'), kind: 'meeting', title: 'Звіт', text: '10:00–10:30 · Кімната 5', open: { meeting: TEAMS } },
+    B = { key: key('mail.meeting'), kind: 'meeting', title: 'mail.meeting', text: '10:00–11:00', open: null };
+  expect(h.list).toEqual([A, B]);
+  await vi.advanceTimersByTimeAsync(15 * 60_000);
+  expect(h.list).toEqual([A, B, A, B]);
+  h.inMeeting = '';
+  vi.useRealTimers();
 });

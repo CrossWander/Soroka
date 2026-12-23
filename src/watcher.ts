@@ -8,6 +8,7 @@ import { t } from './i18n';
 import { file, log, errorText, state, saveState, waiting, settings, type Draft, type Msg } from './base';
 import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft, requestDone } from './filters';
 import { agentReplyTo, askToast, replyCard } from './askAnswers';
+import { keep } from './notices';
 import { toast, toastWin, toastDraft, carded, toastQueue, intoCard, ding } from './toast';
 import { trimRam, trimmedAt } from './memory';
 import { aiReady, mode, line, askAi, modelFor } from './aiuse';
@@ -277,6 +278,7 @@ function announceFound(found: string[]) {
   for (const n of found) {
     const d = state.drafts[n], auto = mode() === 'drafts' && !skipDraft(d) && !carded(n) && d.kind !== 'fyi'; // a card up already: its ✨ makes them on demand
     const again = !auto && !!d.variants?.length; // variants made before this message joined the card (scan): made again with it
+    keep({ key: `chat:${d.chatId}`, kind: 'message', title: d.note, text: d.last, open: { chat: d.chatId, text: d.last } }); // in the quiet hours too: they hold the card, not the list
     const sort = sortable(n); // before its card: one up already takes the message, unsorted
     if (quiet() || screenBusy(d.urgent)) { d.hushed = true; saveState(); }
     else { ding(d.kind !== 'fyi'); announce(n, auto || again ? t('toast.replyBusy') : undefined); } // fyi: a group's every message
@@ -331,6 +333,7 @@ async function checkActivity(dataOnly = false) {
     if (chatTitles.has(a.where)) continue; // a mention in a chat: its own card came from the chat list already
     if (readsChannel(a.thread)) { log('activity: in the channel in sight, no card'); continue; }
     log(`activity: ${a.kind} in ${a.where}`);
+    keep({ key: `chan:${a.where}`, kind: 'message', title: a.where, text: `${a.title}: ${a.text}`, open: { activity: a.id } });
     ding(a.kind === 'iconsMention'); // the user mentioned; everyone or a group of theirs: not important
     // One card per channel: a mention while its card is up or waits its turn goes into it; the card opens the latest one
     const key = `chan:${a.where}`, msg: Msg = { who: a.title, text: a.text, time: hhmm(), me: ANNOUNCED.includes(a.kind) };
@@ -405,6 +408,7 @@ function toastCard(x: teams.TeamsToast, came: number) {
   log('activity: from Teams\' toast');
   ding(false); // a channel's: whose, its text does not say for sure
   const title = x.lines[0] ?? x.title, message = x.lines.slice(1).join('\n');
+  keep({ key: `chan:${title}`, kind: 'message', title, text: x.lines.slice(1).join(': '), at: came, open: 'teams' });
   toast({ title, message, tone: 'accent', long: true, channel, click: showTeams,
     actions: [{ label: t('act.openTeams'), run: showTeams }, ...agentAction(title, { msgs: [{ text: message, time: hhmm(came) }], post: postOf(x.id) })] });
 }

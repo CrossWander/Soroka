@@ -11,6 +11,7 @@ import { quiet, screenBusy } from './filters';
 import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, linkIn, meetingChat, type MailMeeting } from './ews';
 import { mailMeetingCard, inMeeting, callStart, ring } from './calls';
 import { due, dueKey, span, SOON } from './meetingsDue';
+import { keep, dropNotices } from './notices';
 
 // The login: encrypted by Windows for the user's account on this computer (safeStorage: DPAPI), in a file of its own; never
 // in the settings, never in plain text, never in the log, never shown back. Sent only to the mail's own host.
@@ -106,7 +107,7 @@ handle('mail:loginSet', async (e, value) => {
     const was = saved(), since = was?.url === login.url && was.user === login.user ? mailSite()?.savedAt : undefined; // a new password alone: the letters since the refusal are still told of
     fs.writeFileSync(LOGIN, safeStorage.encryptString(JSON.stringify({ ...login, since: since ?? Date.now() })), { mode: 0o600 });
   }
-  if (value === '') { meetings = []; until = 0; fs.rmSync(file(KEPT), { force: true }); } // no login: nothing to remind of
+  if (value === '') { meetings = []; until = 0; fs.rmSync(file(KEPT), { force: true }); dropNotices(['letter', 'meeting']); } // no login: nothing to remind of
   bad = false; told = ''; readAt = 0; logins++; // the next tick reads with it
   log(value === '' ? 'mail: login removed' : 'mail: login saved');
 });
@@ -177,6 +178,13 @@ const tellBad = () => tell('mail.refused', [{ label: t('mail.toSettings'), run: 
 // name only, so one alike may be another meeting: its start is taken for met only in a call begun near it.
 // ponytail: what was shown is in memory; a restart in a meeting's last 15 minutes shows its card again
 const shown = new Set<string>();
+// The time and the place, without the link in it (the card's button)
+const lineOf = (m: MailMeeting) => [span(m), m.place.replace(/[;,]?\s*https?:\S+/g, '').trim()].filter(Boolean).join(' · ');
+// Its line in the bell's list, the same for both cards
+function list(m: MailMeeting) {
+  const title = m.subject || t('mail.meeting');
+  keep({ key: `meeting:${m.start}:${title}`, kind: 'meeting', title, text: lineOf(m), open: m.link ? { meeting: m.link } : null });
+}
 async function remind() {
   const ahead = due(meetings, Date.now(), shown);
   if (!ahead.soon.length && !ahead.start.length) return;
@@ -186,17 +194,19 @@ async function remind() {
   for (const m of start) {
     if (inMeeting(m.subject)) { if (callStart() >= m.start - SOON) shown.add(dueKey('start', m)); continue; }
     const link = m.link ?? '', title = m.subject || t('mail.meeting');
-    const line = [span(m), m.place.replace(/[;,]?\s*https?:\S+/g, '').trim()].filter(Boolean).join(' · ');
-    if (mailMeetingCard({ title, line, link, chat: meetingChat(link), start: m.start })) shown.add(dueKey('start', m));
+    const line = lineOf(m);
+    if (mailMeetingCard({ title, line, link, chat: meetingChat(link), start: m.start })) { shown.add(dueKey('start', m)); list(m); }
     else if (ring?.now && !shown.has(dueKey('beside', m))) { // two at once: this one's card waits for the other's, which may stay up all its time
       shown.add(dueKey('beside', m));
       toast({ title, message: `${t('mail.now')} · ${line}`, long: true });
+      list(m);
     }
   }
   for (const m of soon) {
     if (inMeeting(m.subject)) continue;
     shown.add(dueKey('soon', m));
     log('mail: a meeting soon, its card');
+    list(m);
     toast({ title: m.subject || t('mail.meeting'), message: `${span(m)} · ${t('mail.soon', { n: Math.ceil((m.start - now) / 60_000) })}`, long: true });
     ding(true);
   }

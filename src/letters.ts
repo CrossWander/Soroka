@@ -1,6 +1,7 @@
 // New letters of the work mail: once a minute, one short card for the unread ones in the Inbox with the user in «To» (the user,
 // 2026-12-23: «только не долго светились», «только где я в «Кому»»). Its click opens the letter on the mail's site. Read by
-// nobody but the user: nothing marks a letter, keeps its words, logs them or gives them to the AI.
+// nobody but the user: nothing marks a letter, logs its words or gives them to the AI. Kept for the bell's list (notices.ts,
+// encrypted, a week): who, the subject and the link, never the text.
 import { powerMonitor, shell } from 'electron';
 import { log, errorText, readJson, writeJson, settings } from './base';
 import { t } from './i18n';
@@ -8,11 +9,13 @@ import { toast, ding } from './toast';
 import { quiet, screenBusy } from './filters';
 import { lettersRequest, parseLetters, type Letter } from './ews';
 import { ask, mailSite } from './mail';
+import { keep } from './notices';
 
-// The time from which a letter is new; 0: from the next look on (the first one, or switched off since)
+// after: the time from which a letter is new; 0: from the next look on (the first one, or switched off since). listed: the
+// newest letter in the bell's list: a letter held back from its card is listed as it comes, once
 const KEPT = 'mail-letters.json';
-let after = readJson(KEPT, { after: 0 }).after;
-const from = (at: number) => writeJson(KEPT, { after: after = at });
+let { after, listed } = readJson(KEPT, { after: 0, listed: 0 });
+const from = (at: number) => writeJson(KEPT, { after: after = at, listed });
 
 let lost = false; // the letters could not be read the last time: said in the log once, till they are
 
@@ -22,12 +25,15 @@ async function look() {
   if (!settings.mailLetters) { if (after) from(0); return; }
   if (!after) from(Date.now());
   if (after < site.savedAt) from(site.savedAt);
-  // held while a card of 4 s would pass unseen; what is still unread after it comes as one
-  if (quiet() || screenBusy() || powerMonitor.getSystemIdleState(300) !== 'active') return;
+  if (powerMonitor.getSystemIdleState(300) !== 'active') return; // nobody there: neither the list nor a card of 4 s is seen
   const r = await ask(lettersRequest(new Date(after)));
   const list = r?.status === 200 ? parseLetters(r.text) : null;
   if (lost !== !list) log((lost = !list) ? `mail: letters not read${r ? ` (${r.status})` : ''}` : 'mail: letters read again');
   if (!list?.length) return;
+  const lines = list.filter(l => l.toMe && l.at > listed);
+  for (const l of lines) keep({ key: `letter:${l.id}`, kind: 'letter', title: l.from || t('mail.letter'), text: l.subject, at: l.at, open: { letter: letterUrl(l.link, site.url) } });
+  if (lines.length) { listed = Math.max(...lines.map(l => l.at)); from(after); }
+  if (quiet() || screenBusy()) return lines.length ? log(`mail: ${lines.length} new letters in the list, the card held`) : undefined; // what is still unread after it comes as one
   // a second on: the server's times are whole seconds, and the newest one would come again. ponytail: another letter of that
   // same second that arrives after this look is not told of; keep the ids told if that ever matters
   from(Math.max(...list.map(l => l.at)) + 1000);

@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({ toasts: [] as unknown[], badge: 0, inChat: 0 }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, file: (n: string) => n,
   settings: { activity: true, aiOff: true }, state: { activitySeen: [] as string[] } }));
 vi.mock('../src/storeMap', () => ({ lastIsMine: () => false }));
+vi.mock('../src/notices', () => ({ keep() {}, dropNotices() {} }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/store', () => ({ state: () => 'off', activity: async () => null }));
 vi.mock('../src/teams', () => ({ activityBadge: async () => { h.badge++; return true; }, activity: async () => [] }));

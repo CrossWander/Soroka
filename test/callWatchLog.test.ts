@@ -4,6 +4,7 @@
 import { expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ logs: [] as string[], page: null as { id: number; isDestroyed(): boolean } | null }));
+vi.mock('../src/notices', () => ({ keep() {}, dropNotices() {} }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => h.logs.push(a.join(' ')), errorText: String, saveState() {}, file: (n: string) => n,
   settings: {}, state: { activitySeen: [] as string[] } }));
 vi.mock('../src/teams', () => ({ dataPage: () => h.page }));
