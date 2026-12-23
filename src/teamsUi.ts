@@ -12,14 +12,14 @@ import type { NetView } from './shared/windows';
 // in its titlebar-end-slot) moves the window, Soroka's ▤ and ⚙ stand before its "···", Soroka's icon at its left end,
 // and Windows' — ☐ ✕ are drawn over its right end (a padding keeps Teams' own buttons clear of them).
 // closeSettings: a press in the header but on ⚙ while the settings are open (they sit under the header, src/panel.ts)
-export type UiAct = 'suggest' | 'improve' | 'summary' | 'drafts' | 'settings' | 'closeSettings' | 'call';
-const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'settings', 'closeSettings', 'call'] satisfies UiAct[];
+export type UiAct = 'suggest' | 'improve' | 'summary' | 'drafts' | 'bell' | 'settings' | 'closeSettings' | 'call';
+const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'bell', 'settings', 'closeSettings', 'call'] satisfies UiAct[];
 // labels: "✨ Suggest reply" — the first word is the icon; ai: the AI ones are shown; running: a spinner, clicks wait
 export type Chips = { suggest: string; improve: string; summary: string; tips: Record<'suggest' | 'improve' | 'summary', string>; empty: string; ai: boolean; running: UiAct[] };
-// badge: the mark on ▤ (src/badge.ts); busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
+// badge: the mark on ▤ (src/badge.ts); bell: 🔔's dot, its list open (src/notices.ts); busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
 // controls: the width Windows' buttons take over the window's right end, window: the window's width, in px
 // call: a call going on in its own window, the user's join (its pill ticks from it), its words and tip; null: none
-export type BarUi = { badge: { red: number; dot: boolean }; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; settings: string };
+export type BarUi = { badge: { red: number; dot: boolean }; bell: { dot: boolean; open: boolean }; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; bell: string; settings: string };
   call: { since: number; label: string; tip: string } | null };
 // post: the label and tip of «↗ Агент» under a channel's recent posts; null (AI off, no agent): none
 export type PageUi = { chips: Chips; bar: BarUi; post: { label: string; tip: string } | null };
@@ -78,6 +78,8 @@ html:not([data-tb-press]) [data-testid="notification-wrapper"], html:not([data-t
   border-radius: 4px !important; display: flex !important; align-items: center !important; justify-content: center !important; cursor: pointer !important; font: inherit !important;
   font-size: 15px !important; background: transparent !important; color: var(--colorBrandForeground1, #4f52b2) !important; }
 .tb-btn:hover, .tb-btn[aria-pressed="true"] { background: var(--colorBrandBackground2Hover, rgba(0,0,0,.07)) !important; }
+.tb-btn svg { width: 17px !important; height: 17px !important; flex: none !important; fill: none !important; stroke: currentColor !important; stroke-width: 1.8 !important; stroke-linecap: round !important;
+  stroke-linejoin: round !important; }
 .tb-btn .tb-badge { position: absolute !important; top: 0 !important; right: -3px !important; background: #c4314b !important; color: #fff !important; border-radius: 9px !important;
   font-size: 10px !important; font-weight: 600 !important; line-height: 14px !important; padding: 0 5px !important; }
 .tb-btn .tb-dot { position: absolute !important; top: 3px !important; right: 3px !important; width: 8px !important; height: 8px !important; border-radius: 50% !important;
@@ -183,7 +185,7 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
       const b = ui.bar, key = JSON.stringify(b);
       if ((group as any).__tbKey !== key) {
         (group as any).__tbKey = key;
-        const button = (act: string, glyph: string, tip: string, pressed: boolean, ...marks: Element[]) => {
+        const button = (act: string, glyph: string | Element, tip: string, pressed: boolean, ...marks: Element[]) => {
           const e = document.createElement('button');
           e.type = 'button'; e.className = 'tb-btn'; e.dataset.tbAct = act; e.title = tip;
           e.setAttribute('aria-label', tip); e.setAttribute('aria-pressed', String(pressed));
@@ -194,7 +196,12 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
         const mark = document.createElement('span');
         if (b.badge.red) { mark.className = 'tb-badge'; mark.textContent = b.badge.red > 9 ? '9+' : String(b.badge.red); }
         else mark.className = b.busy ? 'tb-spin' : 'tb-dot';
+        const ns = 'http://www.w3.org/2000/svg', bell = document.createElementNS(ns, 'svg'), came = document.createElement('span');
+        bell.setAttribute('viewBox', '0 0 24 24'); bell.setAttribute('aria-hidden', 'true');
+        for (const d of ['M12 3.5a6 6 0 0 0-6 6V14l-1.7 3h15.4L18 14V9.5a6 6 0 0 0-6-6z', 'M9.8 20a2.4 2.4 0 0 0 4.4 0']) { const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); bell.append(path); }
+        came.className = 'tb-dot';
         group.replaceChildren(button('drafts', '▤', b.busy || b.tips.drafts, b.panel, ...(b.badge.red || b.busy || b.badge.dot ? [mark] : [])),
+          button('bell', bell, b.tips.bell, b.bell.open, ...(b.bell.dot ? [came] : [])),
           button('settings', '⚙', b.tips.settings, b.settings));
       }
       // no network: Wi-Fi struck through and its minutes; connecting again: a spinner (titleBar.ts netView). On the header itself,

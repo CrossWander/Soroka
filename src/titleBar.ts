@@ -12,7 +12,8 @@ import { hhmm } from './schedule';
 import type { NetView } from './shared/windows';
 import { teamsWin, teamsPage, summaryHere } from './teamsWindow';
 import { status, refresh } from './pageLoad';
-import { panelPages, panelTab, panelView, panelGoing, settingsView, settingsCover, layout, badgeNow, closePanel, showDrafts, showSettings, closeSettings } from './panel';
+import { panelPages, panelTab, panelView, panelGoing, settingsView, settingsCover, layout, badgeNow, closePanel, showDrafts, showNotices, showSettings, closeSettings } from './panel';
+import { bellDot } from './notices';
 import { quickUp, quickHead } from './quickView';
 import { callOn, showCall } from './calls';
 
@@ -79,8 +80,10 @@ handle('strip:controls', (_e, width: unknown) => {
 const activity: string[] = []; // a list, not a set: two runs with the same label each have their own entry
 // covered: Teams' header is the title bar — the strip, under the Teams page, must not keep its drag area: Windows asks the
 // window's own page too, and its header took every click on Teams' header for a drag (seen live 2026-11-23)
-const stripState = () => ({ badge: badgeNow(), busy: activity.at(-1) ?? '', note: status === 'ready' ? '' : t(`teams.${status}`), net: netView(),
-  active: teamsWin?.isFocused() ?? true, panel: !!panelTab, settings: !!settingsView, covered: !!bar && !quickUp(), quick: quickUp(), call: callOn(), head: quickHead() });
+const replies = () => !!panelTab && panelTab !== 'notices'; // ▤'s own: the replies, or the summary beside them
+const bell = () => ({ dot: bellDot(), open: panelTab === 'notices' });
+const stripState = () => ({ badge: badgeNow(), bell: bell(), busy: activity.at(-1) ?? '', note: status === 'ready' ? '' : t(`teams.${status}`), net: netView(),
+  active: teamsWin?.isFocused() ?? true, panel: replies(), settings: !!settingsView, covered: !!bar && !quickUp(), quick: quickUp(), call: callOn(), head: quickHead() });
 // the network where the strip and Teams' header show it (network.ts netShown): after 10 s without it, with its minutes
 function netView(): NetView {
   const { kind, since } = netShown();
@@ -100,10 +103,10 @@ function once(name: teamsUi.UiAct, fn: () => Promise<unknown>) {
 const pageUi = (): teamsUi.PageUi => ({ chips: { suggest: t('strip.suggest'), improve: t('strip.improve'), summary: t('strip.summary'),
   tips: { suggest: t('strip.suggestTip'), improve: t('strip.improveTip'), summary: t('strip.summaryTip') }, empty: t('strip.improveEmpty'),
   ai: !settings.aiOff && aiReady(), running: [...running] }, // no AI (turned off, or none ready): only the summary, without AI
-  bar: { badge: badgeNow(), busy: activity.at(-1) ?? '', net: netView(), panel: !!panelTab, settings: !!settingsView,
+  bar: { badge: badgeNow(), bell: bell(), busy: activity.at(-1) ?? '', net: netView(), panel: replies(), settings: !!settingsView,
     call: callOn() ? { since: callOn(), label: t('call.pill'), tip: t('call.pillTip') } : null, // the call's pill, ticking in the page
     controls, window: teamsWin.getContentSize()[0], // the page works out what of its header is under Windows' buttons
-    tips: { drafts: t('strip.draftsTip'), settings: t('strip.settingsTip') } },
+    tips: { drafts: t('strip.draftsTip'), bell: t('strip.bellTip'), settings: t('strip.settingsTip') } },
   post: !settings.aiOff && pickAgent() ? { label: t('card.agent'), tip: t('post.tip') } : null }); // «↗» as on the cards
 let lastUi = ''; // what the page has: '' after a load, when its watcher is new
 export function pushPage() {
@@ -122,7 +125,8 @@ export const ACTIONS: Record<string, () => void> = {
   suggest: () => (aiReady() ? once('suggest', suggestHere) : explainAi()), // the hotkey works even when the button is hidden
   summary: () => once('summary', summaryHere),
   improve: () => (aiReady() ? once('improve', improveHere) : explainAi()),
-  drafts: () => (panelTab ? closePanel() : showDrafts()), // ▤ in the title bar
+  drafts: () => (replies() ? closePanel() : showDrafts()), // ▤ in the title bar
+  bell: () => (panelTab === 'notices' ? closePanel() : showNotices()), // 🔔 beside it
   refresh: () => refresh(), // F5 (pageLoad.ts refresh); read when pressed, as the two modules import each other
   settings: () => (settingsView ? closeSettings() : showSettings()), // ⚙ in the title bar, like ▤
   closeSettings: () => closeSettings(), // a press elsewhere in Teams' header while they are open

@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const HEADER = `<div data-tid="title-bar" style="display: flex; align-items: center; height: 48px; background: #0a0a0a; color: #fff">
   <div data-tid="titlebar-start-slot"></div><span style="flex: 1"></span><div><button id="more-options-header">···</button></div></div>`;
 
-const STATE = { badge: { red: 0, dot: false }, busy: '', note: '', active: true, panel: false, settings: false, covered: false };
+const STATE = { badge: { red: 0, dot: false }, bell: { dot: false, open: false }, busy: '', note: '', active: true, panel: false, settings: false, covered: false };
 const of = (over: object) => ({ ...STATE, ...over });
 
 run('dist/ui/strip/index.html', `!!document.querySelector('#drafts[aria-pressed]')`, ({ T, sleep, js, load, click, called, emit, check }) => {
@@ -57,7 +57,7 @@ return {
     await js(`(() => { document.open(); document.write(${lit(HEADER)}); document.close(); window.tbAct = a => (window.__acts ??= []).push(a); })()`);
     teams.attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: code => js(code), debugger: { isAttached: () => true, on() {}, sendCommand: async () => ({}) } });
     await ui.watchUi('', () => {}, () => {}, () => {});
-    const bar = { badge: { red: 0, dot: false }, busy: '', net: null, panel: false, settings: false, controls: 138, window: 1000, tips: { drafts: 'd', settings: 's' } };
+    const bar = { badge: { red: 0, dot: false }, bell: { dot: false, open: false }, busy: '', net: null, panel: false, settings: false, controls: 138, window: 1000, tips: { drafts: 'd', bell: 'b', settings: 's' } };
     const show = (over: object) => ui.showUi({ chips: {}, bar: { ...bar, ...over }, post: null });
     const read = () => js(`(c => c && [c.textContent.replace(/\\+/g, ' ').trim(), c.title,
       [...c.parentElement.children].map(e => [...e.attributes].map(a => a.name).find(n => n.startsWith('data-tb')) ?? '').filter(Boolean).join(' ')])(document.querySelector('[data-tb-call]'))`);
@@ -72,6 +72,15 @@ return {
     const order = (await read())?.[2];
     await show({ call: null });
     const gone = await js(`!document.querySelector('[data-tb-call]')`);
+    // the bell between ▤ and ⚙ (2026-12-23): drawn, its tip, the dot, pressed while the list is up; a click tells 'bell'
+    const buttons = () => js(`[...document.querySelectorAll('[data-tb-group] button')].map(b => [b.dataset.tbAct, b.title, b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), !!b.querySelector('.tb-dot'), b.querySelectorAll('svg path').length])`); // its size comes with Teams' page styles (UI_CSS), not here
+    await js(`document.querySelector('[data-tb-act="bell"]')?.click(); 0`);
+    const quiet = [await buttons(), await js('window.__acts')];
+    await show({ bell: { dot: true, open: true } });
+    const up = (await buttons())[1];
+    check('teamsBar: 🔔 between ▤ and ⚙ with its tip and a dot, pressed while its list is up; a click tells \'bell\'',
+      JSON.stringify(quiet[0].map((b: unknown[]) => b.slice(0, 5))) === JSON.stringify([['drafts', 'd', 'd', 'false', false], ['bell', 'b', 'b', 'false', false], ['settings', 's', 's', 'false', false]])
+      && quiet[0][1][5] === 2 && JSON.stringify(quiet[1]) === '["call","bell"]' && up?.[3] === 'true' && up[4], JSON.stringify({ quiet, up }));
     check('teamsBar: the pill in Teams\' header before «no network» and ▤ ⚙, the time ticking, its tip; a click tells \'call\'; gone after the call',
       !!first && first[0] === `${T('call.pill')} · 2:05` && later?.[0] === `${T('call.pill')} · 2:06` && first[1] === T('call.pillTip')
       && first[2] === 'data-tb-call data-tb-group' && order === 'data-tb-call data-tb-net data-tb-group' && JSON.stringify(acts) === '["call"]' && gone,
@@ -132,11 +141,23 @@ return {
       got.pic === 800 && got.h === 48 && !got.name && got.right >= 664 && got.right <= 672 && got.call === `${T('call.pill')} · 2:05`
       && got.bg === 'rgb(43, 43, 64)' && got.fg === 'rgb(127, 133, 245)' && covered[0] && !covered[1], JSON.stringify({ got, covered }));
   },
+  async bell() { // between ▤ and ⚙, the same size as they; the dot, pressed while the list is up; a click
+    await state({});
+    const read = () => js(`(b => [!!b.querySelector('.badge.dot'), b.getAttribute('aria-pressed'), [...b.parentElement.children].map(e => e.id).join(' '), Math.round(b.getBoundingClientRect().width),
+      Math.round(b.querySelector('svg').getBoundingClientRect().width)])(document.getElementById('bell'))`);
+    const plain = await read();
+    await js(`document.getElementById('bell').click(); 0`);
+    const acts = (await called('strip:act')).map(a => a[0]);
+    await state({ bell: { dot: true, open: true } });
+    const up = await read();
+    check('bell: between ▤ and ⚙, a dot when something came, pressed while its list is up; a click tells the app',
+      JSON.stringify(plain) === JSON.stringify([false, 'false', 'drafts bell settings', 32, 17]) && acts.includes('bell') && up[0] && up[1] === 'true', JSON.stringify({ plain, acts, up }));
+  },
   async names() {
     await state({});
-    const got = await js(`['name', 'drafts', 'settings'].map(id => { const e = document.getElementById(id); return [e.textContent.trim(), e.title, e.getAttribute('aria-label')]; })`);
-    check('names: the name, and the two buttons with their tips as labels', JSON.stringify(got) === JSON.stringify([[T('strip.menu'), '', null],
-      ['▤', T('strip.draftsTip'), T('strip.draftsTip')], ['⚙', T('strip.settingsTip'), T('strip.settingsTip')]]), JSON.stringify(got));
+    const got = await js(`['name', 'drafts', 'bell', 'settings'].map(id => { const e = document.getElementById(id); return [e.textContent.trim(), e.title, e.getAttribute('aria-label')]; })`);
+    check('names: the name, and the three buttons with their tips as labels', JSON.stringify(got) === JSON.stringify([[T('strip.menu'), '', null],
+      ['▤', T('strip.draftsTip'), T('strip.draftsTip')], ['', T('strip.bellTip'), T('strip.bellTip')], ['⚙', T('strip.settingsTip'), T('strip.settingsTip')]]), JSON.stringify(got));
   },
   async layout() { // the bar as Windows' own: 32 px over the whole width; it moves the window, its buttons do not
     await state({});
