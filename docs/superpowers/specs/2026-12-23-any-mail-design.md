@@ -1,0 +1,106 @@
+# Any mail, not only Exchange: IMAP letters and a calendar by link — design
+
+**Asked 2026-12-23:** «это плохо, ведь мне это удобно, для моей конторы это так работает, а если кто-то другой установит и у него
+другая почта? явно нужно что-то думать про универсальность». Of the three ways offered (below) the user agreed to the first:
+«наверное я согласен с твоим планом».
+
+## Why
+
+✉ with its letters, calendar and reminders works for one kind of mail: Exchange on a company's own server, signed in to with a
+password. Anyone else who installs Soroka gets none of it. Success: a person with Gmail, iCloud or a provider's mailbox connects it
+in the settings in a few minutes and has the same list, the same calendar and the same reminders. Failure, even if it works: a
+connected mailbox that quietly shows old or missing meetings, or a setup so long that nobody finishes it.
+
+## Who gets what
+
+| Mail | Letters | Calendar and reminders |
+|---|---|---|
+| Exchange on the company's server | as now | as now |
+| Gmail | IMAP, an app password | the calendar's secret iCal address |
+| iCloud, ukr.net, Yahoo, a provider or a company with IMAP | IMAP, mostly an app password | an iCal link, where the calendar has one |
+| Microsoft 365, Outlook.com | no: password sign-in is switched off there | a published calendar's link, where the admin allows it |
+
+Letters and calendar are connected apart: one without the other is fine. People on Microsoft 365 mostly have their meetings in
+Teams' own calendar already.
+
+## The change
+
+1. **One seam in the code.** What the list, the calendar and the reminders need of a mailbox becomes one small interface with four
+   questions: the Inbox's counts, the letters since a time, the meetings between two times (with their join links), the address of
+   the mailbox's page. Today's Exchange code moves behind it as the first answer; nothing changes for the user.
+2. **IMAP** is the second answer for letters. TLS only (port 993), the certificate checked. The Inbox is opened read-only
+   (`EXAMINE`, `BODY.PEEK`): Soroka marks nothing as read. Counts by `STATUS` once a minute, the week's letters only when they
+   changed, as now. «To me» means the user's address is in «To».
+3. **An iCal link** is the second answer for meetings. The file is asked for every 10 minutes with `If-None-Match`, read again only
+   when it changed; repeating meetings are worked out here. Cancelled ones (`STATUS:CANCELLED`) and those the user declined are
+   left out, as now. The join link comes from the place, the description or the conference field.
+4. **The settings:** in «Пошта» first a choice, «Exchange», «Gmail», «Інша пошта», then only the fields that kind needs:
+   - Exchange: the address, the login, the password (as now);
+   - Gmail: the address, the app password, the calendar's secret address, each with one line on where to get it and a link to
+     Google's own help page;
+   - other: the address, the password, the IMAP server (filled in for iCloud, ukr.net and Yahoo), the calendar's link, the
+     mailbox's page.
+   Saving checks each part that was filled in and says which one failed and why: the password, the server, the link.
+5. **Opening:** a Gmail letter opens in Gmail by its Message-ID (a search link). Other webmail has no such link, so there a click
+   opens the mailbox's page; with no page given the line is not a button.
+6. **The words follow the kind:** «увімкнений VPN?» is said only for Exchange, for the others «немає зв'язку з поштою». The line
+   «Лише Exchange…» leaves the settings and the README.
+
+## Not in it
+
+- Signing in through Google or Microsoft (OAuth). It is the only way to a Microsoft 365 mailbox's letters, but the app must be
+  registered with both, Google's check may take weeks, and a company's admin may have to allow it. To come back to when somebody
+  needs it; the seam of item 1 is where it would go.
+- Several mailboxes at once; folders other than the Inbox; sending, answering, marking as read; making or answering meetings.
+- CalDAV. The link covers reading; CalDAV with Google needs OAuth anyway.
+
+## Constraints
+
+- The password and the calendar's link are both secrets (whoever has the link reads the calendar): kept in the same encrypted
+  file, never shown back, never in the log, not even inside an error's text. The log has counts, states and the kind of mail.
+- A refused password goes by the rule there is: once more after 10 minutes, then nothing until a login is saved again.
+- `https:` only for the link (`webcal:` is read as `https:`), 20 MB at most, 15 s at most.
+- Nothing about the user's address or domain is sent to a directory service to guess the server: a short built-in table, else typed.
+- The user's own Exchange connection, its file and its reminders go on over the update without signing in again.
+
+## Approaches
+
+- **A. IMAP and an iCal link (chosen).** No registration anywhere; covers most mail. The person gets an app password and a link
+  themselves, and a work Google account's admin may forbid both.
+- **B. «Sign in with Google / Microsoft».** The easiest for the person and the only way for Microsoft 365 letters; the author
+  registers and re-verifies the app.
+- **C. Exchange only, said openly.** Done already (ede080f); no help to anyone else.
+
+Inside A, **a library or our own code.** IMAP and repeating meetings with time zones are full of special cases, so both come from
+tested libraries: `imapflow` (MIT, 2 MB, 8 dependencies of its own; its logger switched off, it would write commands) and `ical.js`
+(MPL-2.0, no dependencies). They are the first npm libraries the app itself would carry besides `koffi`. Our own code for Exchange
+was right because it needs four fixed requests; here it would not be.
+
+## To find out first, before the code
+
+1. **How late Google's secret link is.** No official figure; people report from minutes to hours, mostly by the reading app's own
+   fault. Measured on a real calendar: a meeting added, moved and cancelled, the link read each minute. If it is late by hours, the
+   settings say so in words, as a reminder of a cancelled meeting would come.
+2. **Whether that link has the declined mark** and the join link of a Meet or Teams meeting.
+3. **How long a big calendar takes to read** (years of history in one file). Over 50 ms it goes to a process of its own, or the
+   window would stutter.
+4. **Whether Gmail's search link opens the letter** in the right account.
+
+These need a Gmail account with a calendar. In the tests a made-up IMAP server and made-up files stand in for the real ones.
+
+## The order
+
+1. The seam, with Exchange behind it: no visible change, all of today's tests stay green.
+2. The four measurements.
+3. IMAP letters.
+4. The iCal calendar.
+5. The settings (a picture first), the texts, the README.
+
+Each is a commit or a few of its own, and after 1, 3 and 4 the app is whole.
+
+## My calls
+
+- One choice of kind in the settings instead of guessing it by the address: a company's domain says nothing of its server.
+- Gmail is a kind of its own only for its hints and its letter link; underneath it is IMAP like the others.
+- Letters are looked at once a minute as now, not pushed (`IDLE`): one way for every kind.
+- With a calendar and no letters ✉ is still there, without a number, and opens the calendar.
