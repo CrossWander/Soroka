@@ -31,8 +31,8 @@ Teams' own calendar already.
 2. **IMAP** is the second answer for letters. TLS only (port 993), the certificate checked. The Inbox is opened read-only
    (`EXAMINE`, `BODY.PEEK`): Soroka marks nothing as read. Counts by `STATUS` once a minute, the week's letters only when they
    changed, as now. «To me» means the user's address is in «To».
-3. **An iCal link** is the second answer for meetings. The file is asked for every 10 minutes with `If-None-Match`, read again only
-   when it changed; repeating meetings are worked out here. Cancelled ones (`STATUS:CANCELLED`) and those the user declined are
+3. **An iCal link** is the second answer for meetings. The file is asked for every 10 minutes and worked out again only when
+   it changed, in a worker thread; repeating meetings are worked out here. Cancelled ones (`STATUS:CANCELLED`) and those the user declined are
    left out, as now. The join link comes from the place, the description or the conference field.
 4. **The settings:** in «Пошта» first a choice, «Exchange», «Gmail», «Інша пошта», then only the fields that kind needs:
    - Exchange: the address, the login, the password (as now);
@@ -76,27 +76,29 @@ tested libraries: `imapflow` (MIT, 2 MB, 8 dependencies of its own; its logger s
 (MPL-2.0, no dependencies). They are the first npm libraries the app itself would carry besides `koffi`. Our own code for Exchange
 was right because it needs four fixed requests; here it would not be.
 
-## To find out first, before the code
+## Found out before the code
 
-1. **How late Google's secret link is.** No official figure; people report from minutes to hours, mostly by the reading app's own
-   fault. Measured on a real calendar: a meeting added, moved and cancelled, the link read each minute. If it is late by hours, the
-   settings say so in words, as a reminder of a cancelled meeting would come.
-2. **Whether that link has the declined mark** and the join link of a Meet or Teams meeting.
-3. **How long a big calendar takes to read** (years of history in one file). Over 50 ms it goes to a process of its own, or the
-   window would stutter.
-4. **Whether Gmail's search link opens the letter** in the right account.
+1. **Google's secret link is not late** (2026-12-23, a calendar made for it, read once a minute): a meeting added was in it within
+   2.5 minutes, one moved after 47 s, one deleted 6 s after. So a cancelled meeting is known by the next read, as with Exchange.
+2. **Google sends the whole file each time:** no `ETag`, no `Last-Modified`, `no-store`. It is packed on the way; the text is
+   compared here and worked out again only when it changed.
+3. **A big calendar must not be worked out in the main process.** Made-up files over ten years with `ical.js`: 2000 meetings and 20
+   daily repeating ones took 0.1 s to parse and 1.3 s to work out for five weeks; 8000 and 60 took 0.4 s and 3.7 s. So it runs in a
+   worker thread. The library also looks through the whole file for each meeting unless the moved ones (`RECURRENCE-ID`) are handed
+   to it: 22 s in place of 3.7 s.
 
-These need a Gmail account with a calendar. In the tests a made-up IMAP server and made-up files stand in for the real ones.
+Still open, for the live check of the finished parts: whether the link has the declined mark and a Meet meeting's join link, and
+whether Gmail's search link opens the letter in the right account. In the tests a made-up IMAP server and made-up files stand in
+for the real ones.
 
 ## The order
 
 1. The seam, with Exchange behind it: no visible change, all of today's tests stay green.
-2. The four measurements.
-3. IMAP letters.
-4. The iCal calendar.
-5. The settings (a picture first), the texts, the README.
+2. IMAP letters.
+3. The iCal calendar.
+4. The settings (a picture first), the texts, the README.
 
-Each is a commit or a few of its own, and after 1, 3 and 4 the app is whole.
+Each is a commit or a few of its own, and after each the app is whole.
 
 ## My calls
 
