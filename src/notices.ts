@@ -6,7 +6,7 @@ import { safeStorage, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { file, handle, log, errorText } from './base';
-import { teamsArg } from './ews';
+import { teamsArg } from './mailbox';
 import { takeLink } from './linkHandler';
 import { letterOpened } from './letters';
 import { toPanel } from './panel';

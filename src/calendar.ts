@@ -4,9 +4,9 @@
 // counts, never a subject.
 import { handle, log, errorText } from './base';
 import { inMeeting } from './calls';
-import { calendarRequest, parseMeetings, type MailMeeting } from './ews';
 import { t } from './i18n';
 import { ask, mailBack, mailMeetings, mailRefused, mailSite, mailWeek } from './mail';
+import type { MailMeeting } from './mailbox';
 import { goesOn, placeOf } from './meetingsDue';
 import { openMeeting } from './notices';
 import { panelTab, toPanel } from './panel';
@@ -30,13 +30,12 @@ async function read({ key, days }: Want) {
   let why = 'no answer';
   k.tried = Date.now();
   try {
-    const r = await ask(calendarRequest(new Date(days[0]!), new Date(dayAfter(days.at(-1)!))));
-    const list = r?.status === 200 ? parseMeetings(r.text) : null;
-    if (list) {
-      Object.assign(k, { meetings: list.filter(goesOn), at: Date.now(), failed: '' });
+    const r = await ask(m => m.meetings(new Date(days[0]!), new Date(dayAfter(days.at(-1)!))));
+    if (r?.value) {
+      Object.assign(k, { meetings: r.value.filter(goesOn), at: Date.now(), failed: '' });
       return say(`mail: the calendar read, ${k.meetings.length} meetings`);
     }
-    if (r) why = String(r.status);
+    if (r) why = r.why;
   } catch (e) { why = errorText(e); }
   k.failed = reason(); // till a read works: a new try does not take the word back
   say(`mail: the calendar not read (${why})`);

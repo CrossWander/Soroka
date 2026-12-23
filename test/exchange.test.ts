@@ -1,0 +1,63 @@
+// Exchange as one kind of mailbox (src/exchange.ts): what each question answers by what the server says. Made-up server and
+// letters. The signed request itself (the login once, the 15 s, the lost connection): test/mail.test.ts; the EWS texts: test/ews.test.ts.
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { MailMeeting } from '../src/mailbox';
+
+const h = vi.hoisted(() => ({ status: 200, text: '', sent: [] as string[], session: [] as string[] }));
+vi.mock('electron', () => {
+  const ses = { clearAuthCache: async () => { h.session.push('login forgotten'); }, closeAllConnections: async () => { h.session.push('connections closed'); } };
+  const request = () => {
+    const on: Record<string, (a?: unknown) => void> = {}, hs: Record<string, (a?: unknown) => void> = {};
+    const res = { statusCode: h.status, on: (ev: string, fn: (a?: unknown) => void) => { hs[ev] = fn; } }, text = h.text;
+    return { on: (ev: string, fn: (a?: unknown) => void) => { on[ev] = fn; }, setHeader() {}, abort() {}, write: (b: string) => { h.sent.push(b); },
+      end: () => queueMicrotask(() => { if (!res.statusCode) return on.error!(new Error('off')); on.response!(res); hs.data!(Buffer.from(text)); hs.end!(); }) };
+  };
+  return { net: { request }, session: { fromPartition: () => ses } };
+});
+import { exchange } from '../src/exchange';
+
+const LOGIN = { url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', password: 'Secr3t!' }, TEAMS = 'https://teams.microsoft.com/meet/123?p=x';
+const MEETING: MailMeeting = { id: 'M', changeKey: 'K', subject: 'Звіт', start: 0, end: 1, place: '', cancelled: false, response: 'Accept', allDay: false };
+const success = (x: string) => `<s:Envelope><s:Body><m:ResponseMessage ResponseClass="Success">${x}</m:ResponseMessage></s:Body></s:Envelope>`;
+const COUNTS = success('<t:TotalCount>1204</t:TotalCount><t:UnreadCount>3</t:UnreadCount>');
+const inbox = (links: string[]) => success(links.map((l, i) => `<t:Message><t:ItemId Id="${'ABCDEF'[i]}" ChangeKey="K"/><t:DateTimeReceived>2026-12-23T08:05:00Z</t:DateTimeReceived>`
+  + `<t:WebClientReadFormQueryString>${l.replace(/&/g, '&amp;')}</t:WebClientReadFormQueryString></t:Message>`).join(''));
+const meeting = (more: string) => success(`<t:CalendarItem><t:ItemId Id="M" ChangeKey="K"/>${more}</t:CalendarItem>`);
+const WEEK = meeting('<t:Subject>Звіт</t:Subject><t:Start>2026-12-23T08:00:00Z</t:Start><t:End>2026-12-23T08:30:00Z</t:End>'), BODIES = meeting(`<t:Body BodyType="HTML">${TEAMS}</t:Body>`);
+const gives = (status: number, text: string) => { Object.assign(h, { status, text }); }; // 0: no connection
+beforeEach(() => { Object.assign(h, { sent: [], session: [] }); });
+
+test('each question: the value, the server\'s state for the log, whether the login was taken', async () => {
+  const box = exchange(LOGIN), day = new Date(2026, 11, 23), all = () => Promise.all([box.counts(), box.letters(day), box.meetings(day, day), box.links([MEETING])]);
+  gives(200, COUNTS);
+  expect(await box.counts()).toEqual({ value: '3/1204', why: '200', signIn: 'taken' });
+  gives(200, inbox(['', '']));
+  expect((await box.letters(day))?.value?.map(l => l.id)).toEqual(['A', 'B']);
+  gives(200, WEEK);
+  expect((await box.meetings(day, day))?.value?.map(m => [m.id, m.link])).toEqual([['M', undefined]]); // its link: a question of its own
+  gives(200, BODIES);
+  expect([...(await box.links([MEETING]))!.value!]).toEqual([['M', TEAMS]]);
+  gives(401, '');
+  expect(await all()).toEqual(Array(4).fill({ value: null, why: '401', signIn: 'refused' }));
+  gives(503, COUNTS);
+  expect(await all()).toEqual(Array(4).fill({ value: null, why: '503' })); // says nothing of the login
+  gives(0, '');
+  expect(await all()).toEqual([null, null, null, null]);
+  gives(200, '<html>sign in</html>');
+  expect((await all()).slice(0, 3)).toEqual(Array(3).fill({ value: null, why: '200', signIn: 'taken' }));
+});
+
+// The page is taken from the link, the host always from the settings: a server may name itself by its inner name
+test('a letter\'s own page: on the mail\'s address whatever host the link names; a link that names no letter: none', async () => {
+  gives(200, inbox(['https://srv01.inner.test/owa/?ItemID=X%2B1', '?ae=Item&a=Open&id=2', 'javascript:alert(1)', 'https://evil.test/login', '', 'foo:.evil.test/?id=1']));
+  for (const url of ['https://mail.example.test/owa/', 'https://mail.example.test/owa']) // as typed, with the last slash or without
+    expect((await exchange({ ...LOGIN, url }).letters(new Date(0)))?.value?.map(l => l.link)).toEqual(
+      ['https://mail.example.test/owa/?ItemID=X%2B1', 'https://mail.example.test/owa/?ae=Item&a=Open&id=2', '', '', '', '']);
+});
+
+test('a login about to be saved: the connections of the one before closed first, then one read of today\'s meetings', async () => {
+  gives(200, WEEK);
+  expect((await exchange(LOGIN).check())?.signIn).toBe('taken');
+  expect([h.session, h.sent.length, h.sent[0]!.includes('<m:CalendarView')]).toEqual([['connections closed', 'login forgotten'], 1, true]);
+  expect(exchange(LOGIN).page).toBe(LOGIN.url);
+});

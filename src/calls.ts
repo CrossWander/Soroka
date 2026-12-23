@@ -17,7 +17,7 @@ import { status, chatsAway, chatsBack, backFromCall } from './pageLoad';
 import { closeSettings } from './panel';
 import { card, speakerHold, tuck, tucked, untucked, onScreens, type Rect, type Side } from './compact';
 import { linkReady, takeLink } from './linkHandler';
-import { teamsArg } from './ews';
+import { teamsArg } from './mailbox';
 import { noTransitions, playMotion, fadeOut, toRect } from './callMotion';
 import { motionKind, type Motion } from './shared/motion';
 import { trayBounds, refreshTray } from './tray';

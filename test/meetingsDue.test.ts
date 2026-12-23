@@ -3,7 +3,7 @@
 process.env.TZ = 'Europe/Kyiv'; // before any Date: the times are shown in local time
 import { expect, test } from 'vitest';
 import { due, dueKey, span } from '../src/meetingsDue';
-import type { MailMeeting } from '../src/ews';
+import type { MailMeeting } from '../src/mailbox';
 
 const MIN = 60_000, T = Date.parse('2026-12-23T08:00:00Z');
 const meeting = (o: Partial<MailMeeting> = {}): MailMeeting => ({ id: 'A', changeKey: 'K', subject: 'Звіт', start: T, end: T + 30 * MIN, place: '', cancelled: false, response: 'Accept', allDay: false, ...o });

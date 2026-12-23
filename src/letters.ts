@@ -7,8 +7,8 @@ import { log, errorText, readJson, writeJson, settings } from './base';
 import { t } from './i18n';
 import { toast, ding } from './toast';
 import { quiet, screenBusy } from './filters';
-import { inboxRequest, parseInbox, lettersRequest, parseLetters, type Letter } from './ews';
 import { ask, mailSite } from './mail';
+import type { Letter } from './mailbox';
 import { putLetters } from './notices';
 
 // after: a letter received before it gets no card; 0: from the next look on (the first one, or switched off since). told: the
@@ -30,16 +30,16 @@ let said = '', held = 0; // the log's last line of the list; the letters whose c
 // (up to 100, ~1 KB each) only once those changed, and every 10 minutes, as one read and another marked unread change neither
 async function letters(site: { url: string; savedAt: number }) {
   if (box?.of !== site.savedAt) box = null;
-  const c = await ask(inboxRequest), sign = c?.status === 200 ? parseInbox(c.text) : '';
-  if (c && !sign && !blind) { blind = true; log(`mail: the counts not given (${c.status})`); }
+  const c = await ask(m => m.counts()), sign = c?.value ?? '';
+  if (c && !sign && !blind) { blind = true; log(`mail: the counts not given (${c.why})`); }
   const same = box && sign && sign === box.sign && Date.now() - box.at < AGAIN ? box.letters : null;
-  const r = c && !same ? await ask(lettersRequest(new Date(Date.now() - WEEK))) : null;
+  const r = c && !same ? await ask(m => m.letters(new Date(Date.now() - WEEK))) : null;
   if (mailSite()?.savedAt !== site.savedAt) return null; // another login saved meanwhile
-  const list = same ?? (r?.status === 200 ? parseLetters(r.text)?.filter(l => l.toMe) : null) ?? null;
-  if (lost !== !list) log((lost = !list) ? `mail: letters not read${r ? ` (${r.status})` : ''}` : 'mail: letters read again');
+  const list = same ?? r?.value?.filter(l => l.toMe) ?? null;
+  if (lost !== !list) log((lost = !list) ? `mail: letters not read${r ? ` (${r.why})` : ''}` : 'mail: letters read again');
   if (!list || same) return list;
   box = { of: site.savedAt, sign, at: Date.now(), letters: list };
-  putLetters(list.map(l => ({ key: `letter:${l.id}`, title: l.from || t('mail.letter'), text: l.subject, words: l.text, at: l.at, unread: l.unread, open: { letter: letterUrl(l.link, site.url) } })));
+  putLetters(list.map(l => ({ key: `letter:${l.id}`, title: l.from || t('mail.letter'), text: l.subject, words: l.text, at: l.at, unread: l.unread, open: { letter: l.link || site.url } })));
   const line = `mail: ${list.length} letters of 7 days, ${list.filter(l => l.unread).length} unread`;
   if (line !== said) log(said = line);
   return list;
@@ -66,7 +66,7 @@ async function look() {
 
 const cut = (s: string) => ([...s].length > 96 ? `${[...s].slice(0, 96).join('').trimEnd()}…` : s);
 function show(letters: Letter[], site: string) {
-  const [l] = letters, n = letters.length, one = n === 1, url = one ? letterUrl(l.link, site) : site;
+  const [l] = letters, n = letters.length, one = n === 1, url = one && l.link || site;
   const names = letters.slice(0, 3).map(x => cut([x.from, x.subject].filter(Boolean).join(' · ')) || t('mail.letter'));
   toast({ title: `✉ ${one ? l.from || t('mail.letter') : t('mail.letters', { n })}`, tone: 'accent', full: true,
     message: (one ? [cut(l.subject), cut(l.text)] : [...names, n > 3 ? t('mail.lettersMore', { n: n - 3 }) : '']).filter(Boolean).join('\n'),
@@ -74,15 +74,6 @@ function show(letters: Letter[], site: string) {
     ...(url === site ? {} : { actions: [{ label: t('mail.box'), run: () => void shell.openExternal(site) }] }) }); // the letter's own page has no way to the mailbox
   ding(false);
 }
-// The letter's page on the mail's own address: from the server's link its path and query alone, never its host (a server may
-// go by an inner name, and a card must open nothing but the mail); one that names no letter: the mail itself
-function letterUrl(link: string, site: string) {
-  try {
-    const own = new URL(site), u = new URL(link, `${own.origin}${own.pathname.replace(/\/?$/, '/')}`);
-    return /^https?:$/.test(u.protocol) && /[?&](?:ItemID|id)=/i.test(u.search) ? `${own.origin}${u.pathname}${u.search}` : site;
-  } catch { return site; }
-}
-
 let asking = false; // one look at a time: with no VPN it takes 15 s
 export function lookNow() {
   if (asking) return;

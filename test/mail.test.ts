@@ -60,8 +60,8 @@ test('saved only once the mail took it: encrypted, the request to EWS on the mai
   expect(saved()).toEqual({ ...LOGIN, since: expect.any(Number) });
   expect(await h.handlers['mail:login']()).toEqual({ url: LOGIN.url, user: 'EXAMPLE\\user', host: 'mail.example.test', bad: false });
   h.answer = async r => { await r.login(HOST); r.respond(200, 'answer'); };
-  expect(await mail.ask('<x/>')).toEqual({ status: 200, text: 'answer' }); // later requests signed with the saved login
-  expect(h.reqs.at(-1).body).toBe('<x/>');
+  expect(await mail.ask(b => b.counts())).toEqual({ value: null, why: '200', signIn: 'taken' }); // later requests signed with the saved login
+  expect(h.reqs.at(-1).body).toContain('<m:GetFolder>');
 });
 
 test('one answer to the login per request; none to a proxy or another host: a refused password is never sent again', async () => {
@@ -70,7 +70,7 @@ test('one answer to the login per request; none to a proxy or another host: a re
   expect(h.reqs.at(-1).logins).toEqual([['EXAMPLE\\user', 'wrong'], []]);
   expect(saved()).toMatchObject(LOGIN); // the one saved before stays
   h.answer = async r => { await r.login({ isProxy: true, host: 'mail.example.test' }); await r.login({ isProxy: false, host: 'other.example.test' }); r.respond(401, ''); };
-  await mail.ask('<x/>');
+  await mail.ask(b => b.counts());
   expect(h.reqs.at(-1).logins).toEqual([[], []]);
 });
 
@@ -90,7 +90,7 @@ test('not saved: no answer in 15 s (no VPN), no encryption, another page', async
   h.crypt = true;
   await save(LOGIN, { other: true });
   expect([h.reqs.length, saved()]).toEqual([n, null]);
-  expect(await mail.ask('<x/>')).toBeNull(); // nothing saved: nothing sent
+  expect(await mail.ask(b => b.counts())).toBeNull(); // nothing saved: nothing sent
   expect(h.reqs.length).toBe(n);
 });
 
@@ -123,6 +123,7 @@ function mailHas(list: M[], links: Record<string, string>) {
 // what it was asked, in order
 const asked = (from: number) => h.reqs.slice(from).map(r => (r.body.includes('<m:FindItem') ? 'calendar'
   : `bodies ${[...r.body.matchAll(/ItemId Id="(\w+)"/g)].map((m: string[]) => m[1]).join(' ')}`));
+const what = (r: { body: string }) => (r.body.includes('<m:GetFolder>') ? 'counts' : r.body.includes('Id="inbox"') ? 'letters' : 'meetings');
 const kept = () => { try { return JSON.parse(fs.readFileSync(path.join(h.dir, 'mail-meetings.json'), 'utf8')); } catch { return null; } };
 async function signedIn() { h.answer = async r => { await r.login(HOST); r.respond(200, OK); }; await save(LOGIN); }
 
@@ -234,7 +235,7 @@ test('one refusal alone: nothing sent for 10 minutes, then once more; taken, all
   h.answer = no;
   m.startMail();
   await vi.advanceTimersByTimeAsync(9 * 60_000);
-  expect([sent(), await m.ask('<letters/>'), sent()]).toEqual([1, null, 1]); // nor the letters
+  expect([sent(), await m.ask(b => b.letters(new Date(0))), sent()]).toEqual([1, null, 1]); // nor the letters
   expect([m.mailBad(), m.mailRefused()]).toEqual([false, true]); // the calendar says why it is not read
   h.answer = away; // no VPN when its time comes: that was not the second try
   await vi.advanceTimersByTimeAsync(5 * 60_000);
@@ -258,14 +259,44 @@ test('the server ailing between two refusals: they still count as two, not as a 
   vi.useFakeTimers({ now: at(8, 0) });
   const n = h.reqs.length, answers = (status: number) => { h.answer = async (r: any) => { await r.login(HOST); r.respond(status, ''); }; };
   answers(401);
-  await m.ask('<x/>');
+  await m.ask(b => b.counts());
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   answers(503);
-  expect((await m.ask('<x/>'))?.status).toBe(503);
+  expect((await m.ask(b => b.counts()))?.why).toBe('503');
   answers(401);
-  await m.ask('<x/>');
+  await m.ask(b => b.counts());
   expect([m.mailBad(), h.reqs.length - n]).toEqual([true, 3]);
   vi.useRealTimers();
+});
+
+test('an error of the server\'s own in a 200: the login was taken, the refusal before it forgotten', async () => {
+  await signedIn();
+  vi.resetModules();
+  const m = await import('../src/mail');
+  vi.useFakeTimers({ now: at(8, 0) });
+  h.logs.length = 0;
+  const answers = (status: number, text = '') => { h.answer = async (r: any) => { await r.login(HOST); r.respond(status, text); }; };
+  answers(401);
+  await m.ask(b => b.counts());
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  answers(200, OK.replace('"Success"', '"Error"'));
+  await m.readMail();
+  answers(401);
+  await m.ask(b => b.counts());
+  expect([m.mailBad(), m.mailRefused()]).toEqual([false, true]); // a first refusal again
+  expect(h.logs).toContain('mail: calendar not read (200)');
+  vi.useRealTimers();
+});
+
+test('an answer that cannot be read: that question fails, the next one goes', async () => {
+  await signedIn();
+  vi.resetModules();
+  const m = await import('../src/mail');
+  const counts = (unread: string) => { h.answer = async (r: any) => { await r.login(HOST); r.respond(200, success(`<t:UnreadCount>${unread}</t:UnreadCount><t:TotalCount>1204</t:TotalCount>`)); }; };
+  counts('&#x110000;'); // no such character
+  await expect(m.ask(b => b.counts())).rejects.toThrow();
+  counts('3');
+  expect((await m.ask(b => b.counts()))?.value).toBe('3/1204');
 });
 
 test('for the calendar: the kept week with its days and when it was read, over a restart too', async () => {
@@ -503,7 +534,7 @@ test('the connection lost in the middle of an answer: no answer, not an error of
     hs.data(Buffer.from('<s:Env'));
     hs.error(new Error('net::ERR_CONNECTION_RESET'));
   };
-  expect(await mail.ask('<x/>')).toBeNull();
+  expect(await mail.ask(b => b.counts())).toBeNull();
 });
 // Chromium sends a login it knows by itself (tried 2026-12-23 on a made-up server): a new wrong password was taken as right
 // by the old one's word, and after a password change the old one was refused twice
@@ -511,7 +542,7 @@ test('each request forgets the login Chromium kept; a login being saved closes t
   h.answer = async r => { await r.login(HOST); r.respond(200, OK); };
   h.session.length = 0;
   await save(LOGIN);
-  await mail.ask('<x/>');
+  await mail.ask(b => b.counts());
   expect(h.session).toEqual(['connections closed', 'login forgotten', 'request', 'login forgotten', 'request']);
   expect(await h.handlers['mail:login']()).toMatchObject({ url: 'https://mail.example.test/owa/' }); // the settings fill it in for a change
 });
@@ -524,7 +555,7 @@ test('one request at a time: the password refused to one is not sent by the next
   vi.useFakeTimers({ now: at(8, 0) });
   Object.assign(h, { toasts: [], idle: 'active' });
   h.answer = async r => { await r.login(HOST); r.respond(401, ''); };
-  const n = h.reqs.length, both = () => Promise.all([m.readMail(), m.ask('<letters/>')]);
+  const n = h.reqs.length, both = () => Promise.all([m.readMail(), m.ask(b => b.letters(new Date(0)))]);
   expect([(await both())[1], h.reqs.length - n, m.mailBad(), h.toasts]).toEqual([null, 1, false, []]);
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   expect([(await both())[1], h.reqs.length - n, m.mailBad(), h.toasts.map(o => o.title)]).toEqual([null, 2, true, ['mail.refused']]);
@@ -538,11 +569,11 @@ test('a request that never settles is given up after 15 s: the next one goes', a
   vi.useFakeTimers();
   h.answer = async r => { await r.login(HOST); r.respond(200, OK); };
   h.stuck = true;
-  const n = h.reqs.length, one = mail.ask('<x/>'), two = mail.ask('<y/>');
+  const n = h.reqs.length, one = mail.ask(b => b.counts()), two = mail.ask(b => b.letters(new Date(0)));
   await vi.advanceTimersByTimeAsync(14_000);
   h.stuck = false;
   await vi.advanceTimersByTimeAsync(2_000);
-  expect([await one, (await two)?.status, h.reqs.slice(n).map(r => r.body)]).toEqual([null, 200, ['<y/>']]);
+  expect([await one, (await two)?.why, h.reqs.slice(n).map(what)]).toEqual([null, '200', ['letters']]);
   vi.useRealTimers();
 });
 test('a request that waited its turn while another login was saved is not sent with that one', async () => {
@@ -551,12 +582,12 @@ test('a request that waited its turn while another login was saved is not sent w
   const m = await import('../src/mail');
   let go = () => {};
   const held = new Promise<void>(r => { go = r; });
-  h.answer = async r => { await r.login(HOST); if (r.body === '<x/>') await held; r.respond(200, OK); };
-  const n = h.reqs.length, one = m.ask('<x/>'), two = m.ask('<letters/>');
+  h.answer = async r => { await r.login(HOST); if (what(r) === 'counts') await held; r.respond(200, OK); };
+  const n = h.reqs.length, one = m.ask(b => b.counts()), two = m.ask(b => b.letters(new Date(0)));
   await new Promise(r => setTimeout(r));
   await save({ ...LOGIN, user: 'EXAMPLE\\other' });
   go();
-  expect([await one, await two, h.reqs.slice(n).some(r => r.body === '<letters/>')]).toEqual([null, null, false]);
+  expect([await one, await two, h.reqs.slice(n).some(r => what(r) === 'letters')]).toEqual([null, null, false]);
 });
 // The letters since the refusal are still the user's: a new password alone is not another mailbox
 test('a new password for the same mailbox keeps the time it was saved at; another user moves it', async () => {
@@ -585,8 +616,8 @@ test('an answer to a login changed meanwhile is none; the site as saved, and whe
   const m = await import('../src/mail'); // the one the settings' save goes to
   let go = () => {};
   const held = new Promise<void>(r => { go = r; });
-  h.answer = async r => { await r.login(HOST); if (r.body === '<letters/>') await held; r.respond(200, OK); };
-  const slow = m.ask('<letters/>');
+  h.answer = async r => { await r.login(HOST); if (what(r) === 'letters') await held; r.respond(200, OK); };
+  const slow = m.ask(b => b.letters(new Date(0)));
   await save(LOGIN);
   go();
   expect(await slow).toBeNull();

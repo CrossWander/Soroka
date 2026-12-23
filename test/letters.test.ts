@@ -1,5 +1,5 @@
 // The work mail's letters (src/letters.ts): the list has them as the mailbox does, read or not; a new one gets one short card, held
-// while nobody would see it. The mail's answers are made up here as src/ews.ts reads them; the requests themselves: test/ews.test.ts.
+// while nobody would see it. The mail's answers are made up here as a mailbox gives them (src/mailbox.ts); Exchange's own: test/exchange.test.ts.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 type L = { id: string; from?: string; subject?: string; text?: string; at: number; link?: string; toMe?: boolean; unread?: boolean };
@@ -12,14 +12,14 @@ vi.mock('../src/i18n', () => ({ t: (k: string, p?: { n: number }) => (p ? `${k} 
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding: (important: boolean) => { h.dings.push(important); } }));
 vi.mock('../src/filters', () => ({ quiet: () => h.quiet, screenBusy: () => h.busy }));
 vi.mock('../src/notices', () => ({ putLetters: (l: unknown[]) => { h.puts++; h.list = l; } })); // the list behind ✉
-// the server's side: the Inbox's two counts; the letters received after a time, the newest first
-vi.mock('../src/ews', () => ({ inboxRequest: 'counts', parseInbox: (x: string) => x, lettersRequest: (after: Date) => String(after.getTime()), parseLetters: (x: string) => JSON.parse(x) }));
-vi.mock('../src/mail', () => ({ mailSite: () => h.site, ask: async (body: string) => {
-  h.asked.push(body === 'counts' ? body : 'letters');
-  if (h.away) return null;
-  if (body === 'counts') return h.counts ? { status: 200, text: `${h.box.filter(l => l.unread).length}/${h.box.length}` } : { status: 500, text: '' };
-  return { status: h.status, text: JSON.stringify(h.box.filter(l => l.at > Number(body)).sort((a, b) => b.at - a.at)) };
-} }));
+// the mailbox: the Inbox's two counts; the letters received after a time, the newest first
+vi.mock('../src/mail', () => ({ mailSite: () => h.site, ask: (question: (box: object) => unknown) => question({
+  counts: async () => { h.asked.push('counts'); return h.away ? null : h.counts ? { value: `${h.box.filter(l => l.unread).length}/${h.box.length}`, why: '200' } : { value: null, why: '500' }; },
+  letters: async (after: Date) => {
+    h.asked.push('letters');
+    if (h.away) return null;
+    return { value: h.status === 200 ? JSON.parse(JSON.stringify(h.box.filter(l => l.at > after.getTime()).sort((a, b) => b.at - a.at))) : null, why: String(h.status) };
+  } }) }));
 
 const MIN = 60_000, START = new Date(2026, 11, 23, 10, 0).getTime(), DAY = 86_400_000, SITE = 'https://mail.example.test/owa/';
 const comes = (l: L) => { const full = { from: 'Олена Приклад', subject: 'Договір на підпис', text: 'Доброго дня!', link: `${SITE}?ItemID=${l.id}&exvsurl=1`, toMe: true, unread: true, ...l }; h.box.push(full); return full; };
@@ -212,16 +212,14 @@ test('a letter that reaches the Inbox after a later one: told of too, once', asy
   await start(); // nor after a restart
   expect([h.toasts.length, h.list.length]).toEqual([2, 3]);
 });
-// The letter's page is taken from the link, the host always from the settings: a server may name itself by its inner name
-test('the click: the letter on the mail\'s own address, whatever host the link names; no link: the mail', async () => {
+test('the click: the letter\'s own page; none: the mail', async () => {
   h.site!.url = 'https://mail.example.test/owa'; // as typed, without the last slash
   await start();
-  const links = ['https://srv01.inner.test/owa/?ItemID=X%2B1', '?ae=Item&a=Open&id=2', 'javascript:alert(1)', 'https://evil.test/login', '', 'foo:.evil.test/?id=1'];
+  const links = ['https://mail.example.test/owa/?ItemID=X%2B1', ''];
   for (const [i, link] of links.entries()) { comes({ id: `K${i}`, at: START + 1_000 + i * MIN, link }); await wait(MIN); }
   h.toasts.forEach(o => o.click());
-  expect(h.toasts.map(o => !!o.actions)).toEqual([true, true, false, false, false, false]); // the click opens the mailbox itself: no button for it
-  expect(h.opened).toEqual(['https://mail.example.test/owa/?ItemID=X%2B1', 'https://mail.example.test/owa/?ae=Item&a=Open&id=2',
-    'https://mail.example.test/owa', 'https://mail.example.test/owa', 'https://mail.example.test/owa', 'https://mail.example.test/owa']);
+  expect(h.toasts.map(o => !!o.actions)).toEqual([true, false]); // the click opens the mailbox itself: no button for it
+  expect(h.opened).toEqual(['https://mail.example.test/owa/?ItemID=X%2B1', 'https://mail.example.test/owa']);
 });
 test('another login saved: no card for anything older than that', async () => {
   await start();

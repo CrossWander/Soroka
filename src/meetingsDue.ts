@@ -1,5 +1,5 @@
 // Which of the mail's meetings (mail.ts) to remind of now. Apart from Electron, tested alone (test/meetingsDue.test.ts).
-import type { MailMeeting } from './ews';
+import type { MailMeeting } from './mailbox';
 import { SOON } from './shared/calendar';
 
 const START = 10 * 60_000;

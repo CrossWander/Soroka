@@ -1,12 +1,9 @@
 // The mail's calendar over EWS (Exchange Web Services, on-premises Exchange): the SOAP requests and the reading of their
-// answers. Apart from Electron, tested alone (test/ews.test.ts); the signed request itself is mail.ts'.
+// answers. Apart from Electron, tested alone (test/ews.test.ts); the signed request itself is exchange.ts'.
 // ponytail: answers read by regex over the shape Exchange sends (t:/m: prefixes, the fields asked for); an XML parser if
 // another server's answers ever differ
 
-// A meeting as read: start, end epoch ms; response: EWS' MyResponseType (Accept, Decline, Organizer…); link: the join link
-// in its body, undefined till the body is read, '' when it has none
-export type MailMeeting = { id: string; changeKey: string; subject: string; start: number; end: number; place: string; cancelled: boolean;
-  response: string; allDay: boolean; link?: string };
+import { linkIn, type Letter, type MailMeeting } from './mailbox';
 
 // EWS' address on the mail's server: the address the user opens the mail at, its origin
 export function ewsUrl(owa: string) {
@@ -54,26 +51,13 @@ export function parseMeetings(xml: string): MailMeeting[] | null {
     cancelled: field(x, 'IsCancelled') === 'true', response: field(x, 'MyResponseType'), allDay: field(x, 'IsAllDayEvent') === 'true' }));
 }
 
-// The join link in a body or a place: Teams' first (its long form or the short one), else Zoom's or Google Meet's; its &amp; as
-// the link's &. The host whole: a look-alike would open from the card's Join
-const LINKS = [/https:\/\/teams\.microsoft\.com\/(?:l\/meetup-join|meet)\/[^\s"'<>]+/, /https:\/\/(?:[\w-]+\.)*zoom\.us\/j\/[^\s"'<>]+/, /https:\/\/meet\.google\.com\/[\w-]+/];
-export const linkIn = (html: string) => { for (const re of LINKS) { const m = re.exec(html); if (m) return m[0].replace(/&amp;/g, '&'); } return ''; };
+// The join link in each body, by the meeting's id
 export const parseBodies = (xml: string) => new Map(items(xml).filter(i => i.id).map(({ x, id }) => [id, linkIn(field(x, 'Body'))] as [string, string]));
 
-// A Teams join link as the msteams: link Soroka opens (linkHandler.takeLink, teamsLinks.teamsLink); null for another one
-const TEAMS_JOIN = /^https:\/\/teams\.microsoft\.com(\/(?:l\/meetup-join|meet)\/.+)$/;
-export const teamsArg = (link: string) => { const m = TEAMS_JOIN.exec(link); return m ? `msteams://teams.microsoft.com${m[1]}` : null; };
-// The meeting chat's id a Teams join link carries ('' none): the meeting card of Teams' own chats has it too (calls.ts)
-export function meetingChat(link: string) {
-  const seg = TEAMS_JOIN.exec(link)?.[1].split('/')[3] ?? '';
-  try { return /^19:meeting_[^@]+@thread\.v2$/.test(decodeURIComponent(seg)) ? decodeURIComponent(seg) : ''; } catch { return ''; }
-}
-
 // ---------- the Inbox's letters (letters.ts) ----------
-// toMe: the user is named in «To» themselves — not in «Cc», nor by a group's address (Exchange's own mark, PidTagMessageToMe)
-export type Letter = { id: string; from: string; subject: string; text: string; at: number; link: string; toMe: boolean; unread: boolean };
 const LETTER_FIELDS = ['item:Subject', 'item:Preview', 'item:DateTimeReceived', 'item:WebClientReadFormQueryString', 'message:From', 'message:IsRead'];
 const than = (how: string, name: string, value: string) => `<t:${how}><t:FieldURI FieldURI="${name}"/><t:FieldURIOrConstant><t:Constant Value="${value}"/></t:FieldURIOrConstant></t:${how}>`;
+// the user named in «To» themselves: Exchange's own mark, PidTagMessageToMe
 const TO_ME = '<t:ExtendedFieldURI PropertyTag="0x0057" PropertyType="Boolean"/>';
 // The letters to the user received after that time, read and not, the newest first. Asked of the server by the mark: 100 newer
 // letters of mailing lists hid the user's own under them
@@ -93,7 +77,8 @@ export function parseInbox(xml: string) {
   return ok(xml) && unread && all ? `${unread}/${all}` : '';
 }
 
-// Letters and meeting invitations; not a cancelled meeting's notice, nor others' answers to an invitation
+// Letters and meeting invitations; not a cancelled meeting's notice, nor others' answers to an invitation. link: as the server
+// gives it, exchange.ts makes the letter's page of it
 export function parseLetters(xml: string): Letter[] | null {
   if (!ok(xml)) return null;
   const line = (x: string, name: string) => field(x, name).replace(/\s+/g, ' ').trim();

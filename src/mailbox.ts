@@ -1,0 +1,36 @@
+// What Soroka asks of the user's mail, whatever kind it is: the letters, the calendar and the reminders know a mailbox by these
+// questions alone (through mail.ts ask). A kind of mail is a file that answers them: exchange.ts. Apart from Electron.
+
+// A meeting as read: start, end epoch ms; response: EWS' MyResponseType (Accept, Decline, Organizer…); link: the join link
+// in its body, undefined till the body is read, '' when it has none
+export type MailMeeting = { id: string; changeKey: string; subject: string; start: number; end: number; place: string; cancelled: boolean;
+  response: string; allDay: boolean; link?: string };
+// toMe: the user is named in «To» themselves — not in «Cc», nor by a group's address; link: the letter's own page, '' when it has none
+export type Letter = { id: string; from: string; subject: string; text: string; at: number; link: string; toMe: boolean; unread: boolean };
+
+export type Login = { url: string; user: string; password: string; since?: number }; // since: when this mailbox was first saved
+// null: no answer at all. value: null when the answer had none; why: the server's own state, for the log, never a secret;
+// signIn: what became of the login, where the answer tells
+export type Answer<T> = { value: T | null; why: string; signIn?: 'taken' | 'refused' } | null;
+export type Mailbox = {
+  page: string; // where the whole mailbox opens
+  counts(): Promise<Answer<string>>; // differs once the Inbox changed: '3/1204'
+  letters(after: Date): Promise<Answer<Letter[]>>; // the newest first
+  meetings(from: Date, to: Date): Promise<Answer<MailMeeting[]>>; // repeating ones as each of their times
+  links(of: MailMeeting[]): Promise<Answer<Map<string, string>>>; // the join links of those that came without one, by id; '' none
+  check(): Promise<Answer<unknown>>; // a login about to be saved: does the mail take it
+};
+
+// The join link in a body or a place: Teams' first (its long form or the short one), else Zoom's or Google Meet's; its &amp; as
+// the link's &. The host whole: a look-alike would open from the card's Join
+const LINKS = [/https:\/\/teams\.microsoft\.com\/(?:l\/meetup-join|meet)\/[^\s"'<>]+/, /https:\/\/(?:[\w-]+\.)*zoom\.us\/j\/[^\s"'<>]+/, /https:\/\/meet\.google\.com\/[\w-]+/];
+export const linkIn = (html: string) => { for (const re of LINKS) { const m = re.exec(html); if (m) return m[0].replace(/&amp;/g, '&'); } return ''; };
+
+// A Teams join link as the msteams: link Soroka opens (linkHandler.takeLink, teamsLinks.teamsLink); null for another one
+const TEAMS_JOIN = /^https:\/\/teams\.microsoft\.com(\/(?:l\/meetup-join|meet)\/.+)$/;
+export const teamsArg = (link: string) => { const m = TEAMS_JOIN.exec(link); return m ? `msteams://teams.microsoft.com${m[1]}` : null; };
+// The meeting chat's id a Teams join link carries ('' none): the meeting card of Teams' own chats has it too (calls.ts)
+export function meetingChat(link: string) {
+  const seg = TEAMS_JOIN.exec(link)?.[1].split('/')[3] ?? '';
+  try { return /^19:meeting_[^@]+@thread\.v2$/.test(decodeURIComponent(seg)) ? decodeURIComponent(seg) : ''; } catch { return ''; }
+}

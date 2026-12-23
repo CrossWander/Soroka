@@ -1,6 +1,7 @@
 // The mail's calendar over EWS (src/ews.ts): the requests and the reading of their answers, on made-up answers only.
 import { expect, test } from 'vitest';
-import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, teamsArg, meetingChat, inboxRequest, lettersRequest, parseInbox, parseLetters } from '../src/ews';
+import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, inboxRequest, lettersRequest, parseInbox, parseLetters } from '../src/ews';
+import { teamsArg, meetingChat } from '../src/mailbox';
 import { teamsLink } from '../src/teamsLinks';
 
 const envelope = (body: string) => '<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">'

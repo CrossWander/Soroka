@@ -1,14 +1,15 @@
-// The work mail's calendar (on-premises Exchange, over EWS): the user's login kept encrypted, every request signed with it.
-// The server takes NTLM only (2026-12-23: 401 with Negotiate and NTLM, no Basic), and this Windows account is not in the
-// mail's domain: Chromium signs in with the login given on the request's 'login' event.
-import { net, powerMonitor, safeStorage, session, shell } from 'electron';
+// The user's mail: its login kept encrypted, one question at a time with it, and its calendar's week with the reminders. What a mailbox
+// is asked: mailbox.ts; how Exchange answers: exchange.ts.
+import { powerMonitor, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
 import { file, log, handle, errorText, readJson, writeJson } from './base';
 import { t } from './i18n';
 import { settingsView, settingsPage, showSettings, toPanel } from './panel';
 import { toast, ding } from './toast';
 import { quiet, screenBusy } from './filters';
-import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, linkIn, meetingChat, type MailMeeting } from './ews';
+import { ewsUrl } from './ews';
+import { exchange } from './exchange';
+import { linkIn, meetingChat, type Answer, type Login, type Mailbox, type MailMeeting } from './mailbox';
 import { mailMeetingCard, inMeeting, callStart, ring } from './calls';
 import { due, dueKey, placeOf, span } from './meetingsDue';
 import { SOON } from './shared/calendar';
@@ -16,7 +17,6 @@ import { keep, dropNotices } from './notices';
 
 // The login: encrypted by Windows for the user's account on this computer (safeStorage: DPAPI), in a file of its own; never
 // in the settings, never in plain text, never in the log, never shown back. Sent only to the mail's own host.
-type Login = { url: string; user: string; password: string; since?: number }; // since: when this mailbox was first saved
 const LOGIN = file('mail-login.bin');
 function saved(): Login | undefined {
   try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(LOGIN))); } catch { return undefined; }
@@ -31,53 +31,18 @@ export const mailBad = () => bad;
 export const mailRefused = () => bad || paused(); // no request goes for that reason now
 export const mailOn = () => fs.existsSync(LOGIN); // a login is saved, good or refused: ✉ is there
 
-// A SOAP request to EWS with this login: the answer, or null with none in 15 s (no VPN; counted from the start, or one that
-// Chromium never took up would stop every read and reminder after it) or a failed request. The login is
-// given once per request (a second ask means it was refused: never sent again), only to the mail's host, never a proxy;
-// a redirect fails the request. The login Chromium kept from the request before is forgotten first: it sent that one by
-// itself, so a refused password went twice, and a new wrong one passed by the old one's word (tried 2026-12-23).
-async function post(login: Login, body: string): Promise<{ status: number; text: string } | null> {
-  let url: string, host: string;
-  try { url = ewsUrl(login.url); host = new URL(url).hostname; } catch { return null; }
-  const start = Date.now(), WAIT = 15_000;
-  let late: NodeJS.Timeout | undefined;
-  const forgotten = await Promise.race([session.fromPartition('mail').clearAuthCache().then(() => true), new Promise<false>(r => { late = setTimeout(r, WAIT, false); })]);
-  clearTimeout(late);
-  if (!forgotten) return null;
-  return new Promise(resolve => {
-    const req = net.request({ method: 'POST', url, redirect: 'error', partition: 'mail' });
-    const none = () => { clearTimeout(timer); resolve(null); };
-    const timer = setTimeout(() => { req.abort(); none(); }, WAIT - (Date.now() - start));
-    let asked = false;
-    req.on('login', (info, answer) => {
-      if (asked || info.isProxy || info.host !== host) return answer();
-      asked = true;
-      answer(login.user, login.password);
-    });
-    req.on('response', res => {
-      const chunks: Buffer[] = [];
-      res.on('data', c => chunks.push(c));
-      res.on('error', none); // the connection lost mid-answer: not heard here, it would be Electron's error dialog
-      res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }); });
-    });
-    req.on('error', none);
-    req.setHeader('Content-Type', 'text/xml; charset=utf-8');
-    req.write(body);
-    req.end();
-  });
-}
-// A request with the saved login, for the calendar and the letters (letters.ts): one at a time, so a refused password goes
-// once. null: no login, no answer, refused (said here), or the login changed meanwhile.
+// A question to the saved mailbox, for the reminders here, the calendar (calendar.ts) and the letters (letters.ts): one at a time, so
+// a refused password goes once. null: no login, no answer, refused (said here), or the login changed meanwhile.
 let turn: Promise<unknown> = Promise.resolve();
-export function ask(body: string) {
+export function ask<T>(question: (box: Mailbox) => Promise<Answer<T>>): Promise<Answer<T>> {
   const at = logins; // as asked: one that waited its turn is not sent with another login
   const r = turn.then(async () => {
     const login = saved();
     if (!login || bad || paused() || at !== logins) return null;
-    const r = await post(login, body);
+    const r = await question(exchange(login));
     if (at !== logins) return null;
-    if (r?.status === 200) refusedAt = 0;
-    if (r?.status !== 401) return r;
+    if (r?.signIn === 'taken') refusedAt = 0;
+    if (r?.signIn !== 'refused') return r;
     if (!refusedAt) { refusedAt = Date.now(); say('mail: sign-in refused, once more in 10 minutes'); return null; }
     bad = true;
     say('mail: sign-in refused');
@@ -90,7 +55,7 @@ export function ask(body: string) {
 // The mail's address as saved, and since when this mailbox is: letters older than that are another one's
 export function mailSite() {
   const s = saved();
-  try { return s ? { url: s.url, savedAt: s.since ?? Math.ceil(fs.statSync(LOGIN).mtimeMs) } : null; } catch { return null; }
+  try { return s ? { url: exchange(s).page, savedAt: s.since ?? Math.ceil(fs.statSync(LOGIN).mtimeMs) } : null; } catch { return null; }
 }
 
 handle('mail:login', () => {
@@ -100,7 +65,7 @@ handle('mail:login', () => {
 });
 // The whole mailbox in the browser: a letter's own page there has no way to it (Exchange 2016, 2026-12-23)
 handle('mail:open', () => { const site = mailSite(); if (site) void shell.openExternal(site.url); });
-// Saves a login the mail takes ('' removes it): one read of today's meetings with it first. Only from the settings page.
+// Saves a login the mail takes ('' removes it): tried first. Only from the settings page.
 handle('mail:loginSet', async (e, value) => {
   if (e.sender !== settingsView?.webContents || settingsPage !== 'settings') return; // the guide shares the layer, not this
   if (value === '') fs.rmSync(LOGIN, { force: true });
@@ -109,11 +74,9 @@ handle('mail:loginSet', async (e, value) => {
     try { ewsUrl(login.url); } catch { throw new Error(t('set.mailUrlBad')); }
     if (!login.user || !login.password) throw new Error(t('set.mailRefused'));
     if (!safeStorage.isEncryptionAvailable()) throw new Error(t('set.mailNoCrypt')); // never kept in plain text instead
-    await session.fromPartition('mail').closeAllConnections(); // one signed in with the login before would answer for this one
-    const day = new Date(); day.setHours(0, 0, 0, 0);
-    const r = await post(login, calendarRequest(day, new Date(day.getTime() + 86_400_000)));
-    if (r?.status === 401) { log('mail: sign-in refused'); throw new Error(t('set.mailRefused')); }
-    if (!r || r.status !== 200 || !parseMeetings(r.text)) { log(`mail: not reachable${r ? ` (${r.status})` : ''}`); throw new Error(t('set.mailAway')); }
+    const r = await exchange(login).check();
+    if (r?.signIn === 'refused') { log('mail: sign-in refused'); throw new Error(t('set.mailRefused')); }
+    if (!r?.value) { log(`mail: not reachable${r ? ` (${r.why})` : ''}`); throw new Error(t('set.mailAway')); }
     const was = saved(), since = was?.url === login.url && was.user === login.user ? mailSite()?.savedAt : undefined; // a new password alone: the letters since the refusal are still told of
     fs.writeFileSync(LOGIN, safeStorage.encryptString(JSON.stringify({ ...login, since: since ?? Date.now() })), { mode: 0o600 });
     if (since === undefined) forget(); // another mailbox
@@ -156,13 +119,12 @@ async function read() {
     say('mail: login not readable');
     return tellBad();
   }
-  const r = await ask(calendarRequest(from, to));
+  const r = await ask(box => box.meetings(from, to)), list = r?.value;
   if (at !== logins || bad || paused()) return;
-  const list = r?.status === 200 ? parseMeetings(r.text) : null;
   if (!list) {
     awayAt ||= Date.now();
     if (Date.now() > until && Date.now() - awayAt >= 10 * 60_000) tell('mail.notRead'); // nothing kept for today: said, not silence
-    return say(r ? `mail: calendar not read (${r.status})` : 'mail: not reachable');
+    return say(r ? `mail: calendar not read (${r.why})` : 'mail: not reachable');
   }
   const wasAway = awayAt > 0;
   awayAt = 0;
@@ -170,9 +132,9 @@ async function read() {
   const known = new Map(meetings.map(m => [`${m.id}|${m.changeKey}`, m.link]));
   for (const m of list) { const link = known.get(`${m.id}|${m.changeKey}`); if (link !== undefined) m.link = link; }
   const unread = list.filter(m => m.link === undefined);
-  const b = unread.length ? await ask(bodiesRequest(unread)) : null;
+  const b = unread.length ? await ask(box => box.links(unread)) : null;
   if (at !== logins) return;
-  const links = b?.status === 200 ? parseBodies(b.text) : new Map<string, string>(); // not read: asked again next time
+  const links = b?.value ?? new Map<string, string>(); // not read: asked again next time
   for (const m of unread) { const link = links.get(m.id); if (link !== undefined) m.link = link || linkIn(m.place); }
   meetings = list; until = to.getTime(); keptAt = readAt = Date.now();
   writeJson(KEPT, { meetings, until, at: keptAt });

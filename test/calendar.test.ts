@@ -1,9 +1,9 @@
 // The mail's calendar by months: the days of the grid and which day a meeting is on (src/shared/calendar.ts), a month read on
-// demand and kept in memory (src/calendar.ts). Made-up meetings; the requests and the answers themselves: test/ews.test.ts.
+// demand and kept in memory (src/calendar.ts). Made-up meetings; Exchange's own answers: test/exchange.test.ts.
 process.env.TZ = 'Europe/Kyiv'; // before any Date: the clock changes twice a year whatever the computer's zone
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { monthDays, onDay, type Month } from '../src/shared/calendar';
-import type { MailMeeting } from '../src/ews';
+import type { MailMeeting } from '../src/mailbox';
 
 // ---------- the days ----------
 test('the grid: whole weeks from a Monday, each day from its midnight', () => {
@@ -33,10 +33,13 @@ vi.mock('../src/calls', () => ({ inMeeting: (s: string) => s === h.inIt }));
 vi.mock('../src/teamsWindow', () => ({ windowInUse: () => h.seen }));
 vi.mock('../src/panel', () => ({ get panelTab() { return h.tab; }, toPanel: (e: string) => { h.events.push(e); } }));
 vi.mock('../src/notices', () => ({ openMeeting: (link: string) => { h.opened.push(link); } }));
-vi.mock('../src/ews', () => ({ calendarRequest: (from: Date, to: Date) => `${from.toDateString()} – ${to.toDateString()}`, parseMeetings: (x: string) => JSON.parse(x) }));
 // the week kept for the reminders: the 23rd to the 30th
 vi.mock('../src/mail', () => ({ mailSite: () => h.site, mailRefused: () => h.bad, mailMeetings: () => h.week, mailBack: () => h.back,
-  mailWeek: () => ({ meetings: h.week, at: h.weekAt, from: new Date(2026, 11, 23).getTime(), until: new Date(2026, 11, 31).getTime() }), ask: async (body: string) => { h.asked.push(body); return h.answer(); } }));
+  mailWeek: () => ({ meetings: h.week, at: h.weekAt, from: new Date(2026, 11, 23).getTime(), until: new Date(2026, 11, 31).getTime() }), ask: (question: (box: object) => unknown) => question({ meetings: async (from: Date, to: Date) => {
+    h.asked.push(`${from.toDateString()} – ${to.toDateString()}`);
+    const r = await h.answer() as { status: number; text: string } | null;
+    return r && { value: r.status === 200 ? JSON.parse(r.text) : null, why: String(r.status) };
+  } }) }));
 
 const MIN = 60_000, START = new Date(2026, 11, 23, 10, 0).getTime(), TEAMS = 'https://teams.microsoft.com/meet/123?p=x';
 const at = (d: number, hour = 0, m = 0) => new Date(2026, 11, d, hour, m).getTime();
