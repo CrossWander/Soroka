@@ -61,8 +61,8 @@ function carryOn() { // the talk goes on there
   <div id="subline" class="subline" :hidden="msgs.length < 2 && !askable"><span id="sub" class="sub">{{ msgs.length > 1 ? plural(msgs.length) : '' }}</span><button
     id="brief" class="link brief" :hidden="!briefable" :title="readFirst" :disabled="busy" @click.stop="brief">{{ t('card.brief') }}</button><button
     id="ask-open" class="link brief" :hidden="!askable || askOpen" :title="readFirst" @click.stop="openAsk">{{ t('card.ask') }}</button></div>
-  <!-- the text to confirm (full): scrolling it is no answer -->
-  <div id="message" :class="['message', { full: view?.full }]" :hidden="many" @click="view?.full && $event.stopPropagation()">{{ view?.message || '' }}</div>
+  <!-- the text to confirm (whole, the card waiting for an answer): reading it is none -->
+  <div id="message" :class="['message', { full: view?.full, asks: view?.full && !view.life }]" :hidden="many" @click="view?.full && !view.life && $event.stopPropagation()">{{ view?.message || '' }}</div>
   <div id="talk" ref="talk" class="talk" :hidden="!many || !!sum">
     <button v-if="first" class="link" @click.stop="older">{{ t('card.older', { count: plural(first) }) }}</button>
     <div v-for="(r, k) in runs" :key="k" class="run">

@@ -632,6 +632,18 @@ return {
       !actions && same(menu, [T('card.reactions'), '📝 Підсумок', T('card.later')]) && same(clicked, [[0, null]]) && same(react, [[['7']], 1]) && same(later, [[['7', 60]], 1])
       && same(buttons, [false, [T('act.send'), T('act.dontSend')]]) && same(await called('toast:click'), [[1, null]]), JSON.stringify({ actions, menu, clicked, react, later, buttons }));
   },
+  async words() { // 2026-12-23: a letter's subject and text took no click, they are most of its card; a text to confirm is only read
+    const got = [];
+    for (const life of [4000, 0]) {
+      await show(plain({ title: '✉ Олена Приклад', message: 'Договір на підпис\nДоброго дня!', full: true, life }));
+      const cursor = await js(`getComputedStyle(${q('#message')}).cursor`);
+      await press('#message');
+      await sleep(100);
+      got.push([cursor, (await called('toast:click')).map(c => c[0])]);
+    }
+    check('words: a click on a whole text opens what the card is about; on one that waits for an answer it does nothing',
+      same(got, [['pointer', [-1]], ['default', []]]), JSON.stringify(got));
+  },
   async close() {
     await show(card(TWO));
     const title = await js(`${q('#close')}.title`);

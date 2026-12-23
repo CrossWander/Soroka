@@ -71,8 +71,9 @@ body { display: flex; flex-direction: column; justify-content: flex-end; }
 .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .title.accent { color: var(--accent); } .title.error { color: var(--error); }
 .message { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-/* the text to confirm (a Claude session's send): all of it, lines kept, scrolling past 260 px */
-.message.full { display: block; -webkit-line-clamp: unset; white-space: pre-wrap; max-height: 260px; overflow-y: auto; cursor: default; scrollbar-width: thin; }
+/* a whole text (a letter, one to confirm): all of it, lines kept, scrolling past 260 px */
+.message.full { display: block; -webkit-line-clamp: unset; white-space: pre-wrap; max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
+.message.asks { cursor: default; }
 .sub { color: var(--muted); font-size: 12px; }
 .sub:empty { display: none; }
 /* a chat's messages as they came: one person's in a row as one run, the author over it in a group, the time under it */
