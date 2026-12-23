@@ -1,6 +1,6 @@
 // Teams asking to sign in again
 import { BrowserWindow, session } from 'electron';
-import { log, errorText, handle, built } from './base';
+import { log, errorText, handle, built, serial } from './base';
 import { teamsPage, windowInUse } from './teamsWindow';
 import { calling } from './pageLoad';
 import { refreshTray } from './tray';
@@ -27,7 +27,10 @@ export function onSignIn(what: 'shown' | 'gone' | 'click') {
   banner = asked;
   log(`sign-in: Teams ${asked ? 'asks to sign in again' : 'is signed in'}`);
   if (asked) return void quietly().catch(e => { log('sign-in:', errorText(e)); ask(); });
-  signInAsked = false;
+  over();
+}
+function over() {
+  banner = signInAsked = false;
   refreshTray();
   if (signInState === 'wait') showSignInCard('done'); // Teams got in by itself meanwhile
   else if (signInState === 'ask') signInCard?.close();
@@ -39,17 +42,22 @@ function ask() {
 }
 // Microsoft still knowing the user, Teams' page loaded again gets in, nothing said. Not under the user's eyes nor in a call:
 // the card then. Once an hour: Teams may ask again right after such a load (2026-11-12: 0.2 s and 38 s on).
-let quietAt = 0;
+// One look at a time: the banner gone and back meanwhile (the page loaded after a wake) is answered by the look going on.
+let quietAt = 0, looking = false;
 async function quietly() {
-  if (signInWin) return;
-  if (windowInUse() || Date.now() - quietAt < 60 * 60_000) return ask();
+  if (looking) return;
+  if (signInWin || windowInUse() || Date.now() - quietAt < 60 * 60_000) return ask(); // the user at Microsoft's window: the «!», the card if they close it unsigned
   quietAt = Date.now();
-  const known = await microsoftKnows();
+  looking = true;
+  const known = await microsoftKnows().finally(() => { looking = false; });
   log(`sign-in: Microsoft ${known ? 'did not ask' : 'asks for the user, or no answer'} (looked quietly)`);
-  if (!banner || signInWin) return; // Teams got in by itself, or the user is at it
-  if (!known || windowInUse() || await calling()) return ask();
-  banner = false; // the page loaded anew tells it afresh
-  teamsPage.reload();
+  if (!known) return banner ? ask() : undefined; // not: Teams got in by itself
+  await serial(async () => { // after Soroka's own work in the page: a load took it from under a reply being sent
+    if (!banner) return;
+    if (signInWin || windowInUse() || await calling()) return ask();
+    over(); // the page loaded anew tells it afresh
+    teamsPage.reload();
+  });
 }
 // The account page opened unseen in Teams' session: staying there 8 s, the user is signed in; on a sign-in page 10 s, that
 // page wants them (passed through in under a second otherwise). No answer in 45 s: not known.
@@ -123,7 +131,7 @@ export function signIn(check = false) {
   win.on('closed', () => {
     clearTimeout(done);
     if (signInWin === win) signInWin = null;
-    if (settled || signInState !== 'wait') return;
+    if (settled || signInState !== 'wait' && (!signInAsked || Date.now() < signInLater)) return; // put away for an hour: it stays so
     if (asked) signIn(true);
     else showSignInCard('ask'); // closed before signing in: back to asking
   });
