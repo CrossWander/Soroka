@@ -10,7 +10,8 @@ import PanelHead from '../shared/PanelHead.vue';
 
 const magpie = new URLSearchParams(location.search).get('magpie');
 const list = ref<Notice[]>();
-const load = async () => { list.value = await invoke('notices:get'); };
+const mail = ref(false); // a mailbox is connected: the foot opens it whole
+const load = async () => { [list.value, mail.value] = await Promise.all([invoke('notices:get'), invoke('mail:login').then(Boolean)]); };
 on('notices', load);
 void load();
 const days = computed(() => {
@@ -41,7 +42,9 @@ const label = (n: Notice) => (n.fresh ? `${t('notices.new')}: ${[n.title, n.text
       </component>
     </section>
   </div>
-  <footer v-if="list?.length" class="foot"><span>{{ t('notices.days') }}</span><button @click="clear">{{ t('notices.clear') }}</button></footer>
+  <footer v-if="list && (list.length || mail)" class="foot">
+    <span>{{ t('notices.days') }}</span><button v-if="mail" @click="invoke('mail:open')">{{ t('mail.openBox') }}</button><button v-if="list.length" @click="clear">{{ t('notices.clear') }}</button>
+  </footer>
 </template>
 
 <style>
@@ -64,7 +67,8 @@ button.line:hover { background: var(--chip); }
 .line.fresh .who { font-weight: 600; }
 .line.fresh time { color: var(--muted); }
 .line.fresh svg { stroke: var(--accent); }
-.foot { flex: none; display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 8px 14px; color: var(--muted); font-size: 12px; }
+.foot { flex: none; display: flex; gap: 16px; border-top: 1px solid var(--line); padding: 8px 14px; color: var(--muted); font-size: 12px; }
+.foot span { flex: 1; }
 .foot button { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
 .foot button:hover { text-decoration: underline; }
 </style>

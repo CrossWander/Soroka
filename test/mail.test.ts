@@ -8,7 +8,7 @@ import { afterAll, expect, test, vi } from 'vitest';
 type Info = { isProxy: boolean; host: string; scheme?: string };
 const h = vi.hoisted(() => ({ reqs: [] as any[], answer: (_r: any): unknown => undefined, crypt: true, logs: [] as string[],
   handlers: {} as Record<string, (...a: any[]) => any>, dir: '', sender: {}, toasts: [] as any[], dings: [] as boolean[], shown: [] as unknown[][], idle: 'active',
-  started: [] as any[], ringUp: false, ring: null as object | null, inMeeting: '', callStart: 0, session: [] as string[], stuck: false, list: [] as any[] }));
+  started: [] as any[], ringUp: false, ring: null as object | null, inMeeting: '', callStart: 0, session: [] as string[], stuck: false, list: [] as any[], opened: [] as string[] }));
 vi.mock('electron', () => {
   class Req {
     headers: Record<string, string> = {}; body = ''; on_: Record<string, (...a: any[]) => void> = {}; aborted = false; logins: unknown[][] = [];
@@ -25,7 +25,7 @@ vi.mock('electron', () => {
     }
   }
   const ses = { clearAuthCache: async () => { h.session.push('login forgotten'); if (h.stuck) await new Promise(() => {}); }, closeAllConnections: async () => { h.session.push('connections closed'); } };
-  return { net: { request: (o: any) => (h.session.push('request'), new Req(o)) }, session: { fromPartition: (p: string) => (p === 'mail' ? ses : null) }, powerMonitor: { getSystemIdleState: () => h.idle },
+  return { net: { request: (o: any) => (h.session.push('request'), new Req(o)) }, session: { fromPartition: (p: string) => (p === 'mail' ? ses : null) }, shell: { openExternal: async (u: string) => { h.opened.push(u); } }, powerMonitor: { getSystemIdleState: () => h.idle },
     safeStorage: { isEncryptionAvailable: () => h.crypt, encryptString: (s: string) => Buffer.from(`enc:${s}`), decryptString: (b: Buffer) => b.toString().slice(4) } };
 });
 vi.mock('../src/base', () => ({ file: (n: string) => path.join(h.dir, n), log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: (e: Error) => e.message,
@@ -523,4 +523,15 @@ test('the bell\'s list: a meeting by its name, time, place and link, the same li
   expect(h.list).toEqual([A, B, A, B]);
   h.inMeeting = '';
   vi.useRealTimers();
+});
+// 2026-12-23: a letter opens in a page of its own with no way to the mailbox: «давай вариант А», a button for the whole mail
+test('the whole mailbox opens at its address; no login: nothing', async () => {
+  await save('');
+  h.opened = [];
+  await h.handlers['mail:open']({});
+  expect(h.opened).toEqual([]);
+  h.answer = async r => { await r.login(HOST); r.respond(200, OK); };
+  await save(LOGIN);
+  await h.handlers['mail:open']({});
+  expect(h.opened).toEqual([LOGIN.url]);
 });

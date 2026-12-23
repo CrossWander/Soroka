@@ -44,11 +44,12 @@ async function look() {
 
 const cut = (s: string) => ([...s].length > 96 ? `${[...s].slice(0, 96).join('').trimEnd()}…` : s);
 function show(letters: Letter[], site: string) {
-  const [l] = letters, n = letters.length, one = n === 1;
+  const [l] = letters, n = letters.length, one = n === 1, url = one ? letterUrl(l.link, site) : site;
   const names = letters.slice(0, 3).map(x => cut([x.from, x.subject].filter(Boolean).join(' · ')) || t('mail.letter'));
   toast({ title: `✉ ${one ? l.from || t('mail.letter') : t('mail.letters', { n })}`, tone: 'accent', full: true,
     message: (one ? [cut(l.subject), cut(l.text)] : [...names, n > 3 ? t('mail.lettersMore', { n: n - 3 }) : '']).filter(Boolean).join('\n'),
-    click: () => void shell.openExternal(one ? letterUrl(l.link, site) : site) });
+    click: () => void shell.openExternal(url),
+    ...(url === site ? {} : { actions: [{ label: t('mail.box'), run: () => void shell.openExternal(site) }] }) }); // the letter's own page has no way to the mailbox
   ding(false);
 }
 // The letter's page on the mail's own address: from the server's link its path and query alone, never its host (a server may

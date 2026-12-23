@@ -49,6 +49,18 @@ return {
     const [a, b] = [await look(0), await look(3)];
     check('fresh: a new line is bold, brighter, its icon in colour, and called new', a[0] === '600' && b[0] === '400' && a[1] !== b[1] && a[2] !== b[2] && a[3]?.startsWith(`${T('notices.new')}: `) && b[3] === null, JSON.stringify([a, b]));
   },
+  async mail() { // the whole mailbox by a link in the foot, with nothing in the list too; no mail connected: none
+    const foot = () => js(`document.querySelector('.foot')?.textContent ?? ''`), MAIL = { url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\\\user', host: 'mail.example.test', bad: false };
+    await load(undefined, { notices: LINES, mail: MAIL });
+    const full = await foot();
+    await click(T('mail.openBox'));
+    const got = await called('mail:open');
+    await load(undefined, { notices: [], mail: MAIL });
+    const empty = await foot();
+    await load(undefined, { notices: LINES, mail: null });
+    check('mail: «Відкрити пошту» in the foot opens it; no mail: no link', same([full, got, empty, await foot()],
+      [T('notices.days') + T('mail.openBox') + T('notices.clear'), [[]], T('notices.days') + T('mail.openBox'), T('notices.days') + T('notices.clear')]), JSON.stringify([full, got, empty, await foot()]));
+  },
   async clear() {
     await load(undefined, { notices: LINES });
     await click(T('notices.clear'));

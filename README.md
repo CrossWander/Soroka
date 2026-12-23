@@ -32,7 +32,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - Reply right in the card. Quick phrases and Teams' quick reactions 👍 ❤️ 😆 are on the card; the full Teams reaction set is in its ⋯ menu.
 - ✨ asks the AI for reply variants, and pressing it again shows the next one. Type what the reply should say ("decline politely, I'll do it tomorrow") before ✨ and every variant follows it.
 - The «Replies» panel next to Teams keeps every card in one place. Cards can be snoozed (30 min, 1 h, 3 h, tomorrow) or sent with a quote. The red number on ▤ counts what waits for your click (an AI session's draft, a reminder, a failed send); a purple dot marks a result you asked for and have not looked at yet.
-- 🔔 lists what came in the last 7 days: messages, letters, meetings and missed calls, also those that came in quiet hours. A click opens the chat, the letter or the meeting. The list is kept on your computer, encrypted by Windows (DPAPI); «Clear» deletes it.
+- 🔔 lists what came in the last 7 days: messages, letters, meetings and missed calls, also those that came in quiet hours. A click opens the chat, the letter or the meeting; «Open the mail» opens the whole mailbox. The list is kept on your computer, encrypted by Windows (DPAPI); «Clear» deletes it.
 - «Improve my text» above the compose box rewrites what you typed in Teams: fixed, shorter, politer or translated.
 - Messages the AI wrote can carry a 🤖 mark. Your own words never get one.
 

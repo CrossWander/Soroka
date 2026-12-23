@@ -575,6 +575,8 @@ const S: Record<string, [string, string, string]> = {
     'Only unread ones in the Inbox with you in To. A card for a few seconds; a click opens the letter in the browser.',
     'Только непрочитанные во «Входящих», где вы в «Кому». Карточка на несколько секунд, клик открывает письмо в браузере.'],
   'mail.letter': ['Лист', 'Letter', 'Письмо'], // one without a sender or a subject
+  'mail.box': ['Пошта', 'Mail', 'Почта'], // a letter's card: the whole mailbox, not the letter
+  'mail.openBox': ['Відкрити пошту', 'Open the mail', 'Открыть почту'],
   'mail.letters': ['Нових листів: {n}', 'New letters: {n}', 'Новых писем: {n}'],
   'mail.lettersMore': ['…ще {n}', '…{n} more', '…ещё {n}'],
   'mail.refused': ['Пошта не приймає пароль — оновіть його в налаштуваннях', 'The mail does not take the password: update it in the settings', 'Почта не принимает пароль — обновите его в настройках'],

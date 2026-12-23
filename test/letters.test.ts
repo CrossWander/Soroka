@@ -37,11 +37,13 @@ test('one new letter: a short card once, with who, what and the first words; not
   comes({ id: 'A', at: START + 20_000, text: `${'слово '.repeat(40)}` });
   await wait(MIN);
   expect(h.toasts.length).toBe(1);
-  const { click, ...card } = h.toasts[0];
+  const { click, actions, ...card } = h.toasts[0];
   expect(card).toEqual({ title: '✉ Олена Приклад', message: `Договір на підпис\n${'слово '.repeat(16).trim()}…`, full: true, tone: 'accent' });
   expect(h.dings).toEqual([false]);
   click();
-  expect(h.opened).toEqual([`${SITE}?ItemID=A&exvsurl=1`]);
+  expect([actions.map((a: { label: string }) => a.label), h.opened]).toEqual([['mail.box'], [`${SITE}?ItemID=A&exvsurl=1`]]);
+  actions[0].run(); // the letter's own page has no way to the mailbox
+  expect(h.opened.at(-1)).toBe(SITE);
   await wait(5 * MIN);
   expect([h.toasts.length, h.asked.length]).toEqual([1, 7]);
   await start(); // started again: not told twice
@@ -121,6 +123,7 @@ test('the click: the letter on the mail\'s own address, whatever host the link n
   const links = ['https://srv01.inner.test/owa/?ItemID=X%2B1', '?ae=Item&a=Open&id=2', 'javascript:alert(1)', 'https://evil.test/login', '', 'foo:.evil.test/?id=1'];
   for (const [i, link] of links.entries()) { comes({ id: `K${i}`, at: START + 1_000 + i * MIN, link }); await wait(MIN); }
   h.toasts.forEach(o => o.click());
+  expect(h.toasts.map(o => !!o.actions)).toEqual([true, true, false, false, false, false]); // the click opens the mailbox itself: no button for it
   expect(h.opened).toEqual(['https://mail.example.test/owa/?ItemID=X%2B1', 'https://mail.example.test/owa/?ae=Item&a=Open&id=2',
     'https://mail.example.test/owa', 'https://mail.example.test/owa', 'https://mail.example.test/owa', 'https://mail.example.test/owa']);
 });

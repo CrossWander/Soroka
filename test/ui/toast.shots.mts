@@ -36,6 +36,8 @@ export default {
       actions: [T('act.send'), T('act.dontSend')], icon, life: 0, closeLabel: T('toast.close') }) },
     morning: { over: at({ title: T('toast.morning', { n: 3 }), message: ['Олена Приклад · 2 повідомл.', 'Команда продажу · 9 повідомл.', 'Іван Петренко · 1 повідомл.'].join('\n'),
       tone: 'accent', full: true, actions: [], icon, life: 0, closeLabel: T('toast.close') }) },
+    letter: { over: at({ title: '✉ Олена Приклад', message: 'Договір на підпис\nДоброго дня! Надсилаю договір, гляньте, будь ласка, до пʼятниці.', tone: 'accent', full: true,
+      actions: [T('mail.box')], icon, life: 0, closeLabel: T('toast.close') }) },
     one: { over: at(card([msg('Привіт! Глянеш задачу до обіду?')], { brief: true }, { hint: T('toast.replyReady') })) },
     run: { over: at(card(TWO, { brief: true, agent: true })) },
     // a message after an agent's question in its chat (watcher.ts announce, 2026-12-21): the hint says so

@@ -37,6 +37,7 @@ export interface Invoke {
   // the work mail's calendar (mail.ts): the login saved, whose and where (never the password); saved after the mail took it ('' removes)
   'mail:login': () => { url: string; user: string; host: string; bad: boolean } | null;
   'mail:loginSet': (value: { url: string; user: string; password: string } | '') => unknown;
+  'mail:open': () => unknown; // the whole mailbox, in the browser
   'style:learn': () => string;
   'ai:login': (id: string) => unknown;
   'ai:install': (id: string) => unknown;

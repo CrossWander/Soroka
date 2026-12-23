@@ -1,7 +1,7 @@
 // The work mail's calendar (on-premises Exchange, over EWS): the user's login kept encrypted, every request signed with it.
 // The server takes NTLM only (2026-12-23: 401 with Negotiate and NTLM, no Basic), and this Windows account is not in the
 // mail's domain: Chromium signs in with the login given on the request's 'login' event.
-import { net, powerMonitor, safeStorage, session } from 'electron';
+import { net, powerMonitor, safeStorage, session, shell } from 'electron';
 import fs from 'node:fs';
 import { file, log, handle, errorText, readJson, writeJson } from './base';
 import { t } from './i18n';
@@ -90,6 +90,8 @@ handle('mail:login', () => {
   if (!s) return null;
   try { return { url: s.url, user: s.user, host: new URL(s.url).hostname, bad }; } catch { return null; }
 });
+// The whole mailbox in the browser: a letter's own page there has no way to it (Exchange 2016, 2026-12-23)
+handle('mail:open', () => { const site = mailSite(); if (site) void shell.openExternal(site.url); });
 // Saves a login the mail takes ('' removes it): one read of today's meetings with it first. Only from the settings page.
 handle('mail:loginSet', async (e, value) => {
   if (e.sender !== settingsView?.webContents || settingsPage !== 'settings') return; // the guide shares the layer, not this
