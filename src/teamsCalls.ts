@@ -249,12 +249,12 @@ export function netLine(prev: NetSnap | undefined, cur: NetSnap, ms: number): st
   const video = rated.filter(s => s.kind === 'video' && s.kbps > 0).sort((a, b) => b.kbps - a.kbps).map(s => `${s.w}×${s.h}@${s.fps} ${s.kbps}`);
   return `in ${sum('video') + sum('audio')} kbit/s: video ${sum('video')}${video.length ? ` (${video.join(', ')})` : ''}, audio ${sum('audio')}; ${cur.pcs} connection${cur.pcs === 1 ? '' : 's'}`;
 }
-// A shared screen on Teams' stage hidden by a style, and back (calls.ts shareClick): whether that lowers what comes in is
+// A shared screen on Teams' stage hidden by a style, with Teams' zoom buttons for it, and back (calls.ts shareClick): whether that lowers what comes in is
 // for the log to tell (callIn). true: a shared screen is on the stage.
 export const hideShare = (page: WebContents, hide: boolean): Promise<boolean> => runOn(page, ([hide, stage]) => {
   const style = document.getElementById('tb-share-hide');
   if (!hide) style?.remove();
-  else if (!style) document.head.append(Object.assign(document.createElement('style'), { id: 'tb-share-hide', textContent: `${stage}{display:none!important}` }));
+  else if (!style) document.head.append(Object.assign(document.createElement('style'), { id: 'tb-share-hide', textContent: `${stage},[data-tid="screen-share-zoom-controls"]{display:none!important}` }));
   return !!document.querySelector(stage);
 }, [hide, SHARE_STAGE]);
 // Teams' banner «You're in the meeting on another device. Join on this one?» in the main window's Teams during a call in the

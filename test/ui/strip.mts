@@ -7,7 +7,15 @@ import { run, lit } from './lib.mts';
 // the built src/teams.ts and src/teamsUi.ts, as far as teamsBar drives them (dist has no types)
 type Teams = { attach(contents: { getURL(): string; executeJavaScript(code: string): Promise<unknown>; debugger: object }): void };
 type TeamsUi = { watchUi(icon: string, ...on: (() => void)[]): Promise<void>; showUi(ui: { chips: object; bar: object; post: { label: string; tip: string } | null }): Promise<void> };
+type Page = { isDestroyed(): boolean; executeJavaScript(code: string): Promise<unknown> };
+type TeamsCalls = { othersPlaque(page: Page, p: object | null): Promise<void>; hideShare(page: Page, hide: boolean): Promise<boolean>; callIn(page: Page): Promise<{ share: boolean }> };
 const require = createRequire(import.meta.url);
+// The stage of a call as Teams' code builds it (2026-12-23, its parts seen in a live call's log): a tile a stream, a shared
+// screen's marked ScreenSharing, a camera's Video, its data-tid the person's name; the zoom buttons come with a shared screen
+const tile = (type: string, kind: string) => `<div data-cid="calling-participant-stream" data-tid="Олена Приклад" data-stream-type="${type}">
+  <div data-tid="video-stream"><div data-tid="calling-stream" data-type="${kind}"><video id="${kind}" style="width: 200px; height: 100px"></video></div></div></div>`;
+const STAGE = (share: boolean) => `<div data-tid="stage-layout"><div data-tid="Stage-wrapper"><div data-tid="only-videos-wrapper"><div>${share ? tile('ScreenSharing', 'screen-sharing') : ''}${tile('Video', 'video')}</div></div>
+  ${share ? '<div data-tid="screen-share-zoom-controls">+ −</div>' : ''}</div></div><button id="hangup-button">Вийти</button>`;
 // Teams' header as far as Soroka's buttons go (src/teamsUi.ts watchUi): its start slot, Teams' «···» in a box of its own
 const HEADER = `<div data-tid="title-bar" style="display: flex; align-items: center; height: 48px; background: #0a0a0a; color: #fff">
   <div data-tid="titlebar-start-slot"></div><span style="flex: 1"></span><div><button id="more-options-header">···</button></div></div>`;
@@ -90,6 +98,23 @@ return {
       !!first && first[0] === `${T('call.pill')} · 2:05` && later?.[0] === `${T('call.pill')} · 2:06` && first[1] === T('call.pillTip')
       && first[2] === 'data-tb-call data-tb-group' && order === 'data-tb-call data-tb-net data-tb-group' && JSON.stringify(acts) === '["call"]' && gone,
       JSON.stringify({ first, later, acts, order, gone }));
+  },
+  async share() { // others' shared screen hidden from the call window and back (src/teamsCalls.ts), the cameras left as they are;
+    // the button only while one is on the stage. 2026-12-22, «нет кнопки остановить шаринг»: it looked for a wrapper Teams
+    // draws only around a share moved off the stage
+    const calls = require(path.join(import.meta.dirname, '..', '..', 'dist', 'teamsCalls.js')) as TeamsCalls;
+    const page: Page = { isDestroyed: () => false, executeJavaScript: code => js(code) };
+    const look = { label: T('stage.hide'), tip: T('stage.hide'), off: false }, plaque = { ...look, left: 0, top: 0, share: look };
+    const stage = async (share: boolean) => { await load(); await js(`document.open(); document.write(${lit(STAGE(share))}); document.close(); 0`); await calls.othersPlaque(page, plaque); };
+    const seen = () => js(`['#screen-sharing', '#video', '[data-tid="screen-share-zoom-controls"]', '#tb-others', '#tb-share'].map(s => !!document.querySelector(s)?.checkVisibility())`);
+    await stage(true);
+    const got = [await seen(), (await calls.callIn(page)).share, await calls.hideShare(page, true), await seen(), (await calls.callIn(page)).share, await calls.hideShare(page, false), await seen()];
+    await stage(false);
+    got.push(await seen(), await calls.hideShare(page, true), await seen());
+    await calls.othersPlaque(page, null);
+    check('share: a shared screen hidden with its zoom buttons and back, the camera stays; no share, no button',
+      JSON.stringify(got) === JSON.stringify([[true, true, true, true, true], true, true, [false, true, false, true, true], true, true, [true, true, true, true, true],
+        [false, true, false, true, false], false, [false, true, false, true, false]]), JSON.stringify(got));
   },
   async posts() { // «↗ Агент» under a channel's post, and in its thread view (its "open the replies", or the post opened from
     // Activity; 2026-12-21, «открыл пост из действий и пусто»): only on the post, not its replies; a click hands its channel, id

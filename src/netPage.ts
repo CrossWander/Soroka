@@ -89,9 +89,10 @@ export const peerWatch = (): void => {
   }
 };
 // The inbound streams of the known connections, by SSRC: bytes so far, the frame's size and rate (a shared screen is big and
-// slow, a camera smaller and quicker); share: a shared screen on Teams' stage (hidden or not). Teams' code 2026-12-18: a
-// shared screen on the stage is wrapped in SHARE_STAGE.
-export const SHARE_STAGE = '[data-tid="stream-item-screen-share-bounds"]';
+// slow, a camera smaller and quicker); share: a shared screen on Teams' stage (hidden or not). Teams' code 2026-12-23: each
+// stream's tile is marked ScreenSharing or Video. The wrapper looked for before, stream-item-screen-share-bounds, is drawn
+// only around a share moved off the stage: 14 minutes of one in a daily were never seen (2026-12-22).
+export const SHARE_STAGE = '[data-cid="calling-participant-stream"][data-stream-type="ScreenSharing"]';
 export const videoIn = async (stage: string) => {
   const w = window as any, pcs: Set<RTCPeerConnection> = w.__tbPcs ?? new Set(), streams: { id: string; kind: string; bytes: number; w: number; h: number; fps: number }[] = [];
   for (const pc of [...pcs]) {
