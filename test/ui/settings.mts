@@ -207,6 +207,7 @@ return {
     await js(`(p => { p.value = 'x'; p.dispatchEvent(new Event('input')); document.getElementById('mailSave').click(); })(document.getElementById('mailPassword'))`);
     await sleep(700);
     const failed = [JSON.stringify(await js(typed)) === JSON.stringify([login.url, login.user, 'x'])];
+    check('mail: the letters\' switch, on', await js(`document.querySelector('section[data-sec="mail"] [name="mailLetters"]')?.checked === true`));
     check('mail: connected / to be changed / none / refused since / a save that failed', [...ok, ...edit, ...none, ...bad, ...failed].every(Boolean), JSON.stringify({ ok, edit, none, bad, failed }));
   },
   async note() {

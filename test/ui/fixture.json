@@ -42,6 +42,7 @@
     "poorNetVideo": true,
     "callMotion": "main",
     "meetingCard": true,
+    "mailLetters": true,
     "cardSound": "important",
     "micKey": "Ctrl+Alt+M",
     "cameraKey": "Ctrl+Alt+O"

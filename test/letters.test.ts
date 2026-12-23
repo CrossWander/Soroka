@@ -1,0 +1,136 @@
+// New letters of the work mail (src/letters.ts): asked for once a minute, one short card for what is new, held while nobody
+// would see it. The mail's answers are made up here as src/ews.ts reads them; the requests themselves: test/ews.test.ts.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+type L = { id: string; from?: string; subject?: string; text?: string; at: number; link?: string; toMe?: boolean };
+const h = vi.hoisted(() => ({ box: [] as any[], asked: [] as number[], away: false, site: null as { url: string; savedAt: number } | null, kept: null as any, logs: [] as string[], toasts: [] as any[],
+  dings: [] as boolean[], opened: [] as string[], quiet: false, busy: false, idle: 'active', settings: { mailLetters: true } }));
+vi.mock('electron', () => ({ powerMonitor: { getSystemIdleState: (s: number) => (s === 300 ? h.idle : 'active') }, shell: { openExternal: async (u: string) => { h.opened.push(u); } } }));
+vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, settings: h.settings,
+  readJson: (_n: string, d: object) => ({ ...d, ...h.kept }), writeJson: (_n: string, v: object) => { h.kept = JSON.parse(JSON.stringify(v)); } }));
+vi.mock('../src/i18n', () => ({ t: (k: string, p?: { n: number }) => (p ? `${k} ${p.n}` : k) }));
+vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding: (important: boolean) => { h.dings.push(important); } }));
+vi.mock('../src/filters', () => ({ quiet: () => h.quiet, screenBusy: () => h.busy }));
+// the server's side of the request: unread, received after that time, the newest first
+vi.mock('../src/ews', () => ({ lettersRequest: (after: Date) => String(after.getTime()), parseLetters: (x: string) => JSON.parse(x) }));
+vi.mock('../src/mail', () => ({ mailSite: () => h.site, ask: async (body: string) => {
+  h.asked.push(Number(body));
+  return h.away ? null : { status: 200, text: JSON.stringify(h.box.filter(l => l.at > Number(body)).sort((a, b) => b.at - a.at)) };
+} }));
+
+const MIN = 60_000, START = new Date(2026, 11, 23, 10, 0).getTime(), SITE = 'https://mail.example.test/owa/';
+const comes = (l: L) => h.box.push({ from: 'Олена Приклад', subject: 'Договір на підпис', text: 'Доброго дня!', link: `${SITE}?ItemID=${l.id}&exvsurl=1`, toMe: true, ...l });
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+async function start() { vi.clearAllTimers(); vi.resetModules(); (await import('../src/letters')).startLetters(); await wait(0); }
+beforeEach(() => {
+  vi.useFakeTimers({ now: START });
+  Object.assign(h, { box: [], asked: [], away: false, site: { url: SITE, savedAt: START - 86_400_000 }, kept: null, logs: [], toasts: [], dings: [], opened: [], quiet: false, busy: false, idle: 'active' });
+  h.settings.mailLetters = true;
+});
+afterEach(() => { vi.useRealTimers(); });
+
+test('one new letter: a short card once, with who, what and the first words; nothing older than the first start', async () => {
+  comes({ id: 'old', at: START - 1_000 });
+  await start();
+  expect([h.toasts, h.asked]).toEqual([[], [START]]);
+  comes({ id: 'A', at: START + 20_000, text: `${'слово '.repeat(40)}` });
+  await wait(MIN);
+  expect(h.toasts.length).toBe(1);
+  const { click, ...card } = h.toasts[0];
+  expect(card).toEqual({ title: '✉ Олена Приклад', message: `Договір на підпис\n${'слово '.repeat(16).trim()}…`, full: true, tone: 'accent' });
+  expect(h.dings).toEqual([false]);
+  click();
+  expect(h.opened).toEqual([`${SITE}?ItemID=A&exvsurl=1`]);
+  await wait(5 * MIN);
+  expect([h.toasts.length, h.asked.length]).toEqual([1, 7]);
+  await start(); // started again: not told twice
+  expect(h.toasts.length).toBe(1);
+});
+test('no sender, no subject, no text: never a blank card', async () => {
+  await start();
+  comes({ id: 'A', at: START + 1_000, from: '', subject: '', text: 'Без теми' });
+  await wait(MIN);
+  comes({ id: 'B', at: START + 61_000, text: '' });
+  await wait(MIN);
+  comes({ id: 'C', at: START + 121_000, from: '', subject: '', text: '' });
+  comes({ id: 'D', at: START + 122_000 });
+  await wait(MIN);
+  expect(h.toasts.map(o => [o.title, o.message])).toEqual([['✉ mail.letter', 'Без теми'], ['✉ Олена Приклад', 'Договір на підпис'],
+    ['✉ mail.letters 2', 'Олена Приклад · Договір на підпис\nmail.letter']]);
+});
+test('several at once: one card, three of them named, the mail itself behind it; 60 after a weekend the same, once', async () => {
+  await start();
+  for (let i = 1; i <= 5; i++) comes({ id: `L${i}`, at: START + i * 1_000, from: `Автор ${i}`, subject: `Тема ${i}` });
+  await wait(MIN);
+  expect(h.toasts.map(({ click: _, ...o }) => o)).toEqual([{ title: '✉ mail.letters 5', message: 'Автор 5 · Тема 5\nАвтор 4 · Тема 4\nАвтор 3 · Тема 3\nmail.lettersMore 2', full: true, tone: 'accent' }]);
+  h.toasts[0].click();
+  expect(h.opened).toEqual([SITE]);
+  h.away = true; // no VPN
+  for (let i = 1; i <= 60; i++) comes({ id: `W${i}`, at: START + 70_000 + i * 1_000 });
+  await wait(10 * MIN);
+  expect(h.toasts.length).toBe(1);
+  h.away = false;
+  await wait(3 * MIN);
+  expect(h.toasts.slice(1).map(o => o.title)).toEqual(['✉ mail.letters 60']);
+});
+test('a letter not to the user themselves: no card, and looked at once', async () => {
+  await start();
+  comes({ id: 'cc', at: START + 5_000, toMe: false });
+  await wait(2 * MIN);
+  expect([h.toasts, h.asked]).toEqual([[], [START, START, START + 6_000]]);
+  expect(h.logs).toEqual(['mail: 1 new letters, 0 to the user, 1 with a link']);
+});
+test('quiet hours, a full screen, the user away: nothing asked; then all still unread in one card', async () => {
+  await start();
+  const n = h.asked.length;
+  for (const [i, how] of [{ quiet: true }, { quiet: false, busy: true }, { busy: false, idle: 'locked' }].entries()) {
+    Object.assign(h, how);
+    comes({ id: `Q${i}`, at: START + 10_000 + i });
+    await wait(2 * MIN);
+  }
+  expect([h.toasts, h.asked.length]).toEqual([[], n]);
+  h.idle = 'active';
+  h.box.shift(); // read on the phone meanwhile
+  await wait(MIN);
+  expect(h.toasts.map(o => o.title)).toEqual(['✉ mail.letters 2']);
+});
+// The letter's page is taken from the link, the host always from the settings: a server may name itself by its inner name
+test('the click: the letter on the mail\'s own address, whatever host the link names; no link: the mail', async () => {
+  h.site!.url = 'https://mail.example.test/owa'; // as typed, without the last slash
+  await start();
+  const links = ['https://srv01.inner.test/owa/?ItemID=X%2B1', '?ae=Item&a=Open&id=2', 'javascript:alert(1)', 'https://evil.test/login', ''];
+  for (const [i, link] of links.entries()) { comes({ id: `K${i}`, at: START + 1_000 + i * MIN, link }); await wait(MIN); }
+  h.toasts.forEach(o => o.click());
+  expect(h.opened).toEqual(['https://mail.example.test/owa/?ItemID=X%2B1', 'https://mail.example.test/owa/?ae=Item&a=Open&id=2',
+    'https://mail.example.test/owa', 'https://mail.example.test/owa', 'https://mail.example.test/owa']);
+});
+test('another login saved: nothing older than that; no login: nothing asked', async () => {
+  await start();
+  comes({ id: 'theirs', at: START + 90_000 });
+  h.site = null;
+  await wait(2 * MIN);
+  const n = h.asked.length;
+  h.site = { url: SITE, savedAt: START + 100_000 };
+  await wait(MIN);
+  expect([n, h.asked.at(-1), h.toasts]).toEqual([1, START + 100_000, []]);
+});
+test('switched off: nothing asked; on again: only what comes from then on', async () => {
+  await start();
+  h.settings.mailLetters = false;
+  await wait(MIN);
+  comes({ id: 'A', at: START + 70_000 });
+  await wait(3 * MIN);
+  expect(h.asked.length).toBe(1);
+  h.settings.mailLetters = true;
+  await wait(MIN);
+  comes({ id: 'B', at: Date.now() + 1_000, subject: 'Нове' });
+  await wait(MIN);
+  expect(h.toasts.map(o => o.message)).toEqual(['Нове\nДоброго дня!']);
+});
+test('kept on disk: the time alone; in the log: counts', async () => {
+  await start();
+  comes({ id: 'A', at: START + 1_000 }); comes({ id: 'B', at: START + 2_000, toMe: false, link: '' });
+  await wait(MIN);
+  expect(h.kept).toEqual({ after: START + 3_000 });
+  expect(h.logs).toEqual(['mail: 2 new letters, 1 to the user, 1 with a link']);
+});

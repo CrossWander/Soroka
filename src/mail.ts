@@ -54,7 +54,29 @@ async function post(login: Login, body: string): Promise<{ status: number; text:
     req.end();
   });
 }
-export const ews = (body: string) => { const login = saved(); return login ? post(login, body) : Promise.resolve(null); };
+// A request with the saved login, for the calendar and the letters (letters.ts): one at a time, so a refused password goes
+// once. null: no login, no answer, refused (said here), or the login changed meanwhile.
+let turn: Promise<unknown> = Promise.resolve();
+export function ask(body: string) {
+  const r = turn.then(async () => {
+    const login = saved(), at = logins;
+    if (!login || bad) return null;
+    const r = await post(login, body);
+    if (at !== logins) return null;
+    if (r?.status !== 401) return r;
+    bad = true;
+    say('mail: sign-in refused');
+    tellBad();
+    return null;
+  });
+  turn = r.catch(() => {});
+  return r;
+}
+// The mail's address as saved, and when: letters older than that are another login's
+export function mailSite() {
+  const s = saved();
+  try { return s ? { url: s.url, savedAt: Math.ceil(fs.statSync(LOGIN).mtimeMs) } : null; } catch { return null; }
+}
 
 handle('mail:login', () => {
   const s = saved();
@@ -107,9 +129,8 @@ async function read() {
     say('mail: login not readable');
     return tellBad();
   }
-  const r = await ews(calendarRequest(from, to));
-  if (at !== logins) return;
-  if (r?.status === 401) { bad = true; say('mail: sign-in refused'); return tellBad(); }
+  const r = await ask(calendarRequest(from, to));
+  if (at !== logins || bad) return;
   const list = r?.status === 200 ? parseMeetings(r.text) : null;
   if (!list) {
     awayAt ||= Date.now();
@@ -121,7 +142,7 @@ async function read() {
   const known = new Map(meetings.map(m => [`${m.id}|${m.changeKey}`, m.link]));
   for (const m of list) { const link = known.get(`${m.id}|${m.changeKey}`); if (link !== undefined) m.link = link; }
   const unread = list.filter(m => m.link === undefined);
-  const b = unread.length ? await ews(bodiesRequest(unread)) : null;
+  const b = unread.length ? await ask(bodiesRequest(unread)) : null;
   if (at !== logins) return;
   const links = b?.status === 200 ? parseBodies(b.text) : new Map<string, string>(); // not read: asked again next time
   for (const m of unread) { const link = links.get(m.id); if (link !== undefined) m.link = link || linkIn(m.place); }

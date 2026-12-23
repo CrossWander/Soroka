@@ -59,7 +59,7 @@ test('saved only once the mail took it: encrypted, the request to EWS on the mai
   expect(saved()).toEqual(LOGIN);
   expect(await h.handlers['mail:login']()).toEqual({ url: LOGIN.url, user: 'EXAMPLE\\user', host: 'mail.example.test', bad: false });
   h.answer = async r => { await r.login(HOST); r.respond(200, 'answer'); };
-  expect(await mail.ews('<x/>')).toEqual({ status: 200, text: 'answer' }); // later requests signed with the saved login
+  expect(await mail.ask('<x/>')).toEqual({ status: 200, text: 'answer' }); // later requests signed with the saved login
   expect(h.reqs.at(-1).body).toBe('<x/>');
 });
 
@@ -69,7 +69,7 @@ test('one answer to the login per request; none to a proxy or another host: a re
   expect(h.reqs.at(-1).logins).toEqual([['EXAMPLE\\user', 'wrong'], []]);
   expect(saved()).toEqual(LOGIN); // the one saved before stays
   h.answer = async r => { await r.login({ isProxy: true, host: 'mail.example.test' }); await r.login({ isProxy: false, host: 'other.example.test' }); r.respond(401, ''); };
-  await mail.ews('<x/>');
+  await mail.ask('<x/>');
   expect(h.reqs.at(-1).logins).toEqual([[], []]);
 });
 
@@ -89,7 +89,7 @@ test('not saved: no answer in 15 s (no VPN), no encryption, another page', async
   h.crypt = true;
   await save(LOGIN, { other: true });
   expect([h.reqs.length, saved()]).toEqual([n, null]);
-  expect(await mail.ews('<x/>')).toBeNull(); // nothing saved: nothing sent
+  expect(await mail.ask('<x/>')).toBeNull(); // nothing saved: nothing sent
   expect(h.reqs.length).toBe(n);
 });
 
@@ -413,7 +413,7 @@ test('the connection lost in the middle of an answer: no answer, not an error of
     hs.data(Buffer.from('<s:Env'));
     hs.error(new Error('net::ERR_CONNECTION_RESET'));
   };
-  expect(await mail.ews('<x/>')).toBeNull();
+  expect(await mail.ask('<x/>')).toBeNull();
 });
 // Chromium sends a login it knows by itself (tried 2026-12-23 on a made-up server): a new wrong password was taken as right
 // by the old one's word, and after a password change the old one was refused twice
@@ -421,7 +421,36 @@ test('each request forgets the login Chromium kept; a login being saved closes t
   h.answer = async r => { await r.login(HOST); r.respond(200, OK); };
   h.session.length = 0;
   await save(LOGIN);
-  await mail.ews('<x/>');
+  await mail.ask('<x/>');
   expect(h.session).toEqual(['connections closed', 'login forgotten', 'request', 'login forgotten', 'request']);
   expect(await h.handlers['mail:login']()).toMatchObject({ url: 'https://mail.example.test/owa/' }); // the settings fill it in for a change
+});
+
+// The calendar and the letters ask in the same minute: a refused password goes once for both (repeats could lock the account)
+test('one request at a time: the password refused to one is not sent by the next', async () => {
+  await signedIn();
+  vi.resetModules();
+  const m = await import('../src/mail');
+  Object.assign(h, { toasts: [], idle: 'active' });
+  h.answer = async r => { await r.login(HOST); r.respond(401, ''); };
+  const n = h.reqs.length;
+  const [, letters] = await Promise.all([m.readMail(), m.ask('<letters/>')]);
+  expect([letters, h.reqs.length - n, m.mailBad(), h.toasts.map(o => o.title)]).toEqual([null, 1, true, ['mail.refused']]);
+  expect(await m.ask('<letters/>')).toBeNull();
+  expect(h.reqs.length - n).toBe(1);
+});
+test('an answer to a login changed meanwhile is none; the site as saved, and when', async () => {
+  await signedIn();
+  vi.resetModules();
+  const m = await import('../src/mail'); // the one the settings' save goes to
+  let go = () => {};
+  const held = new Promise<void>(r => { go = r; });
+  h.answer = async r => { await r.login(HOST); if (r.body === '<letters/>') await held; r.respond(200, OK); };
+  const slow = m.ask('<letters/>');
+  await save(LOGIN);
+  go();
+  expect(await slow).toBeNull();
+  expect(m.mailSite()).toEqual({ url: LOGIN.url, savedAt: Math.ceil(fs.statSync(path.join(h.dir, 'mail-login.bin')).mtimeMs) });
+  await save('');
+  expect(m.mailSite()).toBeNull();
 });

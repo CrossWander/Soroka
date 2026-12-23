@@ -107,6 +107,8 @@ export const SCHEMA = {
   callMotion: choice(keys('set.callMotion.', ['main', 'button', 'tray', 'off'] as const), 'main', { name: 'set.callMotion', note: 'set.callMotionNote' }),
   // a card a minute before a recurring meeting the user joined in 4 weeks (calls.ts meetingLook)
   meetingCard: on(true, { name: 'set.meetingCard', note: 'set.meetingCardNote' }),
+  // a short card for a new letter of the work mail with the user in «To» (letters.ts)
+  mailLetters: on(true, { name: 'set.mailLetters', note: 'set.mailLettersNote' }),
   // the microphone and the camera of a call from any program (calls.ts callKeys; set in Keys.vue, CallKey.vue)
   micKey: callKey('Ctrl+Alt+M', 'set.keyMic'),
   cameraKey: callKey('', 'set.keyCamera'),
