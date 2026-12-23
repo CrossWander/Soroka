@@ -51,9 +51,14 @@ function letterUrl(link: string, site: string) {
 }
 
 export function exchange(login: Login): Mailbox {
+  // An answer the parser throws at (a character code that is none) is one without a value: the login was taken all the same
   async function answer<T>(body: string, parse: (xml: string) => T | null): Promise<Answer<T>> {
     const r = await post(login, body), why = String(r?.status);
-    if (r?.status === 200) return { value: parse(r.text), why, signIn: 'taken' };
+    if (r?.status === 200) {
+      let value: T | null = null;
+      try { value = parse(r.text); } catch { /* none */ }
+      return { value, why, signIn: 'taken' };
+    }
     return r && { value: null, why, ...(r.status === 401 ? { signIn: 'refused' } : {}) };
   }
   const box: Mailbox = {

@@ -94,6 +94,17 @@ test('not saved: no answer in 15 s (no VPN), no encryption, another page', async
   expect(h.reqs.length).toBe(n);
 });
 
+test('not saved: the server answers, but gives no calendar; the login before stays', async () => {
+  h.answer = async r => { await r.login(HOST); r.respond(200, OK); };
+  await save(LOGIN);
+  h.logs.length = 0;
+  for (const [status, text] of [[200, '<html>sign in</html>'], [503, OK]] as const) {
+    h.answer = async r => { await r.login(HOST); r.respond(status, text); };
+    await expect(save({ ...LOGIN, user: 'EXAMPLE\\other' })).rejects.toThrow('set.mailAway');
+  }
+  expect([saved().user, h.logs]).toEqual([LOGIN.user, ['mail: not reachable (200)', 'mail: not reachable (503)']]);
+});
+
 test('removed: no login; the log never names the login, the password or the address', async () => {
   h.answer = async r => { await r.login(HOST); r.respond(200, OK); };
   await save(LOGIN);
@@ -124,6 +135,7 @@ function mailHas(list: M[], links: Record<string, string>) {
 const asked = (from: number) => h.reqs.slice(from).map(r => (r.body.includes('<m:FindItem') ? 'calendar'
   : `bodies ${[...r.body.matchAll(/ItemId Id="(\w+)"/g)].map((m: string[]) => m[1]).join(' ')}`));
 const what = (r: { body: string }) => (r.body.includes('<m:GetFolder>') ? 'counts' : r.body.includes('Id="inbox"') ? 'letters' : 'meetings');
+const BROKEN = '&#x110000;'; // no such character: the parser throws
 const kept = () => { try { return JSON.parse(fs.readFileSync(path.join(h.dir, 'mail-meetings.json'), 'utf8')); } catch { return null; } };
 async function signedIn() { h.answer = async r => { await r.login(HOST); r.respond(200, OK); }; await save(LOGIN); }
 
@@ -288,15 +300,27 @@ test('an error of the server\'s own in a 200: the login was taken, the refusal b
   vi.useRealTimers();
 });
 
-test('an answer that cannot be read: that question fails, the next one goes', async () => {
+test('an answer that cannot be read: no value, though the login was taken; the next question goes', async () => {
   await signedIn();
   vi.resetModules();
   const m = await import('../src/mail');
-  const counts = (unread: string) => { h.answer = async (r: any) => { await r.login(HOST); r.respond(200, success(`<t:UnreadCount>${unread}</t:UnreadCount><t:TotalCount>1204</t:TotalCount>`)); }; };
-  counts('&#x110000;'); // no such character
-  await expect(m.ask(b => b.counts())).rejects.toThrow();
-  counts('3');
-  expect((await m.ask(b => b.counts()))?.value).toBe('3/1204');
+  vi.useFakeTimers({ now: at(8, 0) });
+  h.logs.length = 0;
+  const refuses = () => { h.answer = async (r: any) => { await r.login(HOST); r.respond(401, ''); }; };
+  refuses();
+  await m.ask(b => b.counts());
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  mailHas([{ id: 'A', subject: BROKEN }], {});
+  await m.readMail();
+  refuses();
+  await m.ask(b => b.counts());
+  expect([m.mailBad(), m.mailRefused()]).toEqual([false, true]); // a first refusal again
+  expect(h.logs).toContain('mail: calendar not read (200)');
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  mailHas([{ id: 'A' }], {});
+  await m.readMail();
+  expect(m.mailMeetings().map(x => x.id)).toEqual(['A']);
+  vi.useRealTimers();
 });
 
 test('for the calendar: the kept week with its days and when it was read, over a restart too', async () => {
@@ -413,7 +437,7 @@ test('the meeting the user is in already: neither card, nor after they leave it 
   vi.useRealTimers();
 });
 // The calendar is read every 10 minutes: one cancelled between two reads must not remind (the user's «главное», 2026-12-23)
-test('cancelled since the last read: read again before a card, no card; with no VPN the kept ones still remind', async () => {
+test('cancelled since the last read: read again before a card, no card; with no VPN, or an answer that cannot be read, the kept ones still remind', async () => {
   const m = await startedAt(at(9, 40));
   const A = { id: 'A', subject: 'Звіт', start: at(10, 0).toISOString(), end: at(10, 30).toISOString() };
   mailHas([A], {});
@@ -431,14 +455,17 @@ test('cancelled since the last read: read again before a card, no card; with no 
   (await import('../src/mail')).startMail();
   await vi.advanceTimersByTimeAsync(5 * 60_000);
   expect([h.toasts, h.started]).toEqual([[], []]);
-  vi.clearAllTimers();
-  h.answer = () => {}; // no VPN: no answer at all
-  fs.writeFileSync(path.join(h.dir, 'mail-meetings.json'), JSON.stringify({ meetings: [{ ...m.mailMeetings()[0], cancelled: false }] }));
-  vi.setSystemTime(at(9, 58));
-  vi.resetModules();
-  (await import('../src/mail')).startMail();
-  await vi.advanceTimersByTimeAsync(5 * 60_000);
-  expect([h.toasts.length, h.started.length]).toEqual([1, 1]);
+  for (const mail of [() => { h.answer = () => {}; }, () => mailHas([{ ...A, subject: BROKEN }], {})]) { // no VPN: no answer at all; one that cannot be read
+    vi.clearAllTimers();
+    Object.assign(h, { started: [], toasts: [] });
+    mail();
+    fs.writeFileSync(path.join(h.dir, 'mail-meetings.json'), JSON.stringify({ meetings: [{ ...m.mailMeetings()[0], cancelled: false }] }));
+    vi.setSystemTime(at(9, 58));
+    vi.resetModules();
+    (await import('../src/mail')).startMail();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect([h.toasts.length, h.started.length]).toEqual([1, 1]);
+  }
   vi.useRealTimers();
 });
 

@@ -45,6 +45,9 @@ test('each question: the value, the server\'s state for the log, whether the log
   expect(await all()).toEqual([null, null, null, null]);
   gives(200, '<html>sign in</html>');
   expect((await all()).slice(0, 3)).toEqual(Array(3).fill({ value: null, why: '200', signIn: 'taken' }));
+  const no = '&#x110000;'; // no such character: the parser throws
+  gives(200, meeting(`<t:Subject>${no}</t:Subject><t:Body>${no}</t:Body>`) + `<t:Message><t:ItemId Id="A" ChangeKey="K"/><t:Subject>${no}</t:Subject></t:Message><t:UnreadCount>${no}</t:UnreadCount>`);
+  expect(await all()).toEqual(Array(4).fill({ value: null, why: '200', signIn: 'taken' }));
 });
 
 // The page is taken from the link, the host always from the settings: a server may name itself by its inner name

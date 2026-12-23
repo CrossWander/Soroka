@@ -1,8 +1,8 @@
 // What Soroka asks of the user's mail, whatever kind it is: the letters, the calendar and the reminders know a mailbox by these
 // questions alone (through mail.ts ask). A kind of mail is a file that answers them: exchange.ts. Apart from Electron.
 
-// A meeting as read: start, end epoch ms; response: EWS' MyResponseType (Accept, Decline, Organizer…); link: the join link
-// in its body, undefined till the body is read, '' when it has none
+// A meeting as read: start, end epoch ms; response: EWS' MyResponseType (Accept, Decline, Organizer…); link: the join link, ''
+// when it has none, undefined while not known: `links` is asked for it then (Exchange has it in the meeting's body alone)
 export type MailMeeting = { id: string; changeKey: string; subject: string; start: number; end: number; place: string; cancelled: boolean;
   response: string; allDay: boolean; link?: string };
 // toMe: the user is named in «To» themselves — not in «Cc», nor by a group's address; link: the letter's own page, '' when it has none
@@ -17,7 +17,7 @@ export type Mailbox = {
   counts(): Promise<Answer<string>>; // differs once the Inbox changed: '3/1204'
   letters(after: Date): Promise<Answer<Letter[]>>; // the newest first
   meetings(from: Date, to: Date): Promise<Answer<MailMeeting[]>>; // repeating ones as each of their times
-  links(of: MailMeeting[]): Promise<Answer<Map<string, string>>>; // the join links of those that came without one, by id; '' none
+  links(of: MailMeeting[]): Promise<Answer<Map<string, string>>>; // the join links not known yet, by the meeting's id; '' none
   check(): Promise<Answer<unknown>>; // a login about to be saved: does the mail take it
 };
 

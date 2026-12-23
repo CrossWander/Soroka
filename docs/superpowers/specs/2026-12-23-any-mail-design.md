@@ -100,6 +100,15 @@ for the real ones.
 
 Each is a commit or a few of its own, and after each the app is whole.
 
+## For the next steps, from the review of the first (2026-12-23)
+
+- A mailbox must be able to say «no letters» or «no calendar» (one part without the other): no answer is said as «not reachable» now.
+- The check on saving gives one answer; the settings have to say which part failed.
+- The rule for a refused password covers the whole login. A calendar's link must leave `signIn` out, or its 200 would clear the IMAP
+  refusal each time and the second one would never count; and a refused password must not stop the link.
+- `exchange(login)` is made anew for each question: what is worked out of a calendar's file has to outlive one question.
+- `mail.ts` puts the link it kept over the one just read when the id and the change key match: for a link calendar only where none came.
+
 ## My calls
 
 - One choice of kind in the settings instead of guessing it by the address: a company's domain says nothing of its server.
