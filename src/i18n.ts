@@ -562,6 +562,8 @@ const S: Record<string, [string, string, string]> = {
   'set.mailNoCrypt': ['Windows не може зашифрувати пароль — не збережено', 'Windows cannot encrypt the password, so it was not saved', 'Windows не может зашифровать пароль — не сохранён'],
   'set.mailUrlBad': ['Адреса пошти має починатися з https://', 'The mail\'s address must start with https://', 'Адрес почты должен начинаться с https://'],
   'set.mailRejected': ['Пошта не приймає пароль — збережіть новий', 'The mail no longer takes the password: save a new one', 'Почта не принимает пароль — сохраните новый'],
+  'mail.refused': ['Пошта не приймає пароль — оновіть його в налаштуваннях', 'The mail does not take the password: update it in the settings', 'Почта не принимает пароль — обновите его в настройках'],
+  'mail.toSettings': ['Налаштування', 'Settings', 'Настройки'],
   'share.title': ['Що показати у дзвінку', 'What to share in the call', 'Что показать в звонке'],
   'share.screens': ['Екрани', 'Screens', 'Экраны'],
   'share.windows': ['Вікна', 'Windows', 'Окна'],

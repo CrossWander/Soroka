@@ -1,12 +1,14 @@
 // The work mail's calendar (on-premises Exchange, over EWS): the user's login kept encrypted, every request signed with it.
 // The server takes NTLM only (2026-12-23: 401 with Negotiate and NTLM, no Basic), and this Windows account is not in the
 // mail's domain: Chromium signs in with the login given on the request's 'login' event.
-import { net, safeStorage } from 'electron';
+import { net, powerMonitor, safeStorage } from 'electron';
 import fs from 'node:fs';
-import { file, log, handle } from './base';
+import { file, log, handle, errorText, readJson, writeJson } from './base';
 import { t } from './i18n';
-import { settingsView, settingsPage } from './panel';
-import { ewsUrl, calendarRequest, parseMeetings } from './ews';
+import { settingsView, settingsPage, showSettings } from './panel';
+import { toast } from './toast';
+import { quiet, screenBusy } from './filters';
+import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, type MailMeeting } from './ews';
 
 // The login: encrypted by Windows for the user's account on this computer (safeStorage: DPAPI), in a file of its own; never
 // in the settings, never in plain text, never in the log, never shown back. Sent only to the mail's own host.
@@ -15,10 +17,10 @@ const LOGIN = file('mail-login.bin');
 function saved(): Login | undefined {
   try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(LOGIN))); } catch { return undefined; }
 }
-// the saved password refused (mail.ts' reads stop till it is saved again: repeated refusals could lock the account)
+// the saved password refused: no request till a login is saved again (repeated refusals could lock the account).
+// ponytail: in memory, so a restart sends it once more
 let bad = false;
 export const mailBad = () => bad;
-export const setMailBad = (on: boolean) => { bad = on; };
 
 // A SOAP request to EWS with this login: the answer, or null with none in 15 s (no VPN) or a failed request. The login is
 // given once per request (a second ask means it was refused: never sent again), only to the mail's host, never a proxy;
@@ -68,6 +70,64 @@ handle('mail:loginSet', async (e, value) => {
     if (!r || r.status !== 200 || !parseMeetings(r.text)) { log(`mail: not reachable${r ? ` (${r.status})` : ''}`); throw new Error(t('set.mailAway')); }
     fs.writeFileSync(LOGIN, safeStorage.encryptString(JSON.stringify(login)), { mode: 0o600 });
   }
-  bad = false;
+  if (value === '') { meetings = []; fs.rmSync(file(KEPT), { force: true }); } // no login: nothing to remind of
+  bad = false; told = ''; readAt = 0; logins++; // the next tick reads with it
   log(value === '' ? 'mail: login removed' : 'mail: login saved');
 });
+
+// ---------- the calendar: today's and tomorrow's meetings ----------
+// Read every 10 minutes and kept in a file: they remind with the VPN off too. A read that failed changes nothing and is
+// tried again in a minute: nothing tells that the VPN came up.
+const KEPT = 'mail-meetings.json';
+let meetings = readJson(KEPT, { meetings: [] as MailMeeting[] }).meetings;
+let readAt = 0, reading = false, said = ''; // the last read that worked; one at a time; its line in the log, said when it changes
+let logins = 0; // counts the logins saved and removed: an answer to the one before is dropped
+export const mailMeetings = () => meetings;
+const say = (line: string) => { if (line !== said) log(said = line); };
+
+export async function readMail() {
+  if (reading || bad) return;
+  reading = true;
+  try { await read(); } finally { reading = false; }
+}
+async function read() {
+  const at = logins, from = new Date(), to = new Date();
+  from.setHours(0, 0, 0, 0);
+  to.setHours(48, 0, 0, 0); // the end of tomorrow, by the clock
+  if (!saved()) return;
+  const r = await ews(calendarRequest(from, to));
+  if (at !== logins) return;
+  if (r?.status === 401) { bad = true; say('mail: sign-in refused'); return tellBad(); }
+  const list = r?.status === 200 ? parseMeetings(r.text) : null;
+  if (!list) return say(r ? `mail: calendar not read (${r.status})` : 'mail: not reachable');
+  // a meeting's body is read once, for its link; again when the meeting changed (its change key)
+  const known = new Map(meetings.map(m => [`${m.id}|${m.changeKey}`, m.link]));
+  for (const m of list) { const link = known.get(`${m.id}|${m.changeKey}`); if (link !== undefined) m.link = link; }
+  const unread = list.filter(m => m.link === undefined);
+  const b = unread.length ? await ews(bodiesRequest(unread)) : null;
+  if (at !== logins) return;
+  const links = b?.status === 200 ? parseBodies(b.text) : new Map<string, string>(); // not read: asked again next time
+  for (const m of unread) { const link = links.get(m.id); if (link !== undefined) m.link = link; }
+  meetings = list;
+  writeJson(KEPT, { meetings });
+  readAt = Date.now();
+  say(`mail: ${list.length} meetings, ${list.filter(m => m.link).length} with a link`);
+}
+
+// The password refused: said once a day, while the user is there to see it — with it nothing new reminds of a meeting
+let told = '';
+function tellBad() {
+  const day = new Date().toDateString();
+  if (told === day || quiet() || screenBusy() || powerMonitor.getSystemIdleState(60) !== 'active') return;
+  told = day;
+  toast({ title: t('mail.refused'), message: '', tone: 'error', long: true, actions: [{ label: t('mail.toSettings'), run: () => showSettings('settings', 'mail') }] });
+}
+
+export function startMail() {
+  const tick = () => {
+    if (bad) tellBad();
+    else if (Date.now() - readAt >= 10 * 60_000) void readMail().catch(e => log('mail:', errorText(e)));
+  };
+  tick();
+  setInterval(tick, 60_000);
+}

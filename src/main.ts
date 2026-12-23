@@ -33,7 +33,7 @@ import './update';
 import './guide';
 import { accessChanged, pickAgent } from './agentuse';
 import './presence';
-import './mail'; // the work mail's calendar: its handles (settings)
+import { startMail } from './mail';
 
 // ---------- settings & state ----------
 // What only the main process can check: the models the AIs ready offer, the agents found here (shared/settings.ts validate).
@@ -163,6 +163,7 @@ app.whenReady().then(async () => {
   if (firstRun) showTeams(); // Teams' own loading screen at once, not ~5 s of nothing till Microsoft's sign-in page shows
   startNetwork(); // before the load: started offline, it loads at once when the network comes (pageLoad.ts reloadNow), not 5 min on
   watchNetwork();
+  startMail(); // the work mail's calendar
   await serial(() => connect(true));
   if (firstRun) showSettings('guide'); // after the sign-in: over the Teams page they would hide its sign-in form
   startTimer();
