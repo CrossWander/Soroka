@@ -43,7 +43,7 @@ export const watch = () => Promise.all([
 ]).catch(e => log('watch:', errorText(e)));
 
 // A call rings or goes on: reloading the page would drop it (linkHandler.ts too).
-export const calling = async () => !!ring || teamsPage.isCurrentlyAudible() || await teamsCalls.inCall().catch(() => false);
+export const calling = async () => !!(ring && !ring.now) || teamsPage.isCurrentlyAudible() || await teamsCalls.inCall().catch(() => false);
 // loadedMB: the Teams page's size a minute after its load, what a low-memory Soroka measures its growth from
 let loadedAt = 0, loadedMB = 0;
 // how long the Teams page's local data has been current: since its last load, or a wake or the network back after it; 0

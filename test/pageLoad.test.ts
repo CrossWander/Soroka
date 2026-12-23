@@ -2,7 +2,7 @@
 // pressed twice while the queue is busy; and Teams' toasts in the call's page (watch).
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, ready: true, url: 'https://teams.cloud.microsoft/', loads: 0, toasts: [] as unknown[],
+const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, ready: true, url: 'https://teams.cloud.microsoft/', loads: 0, ring: null as object | null, toasts: [] as unknown[],
   fromToast: [] as unknown[], dataIn: [] as unknown[], gone: [] as string[], up: false, onToast: undefined as undefined | ((x: unknown) => void), duringBack: undefined as undefined | (() => void) }));
 vi.mock('electron', () => ({ app: { getVersion: () => '0' } }));
 // serial: the app's queue, one task after another (base.ts)
@@ -27,7 +27,7 @@ vi.mock('../src/titleBar', () => ({ freshPage() {}, onBar() {}, pushStrip() {}, 
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); } }));
 vi.mock('../src/network', () => ({ online: () => true, onNetChange() {}, onCatchUp() {}, dataAge: () => 0 }));
 vi.mock('../src/watcher', () => ({ tick: async () => {}, fromTeamsToast: async (x: unknown) => { h.fromToast.push(x); } }));
-vi.mock('../src/calls', () => ({ ring: null, onRing() {}, onCall() {}, measureCrop() {}, othersClick() {} }));
+vi.mock('../src/calls', () => ({ get ring() { return h.ring; }, onRing() {}, onCall() {}, measureCrop() {}, othersClick() {} }));
 vi.mock('../src/jira', () => ({ jiraLinks: async () => {} }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
 vi.mock('../src/linkHandler', () => ({ linkReady() {} }));
@@ -112,4 +112,13 @@ test('a sign-in page in the call\'s load is no longer covered by the quick view'
   h.ready = true;
   await vi.advanceTimersByTimeAsync(2000);
   await loading;
+});
+
+// The meeting's link opened from the mail itself while «Зараз» is up (linkHandler.ts asks calling()): Soroka said «in a call»
+test('the mail meeting\'s card is no call, a ring is', async () => {
+  h.ring = { now: true };
+  expect(await pl.calling()).toBe(false);
+  h.ring = { live: true };
+  expect(await pl.calling()).toBe(true);
+  h.ring = null;
 });

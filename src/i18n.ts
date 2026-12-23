@@ -565,6 +565,8 @@ const S: Record<string, [string, string, string]> = {
   'mail.refused': ['Пошта не приймає пароль — оновіть його в налаштуваннях', 'The mail does not take the password: update it in the settings', 'Почта не принимает пароль — обновите его в настройках'],
   'mail.toSettings': ['Налаштування', 'Settings', 'Настройки'],
   'mail.soon': ['через {n} хв', 'in {n} min', 'через {n} мин'],
+  'mail.now': ['Зараз', 'Now', 'Сейчас'],
+  'mail.join': ['Підключитися', 'Join', 'Подключиться'],
   'mail.meeting': ['Зустріч', 'Meeting', 'Встреча'], // one without a subject
   'share.title': ['Що показати у дзвінку', 'What to share in the call', 'Что показать в звонке'],
   'share.screens': ['Екрани', 'Screens', 'Экраны'],

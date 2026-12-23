@@ -18,7 +18,7 @@ const avatar = computed(() => (call.value ? initials(ring.value?.title ?? '') : 
 const kind = computed(() => {
   const r = ring.value;
   if (!r) return '';
-  const what = r.at ? t('call.started', { at: r.at }) : t(call.value ? 'call.incoming' : r.live ? 'call.meeting' : 'call.meetingGone');
+  const what = r.now ? t('mail.now') : r.at ? t('call.started', { at: r.at }) : t(call.value ? 'call.incoming' : r.live ? 'call.meeting' : 'call.meetingGone');
   return r.message ? `${what} · ${r.message}` : what;
 });
 const line = computed(() => error.value || kind.value); // a click that did not reach Teams says so where the kind was
@@ -56,17 +56,17 @@ watch(ring, async r => {
     <symbol id="i-video" viewBox="0 0 24 24"><path fill="currentColor" d="M17 10.5V7c0-.6-.4-1-1-1H4c-.6 0-1 .4-1 1v10c0 .6.4 1 1 1h12c.6 0 1-.4 1-1v-3.5l4 4v-11l-4 4z"/></symbol>
   </svg>
   <div v-if="ring" ref="card" :class="['card', { live: ring.live, shown }]">
-    <button class="close" :title="t('call.hide')" @click="invoke('ring:dismiss')">✕</button>
+    <button class="close" :title="t(ring.now ? 'toast.close' : 'call.hide')" @click="invoke('ring:dismiss')">✕</button>
     <div class="head">
       <div class="avatar">{{ avatar }}</div>
       <div class="who"><div :class="['kind', { error }]" :title="line">{{ line }}</div><div class="title" :title="title">{{ title }}</div></div>
     </div>
-    <div class="buttons">
+    <div v-if="buttons.length" class="buttons">
       <button v-for="b in buttons" :key="b.i" :class="b.kind" :title="b.label" :aria-label="b.kind === 'video' ? b.label : undefined" :disabled="busy" @click="click(b.i)">
         <template v-if="b.kind === 'other'">{{ b.label }}</template>
         <template v-else>
           <svg><use :href="b.kind === 'video' ? '#i-video' : '#i-call'" /></svg>
-          <span v-if="b.kind !== 'video'">{{ b.kind === 'no' ? t('call.decline') : t(call ? 'call.accept' : 'call.join') }}</span>
+          <span v-if="b.kind !== 'video'">{{ b.kind === 'no' ? t('call.decline') : ring.now ? b.label : t(call ? 'call.accept' : 'call.join') }}</span>
         </template>
       </button>
     </div>
@@ -94,7 +94,7 @@ html, body { margin: 0; background: transparent; overflow: hidden; font: 14px/1.
 .live .avatar { animation: halo 1.6s ease-out infinite; } /* ringing: a soft pulse, like Teams' own */
 @keyframes halo { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 @media (prefers-reduced-motion: reduce) { .live .avatar { animation: none; } }
-.kind { color: var(--muted); font-size: 12px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* who started it: two lines */
+.kind { color: var(--muted); font-size: 12px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* who started it: two lines */
 .kind.error { color: var(--error); }
 .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Teams' labels are whole, however long: what does not fit in one row goes to the next (Join, Decline, Message did not fit) */

@@ -38,7 +38,7 @@ const h = vi.hoisted(() => {
   const page = () => ({ closed: false, on() {}, off() {}, close() { this.closed = true; }, isDestroyed: () => false, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
     executeJavaScript: (code: string) => (code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null)) });
   const makeView = () => ({ webContents: page(), setBounds() {}, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
-  const h = { AREA, Win, makeView, view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], status: 'ready',
+  const h = { AREA, Win, makeView, view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
     handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], waits: [] as boolean[], more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '' } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
@@ -47,7 +47,7 @@ const h = vi.hoisted(() => {
 vi.mock('electron', () => {
   const display = { id: 1, bounds: h.AREA, workArea: h.AREA };
   return { BaseWindow: h.Win, BrowserWindow: h.Win, desktopCapturer: { getSources: async () => [] }, globalShortcut: { register: () => true, unregister() {} },
-    nativeImage: { createFromBitmap: () => ({}) }, powerMonitor: { getSystemIdleState: () => 'active' },
+    nativeImage: { createFromBitmap: () => ({}) }, powerMonitor: { getSystemIdleState: () => 'active' }, shell: { openExternal: async (u: string) => { h.opened.push(u); } },
     screen: { getDisplayMatching: () => display, getPrimaryDisplay: () => display, getAllDisplays: () => [display, ...h.more], getDisplayNearestPoint: () => display,
       getCursorScreenPoint: () => ({ x: 0, y: 0 }) },
     systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: true }) } };
@@ -65,13 +65,13 @@ vi.mock('../src/teamsCalls', () => ({
   hideShare: async (_p: unknown, hide: boolean) => (h.hidden.push(hide), h.share),
   setIncomingVideo: async () => h.incoming, dropTransferBanner: async () => false, netDropped: () => false, callNetBad: async () => h.netBad, handsOff: () => true,
   callView: async () => ({ mic: true, video: false, hand: false, count: 2, speaker: '', people: [], probe: '' }), callPress: async () => true,
-  ringClick: async () => {}, joinById: async () => false, joinMeeting: async () => false, earlyWindow: () => false,
+  ringClick: async () => { h.pressed?.(); }, joinById: async () => false, joinMeeting: async () => false, earlyWindow: () => false,
   joins: (label: string) => /^(прийняти|приєднатися|accept|join)/i.test(label) }));
 vi.mock('../src/base', () => ({ built: (n: string) => n, handle: (c: string, f: (...a: any[]) => unknown) => { h.handlers[c] = f; }, logged: (_w: string, f: unknown) => f,
   log: (...a: unknown[]) => h.logs.push(a.join(' ')), errorText: String, serial: (f: () => unknown) => f(), state: h.state, saveState() {}, settings: h.settings,
   APP_ICON: {}, preload: '' }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
-vi.mock('../src/toast', () => ({ cardWindow: () => new h.Win(), setMini() {}, raiseMini() {}, setRingCard() {}, toast: (o: { title: string }) => { h.toasts.push(o.title); h.cards.push(o); } }));
+vi.mock('../src/toast', () => ({ cardWindow: () => new h.Win(), setMini() {}, raiseMini() {}, setRingCard() {}, toast: (o: { title: string }) => { h.toasts.push(o.title); h.cards.push(o); }, ding() { h.dings++; } }));
 vi.mock('../src/network', () => ({ settledNow: () => true, onNetChange() {}, online: () => true }));
 vi.mock('../src/store', () => ({ meetings: () => h.meetings, callsIn: async () => h.events, calls: async () => null }));
 vi.mock('../src/storeMap', () => ({ missedCalls: () => [] }));
@@ -80,7 +80,7 @@ vi.mock('../src/teamsWindow', () => ({ showTeams() {}, openInTeams() {}, get tea
   newTeamsPage() { h.view = h.makeView(); }, adoptTeamsPage(v: typeof h.view) { h.view = v; }, pressAt: null }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, chatsAway() {}, chatsBack: async () => {}, backFromCall: async () => {} }));
 vi.mock('../src/panel', () => ({ closeSettings() {} }));
-vi.mock('../src/linkHandler', () => ({ linkReady() {} }));
+vi.mock('../src/linkHandler', () => ({ linkReady() {}, takeLink: (arg: string) => { h.taken.push(arg); } }));
 vi.mock('../src/callMotion', () => ({ noTransitions() {}, playMotion: async () => {}, fadeOut: async () => {}, toRect: (b: unknown) => b }));
 vi.mock('../src/tray', () => ({ trayBounds: () => null, refreshTray() {} }));
 vi.mock('../src/main', () => ({ quitting: false }));
@@ -337,4 +337,101 @@ test('the compact view across two screens stays there when unfolded', async () =
   await h.handlers['mini:size']({ sender: mini.webContents }, 360, 160);
   expect(mini.getBounds().x).toBe(1800);
   h.more = [];
+});
+
+// ---------- the mail's meeting at its start (mail.ts remind): «Зараз» in the ring card's window ----------
+const LINK = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_AbC%40thread.v2/0?context=%7b%7d', CHAT = '19:meeting_AbC@thread.v2';
+const mailed = (over: object = {}) => ({ title: 'Звіт', line: '10:00–10:30 · Кімната 5', link: LINK, chat: CHAT, start: Date.now(), ...over });
+const CALL = { kind: 'call' as const, title: 'Олена', message: '', buttons: [{ label: 'Прийняти', reject: false }, { label: 'Відхилити', reject: true }], outline: '' };
+
+test('a mail meeting\'s start: its card with Join, the sound; gone 10 minutes after the start, once', async () => {
+  const m = mailed({ start: Date.now() - 60_000 }); // Soroka started a minute into it
+  h.dings = 0;
+  expect(calls.mailMeetingCard(m)).toBe(true);
+  expect(calls.ring).toMatchObject({ kind: 'meeting', title: 'Звіт', message: '10:00–10:30 · Кімната 5', live: false, now: true, link: LINK, buttons: [{ label: 'mail.join', reject: false }] });
+  expect([calls.ring!.chatId, h.dings]).toEqual([undefined, 1]);
+  await vi.advanceTimersByTimeAsync(9 * 60_000 - 1_000);
+  expect(calls.ring).not.toBe(null);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(calls.ring).toBe(null);
+  expect([calls.mailMeetingCard(m), calls.ring, h.dings]).toEqual([true, null, 1]); // shown already: nothing more
+  expect(calls.mailMeetingCard(mailed({ link: undefined, chat: '' }))).toBe(true);
+  expect(calls.ring!.buttons).toEqual([]);
+});
+test('a mail meeting whose Teams chat had Soroka\'s own card: none more, and the other way round', async () => {
+  const at = (m: number, s = 0) => new Date(2027, 0, 6, 9, m, s).getTime();
+  vi.setSystemTime(at(30, 20));
+  h.settings.meetingCard = true;
+  h.state.calls = [{ start: at(30) - 86_400_000, end: at(45) - 86_400_000, title: 'Звіт' }];
+  h.meetings = [{ id: CHAT, title: 'Звіт', meeting: { startTime: new Date(2026, 11, 1, 9, 30).toISOString(), endTime: new Date(2026, 11, 1, 9, 45).toISOString(),
+    eventType: 'RecurringMaster', patternType: 'Weekly', days: ['Tuesday', 'Wednesday', 'Thursday', 'Friday'] } }];
+  h.events = [{ at: at(30, 10), ended: false }];
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(calls.ring?.chatId).toBe(CHAT);
+  h.handlers['ring:dismiss']();
+  expect([calls.mailMeetingCard(mailed({ start: at(30) })), calls.ring]).toEqual([true, null]);
+  vi.setSystemTime(at(30) + 86_400_000);
+  h.events = [{ at: at(30, 10) + 86_400_000, ended: false }];
+  expect(calls.mailMeetingCard(mailed())).toBe(true);
+  h.handlers['ring:dismiss']();
+  await vi.advanceTimersByTimeAsync(40_000);
+  expect(calls.ring).toBe(null);
+  Object.assign(h, { meetings: [], events: [] });
+  h.settings.meetingCard = false;
+});
+test('a ring up at a mail meeting\'s start: its card waits its turn', async () => {
+  const m = mailed();
+  calls.onRing(CALL);
+  expect([calls.mailMeetingCard(m), calls.ring?.kind]).toEqual([false, 'call']);
+  calls.onRing(null);
+  expect([calls.mailMeetingCard(m), calls.ring?.title]).toEqual([true, 'Звіт']);
+  expect(calls.mailMeetingCard(mailed({ title: 'Інша', chat: '' }))).toBe(false); // two at once: the second after the first
+});
+test('a call ringing over the mail meeting\'s card: the card comes back after it, within its 10 minutes', async () => {
+  calls.mailMeetingCard(mailed());
+  calls.onRing(CALL);
+  expect(calls.ring?.kind).toBe('call');
+  await vi.advanceTimersByTimeAsync(60_000);
+  calls.onRing(null);
+  expect(calls.ring).toMatchObject({ title: 'Звіт', now: true });
+  calls.onRing(CALL);
+  await vi.advanceTimersByTimeAsync(9 * 60_000);
+  calls.onRing(null);
+  expect(calls.ring).toBe(null);
+});
+// Taken on the card, Teams' toast goes before the card's own end of it: that end closed the mail's card just back
+test('a call answered over the mail meeting\'s card leaves that card', async () => {
+  calls.mailMeetingCard(mailed());
+  calls.onRing(CALL);
+  h.pressed = () => calls.onRing(null);
+  await h.handlers['ring:click']({}, 0);
+  h.pressed = null;
+  expect(calls.ring).toMatchObject({ title: 'Звіт', now: true });
+});
+test('Join on the mail meeting\'s card: a Teams link opens in Soroka, another in the browser', async () => {
+  h.taken.length = h.opened.length = 0;
+  calls.mailMeetingCard(mailed());
+  await h.handlers['ring:click']({}, 0);
+  expect([h.taken, h.opened, calls.ring]).toEqual([['msteams://teams.microsoft.com/l/meetup-join/19%3ameeting_AbC%40thread.v2/0?context=%7b%7d'], [], null]);
+  await vi.advanceTimersByTimeAsync(1_000);
+  calls.mailMeetingCard(mailed({ link: 'https://example.zoom.us/j/123?pwd=x', chat: '' }));
+  await h.handlers['ring:click']({}, 0);
+  expect([h.taken.length, h.opened, calls.ring]).toEqual([1, ['https://example.zoom.us/j/123?pwd=x'], null]);
+});
+// The page's title in these tests names the call «Echo»
+test('the mail meeting\'s card over a call window: stays for another call, goes when the call is that meeting', async () => {
+  await vi.advanceTimersByTimeAsync(30_000); // the Join of the test before names a call no more
+  calls.mailMeetingCard(mailed());
+  await openCall();
+  expect(calls.ring?.title).toBe('Звіт');
+  expect([calls.inMeeting('Echo'), calls.inMeeting('Звіт')]).toEqual([true, false]);
+  (calls.callPage as any).getTitle = () => 'Microsoft Teams'; // names no call: not one without a subject either
+  expect(calls.inMeeting('')).toBe(false);
+  h.handlers['ring:dismiss']();
+  callWindow().close();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(calls.inMeeting('Echo')).toBe(false);
+  calls.mailMeetingCard(mailed({ title: 'Echo' }));
+  await openCall();
+  expect(calls.ring).toBe(null);
 });

@@ -8,7 +8,8 @@ import { t } from './i18n';
 import { settingsView, settingsPage, showSettings } from './panel';
 import { toast, ding } from './toast';
 import { quiet, screenBusy } from './filters';
-import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, type MailMeeting } from './ews';
+import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, meetingChat, type MailMeeting } from './ews';
+import { mailMeetingCard, inMeeting } from './calls';
 import { due, dueKey, span } from './meetingsDue';
 
 // The login: encrypted by Windows for the user's account on this computer (safeStorage: DPAPI), in a file of its own; never
@@ -81,15 +82,13 @@ handle('mail:loginSet', async (e, value) => {
 // tried again in a minute: nothing tells that the VPN came up.
 const KEPT = 'mail-meetings.json';
 let meetings = readJson(KEPT, { meetings: [] as MailMeeting[] }).meetings;
-let readAt = 0, reading = false, said = ''; // the last read that worked; one at a time; its line in the log, said when it changes
+let readAt = 0, reading: Promise<void> | null = null, said = ''; // the last read that worked; the one going on; its line in the log, said when it changes
 let logins = 0; // counts the logins saved and removed: an answer to the one before is dropped
 export const mailMeetings = () => meetings;
 const say = (line: string) => { if (line !== said) log(said = line); };
 
 export async function readMail() {
-  if (reading || bad) return;
-  reading = true;
-  try { await read(); } finally { reading = false; }
+  if (!bad) await (reading ??= read().finally(() => { reading = null; }));
 }
 async function read() {
   const at = logins, from = new Date(), to = new Date();
@@ -127,11 +126,24 @@ function tellBad() {
 // ---------- the reminders ----------
 // 15 minutes before a meeting: a short card, the subject and the time (the user, 2026-12-23: «без ссылки и прочего»). Not
 // held by quiet hours, «Do not disturb» or a full screen: a meeting missed is worse.
+// At its start the call card's window (calls.ts mailMeetingCard), with Join; neither for the meeting the user is in.
 // ponytail: what was shown is in memory; a restart in a meeting's last 15 minutes shows its card again
 const shown = new Set<string>();
-function remind() {
-  const now = Date.now();
-  for (const m of due(meetings, now, shown).soon) {
+async function remind() {
+  const ahead = due(meetings, Date.now(), shown);
+  if (!ahead.soon.length && !ahead.start.length) return;
+  // one cancelled since the last read must not remind: read again first; with no VPN what was kept does, 15 s later
+  if (Date.now() - readAt > 60_000) await readMail();
+  const now = Date.now(), { soon, start } = due(meetings, now, shown);
+  const joined = (m: MailMeeting) => inMeeting(m.subject) && !!shown.add(dueKey('soon', m)).add(dueKey('start', m));
+  for (const m of start) {
+    if (joined(m)) continue;
+    const link = m.link ?? '';
+    if (mailMeetingCard({ title: m.subject || t('mail.meeting'), line: [span(m), m.place].filter(Boolean).join(' · '), link, chat: meetingChat(link), start: m.start }))
+      shown.add(dueKey('start', m));
+  }
+  for (const m of soon) {
+    if (joined(m)) continue;
     shown.add(dueKey('soon', m));
     log('mail: a meeting soon, its card');
     toast({ title: m.subject || t('mail.meeting'), message: `${span(m)} · ${t('mail.soon', { n: Math.ceil((m.start - now) / 60_000) })}`, long: true });
@@ -144,8 +156,9 @@ export function startMail() {
     if (bad) tellBad();
     else if (Date.now() - readAt >= 10 * 60_000) void readMail().catch(e => log('mail:', errorText(e)));
   };
+  const look = () => void remind().catch(e => log('mail:', errorText(e)));
   tick();
   setInterval(tick, 60_000);
-  remind(); // from the kept ones, before any read
-  setInterval(remind, 30_000);
+  look();
+  setInterval(look, 30_000);
 }

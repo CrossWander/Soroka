@@ -60,6 +60,18 @@ return {
     check('started: the meeting card: 📅, «Started at 09:30», the meeting, Join only, no pulse',
       c.avatar === '📅' && !c.live && c.kind === T('call.started', { at: '09:30' }) && c.title === 'Щоденна нарада' && eq(c.buttons.map(b => b.slice(0, 2)), [['yes', T('call.join')]]), JSON.stringify(c));
   },
+  async mailNow() { // a meeting of the work mail's calendar at its start (mail.ts): the card's own words, not Teams'
+    const now = { kind: 'meeting', title: 'Звіт', message: '10:00–10:30 · Кімната 5', live: false, now: true, buttons: [{ label: 'Підключитися', reject: false }] };
+    await load(undefined, at(now));
+    const c = await card(), close = await js(`document.querySelector('.close').title`);
+    check('mailNow: «Зараз», the time and the place, one green Join by its own label, no pulse, ✕ just closes',
+      c.avatar === '📅' && !c.live && c.kind === `${T('mail.now')} · 10:00–10:30 · Кімната 5` && c.title === 'Звіт' && eq(c.buttons.map(b => b.slice(0, 2)), [['yes', 'Підключитися']])
+      && close === T('toast.close'), JSON.stringify({ c, close }));
+    await emit('ring', { ...now, message: `10:00–10:30 · https://example.test/${'x'.repeat(200)}`, buttons: [] });
+    await sleep(100);
+    const bare = await js(`({ rows: document.querySelectorAll('.buttons').length, wide: document.querySelector('.kind').scrollWidth <= document.querySelector('.kind').clientWidth })`);
+    check('mailNow: no link: no buttons and no empty row; a long place breaks inside the card', eq(bare, { rows: 0, wide: true }), JSON.stringify(bare));
+  },
   async nameless() {
     await load(undefined, at({ ...meeting, title: '' }));
     const title = await js(`document.querySelector('.title').textContent`);

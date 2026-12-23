@@ -7,7 +7,8 @@ import { afterAll, expect, test, vi } from 'vitest';
 
 type Info = { isProxy: boolean; host: string; scheme?: string };
 const h = vi.hoisted(() => ({ reqs: [] as any[], answer: (_r: any): unknown => undefined, crypt: true, logs: [] as string[],
-  handlers: {} as Record<string, (...a: any[]) => any>, dir: '', sender: {}, toasts: [] as any[], dings: [] as boolean[], shown: [] as unknown[][], idle: 'active' }));
+  handlers: {} as Record<string, (...a: any[]) => any>, dir: '', sender: {}, toasts: [] as any[], dings: [] as boolean[], shown: [] as unknown[][], idle: 'active',
+  started: [] as any[], ringUp: false, inMeeting: '' }));
 vi.mock('electron', () => {
   class Req {
     headers: Record<string, string> = {}; body = ''; on_: Record<string, (...a: any[]) => void> = {}; aborted = false; logins: unknown[][] = [];
@@ -34,6 +35,7 @@ vi.mock('../src/i18n', () => ({ t: (k: string, p?: { n: number }) => (p ? `${k} 
 vi.mock('../src/panel', () => ({ settingsView: { webContents: h.sender }, settingsPage: 'settings', showSettings: (...a: unknown[]) => { h.shown.push(a); } }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding: (important: boolean) => { h.dings.push(important); } }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
+vi.mock('../src/calls', () => ({ mailMeetingCard: (m: unknown) => { if (!h.ringUp) h.started.push(m); return !h.ringUp; }, inMeeting: (s: string) => !!s && s === h.inMeeting }));
 h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-mail-test-'));
 afterAll(() => fs.rmSync(h.dir, { recursive: true, force: true }));
 const mail = await import('../src/mail');
@@ -100,7 +102,7 @@ test('removed: no login; the log never names the login, the password or the addr
 });
 
 // ---------- the calendar read and kept ----------
-type M = { id: string; key?: string; subject?: string; start?: string; end?: string };
+type M = { id: string; key?: string; subject?: string; start?: string; end?: string; place?: string; cancelled?: boolean };
 const TEAMS = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_AbC%40thread.v2/0';
 const item = (m: M, more: string) => `<t:CalendarItem><t:ItemId Id="${m.id}" ChangeKey="${m.key ?? 'K1'}"/>${more}</t:CalendarItem>`;
 const success = (x: string) => `<s:Envelope><s:Body><m:ResponseMessage ResponseClass="Success">${x}</m:ResponseMessage></s:Body></s:Envelope>`;
@@ -109,7 +111,7 @@ function mailHas(list: M[], links: Record<string, string>) {
   h.answer = async r => {
     await r.login(HOST);
     r.respond(200, r.body.includes('<m:FindItem')
-      ? success(list.map(m => item(m, `<t:Subject>${m.subject ?? 'Звіт'}</t:Subject><t:Start>${m.start ?? '2026-12-23T12:00:00Z'}</t:Start><t:End>${m.end ?? '2026-12-23T12:30:00Z'}</t:End>`)).join(''))
+      ? success(list.map(m => item(m, `<t:Subject>${m.subject ?? 'Звіт'}</t:Subject><t:Start>${m.start ?? '2026-12-23T12:00:00Z'}</t:Start><t:End>${m.end ?? '2026-12-23T12:30:00Z'}</t:End><t:Location>${m.place ?? ''}</t:Location><t:IsCancelled>${!!m.cancelled}</t:IsCancelled>`)).join(''))
       : success(list.filter(m => r.body.includes(`Id="${m.id}"`)).map(m => item(m, `<t:Body BodyType="HTML">${links[m.id] ?? 'Кімната 5'}</t:Body>`)).join('')));
   };
 }
@@ -249,5 +251,70 @@ test('15 minutes before: one short card with the subject and the time, no button
   m.startMail();
   await vi.advanceTimersByTimeAsync(0);
   expect(h.toasts.slice(1)).toEqual([{ title: 'mail.meeting', message: '12:00–13:00 · mail.soon 8', long: true }]);
+  vi.useRealTimers();
+});
+
+const at = (hour: number, min: number, s = 0) => new Date(2026, 11, 23, hour, min, s);
+// Soroka started afresh at that time, the mail read
+async function startedAt(when: Date) {
+  await signedIn();
+  vi.resetModules();
+  const m = await import('../src/mail');
+  vi.useFakeTimers({ now: when });
+  return m;
+}
+test('at the start: the card with its time, place and link; again each 30 s while a ring is up, then once', async () => {
+  const m = await startedAt(at(9, 59));
+  mailHas([{ id: 'A', subject: 'Звіт', start: at(10, 0).toISOString(), end: at(10, 30).toISOString(), place: 'Кімната 5' },
+    { id: 'B', subject: '', start: at(10, 0).toISOString(), end: at(11, 0).toISOString() }], { A: TEAMS });
+  Object.assign(h, { started: [], ringUp: true });
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(3 * 60_000);
+  expect(h.started).toEqual([]);
+  h.ringUp = false;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(h.started).toEqual([
+    { title: 'Звіт', line: '10:00–10:30 · Кімната 5', link: TEAMS, chat: '19:meeting_AbC@thread.v2', start: at(10, 0).getTime() },
+    { title: 'mail.meeting', line: '10:00–11:00', link: '', chat: '', start: at(10, 0).getTime() }]);
+  vi.useRealTimers();
+});
+test('the meeting the user is in already: neither card, nor after they leave it', async () => {
+  const m = await startedAt(at(9, 50));
+  mailHas([{ id: 'A', subject: 'Звіт', start: at(10, 0).toISOString(), end: at(10, 30).toISOString() }], {});
+  Object.assign(h, { started: [], toasts: [], inMeeting: 'Звіт' });
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  h.inMeeting = '';
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect([h.toasts, h.started]).toEqual([[], []]);
+  vi.useRealTimers();
+});
+// The calendar is read every 10 minutes: one cancelled between two reads must not remind (the user's «главное», 2026-12-23)
+test('cancelled since the last read: read again before a card, no card; with no VPN the kept ones still remind', async () => {
+  const m = await startedAt(at(9, 40));
+  const A = { id: 'A', subject: 'Звіт', start: at(10, 0).toISOString(), end: at(10, 30).toISOString() };
+  mailHas([A], {});
+  Object.assign(h, { started: [], toasts: [] });
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(4 * 60_000);
+  mailHas([{ ...A, key: 'K2', cancelled: true }], {});
+  await vi.advanceTimersByTimeAsync(20 * 60_000);
+  expect([h.toasts, h.started]).toEqual([[], []]);
+  vi.clearAllTimers();
+  // started again a moment before the meeting: the read on its way is waited for, not the kept list shown
+  fs.writeFileSync(path.join(h.dir, 'mail-meetings.json'), JSON.stringify({ meetings: [{ ...m.mailMeetings()[0], cancelled: false }] }));
+  vi.setSystemTime(at(9, 58));
+  vi.resetModules();
+  (await import('../src/mail')).startMail();
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect([h.toasts, h.started]).toEqual([[], []]);
+  vi.clearAllTimers();
+  h.answer = () => {}; // no VPN: no answer at all
+  fs.writeFileSync(path.join(h.dir, 'mail-meetings.json'), JSON.stringify({ meetings: [{ ...m.mailMeetings()[0], cancelled: false }] }));
+  vi.setSystemTime(at(9, 58));
+  vi.resetModules();
+  (await import('../src/mail')).startMail();
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect([h.toasts.length, h.started.length]).toEqual([1, 1]);
   vi.useRealTimers();
 });

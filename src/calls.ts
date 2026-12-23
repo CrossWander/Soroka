@@ -1,12 +1,12 @@
 // Calls and meetings: the ring card, the call in a window of its own, its compact view, sharing a screen
-import { BaseWindow, BrowserWindow, desktopCapturer, globalShortcut, nativeImage, powerMonitor, screen, systemPreferences } from 'electron';
+import { BaseWindow, BrowserWindow, desktopCapturer, globalShortcut, nativeImage, powerMonitor, screen, shell, systemPreferences } from 'electron';
 import * as teams from './teams';
 import { TEAMS_PAGE } from './teams';
 import * as teamsUi from './teamsUi';
 import * as teamsCalls from './teamsCalls';
 import { built, handle, logged, log, errorText, serial, state, saveState, settings, APP_ICON, preload } from './base';
 import { t } from './i18n';
-import { cardWindow, setMini, raiseMini, setRingCard, toast } from './toast';
+import { cardWindow, setMini, raiseMini, setRingCard, toast, ding } from './toast';
 import { settledNow, onNetChange, online } from './network';
 import { callName, meetingOn, joinedLately, callStarted, keyGate, meetingCardDue } from './callTimes';
 import * as store from './store';
@@ -16,7 +16,8 @@ import { showTeams, openInTeams, teamsView, teamsWin, teamsPage, newTeamsPage, a
 import { status, chatsAway, chatsBack, backFromCall } from './pageLoad';
 import { closeSettings } from './panel';
 import { card, speakerHold, tuck, tucked, untucked, onScreens, type Rect, type Side } from './compact';
-import { linkReady } from './linkHandler';
+import { linkReady, takeLink } from './linkHandler';
+import { teamsArg } from './ews';
 import { noTransitions, playMotion, fadeOut, toRect } from './callMotion';
 import { motionKind, type Motion } from './shared/motion';
 import { trayBounds, refreshTray } from './tray';
@@ -29,7 +30,10 @@ import { pushStrip } from './titleBar';
 // live: Teams still shows its toast. at, chatId: Soroka's own meeting card (meetingLook). ponytail: calling() (pageLoad.ts) and
 // trimRam (memory.ts) take the card for a ring too, so a reload or a trim waits until it goes (10 minutes after it came
 // at most); ring && !ring.chatId there if that matters
-export let ring: (teamsCalls.Ring & { live: boolean; at?: string; chatId?: string }) | null = null;
+// now, link, until: the card of a meeting from the mail's calendar (mailMeetingCard): no call to pageLoad.ts calling()
+type RingCard = teamsCalls.Ring & { live: boolean; at?: string; chatId?: string; now?: boolean; link?: string; until?: number };
+export let ring: RingCard | null = null;
+let under: RingCard | null = null; // the mail's card a ring took the place of: back once that ring is over (closeRing)
 let ringWin: BrowserWindow | null = null;
 let ringTimer: NodeJS.Timeout | undefined;
 let ringHidden = ''; // the caller whose toast the user hid with its cross: not shown again while that call rings
@@ -39,6 +43,7 @@ export function onRing(r: teamsCalls.Ring | null) {
     if (r.title === ringHidden) return;
     if (!ring?.live) log(`ring: ${r.kind}, buttons: ${r.buttons.map(b => (b.reject ? 'reject' : 'other')).join('/')}, tids: ${r.outline.slice(0, 400)}`);
     clearTimeout(ringTimer);
+    if (ring?.now) under = ring;
     ring = { ...r, live: true };
     return showRing();
   }
@@ -53,7 +58,7 @@ export function onRing(r: teamsCalls.Ring | null) {
   showRing();
   ringTimer = setTimeout(closeRing, 5 * 60_000);
 }
-const ringView = () => ring && { kind: ring.kind, title: ring.title, message: ring.message, live: ring.live, buttons: ring.buttons, at: ring.at };
+const ringView = () => ring && { kind: ring.kind, title: ring.title, message: ring.message, live: ring.live, buttons: ring.buttons, at: ring.at, now: ring.now };
 function showRing() {
   if (ringWin) return ringWin.webContents.send('ring', ringView());
   const win = ringWin = cardWindow({ title: t('call.window') });
@@ -77,11 +82,24 @@ function pressedButton(): Electron.Rectangle | null {
   if (card && now - card.at < 10_000) return card.rect;
   return p && now - p.at < 10_000 ? { x: Math.round(p.x) - 22, y: Math.round(p.y) - 22, width: 44, height: 44 } : null;
 }
-function closeRing() { clearTimeout(ringTimer); ring = null; ringWin?.close(); linkReady(); } // a Teams link that waited for the ring
+function closeRing() {
+  clearTimeout(ringTimer);
+  const back = under;
+  ring = under = null;
+  if (back && Date.now() < back.until!) showMail(back); else ringWin?.close();
+  linkReady(); // a Teams link that waited for the ring
+}
 async function ringAction(i: number) {
   const r = ring;
   const b = r?.buttons[i];
   if (!r || !b) return closeRing();
+  if (r.link) { // the mail's meeting: its own link, as one clicked in the mail; in a call the link handler says so
+    const arg = teamsArg(r.link);
+    log(`meeting card: the mail's, join ${arg ? 'in Teams' : 'in the browser'}`);
+    if (arg && !callWin) took = { title: r.title, at: Date.now() };
+    closeRing();
+    return arg ? takeLink(arg) : shell.openExternal(r.link);
+  }
   if (!b.reject && (r.chatId || teamsCalls.joins(b.label))) took = { title: r.title, at: Date.now() }; // a join, not a reply by message
   if (!b.reject && ringWin && !ringWin.isDestroyed()) cardPress = { rect: ringWin.getBounds(), at: Date.now() }; // the call comes out of it
   let joined = false, before: teams.LeftOff | undefined;
@@ -106,7 +124,7 @@ async function ringAction(i: number) {
     if (!r.live && !joined) log('meeting card: join not found, Teams\' window instead'); // it shows the meeting chat
     setTimeout(() => { if (!callWin) showTeams(); }, 5000);
   }
-  closeRing();
+  if (!ring?.now) closeRing(); // now: this ring is over already, the mail's card back in its place
 }
 
 // ---------- the meeting card: when someone joins a recurring meeting the user goes to ----------
@@ -141,6 +159,28 @@ async function meetingLook() {
 // the meeting chats of the chats' last read; a meeting's call events from Teams' data only in its window. A throw in a
 // main-process timer would be Electron's error dialog.
 setInterval(() => void meetingLook().catch(e => log('meeting card:', errorText(e))), 15_000);
+
+// The same card for a meeting of the work mail's calendar at its start (mail.ts remind): «Зараз», Join through its link.
+// Nothing holds it back, a call neither. true: shown, now or before (meetingLook had the same chat's); false: another
+// ring is up, to be tried again. Gone 10 minutes after the start, with ✕, or once the call window has that meeting.
+export function mailMeetingCard(m: { title: string; line: string; link?: string; chat: string; start: number }) {
+  const key = `${m.chat}|${m.start}`; // no chat (not a Teams meeting): mail.ts keeps what it showed
+  if (m.chat && meetingsShown.has(key)) return true;
+  if (ring) return false;
+  if (m.chat) meetingsShown.add(key);
+  log(`meeting card: the mail's, shown${m.link ? '' : ', no link'}`);
+  showMail({ kind: 'meeting', title: m.title, message: m.line, buttons: m.link ? [{ label: t('mail.join'), reject: false }] : [], outline: '', live: false,
+    now: true, link: m.link, until: m.start + 10 * 60_000 });
+  ding(true);
+  return true;
+}
+function showMail(card: RingCard) {
+  ring = card;
+  showRing();
+  ringTimer = setTimeout(closeRing, card.until! - Date.now());
+}
+// The call window is that meeting's, by its page's title
+export const inMeeting = (subject: string) => !!subject && !!callPage && callName(callPage.getTitle()) === subject;
 
 // ---------- a call in a window of its own, as in the Teams app ----------
 // The call lives in the Teams page, so the whole page moves to the call window, and the main window gets a fresh page
@@ -243,7 +283,7 @@ export const measureCrop = (page = teamsPage) => page.executeJavaScript(`(() => 
     e => (log(`call: crop not measured (${errorText(e)}): kept ${crop.left}×${crop.top}`), crop));
 async function popOutCall(what: string, early = false, before?: teams.LeftOff) { // early: from the card, before Teams has the call (ringAction); before: the chat read before its join
   log(`call: to its own window (${what})`);
-  if (ring && !ring.live) closeRing(); // a meeting card, Teams' toast gone: its call came, or its Join would miss (onRing)
+  if (ring && !ring.live && !ring.now) closeRing(); // a meeting card, Teams' toast gone: its call came, or its Join would miss (onRing)
   const since = callSince = Date.now();
   callJoined = what.startsWith('prejoin-') ? 0 : since; screenGone = false;
   othersOff = false; shareHidden = false;
@@ -326,7 +366,9 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   // alone never replaces a name (callName '')
   const card = Date.now() - took.at < 30_000 ? took.title : '';
   let title = card || callName(page.getTitle()), recorded = false;
-  const named = (_e: Electron.Event, text: string) => { if (!ended && !card) title = callName(text) || title; };
+  const joined = () => { if (ring?.now && ring.title === title) closeRing(); }; // the mail's meeting, entered past its card
+  const named = (_e: Electron.Event, text: string) => { if (!ended && !card) { title = callName(text) || title; joined(); } };
+  joined();
   page.on('page-title-updated', named);
   // once per call window, open a minute at least (a join screen opened and left: none). Windows signing out or shutting
   // down sends the window session-end, not close.

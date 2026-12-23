@@ -15,6 +15,7 @@ export default {
     meeting: { over: at(meeting) },
     meetingGone: { over: at({ ...meeting, live: false }) },
     started: { over: at({ kind: 'meeting', title: 'Щоденна нарада', message: '', live: false, at: '09:30', buttons: [{ label: 'Приєднатися', reject: false }] }) },
+    mailNow: { over: at({ kind: 'meeting', title: 'Звіт за тиждень', message: '10:00–10:30 · Кімната 5', live: false, now: true, buttons: [{ label: 'Підключитися', reject: false }] }) },
     error: { over: { ...at(call), fail: ['ring:click'] }, act: `document.querySelector('.buttons .yes').click()` },
     long: { over: at({ ...call, title: 'Олександр Олександрович Дуже-Довгоприкладний із відділу зовнішніх зв’язків', message: 'розпочав груповий дзвінок «Щотижнева синхронізація команд» '.repeat(2),
       buttons: [...call.buttons, { label: 'Відповісти повідомленням і додати нагадування', reject: false }] }) },

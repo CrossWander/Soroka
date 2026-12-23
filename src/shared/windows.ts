@@ -14,8 +14,8 @@ export type StripState = { badge: Badge; busy: string; note: string; net: NetVie
   quick: boolean; call: number; head: QuickHead | null }; // quick: the quick view is up (its chip); call: the user's join of a call in its own window
   // (its pill), else 0; head: Teams' header the quick view draws
 // Teams' ringing toast as the call card shows it: the caller (or meeting) and Teams' own buttons, by their index there.
-// at: Soroka's card of a meeting about to start, its time (HH:MM)
-export type RingView = { kind: 'call' | 'meeting'; title: string; message: string; live: boolean; buttons: { label: string; reject: boolean }[]; at?: string };
+// at: Soroka's card of a meeting about to start, its time (HH:MM); now: of a meeting in the mail's calendar, at its start
+export type RingView = { kind: 'call' | 'meeting'; title: string; message: string; live: boolean; buttons: { label: string; reject: boolean }[]; at?: string; now?: boolean };
 // the call as the compact window shows it, each second; mic/video/hand null: not known
 export type MiniView = { mic: boolean | null; video: boolean | null; hand: boolean | null; count: number; speaker: string; people: string[];
   title: string; since: number; folded: boolean; tucked: '' | 'left' | 'right'; others: boolean }; // tucked: at that screen edge, its tab on screen (src/compact.ts); others: others' video off (calls.ts othersVideo)
