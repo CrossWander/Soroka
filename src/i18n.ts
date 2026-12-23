@@ -557,9 +557,9 @@ const S: Record<string, [string, string, string]> = {
   'set.jiraTokenAway': ['Jira не відповіла ({status}) — не збережено', 'Jira did not answer ({status}), so it was not saved', 'Jira не ответила ({status}) — не сохранён'],
   // the work mail's calendar (src/mail.ts, web/settings/rows/MailLogin.vue)
   'set.mailLogin': ['Вхід у пошту', 'Mail sign-in', 'Вход в почту'],
-  'set.mailNote': ['Зустрічі з календаря робочої пошти: картка за 15 хв і на початку. Логін і пароль зберігаються зашифрованими Windows.',
-    'Meetings from the work mail\'s calendar: a card 15 min before and at the start. The login and password are kept encrypted by Windows.',
-    'Встречи из календаря рабочей почты: карточка за 15 мин и в начале. Логин и пароль хранятся зашифрованными Windows.'],
+  'set.mailNote': ['Зустрічі з календаря робочої пошти: картка за 15 хв і на початку. Логін і пароль зберігаються зашифрованими Windows. Лише Exchange на сервері компанії; Gmail і Microsoft 365 не підтримуються.',
+    'Meetings from the work mail\'s calendar: a card 15 min before and at the start. The login and password are kept encrypted by Windows. Only Exchange on the company\'s own server; Gmail and Microsoft 365 are not supported.',
+    'Встречи из календаря рабочей почты: карточка за 15 мин и в начале. Логин и пароль хранятся зашифрованными Windows. Только Exchange на сервере компании; Gmail и Microsoft 365 не поддерживаются.'],
   'set.mailUrl': ['адреса пошти, як у браузері', 'the mail\'s address, as in the browser', 'адрес почты, как в браузере'],
   'set.mailUser': ['логін', 'login', 'логин'],
   'set.mailPassword': ['пароль', 'password', 'пароль'],

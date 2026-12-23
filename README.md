@@ -32,6 +32,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - Reply right in the card. Quick phrases and Teams' quick reactions 👍 ❤️ 😆 are on the card; the full Teams reaction set is in its ⋯ menu.
 - ✨ asks the AI for reply variants, and pressing it again shows the next one. Type what the reply should say ("decline politely, I'll do it tomorrow") before ✨ and every variant follows it.
 - The «Replies» panel next to Teams keeps every card in one place. Cards can be snoozed (30 min, 1 h, 3 h, tomorrow) or sent with a quote. The red number on ▤ counts what waits for your click (an AI session's draft, a reminder, a failed send); a purple dot marks a result you asked for and have not looked at yet.
+- The work mail is Exchange on the company's own server, signed in to with a login and a password (settings → Mail). Gmail and Microsoft 365 are not supported.
 - ✉ shows how many letters wait unread, in red, and lists the work mail of the last 7 days: the letters where you are in «To», unread ones in bold as in the mailbox itself, and the meetings you were reminded of. Soroka changes nothing in the mailbox. A click opens the letter or the meeting; «Open the mail» opens the whole mailbox. The list is kept on your computer, encrypted by Windows (DPAPI), without the letters' text; removing the mail's sign-in in the settings deletes it.
 - «Improve my text» above the compose box rewrites what you typed in Teams: fixed, shorter, politer or translated.
 - Messages the AI wrote can carry a 🤖 mark. Your own words never get one.
