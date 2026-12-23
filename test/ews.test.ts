@@ -97,7 +97,9 @@ test('lettersRequest: the unread ones received after that time, newest first, wi
     '<t:FieldURI FieldURI="item:WebClientReadFormQueryString"/>', '<t:FieldURI FieldURI="message:From"/>', '<t:ExtendedFieldURI PropertyTag="0x0057" PropertyType="Boolean"/>', '</m:ItemShape>',
     '<m:IndexedPageItemView MaxEntriesReturned="100" Offset="0" BasePoint="Beginning"/>', '<m:Restriction><t:And>',
     '<t:IsGreaterThan><t:FieldURI FieldURI="item:DateTimeReceived"/><t:FieldURIOrConstant><t:Constant Value="2026-12-23T08:00:00.000Z"/></t:FieldURIOrConstant></t:IsGreaterThan>',
-    '<t:IsEqualTo><t:FieldURI FieldURI="message:IsRead"/><t:FieldURIOrConstant><t:Constant Value="false"/></t:FieldURIOrConstant></t:IsEqualTo>', '</t:And></m:Restriction>',
+    '<t:IsEqualTo><t:FieldURI FieldURI="message:IsRead"/><t:FieldURIOrConstant><t:Constant Value="false"/></t:FieldURIOrConstant></t:IsEqualTo>',
+    // asked of the server, not sorted out here: 100 newer letters of mailing lists hid the user's own under them
+    '<t:IsEqualTo><t:ExtendedFieldURI PropertyTag="0x0057" PropertyType="Boolean"/><t:FieldURIOrConstant><t:Constant Value="true"/></t:FieldURIOrConstant></t:IsEqualTo>', '</t:And></m:Restriction>',
     '<m:SortOrder><t:FieldOrder Order="Descending"><t:FieldURI FieldURI="item:DateTimeReceived"/></t:FieldOrder></m:SortOrder>',
     '<m:ParentFolderIds><t:DistinguishedFolderId Id="inbox"/></m:ParentFolderIds></m:FindItem>'];
   let at = -1;

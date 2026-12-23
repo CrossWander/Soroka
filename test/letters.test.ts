@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 type L = { id: string; from?: string; subject?: string; text?: string; at: number; link?: string; toMe?: boolean };
-const h = vi.hoisted(() => ({ box: [] as any[], asked: [] as number[], away: false, site: null as { url: string; savedAt: number } | null, kept: null as any, logs: [] as string[], toasts: [] as any[],
+const h = vi.hoisted(() => ({ box: [] as any[], asked: [] as number[], away: false, status: 200, site: null as { url: string; savedAt: number } | null, kept: null as any, logs: [] as string[], toasts: [] as any[],
   dings: [] as boolean[], opened: [] as string[], quiet: false, busy: false, idle: 'active', settings: { mailLetters: true } }));
 vi.mock('electron', () => ({ powerMonitor: { getSystemIdleState: (s: number) => (s === 300 ? h.idle : 'active') }, shell: { openExternal: async (u: string) => { h.opened.push(u); } } }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, settings: h.settings,
@@ -15,7 +15,7 @@ vi.mock('../src/filters', () => ({ quiet: () => h.quiet, screenBusy: () => h.bus
 vi.mock('../src/ews', () => ({ lettersRequest: (after: Date) => String(after.getTime()), parseLetters: (x: string) => JSON.parse(x) }));
 vi.mock('../src/mail', () => ({ mailSite: () => h.site, ask: async (body: string) => {
   h.asked.push(Number(body));
-  return h.away ? null : { status: 200, text: JSON.stringify(h.box.filter(l => l.at > Number(body)).sort((a, b) => b.at - a.at)) };
+  return h.away ? null : { status: h.status, text: JSON.stringify(h.box.filter(l => l.at > Number(body)).sort((a, b) => b.at - a.at)) };
 } }));
 
 const MIN = 60_000, START = new Date(2026, 11, 23, 10, 0).getTime(), SITE = 'https://mail.example.test/owa/';
@@ -24,7 +24,7 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 async function start() { vi.clearAllTimers(); vi.resetModules(); (await import('../src/letters')).startLetters(); await wait(0); }
 beforeEach(() => {
   vi.useFakeTimers({ now: START });
-  Object.assign(h, { box: [], asked: [], away: false, site: { url: SITE, savedAt: START - 86_400_000 }, kept: null, logs: [], toasts: [], dings: [], opened: [], quiet: false, busy: false, idle: 'active' });
+  Object.assign(h, { box: [], asked: [], away: false, status: 200, site: { url: SITE, savedAt: START - 86_400_000 }, kept: null, logs: [], toasts: [], dings: [], opened: [], quiet: false, busy: false, idle: 'active' });
   h.settings.mailLetters = true;
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -98,11 +98,11 @@ test('quiet hours, a full screen, the user away: nothing asked; then all still u
 test('the click: the letter on the mail\'s own address, whatever host the link names; no link: the mail', async () => {
   h.site!.url = 'https://mail.example.test/owa'; // as typed, without the last slash
   await start();
-  const links = ['https://srv01.inner.test/owa/?ItemID=X%2B1', '?ae=Item&a=Open&id=2', 'javascript:alert(1)', 'https://evil.test/login', ''];
+  const links = ['https://srv01.inner.test/owa/?ItemID=X%2B1', '?ae=Item&a=Open&id=2', 'javascript:alert(1)', 'https://evil.test/login', '', 'foo:.evil.test/?id=1'];
   for (const [i, link] of links.entries()) { comes({ id: `K${i}`, at: START + 1_000 + i * MIN, link }); await wait(MIN); }
   h.toasts.forEach(o => o.click());
   expect(h.opened).toEqual(['https://mail.example.test/owa/?ItemID=X%2B1', 'https://mail.example.test/owa/?ae=Item&a=Open&id=2',
-    'https://mail.example.test/owa', 'https://mail.example.test/owa', 'https://mail.example.test/owa']);
+    'https://mail.example.test/owa', 'https://mail.example.test/owa', 'https://mail.example.test/owa', 'https://mail.example.test/owa']);
 });
 test('another login saved: nothing older than that; no login: nothing asked', async () => {
   await start();
@@ -126,6 +126,16 @@ test('switched off: nothing asked; on again: only what comes from then on', asyn
   comes({ id: 'B', at: Date.now() + 1_000, subject: 'Нове' });
   await wait(MIN);
   expect(h.toasts.map(o => o.message)).toEqual(['Нове\nДоброго дня!']);
+});
+test('letters that cannot be read: said in the log once, and once when they are read again', async () => {
+  await start();
+  h.away = true;
+  await wait(5 * MIN);
+  h.away = false;
+  await wait(3 * MIN);
+  h.status = 500;
+  await wait(2 * MIN);
+  expect(h.logs).toEqual(['mail: letters not read', 'mail: letters read again', 'mail: letters not read (500)']);
 });
 test('kept on disk: the time alone; in the log: counts', async () => {
   await start();

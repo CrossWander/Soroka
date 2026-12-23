@@ -14,7 +14,7 @@ import { due, dueKey, span, SOON } from './meetingsDue';
 
 // The login: encrypted by Windows for the user's account on this computer (safeStorage: DPAPI), in a file of its own; never
 // in the settings, never in plain text, never in the log, never shown back. Sent only to the mail's own host.
-type Login = { url: string; user: string; password: string };
+type Login = { url: string; user: string; password: string; since?: number }; // since: when this mailbox was first saved
 const LOGIN = file('mail-login.bin');
 function saved(): Login | undefined {
   try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(LOGIN))); } catch { return undefined; }
@@ -24,18 +24,23 @@ function saved(): Login | undefined {
 let bad = false;
 export const mailBad = () => bad;
 
-// A SOAP request to EWS with this login: the answer, or null with none in 15 s (no VPN) or a failed request. The login is
+// A SOAP request to EWS with this login: the answer, or null with none in 15 s (no VPN; counted from the start, or one that
+// Chromium never took up would stop every read and reminder after it) or a failed request. The login is
 // given once per request (a second ask means it was refused: never sent again), only to the mail's host, never a proxy;
 // a redirect fails the request. The login Chromium kept from the request before is forgotten first: it sent that one by
 // itself, so a refused password went twice, and a new wrong one passed by the old one's word (tried 2026-12-23).
 async function post(login: Login, body: string): Promise<{ status: number; text: string } | null> {
   let url: string, host: string;
   try { url = ewsUrl(login.url); host = new URL(url).hostname; } catch { return null; }
-  await session.fromPartition('mail').clearAuthCache();
+  const start = Date.now(), WAIT = 15_000;
+  let late: NodeJS.Timeout | undefined;
+  const forgotten = await Promise.race([session.fromPartition('mail').clearAuthCache().then(() => true), new Promise<false>(r => { late = setTimeout(r, WAIT, false); })]);
+  clearTimeout(late);
+  if (!forgotten) return null;
   return new Promise(resolve => {
     const req = net.request({ method: 'POST', url, redirect: 'error', partition: 'mail' });
     const none = () => { clearTimeout(timer); resolve(null); };
-    const timer = setTimeout(() => { req.abort(); none(); }, 15_000);
+    const timer = setTimeout(() => { req.abort(); none(); }, WAIT - (Date.now() - start));
     let asked = false;
     req.on('login', (info, answer) => {
       if (asked || info.isProxy || info.host !== host) return answer();
@@ -58,9 +63,10 @@ async function post(login: Login, body: string): Promise<{ status: number; text:
 // once. null: no login, no answer, refused (said here), or the login changed meanwhile.
 let turn: Promise<unknown> = Promise.resolve();
 export function ask(body: string) {
+  const at = logins; // as asked: one that waited its turn is not sent with another login
   const r = turn.then(async () => {
-    const login = saved(), at = logins;
-    if (!login || bad) return null;
+    const login = saved();
+    if (!login || bad || at !== logins) return null;
     const r = await post(login, body);
     if (at !== logins) return null;
     if (r?.status !== 401) return r;
@@ -72,10 +78,10 @@ export function ask(body: string) {
   turn = r.catch(() => {});
   return r;
 }
-// The mail's address as saved, and when: letters older than that are another login's
+// The mail's address as saved, and since when this mailbox is: letters older than that are another one's
 export function mailSite() {
   const s = saved();
-  try { return s ? { url: s.url, savedAt: Math.ceil(fs.statSync(LOGIN).mtimeMs) } : null; } catch { return null; }
+  try { return s ? { url: s.url, savedAt: s.since ?? Math.ceil(fs.statSync(LOGIN).mtimeMs) } : null; } catch { return null; }
 }
 
 handle('mail:login', () => {
@@ -97,7 +103,8 @@ handle('mail:loginSet', async (e, value) => {
     const r = await post(login, calendarRequest(day, new Date(day.getTime() + 86_400_000)));
     if (r?.status === 401) { log('mail: sign-in refused'); throw new Error(t('set.mailRefused')); }
     if (!r || r.status !== 200 || !parseMeetings(r.text)) { log(`mail: not reachable${r ? ` (${r.status})` : ''}`); throw new Error(t('set.mailAway')); }
-    fs.writeFileSync(LOGIN, safeStorage.encryptString(JSON.stringify(login)), { mode: 0o600 });
+    const was = saved(), since = was?.url === login.url && was.user === login.user ? mailSite()?.savedAt : undefined; // a new password alone: the letters since the refusal are still told of
+    fs.writeFileSync(LOGIN, safeStorage.encryptString(JSON.stringify({ ...login, since: since ?? Date.now() })), { mode: 0o600 });
   }
   if (value === '') { meetings = []; until = 0; fs.rmSync(file(KEPT), { force: true }); } // no login: nothing to remind of
   bad = false; told = ''; readAt = 0; logins++; // the next tick reads with it
@@ -173,7 +180,7 @@ const shown = new Set<string>();
 async function remind() {
   const ahead = due(meetings, Date.now(), shown);
   if (!ahead.soon.length && !ahead.start.length) return;
-  // one cancelled since the last read must not remind: read again first; with no VPN what was kept does, 15 s later
+  // one cancelled since the last read must not remind: read again first; with no VPN what was kept does, up to 30 s later
   if (Date.now() - readAt > 60_000) await readMail();
   const now = Date.now(), { soon, start } = due(meetings, now, shown);
   for (const m of start) {

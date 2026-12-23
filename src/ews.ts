@@ -73,11 +73,14 @@ export function meetingChat(link: string) {
 export type Letter = { id: string; from: string; subject: string; text: string; at: number; link: string; toMe: boolean };
 const LETTER_FIELDS = ['item:Subject', 'item:Preview', 'item:DateTimeReceived', 'item:WebClientReadFormQueryString', 'message:From'];
 const than = (how: string, name: string, value: string) => `<t:${how}><t:FieldURI FieldURI="${name}"/><t:FieldURIOrConstant><t:Constant Value="${value}"/></t:FieldURIOrConstant></t:${how}>`;
-// The unread letters received after that time, the newest first
+const TO_ME = '<t:ExtendedFieldURI PropertyTag="0x0057" PropertyType="Boolean"/>';
+// The unread letters to the user received after that time, the newest first. Asked of the server by the mark: 100 newer
+// letters of mailing lists hid the user's own under them
 export const lettersRequest = (after: Date) => soap('<m:FindItem Traversal="Shallow"><m:ItemShape><t:BaseShape>IdOnly</t:BaseShape>'
-  + `<t:AdditionalProperties>${LETTER_FIELDS.map(f => `<t:FieldURI FieldURI="${f}"/>`).join('')}<t:ExtendedFieldURI PropertyTag="0x0057" PropertyType="Boolean"/>`
+  + `<t:AdditionalProperties>${LETTER_FIELDS.map(f => `<t:FieldURI FieldURI="${f}"/>`).join('')}${TO_ME}`
   + '</t:AdditionalProperties></m:ItemShape><m:IndexedPageItemView MaxEntriesReturned="100" Offset="0" BasePoint="Beginning"/>'
-  + `<m:Restriction><t:And>${than('IsGreaterThan', 'item:DateTimeReceived', after.toISOString())}${than('IsEqualTo', 'message:IsRead', 'false')}</t:And></m:Restriction>`
+  + `<m:Restriction><t:And>${than('IsGreaterThan', 'item:DateTimeReceived', after.toISOString())}${than('IsEqualTo', 'message:IsRead', 'false')}`
+  + `<t:IsEqualTo>${TO_ME}<t:FieldURIOrConstant><t:Constant Value="true"/></t:FieldURIOrConstant></t:IsEqualTo></t:And></m:Restriction>`
   + '<m:SortOrder><t:FieldOrder Order="Descending"><t:FieldURI FieldURI="item:DateTimeReceived"/></t:FieldOrder></m:SortOrder>'
   + '<m:ParentFolderIds><t:DistinguishedFolderId Id="inbox"/></m:ParentFolderIds></m:FindItem>');
 

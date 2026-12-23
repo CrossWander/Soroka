@@ -8,7 +8,7 @@ import { afterAll, expect, test, vi } from 'vitest';
 type Info = { isProxy: boolean; host: string; scheme?: string };
 const h = vi.hoisted(() => ({ reqs: [] as any[], answer: (_r: any): unknown => undefined, crypt: true, logs: [] as string[],
   handlers: {} as Record<string, (...a: any[]) => any>, dir: '', sender: {}, toasts: [] as any[], dings: [] as boolean[], shown: [] as unknown[][], idle: 'active',
-  started: [] as any[], ringUp: false, ring: null as object | null, inMeeting: '', callStart: 0, session: [] as string[] }));
+  started: [] as any[], ringUp: false, ring: null as object | null, inMeeting: '', callStart: 0, session: [] as string[], stuck: false }));
 vi.mock('electron', () => {
   class Req {
     headers: Record<string, string> = {}; body = ''; on_: Record<string, (...a: any[]) => void> = {}; aborted = false; logins: unknown[][] = [];
@@ -24,7 +24,7 @@ vi.mock('electron', () => {
       this.on_.response(res); hs.data?.(Buffer.from(text)); hs.end?.();
     }
   }
-  const ses = { clearAuthCache: async () => { h.session.push('login forgotten'); }, closeAllConnections: async () => { h.session.push('connections closed'); } };
+  const ses = { clearAuthCache: async () => { h.session.push('login forgotten'); if (h.stuck) await new Promise(() => {}); }, closeAllConnections: async () => { h.session.push('connections closed'); } };
   return { net: { request: (o: any) => (h.session.push('request'), new Req(o)) }, session: { fromPartition: (p: string) => (p === 'mail' ? ses : null) }, powerMonitor: { getSystemIdleState: () => h.idle },
     safeStorage: { isEncryptionAvailable: () => h.crypt, encryptString: (s: string) => Buffer.from(`enc:${s}`), decryptString: (b: Buffer) => b.toString().slice(4) } };
 });
@@ -56,7 +56,7 @@ test('saved only once the mail took it: encrypted, the request to EWS on the mai
   expect(r.headers['Content-Type']).toBe('text/xml; charset=utf-8');
   expect(r.body).toContain('<m:CalendarView');
   expect(r.logins).toEqual([['EXAMPLE\\user', 'Secr3t!']]);
-  expect(saved()).toEqual(LOGIN);
+  expect(saved()).toEqual({ ...LOGIN, since: expect.any(Number) });
   expect(await h.handlers['mail:login']()).toEqual({ url: LOGIN.url, user: 'EXAMPLE\\user', host: 'mail.example.test', bad: false });
   h.answer = async r => { await r.login(HOST); r.respond(200, 'answer'); };
   expect(await mail.ask('<x/>')).toEqual({ status: 200, text: 'answer' }); // later requests signed with the saved login
@@ -67,7 +67,7 @@ test('one answer to the login per request; none to a proxy or another host: a re
   h.answer = async r => { await r.login(HOST); await r.login(HOST); r.respond(401, ''); };
   await expect(save({ ...LOGIN, password: 'wrong' })).rejects.toThrow('set.mailRefused');
   expect(h.reqs.at(-1).logins).toEqual([['EXAMPLE\\user', 'wrong'], []]);
-  expect(saved()).toEqual(LOGIN); // the one saved before stays
+  expect(saved()).toMatchObject(LOGIN); // the one saved before stays
   h.answer = async r => { await r.login({ isProxy: true, host: 'mail.example.test' }); await r.login({ isProxy: false, host: 'other.example.test' }); r.respond(401, ''); };
   await mail.ask('<x/>');
   expect(h.reqs.at(-1).logins).toEqual([[], []]);
@@ -439,6 +439,49 @@ test('one request at a time: the password refused to one is not sent by the next
   expect(await m.ask('<letters/>')).toBeNull();
   expect(h.reqs.length - n).toBe(1);
 });
+// Chromium not answering at all: the letters and every meeting's reminder waited for it until a restart
+test('a request that never settles is given up after 15 s: the next one goes', async () => {
+  await signedIn();
+  vi.useFakeTimers();
+  h.answer = async r => { await r.login(HOST); r.respond(200, OK); };
+  h.stuck = true;
+  const n = h.reqs.length, one = mail.ask('<x/>'), two = mail.ask('<y/>');
+  await vi.advanceTimersByTimeAsync(14_000);
+  h.stuck = false;
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect([await one, (await two)?.status, h.reqs.slice(n).map(r => r.body)]).toEqual([null, 200, ['<y/>']]);
+  vi.useRealTimers();
+});
+test('a request that waited its turn while another login was saved is not sent with that one', async () => {
+  await signedIn();
+  vi.resetModules();
+  const m = await import('../src/mail');
+  let go = () => {};
+  const held = new Promise<void>(r => { go = r; });
+  h.answer = async r => { await r.login(HOST); if (r.body === '<x/>') await held; r.respond(200, OK); };
+  const n = h.reqs.length, one = m.ask('<x/>'), two = m.ask('<letters/>');
+  await new Promise(r => setTimeout(r));
+  await save({ ...LOGIN, user: 'EXAMPLE\\other' });
+  go();
+  expect([await one, await two, h.reqs.slice(n).some(r => r.body === '<letters/>')]).toEqual([null, null, false]);
+});
+// The letters since the refusal are still the user's: a new password alone is not another mailbox
+test('a new password for the same mailbox keeps the time it was saved at; another user moves it', async () => {
+  await signedIn();
+  vi.resetModules();
+  const m = await import('../src/mail');
+  h.answer = async r => { await r.login(HOST); r.respond(200, OK); };
+  await save('');
+  vi.useFakeTimers({ now: new Date(2026, 11, 23, 10, 0), toFake: ['Date'] });
+  await save(LOGIN);
+  const first = m.mailSite()!.savedAt;
+  vi.setSystemTime(new Date(2026, 11, 23, 12, 0));
+  await save({ ...LOGIN, password: 'N3w!' });
+  const same = m.mailSite()!.savedAt;
+  await save({ ...LOGIN, user: 'EXAMPLE\\other' });
+  expect([first, same, m.mailSite()!.savedAt]).toEqual([new Date(2026, 11, 23, 10, 0).getTime(), first, new Date(2026, 11, 23, 12, 0).getTime()]);
+  vi.useRealTimers();
+});
 test('an answer to a login changed meanwhile is none; the site as saved, and when', async () => {
   await signedIn();
   vi.resetModules();
@@ -450,7 +493,10 @@ test('an answer to a login changed meanwhile is none; the site as saved, and whe
   await save(LOGIN);
   go();
   expect(await slow).toBeNull();
-  expect(m.mailSite()).toEqual({ url: LOGIN.url, savedAt: Math.ceil(fs.statSync(path.join(h.dir, 'mail-login.bin')).mtimeMs) });
+  const bin = path.join(h.dir, 'mail-login.bin');
+  expect(m.mailSite()).toEqual({ url: LOGIN.url, savedAt: expect.any(Number) });
+  fs.writeFileSync(bin, `enc:${JSON.stringify(LOGIN)}`); // one saved before the time was kept in it: the file's own
+  expect(m.mailSite()).toEqual({ url: LOGIN.url, savedAt: Math.ceil(fs.statSync(bin).mtimeMs) });
   await save('');
   expect(m.mailSite()).toBeNull();
 });

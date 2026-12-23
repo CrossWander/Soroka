@@ -14,6 +14,8 @@ const KEPT = 'mail-letters.json';
 let after = readJson(KEPT, { after: 0 }).after;
 const from = (at: number) => writeJson(KEPT, { after: after = at });
 
+let lost = false; // the letters could not be read the last time: said in the log once, till they are
+
 async function look() {
   const site = mailSite();
   if (!site) return;
@@ -24,6 +26,7 @@ async function look() {
   if (quiet() || screenBusy() || powerMonitor.getSystemIdleState(300) !== 'active') return;
   const r = await ask(lettersRequest(new Date(after)));
   const list = r?.status === 200 ? parseLetters(r.text) : null;
+  if (lost !== !list) log((lost = !list) ? `mail: letters not read${r ? ` (${r.status})` : ''}` : 'mail: letters read again');
   if (!list?.length) return;
   // a second on: the server's times are whole seconds, and the newest one would come again. ponytail: another letter of that
   // same second that arrives after this look is not told of; keep the ids told if that ever matters
@@ -47,7 +50,7 @@ function show(letters: Letter[], site: string) {
 function letterUrl(link: string, site: string) {
   try {
     const own = new URL(site), u = new URL(link, `${own.origin}${own.pathname.replace(/\/?$/, '/')}`);
-    return /[?&](?:ItemID|id)=/i.test(u.search) ? `${own.origin}${u.pathname}${u.search}` : site;
+    return /^https?:$/.test(u.protocol) && /[?&](?:ItemID|id)=/i.test(u.search) ? `${own.origin}${u.pathname}${u.search}` : site;
   } catch { return site; }
 }
 
