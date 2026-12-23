@@ -1,7 +1,7 @@
 // Which of the mail's meetings (mail.ts) to remind of now. Apart from Electron, tested alone (test/meetingsDue.test.ts).
 import type { MailMeeting } from './ews';
+import { SOON } from './shared/calendar';
 
-export const SOON = 15 * 60_000;
 const START = 10 * 60_000;
 // cancelled: the server's mark, or the word the mail puts before the subject (uk, ru, en) where the mark is missing
 const CANCELLED = /^\s*(?:скасовано|отменено|cancell?ed)\s*:/i;

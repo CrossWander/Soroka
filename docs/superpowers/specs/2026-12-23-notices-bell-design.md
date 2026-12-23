@@ -32,6 +32,9 @@
 > minute and the rest now and then (two lists to keep together, a letter read elsewhere before Soroka saw it late by
 > minutes); the counts first (chosen).
 
+> **A tab beside it, the same evening:** the mail's calendar (2026-12-23-mail-calendar-design.md). The head has two tabs now,
+> «Пошта» and «Календар»; the words «3 непрочитані» became a red number on the first one: there was no room for both.
+
 ## Why
 
 A card is on screen for 4–10 seconds and then gone; the tray's «Останні сповіщення» keeps ten titles until a restart, and

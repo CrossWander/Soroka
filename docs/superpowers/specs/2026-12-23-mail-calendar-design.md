@@ -27,7 +27,7 @@ one click away. Failure, even if it works: an empty day shown where the calendar
 4. **The picked day under it:** «17 грудня, четвер · 7 зустрічей», then its meetings by time: from and to, the subject, the
    place. All-day ones first, «весь день». As many as there are: this list scrolls, the month stays. In a window too low for
    both, they scroll together.
-5. **Now:** a meeting that is over is pale, one going on is marked «триває». «Підключитися» is on a meeting with a known link
+5. **Now:** today a meeting that is over is pale, one going on is marked «триває». «Підключитися» is on a meeting with a known link
    from 15 minutes before its start to its end, unless the user is in it. It opens the way the card's button does.
 6. **Not shown:** cancelled meetings («главное чтобы не показывал задачи которые в статусе отменено») and declined ones.
 7. **Reading:** the shown month is asked for when it is opened, and again every 5 minutes while it is on screen. A month read

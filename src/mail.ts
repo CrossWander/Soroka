@@ -10,7 +10,8 @@ import { toast, ding } from './toast';
 import { quiet, screenBusy } from './filters';
 import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, linkIn, meetingChat, type MailMeeting } from './ews';
 import { mailMeetingCard, inMeeting, callStart, ring } from './calls';
-import { due, dueKey, placeOf, span, SOON } from './meetingsDue';
+import { due, dueKey, placeOf, span } from './meetingsDue';
+import { SOON } from './shared/calendar';
 import { keep, dropNotices } from './notices';
 
 // The login: encrypted by Windows for the user's account on this computer (safeStorage: DPAPI), in a file of its own; never

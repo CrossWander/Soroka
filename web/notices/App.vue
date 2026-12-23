@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The mail's list (src/notices.ts) in Gmail's way: the letters and meetings of the last 7 days, newest first under their day; a
 // letter not read yet is bold, as in the mailbox. A click opens the letter or the meeting. The app sends the lines without their
-// links and gets an id back.
+// links and gets an id back. Its second tab is the mail's calendar (Calendar.vue).
 import { computed, ref } from 'vue';
 import type { Notice } from '../../src/shared/notices';
 import { initials, colour } from '../shared/avatar';
@@ -9,7 +9,11 @@ import { invoke, on } from '../shared/bridge';
 import { dayLabel, dayOf, hm } from '../shared/day';
 import { t } from '../shared/i18n';
 import PanelHead from '../shared/PanelHead.vue';
+import Calendar from './Calendar.vue';
 
+const tab = ref<'notices' | 'calendar'>('notices');
+const read = ref(0); // the app has read a month: the calendar asks again
+on('calendar', () => { read.value++; });
 const magpie = new URLSearchParams(location.search).get('magpie');
 const list = ref<Notice[]>();
 const load = async () => { list.value = await invoke('notices:get'); };
@@ -25,7 +29,9 @@ const label = (n: Notice) => (n.unread ? `${t('notices.unread')}: ${[n.title, n.
 </script>
 
 <template>
-  <PanelHead tab="notices" :unread="unread" />
+  <PanelHead :tab="tab" :unread="unread" @tab="tab = $event" />
+  <Calendar v-if="tab === 'calendar'" :read="read" />
+  <template v-else>
   <div class="scroll">
     <p v-if="list && !list.length" class="empty"><img v-if="magpie" class="magpie" :src="magpie" alt="">{{ t('notices.empty') }}</p>
     <section v-for="day in days" :key="dayOf(day[0]!.at)">
@@ -40,6 +46,7 @@ const label = (n: Notice) => (n.unread ? `${t('notices.unread')}: ${[n.title, n.
     </section>
   </div>
   <footer class="foot"><span>{{ t('notices.days') }}</span><button @click="invoke('mail:open')">{{ t('mail.openBox') }}</button></footer>
+  </template>
 </template>
 
 <style>

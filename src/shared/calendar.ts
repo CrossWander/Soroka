@@ -4,6 +4,7 @@ export type Meeting = { id: string; title: string; place: string; start: number;
 // at: when the month was read, 0 never (the meetings are then those kept for the reminders); failed: why the last try gave none
 export type Month = { meetings: Meeting[]; at: number; reading: boolean; failed: '' | 'away' | 'refused' };
 
+export const SOON = 15 * 60_000; // before its start: the reminder's card, and Join in the calendar
 // Each day's start, whole weeks from a Monday; month 0–11. By the clock: a day may have 23 or 25 hours
 export function monthDays(year: number, month: number) {
   const before = (new Date(year, month, 1).getDay() + 6) % 7, days = new Date(year, month + 1, 0).getDate();
