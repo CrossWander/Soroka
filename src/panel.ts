@@ -7,10 +7,11 @@ import { magpiePicture } from './icon';
 import { summaryRuns } from './summary';
 import { raised, top, below, caption, pushStrip, hotkey } from './titleBar';
 import { teamsWin, teamsPage, teamsView, showTeams } from './teamsWindow';
+import { noticesSeen } from './notices';
 import { placeQuick } from './quickView';
 
-// the panel on the right of the Teams page: its tabs' pages (web/drafts, web/summary), one on screen at a time
-export type Tab = 'drafts' | 'summary';
+// the panel on the right of the Teams page: its pages (web/drafts and web/summary, two tabs; web/notices, the bell's list), one on screen at a time
+export type Tab = 'drafts' | 'summary' | 'notices';
 export const panelPages: Partial<Record<Tab, WebContentsView>> = {};
 export let panelTab: Tab | null = null; // null: the panel is closed
 export let panelView: WebContentsView | null = null; // the tab's page on screen: it comes once it has loaded (openPanel)
@@ -51,7 +52,7 @@ function slide(view: WebContentsView, from: number, to: number, ms: number, done
 }
 
 // The panel on the right of the Teams page, beside it rather than over it, with two tabs: the answers (web/drafts) and
-// the summary (web/summary). A tab's page lives until the panel closes, so a summary goes on while "Replies" is on
+// the summary (web/summary); and the bell's list (web/notices), a page of its own in the same place. A tab's page lives until the panel closes, so a summary goes on while "Replies" is on
 // screen; closed, the panel's pages go: renderers less while it is not looked at. All but a summary still running in the
 // background: its page stays, out of sight, till the panel closes again after the run.
 // A new page is white until it draws, so it gets its colours and comes on screen once loaded; the closed panel slides in
@@ -64,6 +65,10 @@ const loaded = (page: Electron.WebContents) => new Promise<void>(done => {
   const late = setTimeout(done, 500);
   page.once('did-finish-load', () => { clearTimeout(late); done(); });
 });
+function left() { // the page on screen goes: what it had is seen
+  if (panelTab === 'drafts') panelSeenAt = Date.now();
+  if (panelTab === 'notices') noticesSeen();
+}
 export function openPanel(tab: Tab) {
   let page = panelPages[tab];
   if (!page) {
@@ -72,7 +77,7 @@ export function openPanel(tab: Tab) {
     page.webContents.loadFile(built(tab), { query: { magpie: magpiePicture() } }); // the empty screens' magpie (web/drafts, web/summary)
     page.webContents.on('before-input-event', hotkey);
   }
-  if (panelTab === 'drafts' && tab !== 'drafts') panelSeenAt = Date.now();
+  if (panelTab !== tab) left();
   if (panelTab !== tab) log(`panel: ${tab}`);
   panelTab = tab;
   pushStrip();
@@ -92,7 +97,7 @@ export function openPanel(tab: Tab) {
 }
 export function closePanel() {
   if (!panelTab) return;
-  if (panelTab === 'drafts') panelSeenAt = Date.now();
+  left();
   const going = panelView, pages = (Object.keys(panelPages) as Tab[]).flatMap(tab => {
     const page = panelPages[tab]!.webContents;
     if (tab === 'summary' && summaryRuns.has(page.id)) {
@@ -133,6 +138,7 @@ export function showDrafts(show = false) {
   if (show) showTeams();
   openPanel('drafts').send('drafts');
 }
+export const showNotices = () => void openPanel('notices'); // the bell's list
 
 // The settings cover the Teams page under the title bar, whose ⚙ closes them again (as ▤ the panel); a press elsewhere in
 // Teams' header closes them too (teamsUi: its search or menus would open under them). Their view is transparent: the page
