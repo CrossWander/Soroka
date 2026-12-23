@@ -1,5 +1,5 @@
-// Soroka's cards (src/toast.ts): out of a shared screen, as the call window and its compact view; standing above the compact
-// view while it is in their corner (the bottom right of a 1920×1040 work area, the column 392 px).
+// Soroka's cards (src/toast.ts): out of a shared screen, as the call window and its compact view; in their corner (the bottom
+// right of a 1920×1040 work area, the column 392 px) wherever the compact view stands, the view over them.
 import { expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ made: [] as any[] }));
@@ -22,7 +22,7 @@ vi.mock('../src/handoff', () => ({ marksOf: () => [] }));
 vi.mock('../src/main', () => ({ quitting: false }));
 vi.mock('../src/panel', () => ({ showDrafts() {} }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
-const { cardWindow, corner, setMiniBox, toast, toastQueue, dropChannel } = await import('../src/toast');
+const { cardWindow, corner, setMini, placeRing, toast, toastQueue, dropChannel } = await import('../src/toast');
 
 test('cardWindow: out of a share and of screenshots', () => {
   const win = cardWindow() as any;
@@ -30,16 +30,24 @@ test('cardWindow: out of a share and of screenshots', () => {
   expect(win.protection).toEqual([true]);
 });
 
-const placed = (box: { x: number; y: number; width: number; height: number } | null) => {
-  setMiniBox(box);
+// 2026-12-23 («уж лучше чтобы они открывались как обычно, только у свернутого звонка приоритет видимости выше чем у тостов»):
+// the cards no longer stand on the compact view's top (dragged higher, they opened higher); the view covers them instead
+const view = (visible: boolean, destroyed = false) => ({ isDestroyed: () => destroyed, isVisible: () => visible, moveTop: vi.fn() });
+test('corner: the card at the bottom right, the compact view in the corner or not', () => {
+  setMini(view(true) as any);
   const win = { setBounds: vi.fn() };
   corner(win as any, 200);
-  return win.setBounds.mock.calls[0][0];
-};
-test('corner: the view in the corner lifts the card', () =>
-  expect(placed({ x: 1544, y: 906, width: 360, height: 118 })).toEqual({ width: 392, height: 200, x: 1528, y: 706 }));
-test('corner: no view, the floor is the bottom', () => expect(placed(null).y).toBe(840));
-test('corner: a view high up leaves the card down', () => expect(placed({ x: 1544, y: 100, width: 360, height: 118 }).y).toBe(840));
+  setMini(null);
+  corner(win as any, 200, 100);
+  expect(win.setBounds.mock.calls.map(c => c[0])).toEqual([{ width: 392, height: 200, x: 1528, y: 840 }, { width: 392, height: 200, x: 1528, y: 740 }]);
+});
+test('placeRing: the compact view raised over the cards; hidden or closed, left alone', () => {
+  const up = view(true), hidden = view(false), gone = view(true, true);
+  for (const v of [up, hidden, gone]) { setMini(v as any); placeRing(); }
+  setMini(null);
+  placeRing();
+  expect([up, hidden, gone].map(v => v.moveTop.mock.calls.length)).toEqual([1, 0, 0]);
+});
 
 // The user opened a channel in the active window: its cards that wait go, its card on screen closes, the next one comes
 test('dropChannel: the channel in sight takes its cards away', () => {

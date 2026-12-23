@@ -1,8 +1,8 @@
 // The compact call view's rules (src/compact.ts): tucked at a screen edge as the user's NeonTunes player does (threshold
-// max(40 px, 16% of the card), a 32 px strip), the cards' stack standing above it, and the share's state as the view shows it.
+// max(40 px, 16% of the card), a 32 px strip), and the share's state as the view shows it.
 // A screen of 1920×1040; the window 384×150 is the card 360×126 with its transparent margin (PAD).
 import { expect, test } from 'vitest';
-import { cardFloor, shareEnded, shareShown, speakerHold, tuck, tucked, untucked } from '../src/compact';
+import { shareEnded, shareShown, speakerHold, tuck, tucked, untucked } from '../src/compact';
 
 const area = { x: 0, y: 0, width: 1920, height: 1040 };
 const none = { left: false, right: false };
@@ -30,16 +30,6 @@ test('tucked: keeps the strip for a new width', () => {
   expect(tucked('left', { x: -340, y: 300, width: 300, height: 150 }, area).x).toBe(-256); // the card 276: 32 of it on screen
 });
 test('untucked: the card pulled fully onto the screen', () => expect(untucked(w(1606, 500), area)).toEqual({ x: 1548, y: 500, width: 384, height: 150 }));
-test('cardFloor', () => {
-  const box = (x: number, y: number) => ({ x, y, width: 360, height: 118 });
-  expect(cardFloor(area, 392, 300, null)).toBe(1040);
-  expect(cardFloor(area, 392, 300, box(1544, 906))).toBe(906); // in the corner
-  expect(cardFloor(area, 392, 300, box(1544, 100))).toBe(1040); // high in the column, clear of the stack
-  expect(cardFloor(area, 392, 300, box(100, 906))).toBe(1040); // outside the column
-  expect(cardFloor(area, 392, 300, box(1888, 906))).toBe(906); // tucked right: its strip counts
-  expect(cardFloor(area, 392, 300, box(-328, 906))).toBe(1040); // tucked left
-  expect(cardFloor(area, 392, 300, box(2000, 906))).toBe(1040); // on another screen
-});
 test('shareShown: the page, or the hint right after a pick', () => {
   expect(shareShown(true, 0, 99_999)).toBe(true);
   expect(shareShown(false, 1000, 5999)).toBe(true);

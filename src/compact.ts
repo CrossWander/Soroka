@@ -39,15 +39,6 @@ export const onScreens = (win: Rect, areas: Rect[]) => {
   const c = card(win), xs = [c.x, c.x + c.width - 1], ys = [c.y, c.y + c.height - 1];
   return xs.every(x => ys.every(y => areas.some(a => x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height)));
 };
-// The y the cards' stack stands on: the screen's bottom, or the view's top while its card, as far as it is on this screen,
-// crosses the cards' column (the right `column` px) within the stack's height from the bottom
-export function cardFloor(area: Rect, column: number, stack: number, box: Rect | null): number {
-  const bottom = area.y + area.height;
-  if (!box) return bottom;
-  const left = Math.max(box.x, area.x, area.x + area.width - column), right = Math.min(box.x + box.width, area.x + area.width);
-  const top = Math.max(box.y, area.y), low = Math.min(box.y + box.height, bottom);
-  return right <= left || low <= top || low <= bottom - stack ? bottom : top;
-}
 // Who speaks, as the view shows it: Teams' "… is speaking" goes between a speaker's words, and the card was rebuilt at each
 // pause (2026-12-16); the last one stays `ms` after it went, another one shows at once
 export function speakerHold(ms: number): (speaker: string, at: number) => string {

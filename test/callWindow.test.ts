@@ -61,6 +61,7 @@ vi.mock('../src/teamsCalls', () => ({
   callPlace: async () => ({ away: false, at: '/', hist: 1, pip: false, hangup: '', tids: '', press: '', ui: h.callUi ? 'hangup-button' : '', settings: false }),
   pageArea: async () => '', leftByHangup: () => false, leftToSettings: () => false,
   watchPeers: async () => {}, callIn: async () => ({ pcs: 1, share: h.share, streams: [] }), netLine: (prev: unknown) => (prev ? 'in 10 kbit/s' : null),
+  
   hideShare: async (_p: unknown, hide: boolean) => (h.hidden.push(hide), h.share),
   setIncomingVideo: async () => h.incoming, dropTransferBanner: async () => false, netDropped: () => false, callNetBad: async () => h.netBad, handsOff: () => true,
   callView: async () => ({ mic: true, video: false, hand: false, count: 2, speaker: '', people: [], probe: '' }), callPress: async () => true,
@@ -70,7 +71,7 @@ vi.mock('../src/base', () => ({ built: (n: string) => n, handle: (c: string, f: 
   log: (...a: unknown[]) => h.logs.push(a.join(' ')), errorText: String, serial: (f: () => unknown) => f(), state: h.state, saveState() {}, settings: h.settings,
   APP_ICON: {}, preload: '' }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
-vi.mock('../src/toast', () => ({ cardWindow: () => new h.Win(), setMiniBox() {}, setRingCard() {}, toast: (o: { title: string }) => { h.toasts.push(o.title); h.cards.push(o); } }));
+vi.mock('../src/toast', () => ({ cardWindow: () => new h.Win(), setMini() {}, raiseMini() {}, setRingCard() {}, toast: (o: { title: string }) => { h.toasts.push(o.title); h.cards.push(o); } }));
 vi.mock('../src/network', () => ({ settledNow: () => true, onNetChange() {}, online: () => true }));
 vi.mock('../src/store', () => ({ meetings: () => h.meetings, callsIn: async () => h.events, calls: async () => null }));
 vi.mock('../src/storeMap', () => ({ missedCalls: () => [] }));

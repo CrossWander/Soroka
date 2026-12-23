@@ -6,7 +6,7 @@ import * as teamsUi from './teamsUi';
 import * as teamsCalls from './teamsCalls';
 import { built, handle, logged, log, errorText, serial, state, saveState, settings, APP_ICON, preload } from './base';
 import { t } from './i18n';
-import { cardWindow, setMiniBox, setRingCard, toast } from './toast';
+import { cardWindow, setMini, raiseMini, setRingCard, toast } from './toast';
 import { settledNow, onNetChange, online } from './network';
 import { callName, meetingOn, joinedLately, callStarted, keyGate, meetingCardDue } from './callTimes';
 import * as store from './store';
@@ -66,6 +66,7 @@ handle('ring:size', (_e, height: number) => { // bottom right with the other car
   setRingCard(ringWin, height);
   ringWin.setAlwaysOnTop(true, 'screen-saver'); // above full-screen windows too, like Teams' own call toast
   ringWin.showInactive();
+  raiseMini(); // the call's compact view stays over it (toast.ts)
 });
 // The button a call started from, for the 'button' motion (settings.callMotion, motionKind): the card pressed (its window, read
 // before it closes), else the user's last press in the main window's Teams as a 44 × 44 square around it; under 10 s old
@@ -552,8 +553,6 @@ export const callStart = () => callJoined || callSince;
 export const callOn = () => (callWin && !screenGone ? callJoined : 0);
 export const showCall = () => { if (callWin && !callWin.isDestroyed()) { callWin.restore(); callWin.focus(); } };
 let miniTucked: '' | Side = '', miniBefore: Rect | null = null, miniLook: (() => void) | null = null;
-// the view's card where it stands, for Soroka's cards (toast.ts): they stand above it while it is in their way
-const miniToCards = () => setMiniBox(miniWin && !miniWin.isDestroyed() && miniWin.isVisible() ? card(miniWin.getBounds()) : null);
 function showMini() {
   if (miniWin || !callPage) return;
   const page = callPage;
@@ -563,6 +562,7 @@ function showMini() {
   // taskbar: the minimized call window has the call's button there already (two for one call, 2026-12-15)
   const win = miniWin = new BrowserWindow({ width: 360, height: 160, show: false, frame: false, transparent: true, hasShadow: false, resizable: false,
     maximizable: false, minimizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true, icon: APP_ICON, title: `${t('call.mini')} | ${title()}`, webPreferences: { preload } });
+  setMini(win); // over Soroka's cards where it stands in their corner (toast.ts raiseMini)
   win.setContentProtection(true);
   win.on('page-title-updated', e => e.preventDefault()); // Alt+Tab names the call, not the page
   win.loadFile(built('mini'));
@@ -588,10 +588,9 @@ function showMini() {
     const at = miniBefore ?? b;
     state.miniAt = { x: at.x, y: at.y };
     saveState();
-    miniToCards();
     look();
   });
-  win.on('closed', () => { clearInterval(timer); if (miniWin === win) { miniWin = null; miniTucked = ''; miniBefore = null; miniLook = null; setMiniBox(null); } });
+  win.on('closed', () => { clearInterval(timer); if (miniWin === win) { miniWin = null; miniTucked = ''; miniBefore = null; miniLook = null; setMini(null); } });
 }
 
 // ---------- the microphone and the camera from any program during a call: the user's keys (settings micKey, cameraKey) ----------
@@ -633,15 +632,13 @@ handle('mini:size', (e, width: number, height: number) => {
   const size = { width: Math.ceil(width), height: Math.ceil(height) };
   if (miniWin.isVisible()) {
     const b = miniWin.getBounds(), next = { ...size, x: b.x + b.width - size.width, y: b.y + b.height - size.height }, wa = screen.getDisplayMatching(b).workArea;
-    miniWin.setBounds(miniTucked ? tucked(miniTucked, next, wa) : onScreens(next, screen.getAllDisplays().map(d => d.workArea)) ? next : untucked(next, wa));
-    return miniToCards();
+    return miniWin.setBounds(miniTucked ? tucked(miniTucked, next, wa) : onScreens(next, screen.getAllDisplays().map(d => d.workArea)) ? next : untucked(next, wa));
   }
   const at = state.miniAt, wa = screen.getDisplayNearestPoint(at ?? screen.getCursorScreenPoint()).workArea;
   const seen = at && at.x >= wa.x && at.x < wa.x + wa.width && at.y >= wa.y && at.y < wa.y + wa.height;
   const top = callWin ? screen.getDisplayMatching(callWin.getNormalBounds()).workArea : wa;
   miniWin.setBounds({ ...size, ...(seen ? at : { x: top.x + top.width - size.width - 16, y: top.y + top.height - size.height - 16 }) });
   miniWin.showInactive();
-  miniToCards();
 });
 
 // ---------- sharing a screen or a window in a call ----------
@@ -727,7 +724,6 @@ handle('mini:act', logged('compact view', async (e, what: string) => {
     if (miniTucked && miniBefore) miniWin.setBounds(miniBefore);
     miniTucked = '';
     miniBefore = null;
-    miniToCards();
     log('compact view: back');
     return miniLook?.();
   }
