@@ -435,3 +435,44 @@ test('the mail meeting\'s card over a call window: stays for another call, goes 
   await openCall();
   expect(calls.ring).toBe(null);
 });
+
+// 2026-12-23 review: a colleague in the recurring meeting's chat minutes early, Soroka's own card then, gone before the start:
+// the start itself was told of by nothing
+test('Soroka\'s own card of the meeting shown before its start: the mail\'s comes at the start, unless that one is still up', async () => {
+  const at = (m: number, s = 0) => new Date(2027, 0, 12, 9, m, s).getTime();
+  vi.setSystemTime(at(17));
+  h.settings.meetingCard = true;
+  h.state.calls = [{ start: at(30) - 86_400_000, end: at(45) - 86_400_000, title: 'Звіт' }];
+  h.meetings = [{ id: CHAT, title: 'Звіт', meeting: { startTime: new Date(2026, 11, 1, 9, 30).toISOString(), endTime: new Date(2026, 11, 1, 9, 45).toISOString(),
+    eventType: 'RecurringMaster', patternType: 'Weekly', days: ['Monday', 'Tuesday', 'Wednesday'] } }];
+  h.events = [{ at: at(16, 50), ended: false }];
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(calls.ring?.chatId).toBe(CHAT);
+  h.handlers['ring:dismiss']();
+  vi.setSystemTime(at(30));
+  expect([calls.mailMeetingCard(mailed({ start: at(30) })), calls.ring?.now]).toEqual([true, true]);
+  h.handlers['ring:dismiss']();
+  await vi.advanceTimersByTimeAsync(40_000);
+  expect(calls.ring).toBe(null); // and Soroka's own not after the mail's
+  vi.setSystemTime(at(27) + 86_400_000);
+  h.events = [{ at: at(26, 50) + 86_400_000, ended: false }];
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(calls.ring?.chatId).toBe(CHAT);
+  vi.setSystemTime(at(30) + 86_400_000);
+  expect([calls.mailMeetingCard(mailed()), calls.ring?.now]).toEqual([true, undefined]);
+  Object.assign(h, { meetings: [], events: [] });
+  h.settings.meetingCard = false;
+});
+// The meeting before overruns: Join answered «a call is on» and the card was gone, nothing left to press after the call
+test('Join on the mail meeting\'s card during another call: the card says why and stays for after it', async () => {
+  await vi.advanceTimersByTimeAsync(30_000);
+  h.taken.length = 0;
+  await openCall();
+  calls.mailMeetingCard(mailed());
+  await expect(h.handlers['ring:click']({}, 0)).rejects.toThrow('err.linkInCall');
+  expect([h.taken, calls.ring?.title]).toEqual([[], 'Звіт']);
+  callWindow().close();
+  await vi.advanceTimersByTimeAsync(2_000);
+  await h.handlers['ring:click']({}, 0);
+  expect([h.taken.length, calls.ring]).toEqual([1, null]);
+});

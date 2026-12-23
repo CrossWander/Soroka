@@ -28,8 +28,9 @@ const PAGES: Record<string, Spec> = {
       accessOn: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: '' } } } },
       accessError: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: 'config.toml is locked' } } } },
       // the work mail's login (rows/MailLogin.vue): connected, refused since; none is the section's own state
-      mailOk: { query: { at: 'mail' }, over: { mail: { user: 'EXAMPLE\\user', host: 'mail.example.test', bad: false } } },
-      mailBad: { query: { at: 'mail' }, over: { mail: { user: 'EXAMPLE\\user', host: 'mail.example.test', bad: true } } } } },
+      mailOk: { query: { at: 'mail' }, over: { mail: { url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', bad: false } } },
+      mailEdit: { query: { at: 'mail' }, over: { mail: { url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', bad: false } }, act: `document.getElementById('mailEdit').click()` },
+      mailBad: { query: { at: 'mail' }, over: { mail: { url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', bad: true } } } } },
   drafts: { widths: [360], height: 1100, ready: PANEL, states: {
     list: {}, ask: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, ask: { project: 'soroka', question: 'Коли реліз?', at: 1 }, from: 'ai', kind: 'request', last: '', note: 'Агент з soroka питає · Олена Приклад', text: 'Олено, коли плануєте реліз 2.4? Мені треба знати, чи встигаю з міграцією.' } : d)) } }, marked: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, triage: { day: 'Fri Dec 04 2026', answer: false } } : d)) } },empty: { over: { drafts: [] }, query: { magpie } }, dot: { over: { badge: { red: 0, dot: true } } },
     framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` }, aiOff: { over: { status: { aiOff: true, quick: ['Дякую!', 'Гляну пізніше'] } } } } },

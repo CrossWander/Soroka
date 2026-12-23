@@ -1,12 +1,14 @@
 // Which of the mail's meetings (mail.ts) to remind of now. Apart from Electron, tested alone (test/meetingsDue.test.ts).
 import type { MailMeeting } from './ews';
 
-const SOON = 15 * 60_000, START = 10 * 60_000;
+export const SOON = 15 * 60_000;
+const START = 10 * 60_000;
 // cancelled: the server's mark, or the word the mail puts before the subject (uk, ru, en) where the mark is missing
 const CANCELLED = /^\s*(?:скасовано|отменено|cancell?ed)\s*:/i;
 
 // a reminder already out: once per meeting and start, so a meeting moved to another time reminds again
-export const dueKey = (what: 'soon' | 'start', m: MailMeeting) => `${what}|${m.id}|${m.start}`;
+// (beside: told of while another's start card was up)
+export const dueKey = (what: 'soon' | 'start' | 'beside', m: MailMeeting) => `${what}|${m.id}|${m.start}`;
 
 // soon: from 15 minutes before the start; start: for its first 10 minutes, while it goes on
 export function due(meetings: MailMeeting[], now: number, shown: ReadonlySet<string>) {

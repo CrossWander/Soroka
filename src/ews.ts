@@ -52,13 +52,14 @@ export function parseMeetings(xml: string): MailMeeting[] | null {
     cancelled: field(x, 'IsCancelled') === 'true', response: field(x, 'MyResponseType'), allDay: field(x, 'IsAllDayEvent') === 'true' }));
 }
 
-// The join link in a body: Teams' first, else Zoom's or Google Meet's; its &amp; as the link's &
-const LINKS = [/https:\/\/teams\.microsoft\.com\/l\/meetup-join\/[^\s"'<>]+/, /https:\/\/[\w.-]*zoom\.us\/j\/[^\s"'<>]+/, /https:\/\/meet\.google\.com\/[\w-]+/];
-const linkIn = (html: string) => { for (const re of LINKS) { const m = re.exec(html); if (m) return m[0].replace(/&amp;/g, '&'); } return ''; };
+// The join link in a body or a place: Teams' first (its long form or the short one), else Zoom's or Google Meet's; its &amp; as
+// the link's &. The host whole: a look-alike would open from the card's Join
+const LINKS = [/https:\/\/teams\.microsoft\.com\/(?:l\/meetup-join|meet)\/[^\s"'<>]+/, /https:\/\/(?:[\w-]+\.)*zoom\.us\/j\/[^\s"'<>]+/, /https:\/\/meet\.google\.com\/[\w-]+/];
+export const linkIn = (html: string) => { for (const re of LINKS) { const m = re.exec(html); if (m) return m[0].replace(/&amp;/g, '&'); } return ''; };
 export const parseBodies = (xml: string) => new Map(items(xml).filter(i => i.id).map(({ x, id }) => [id, linkIn(field(x, 'Body'))] as [string, string]));
 
 // A Teams join link as the msteams: link Soroka opens (linkHandler.takeLink, teamsLinks.teamsLink); null for another one
-const TEAMS_JOIN = /^https:\/\/teams\.microsoft\.com(\/l\/meetup-join\/.+)$/;
+const TEAMS_JOIN = /^https:\/\/teams\.microsoft\.com(\/(?:l\/meetup-join|meet)\/.+)$/;
 export const teamsArg = (link: string) => { const m = TEAMS_JOIN.exec(link); return m ? `msteams://teams.microsoft.com${m[1]}` : null; };
 // The meeting chat's id a Teams join link carries ('' none): the meeting card of Teams' own chats has it too (calls.ts)
 export function meetingChat(link: string) {

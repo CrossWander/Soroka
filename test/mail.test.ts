@@ -8,7 +8,7 @@ import { afterAll, expect, test, vi } from 'vitest';
 type Info = { isProxy: boolean; host: string; scheme?: string };
 const h = vi.hoisted(() => ({ reqs: [] as any[], answer: (_r: any): unknown => undefined, crypt: true, logs: [] as string[],
   handlers: {} as Record<string, (...a: any[]) => any>, dir: '', sender: {}, toasts: [] as any[], dings: [] as boolean[], shown: [] as unknown[][], idle: 'active',
-  started: [] as any[], ringUp: false, inMeeting: '' }));
+  started: [] as any[], ringUp: false, ring: null as object | null, inMeeting: '', callStart: 0, session: [] as string[] }));
 vi.mock('electron', () => {
   class Req {
     headers: Record<string, string> = {}; body = ''; on_: Record<string, (...a: any[]) => void> = {}; aborted = false; logins: unknown[][] = [];
@@ -24,7 +24,8 @@ vi.mock('electron', () => {
       this.on_.response(res); hs.data?.(Buffer.from(text)); hs.end?.();
     }
   }
-  return { net: { request: (o: any) => new Req(o) }, powerMonitor: { getSystemIdleState: () => h.idle },
+  const ses = { clearAuthCache: async () => { h.session.push('login forgotten'); }, closeAllConnections: async () => { h.session.push('connections closed'); } };
+  return { net: { request: (o: any) => (h.session.push('request'), new Req(o)) }, session: { fromPartition: (p: string) => (p === 'mail' ? ses : null) }, powerMonitor: { getSystemIdleState: () => h.idle },
     safeStorage: { isEncryptionAvailable: () => h.crypt, encryptString: (s: string) => Buffer.from(`enc:${s}`), decryptString: (b: Buffer) => b.toString().slice(4) } };
 });
 vi.mock('../src/base', () => ({ file: (n: string) => path.join(h.dir, n), log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: (e: Error) => e.message,
@@ -35,7 +36,8 @@ vi.mock('../src/i18n', () => ({ t: (k: string, p?: { n: number }) => (p ? `${k} 
 vi.mock('../src/panel', () => ({ settingsView: { webContents: h.sender }, settingsPage: 'settings', showSettings: (...a: unknown[]) => { h.shown.push(a); } }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding: (important: boolean) => { h.dings.push(important); } }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
-vi.mock('../src/calls', () => ({ mailMeetingCard: (m: unknown) => { if (!h.ringUp) h.started.push(m); return !h.ringUp; }, inMeeting: (s: string) => !!s && s === h.inMeeting }));
+vi.mock('../src/calls', () => ({ mailMeetingCard: (m: unknown) => { if (!h.ringUp) h.started.push(m); return !h.ringUp; }, inMeeting: (s: string) => !!s && s === h.inMeeting,
+  callStart: () => h.callStart, get ring() { return h.ring; } }));
 h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-mail-test-'));
 afterAll(() => fs.rmSync(h.dir, { recursive: true, force: true }));
 const mail = await import('../src/mail');
@@ -55,7 +57,7 @@ test('saved only once the mail took it: encrypted, the request to EWS on the mai
   expect(r.body).toContain('<m:CalendarView');
   expect(r.logins).toEqual([['EXAMPLE\\user', 'Secr3t!']]);
   expect(saved()).toEqual(LOGIN);
-  expect(await h.handlers['mail:login']()).toEqual({ user: 'EXAMPLE\\user', host: 'mail.example.test', bad: false });
+  expect(await h.handlers['mail:login']()).toEqual({ url: LOGIN.url, user: 'EXAMPLE\\user', host: 'mail.example.test', bad: false });
   h.answer = async r => { await r.login(HOST); r.respond(200, 'answer'); };
   expect(await mail.ews('<x/>')).toEqual({ status: 200, text: 'answer' }); // later requests signed with the saved login
   expect(h.reqs.at(-1).body).toBe('<x/>');
@@ -121,13 +123,13 @@ const asked = (from: number) => h.reqs.slice(from).map(r => (r.body.includes('<m
 const kept = () => { try { return JSON.parse(fs.readFileSync(path.join(h.dir, 'mail-meetings.json'), 'utf8')); } catch { return null; } };
 async function signedIn() { h.answer = async r => { await r.login(HOST); r.respond(200, OK); }; await save(LOGIN); }
 
-test('today and tomorrow read, each body once: again only for a new meeting or a changed one', async () => {
+test('today and the week after read, each body once: again only for a new meeting or a changed one', async () => {
   await signedIn();
   vi.useFakeTimers({ now: new Date(2026, 11, 23, 10, 0) });
   mailHas([{ id: 'A' }, { id: 'B' }], { A: TEAMS });
   let n = h.reqs.length;
   await mail.readMail();
-  expect(h.reqs[n].body).toContain(`StartDate="${new Date(2026, 11, 23).toISOString()}" EndDate="${new Date(2026, 11, 25).toISOString()}"`);
+  expect(h.reqs[n].body).toContain(`StartDate="${new Date(2026, 11, 23).toISOString()}" EndDate="${new Date(2026, 11, 31).toISOString()}"`);
   expect(asked(n)).toEqual(['calendar', 'bodies A B']);
   expect(mail.mailMeetings().map(m => [m.id, m.link])).toEqual([['A', TEAMS], ['B', '']]);
   expect(kept().meetings).toEqual(mail.mailMeetings());
@@ -278,12 +280,12 @@ test('at the start: the card with its time, place and link; again each 30 s whil
     { title: 'mail.meeting', line: '10:00–11:00', link: '', chat: '', start: at(10, 0).getTime() }]);
   vi.useRealTimers();
 });
-test('the meeting the user is in already: neither card, nor after they leave it', async () => {
+test('the meeting the user is in already: neither card, nor after they leave it once begun', async () => {
   const m = await startedAt(at(9, 50));
   mailHas([{ id: 'A', subject: 'Звіт', start: at(10, 0).toISOString(), end: at(10, 30).toISOString() }], {});
-  Object.assign(h, { started: [], toasts: [], inMeeting: 'Звіт' });
+  Object.assign(h, { started: [], toasts: [], inMeeting: 'Звіт', callStart: at(9, 49).getTime() });
   m.startMail();
-  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  await vi.advanceTimersByTimeAsync(12 * 60_000);
   h.inMeeting = '';
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   expect([h.toasts, h.started]).toEqual([[], []]);
@@ -317,4 +319,109 @@ test('cancelled since the last read: read again before a card, no card; with no 
   await vi.advanceTimersByTimeAsync(5 * 60_000);
   expect([h.toasts.length, h.started.length]).toEqual([1, 1]);
   vi.useRealTimers();
+});
+
+// 2026-12-23 review: told apart by the subject alone, the second of two alike had neither card
+test('in a call of the same name, but not that meeting: its start card once the call is over; left early: both', async () => {
+  let m = await startedAt(at(9, 50));
+  mailHas([{ id: 'A', subject: 'Співбесіда', start: at(10, 0).toISOString(), end: at(11, 0).toISOString() }], {});
+  Object.assign(h, { started: [], toasts: [], inMeeting: 'Співбесіда', callStart: at(9, 0).getTime() });
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(12 * 60_000);
+  expect([h.toasts, h.started]).toEqual([[], []]);
+  h.inMeeting = '';
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(h.started.map(s => s.title)).toEqual(['Співбесіда']);
+  vi.clearAllTimers();
+  vi.useRealTimers();
+  m = await startedAt(at(9, 50)); // this one opened early and left before its start
+  mailHas([{ id: 'A', subject: 'Співбесіда', start: at(10, 0).toISOString(), end: at(11, 0).toISOString() }], {});
+  Object.assign(h, { started: [], toasts: [], inMeeting: 'Співбесіда', callStart: at(9, 49).getTime() });
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(4 * 60_000);
+  h.inMeeting = '';
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect([h.toasts.length, h.started.length]).toEqual([1, 1]);
+  vi.useRealTimers();
+});
+// Both start cards end 10 minutes in: the first left untouched, the second never came and nothing said so
+test('two meetings at once: the second told of in a short card at once, its own after the first', async () => {
+  const m = await startedAt(at(9, 59));
+  mailHas([{ id: 'A', subject: 'Перша', start: at(10, 0).toISOString(), end: at(10, 30).toISOString(), place: 'Кімната 5' }], {});
+  Object.assign(h, { started: [], toasts: [], ringUp: true, ring: { now: true } });
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(4 * 60_000);
+  expect(h.toasts.filter(o => o.message.startsWith('mail.now'))).toEqual([{ title: 'Перша', message: 'mail.now · 10:00–10:30 · Кімната 5', long: true }]);
+  Object.assign(h, { ringUp: false, ring: null });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(h.started.length).toBe(1);
+  vi.useRealTimers();
+});
+test('the link in the place, where the body has none; the card does not spell it out', async () => {
+  const m = await startedAt(at(9, 59));
+  mailHas([{ id: 'A', subject: 'Звіт', start: at(10, 0).toISOString(), end: at(10, 30).toISOString(), place: 'Кімната 5; https://us02web.zoom.us/j/1?pwd=x' }], {});
+  Object.assign(h, { started: [] });
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(2 * 60_000);
+  expect(h.started[0]).toMatchObject({ line: '10:00–10:30 · Кімната 5', link: 'https://us02web.zoom.us/j/1?pwd=x' });
+  vi.useRealTimers();
+});
+// Friday's read must remind on Monday with no VPN; past what was read, silence looked like «no meetings»
+test('read a week ahead; past what was read with the mail away 10 minutes: a card a day says so', async () => {
+  const m = await startedAt(at(17, 0));
+  const monday = new Date(2026, 11, 28, 10, 0);
+  mailHas([{ id: 'A', subject: 'Звіт', start: monday.toISOString(), end: new Date(2026, 11, 28, 10, 30).toISOString() }], {});
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(0);
+  vi.clearAllTimers();
+  h.answer = r => { r.on_.error(new Error('off')); };
+  vi.setSystemTime(new Date(2026, 11, 28, 9, 40));
+  vi.resetModules();
+  Object.assign(h, { started: [], toasts: [], idle: 'active' });
+  (await import('../src/mail')).startMail();
+  await vi.advanceTimersByTimeAsync(25 * 60_000);
+  expect([h.toasts.map(o => o.title), h.started.map(s => s.title)]).toEqual([['Звіт'], ['Звіт']]);
+  vi.clearAllTimers();
+  vi.setSystemTime(new Date(2027, 0, 4, 9, 0)); // the week read is over
+  vi.resetModules();
+  h.toasts = [];
+  (await import('../src/mail')).startMail();
+  await vi.advanceTimersByTimeAsync(8 * 60_000);
+  expect(h.toasts).toEqual([]); // the VPN may be on its way
+  await vi.advanceTimersByTimeAsync(5 * 60 * 60_000);
+  expect(h.toasts.map(o => o.title)).toEqual(['mail.notRead']);
+  vi.useRealTimers();
+});
+test('the saved login no longer readable (Windows\' key changed): said as a refused one, nothing asked', async () => {
+  fs.writeFileSync(path.join(h.dir, 'mail-login.bin'), 'enc:garbage');
+  vi.resetModules();
+  const m = await import('../src/mail');
+  vi.useFakeTimers({ now: at(8, 0) });
+  Object.assign(h, { toasts: [], idle: 'active' });
+  const n = h.reqs.length;
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect([h.toasts.map(o => o.title), h.reqs.length - n]).toEqual([['mail.refused'], 0]);
+  vi.useRealTimers();
+});
+test('the connection lost in the middle of an answer: no answer, not an error of the app', async () => {
+  await signedIn();
+  h.answer = async r => {
+    await r.login(HOST);
+    const hs: Record<string, (...a: any[]) => void> = {}, res = { statusCode: 200, on(ev: string, fn: (...a: any[]) => void) { hs[ev] = fn; return res; } };
+    r.on_.response(res);
+    hs.data(Buffer.from('<s:Env'));
+    hs.error(new Error('net::ERR_CONNECTION_RESET'));
+  };
+  expect(await mail.ews('<x/>')).toBeNull();
+});
+// Chromium sends a login it knows by itself (tried 2026-12-23 on a made-up server): a new wrong password was taken as right
+// by the old one's word, and after a password change the old one was refused twice
+test('each request forgets the login Chromium kept; a login being saved closes the old one\'s connections too', async () => {
+  h.answer = async r => { await r.login(HOST); r.respond(200, OK); };
+  h.session.length = 0;
+  await save(LOGIN);
+  await mail.ews('<x/>');
+  expect(h.session).toEqual(['connections closed', 'login forgotten', 'request', 'login forgotten', 'request']);
+  expect(await h.handlers['mail:login']()).toMatchObject({ url: 'https://mail.example.test/owa/' }); // the settings fill it in for a change
 });

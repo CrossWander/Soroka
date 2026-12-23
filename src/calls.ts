@@ -93,10 +93,11 @@ async function ringAction(i: number) {
   const r = ring;
   const b = r?.buttons[i];
   if (!r || !b) return closeRing();
-  if (r.link) { // the mail's meeting: its own link, as one clicked in the mail; in a call the link handler says so
+  if (r.link) { // the mail's meeting: its own link, as one clicked in the mail
     const arg = teamsArg(r.link);
+    if (arg && callWin) throw new Error(t('err.linkInCall')); // the card says it and stays: pressed again once the call is over
     log(`meeting card: the mail's, join ${arg ? 'in Teams' : 'in the browser'}`);
-    if (arg && !callWin) took = { title: r.title, at: Date.now() };
+    if (arg) took = { title: r.title, at: Date.now() };
     closeRing();
     return arg ? takeLink(arg) : shell.openExternal(r.link);
   }
@@ -134,7 +135,7 @@ async function ringAction(i: number) {
 // window (showRing), with Join; not during a call or over a ring; in quiet hours and over a full-screen app too, as a call.
 // Gone 10 minutes on, with ✕, or when the call window opens.
 // ponytail: once per occurrence in memory; a restart while the meeting goes on shows it again
-const meetingsShown = new Set<string>();
+const meetingsShown = new Map<string, number>(); // when
 // when the last call window closed (meetingCardDue); its call began at Teams' call screen (callJoined: a meeting's join
 // screen is no call yet, it may open minutes early), or at a ring taken in it on the card (took: a meeting joined during a call)
 let callEnded = 0, callJoined = 0;
@@ -146,8 +147,8 @@ async function meetingLook() {
     if (!o || now < o.start - 15 * 60_000 || now >= o.end || meetingsShown.has(key) || !joinedLately(c.meeting!, c.title, state.calls, now)) continue;
     const started = callStarted(await store.callsIn(c.id, o.start - 15 * 60_000) ?? []);
     if (started === undefined || callWin || ring) continue; // not yet, or a call came meanwhile
-    if (!meetingCardDue(started, callEnded, Math.max(callJoined, took.at))) { meetingsShown.add(key); continue; } // the user was in it: left early, or its end came late
-    meetingsShown.add(key);
+    if (!meetingCardDue(started, callEnded, Math.max(callJoined, took.at))) { meetingsShown.set(key, now); continue; } // the user was in it: left early, or its end came late
+    meetingsShown.set(key, now);
     const at = new Date(started).toTimeString().slice(0, 5);
     log(`meeting card: shown, started ${at}`);
     ring = { kind: 'meeting', title: c.title, message: '', buttons: [{ label: t('call.join'), reject: false }], outline: '', live: false, at, chatId: c.id };
@@ -161,13 +162,14 @@ async function meetingLook() {
 setInterval(() => void meetingLook().catch(e => log('meeting card:', errorText(e))), 15_000);
 
 // The same card for a meeting of the work mail's calendar at its start (mail.ts remind): «Зараз», Join through its link.
-// Nothing holds it back, a call neither. true: shown, now or before (meetingLook had the same chat's); false: another
-// ring is up, to be tried again. Gone 10 minutes after the start, with ✕, or once the call window has that meeting.
+// Nothing holds it back, a call neither. true: shown, now or since the start, or meetingLook's card of the same chat is up
+// (one gone before the start does not count); false: another ring is up, to be tried again. Gone 10 minutes after the
+// start, with ✕, or once the call window has that meeting.
 export function mailMeetingCard(m: { title: string; line: string; link?: string; chat: string; start: number }) {
   const key = `${m.chat}|${m.start}`; // no chat (not a Teams meeting): mail.ts keeps what it showed
-  if (m.chat && meetingsShown.has(key)) return true;
+  if (m.chat && (ring?.chatId === m.chat || (meetingsShown.get(key) ?? 0) >= m.start)) return true;
   if (ring) return false;
-  if (m.chat) meetingsShown.add(key);
+  if (m.chat) meetingsShown.set(key, Date.now());
   log(`meeting card: the mail's, shown${m.link ? '' : ', no link'}`);
   showMail({ kind: 'meeting', title: m.title, message: m.line, buttons: m.link ? [{ label: t('mail.join'), reject: false }] : [], outline: '', live: false,
     now: true, link: m.link, until: m.start + 10 * 60_000 });

@@ -77,3 +77,15 @@ test('meetingChat: the meeting chat\'s id in a Teams join link', () => {
   expect(meetingChat(TEAMS)).toBe('19:meeting_AbC@thread.v2');
   expect(meetingChat(ZOOM)).toBe('');
 });
+
+// Teams' short links (2026-12-23 review): Soroka opens them already (teamsLinks.ts), the calendar's card had no Join for one
+test('a Teams short link is a join link too; a look-alike of Zoom\'s host is none', () => {
+  const body = (link: string) => parseBodies(`<m:ResponseMessage ResponseClass="Success"><t:CalendarItem><t:ItemId Id="A" ChangeKey="K"/><t:Body BodyType="HTML">&lt;a href="${link}"&gt;x&lt;/a&gt;</t:Body></t:CalendarItem></m:ResponseMessage>`).get('A');
+  const SHORT = 'https://teams.microsoft.com/meet/3912345678901?p=AbCdEf';
+  expect(body(SHORT)).toBe(SHORT);
+  expect(teamsLink(teamsArg(SHORT)!, 'https://teams.microsoft.com')).toMatchObject({ kind: 'meet', meeting: true });
+  expect(meetingChat(SHORT)).toBe('');
+  expect(body(ZOOM)).toBe(ZOOM);
+  expect(body('https://zoom.us/j/5')).toBe('https://zoom.us/j/5');
+  expect(body('https://evilzoom.us/j/5')).toBe('');
+});
