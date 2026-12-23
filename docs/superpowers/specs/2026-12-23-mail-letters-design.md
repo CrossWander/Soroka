@@ -23,7 +23,8 @@ stream of cards about mailing lists, or cards that stay in the way.
 1. **Which letters.** Unread, in the Inbox, with the user named in «Кому» personally: Exchange's own mark on a letter
    (`PidTagMessageToMe`). A copy («Копія») or a letter to a group address has none. A meeting invitation counts as a
    letter; a cancelled meeting's notice and others' answers to an invitation do not.
-2. **Reading.** Every minute, one small EWS request (`FindItem` on the Inbox: received since an hour before the newest one told of,
+2. **Reading** (since the evening of 2026-12-23 otherwise: the mailbox's counts each minute, the week's letters when they
+   changed; see the note in 2026-12-23-notices-bell-design.md)**.** Every minute, one small EWS request (`FindItem` on the Inbox: received since an hour before the newest one told of,
    as one held up on its way comes after a later one; 100 at most), with the login of the calendar. It never marks anything read. Asked for: the id, the sender's name, the subject,
    the first 255 characters (`item:Preview`), the time received, the mail site's own link to it.
 3. **One new letter:** an ordinary card, 4 s, longer while the mouse is on it: «✉ sender», the subject, about two lines of

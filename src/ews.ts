@@ -68,21 +68,29 @@ export function meetingChat(link: string) {
   try { return /^19:meeting_[^@]+@thread\.v2$/.test(decodeURIComponent(seg)) ? decodeURIComponent(seg) : ''; } catch { return ''; }
 }
 
-// ---------- the Inbox's new letters (letters.ts) ----------
+// ---------- the Inbox's letters (letters.ts) ----------
 // toMe: the user is named in «To» themselves — not in «Cc», nor by a group's address (Exchange's own mark, PidTagMessageToMe)
-export type Letter = { id: string; from: string; subject: string; text: string; at: number; link: string; toMe: boolean };
-const LETTER_FIELDS = ['item:Subject', 'item:Preview', 'item:DateTimeReceived', 'item:WebClientReadFormQueryString', 'message:From'];
+export type Letter = { id: string; from: string; subject: string; text: string; at: number; link: string; toMe: boolean; unread: boolean };
+const LETTER_FIELDS = ['item:Subject', 'item:Preview', 'item:DateTimeReceived', 'item:WebClientReadFormQueryString', 'message:From', 'message:IsRead'];
 const than = (how: string, name: string, value: string) => `<t:${how}><t:FieldURI FieldURI="${name}"/><t:FieldURIOrConstant><t:Constant Value="${value}"/></t:FieldURIOrConstant></t:${how}>`;
 const TO_ME = '<t:ExtendedFieldURI PropertyTag="0x0057" PropertyType="Boolean"/>';
-// The unread letters to the user received after that time, the newest first. Asked of the server by the mark: 100 newer
+// The letters to the user received after that time, read and not, the newest first. Asked of the server by the mark: 100 newer
 // letters of mailing lists hid the user's own under them
 export const lettersRequest = (after: Date) => soap('<m:FindItem Traversal="Shallow"><m:ItemShape><t:BaseShape>IdOnly</t:BaseShape>'
   + `<t:AdditionalProperties>${LETTER_FIELDS.map(f => `<t:FieldURI FieldURI="${f}"/>`).join('')}${TO_ME}`
   + '</t:AdditionalProperties></m:ItemShape><m:IndexedPageItemView MaxEntriesReturned="100" Offset="0" BasePoint="Beginning"/>'
-  + `<m:Restriction><t:And>${than('IsGreaterThan', 'item:DateTimeReceived', after.toISOString())}${than('IsEqualTo', 'message:IsRead', 'false')}`
+  + `<m:Restriction><t:And>${than('IsGreaterThan', 'item:DateTimeReceived', after.toISOString())}`
   + `<t:IsEqualTo>${TO_ME}<t:FieldURIOrConstant><t:Constant Value="true"/></t:FieldURIOrConstant></t:IsEqualTo></t:And></m:Restriction>`
   + '<m:SortOrder><t:FieldOrder Order="Descending"><t:FieldURI FieldURI="item:DateTimeReceived"/></t:FieldOrder></m:SortOrder>'
   + '<m:ParentFolderIds><t:DistinguishedFolderId Id="inbox"/></m:ParentFolderIds></m:FindItem>');
+
+// The Inbox's two counts, unread and all: a small answer that says whether its letters changed ('' not given)
+export const inboxRequest = soap('<m:GetFolder><m:FolderShape><t:BaseShape>IdOnly</t:BaseShape><t:AdditionalProperties><t:FieldURI FieldURI="folder:UnreadCount"/>'
+  + '<t:FieldURI FieldURI="folder:TotalCount"/></t:AdditionalProperties></m:FolderShape><m:FolderIds><t:DistinguishedFolderId Id="inbox"/></m:FolderIds></m:GetFolder>');
+export function parseInbox(xml: string) {
+  const unread = field(xml, 'UnreadCount'), all = field(xml, 'TotalCount');
+  return ok(xml) && unread && all ? `${unread}/${all}` : '';
+}
 
 // Letters and meeting invitations; not a cancelled meeting's notice, nor others' answers to an invitation
 export function parseLetters(xml: string): Letter[] | null {
@@ -90,5 +98,5 @@ export function parseLetters(xml: string): Letter[] | null {
   const line = (x: string, name: string) => field(x, name).replace(/\s+/g, ' ').trim();
   return items(xml, 'Message|MeetingRequest').filter(i => i.id).map(({ x, id }) => ({ id, from: line(/<t:From>([\s\S]*?)<\/t:From>/.exec(x)?.[1] ?? '', 'Name'),
     subject: line(x, 'Subject'), text: line(x, 'Preview'), at: Date.parse(field(x, 'DateTimeReceived')),
-    link: field(x, 'WebClientReadFormQueryString'), toMe: /PropertyTag="0x0*57"[^>]*>\s*<t:Value>true</i.test(x) })).filter(l => l.at);
+    link: field(x, 'WebClientReadFormQueryString'), toMe: /PropertyTag="0x0*57"[^>]*>\s*<t:Value>true</i.test(x), unread: field(x, 'IsRead') === 'false' })).filter(l => l.at);
 }

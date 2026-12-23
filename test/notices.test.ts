@@ -13,6 +13,7 @@ vi.mock('../src/base', () => ({ file: (n: string) => path.join(h.dir, n), log: (
   handle: (c: string, fn: (...a: any[]) => any) => { h.handlers[c] = fn; } }));
 vi.mock('../src/panel', () => ({ get panelTab() { return h.tab; }, toPanel: (e: string) => { h.did.push(['panel', e]); } }));
 vi.mock('../src/titleBar', () => ({ pushStrip: () => { h.did.push(['strip']); } }));
+vi.mock('../src/letters', () => ({ letterOpened: () => { h.did.push(['looked']); } }));
 vi.mock('../src/linkHandler', () => ({ takeLink: (a: string) => { h.did.push(['link', a]); } }));
 h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-notices-test-'));
 afterAll(() => { vi.useRealTimers(); fs.rmSync(h.dir, { recursive: true, force: true }); });
@@ -25,55 +26,40 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: at(12), toFake: ['Date'] });
   fs.rmSync(FILE(), { force: true });
   Object.assign(h, { crypt: true, logs: [], tab: null, did: [] });
+  box = [];
   await restart();
 });
 const list = () => h.handlers['notices:get']() as import('../src/shared/notices').Notice[];
 const open = (id: string) => h.handlers['notices:open']({}, id);
-const opened = () => h.did.filter(d => !['panel', 'strip'].includes(d[0] as string));
-const letter = (id: string, text = 'Глянеш до обіду?', when?: number) => n.keep({ key: `letter:${id}`, kind: 'letter', title: 'Олена Приклад', text, at: when, open: { letter: `https://mail.example.test/owa/?ItemID=${id}` } });
+const opened = () => h.did.filter(d => !['panel', 'strip', 'looked'].includes(d[0] as string));
+type L = Parameters<typeof n.putLetters>[0][number];
+const one = (id: string, text = 'Глянеш до обіду?', when = Date.now(), unread = true): L => ({ key: `letter:${id}`, title: 'Олена Приклад', text, words: 'Доброго дня', at: when, unread, open: { letter: `https://mail.example.test/owa/?ItemID=${id}` } });
+let box: L[] = []; // the mailbox: one more letter in it
+const letter = (...a: Parameters<typeof one>) => n.putLetters(box = [...box.filter(l => l.key !== `letter:${a[0]}`), one(...a)]);
 
-test('newest first by the time it came; the page gets what it draws and nothing to open by itself', () => {
+test('newest first by the time it came, a meeting by its card\'s; the page gets what it draws and nothing to open by itself', () => {
   letter('a', 'раз', at(10)); letter('b', 'два', at(12)); letter('c', 'три', at(11));
-  n.keep({ key: 'meeting:1', kind: 'meeting', title: 'Звіт', text: '16:00', at: at(9), open: null });
-  expect(list().map(x => [x.text, x.fresh, x.opens])).toEqual([['два', true, true], ['три', true, true], ['раз', true, true], ['16:00', true, false]]);
-  expect(Object.keys(list()[0]).sort()).toEqual(['at', 'fresh', 'id', 'kind', 'opens', 'text', 'title']);
+  vi.setSystemTime(at(13));
+  n.keep({ key: 'meeting:1', title: 'Звіт', text: '16:00', open: null });
+  expect(list().map(x => [x.text, x.unread, x.opens])).toEqual([['16:00', false, false], ['два', true, true], ['три', true, true], ['раз', true, true]]);
+  expect(Object.keys(list()[1]).sort()).toEqual(['at', 'id', 'kind', 'opens', 'text', 'title', 'unread', 'words']);
   expect(h.did.slice(0, 2)).toEqual([['panel', 'notices'], ['strip']]);
 });
-test('one line for the same thing while it is new (a meeting\'s two cards); once looked at, a line of its own again', () => {
-  letter('a', 'раз', at(10)); letter('a', 'два', at(11));
-  expect(list().map(x => [x.text, x.at])).toEqual([['два', at(11)]]);
-  n.noticesSeen();
-  letter('a', 'три', at(12));
-  expect(list().map(x => [x.text, x.fresh])).toEqual([['три', true], ['два', false]]);
-});
-test('the dot: something came and was not looked at — also a letter older than the last look', () => {
-  expect(n.mailDot()).toBe(false);
-  letter('a');
-  expect(n.mailDot()).toBe(true);
-  h.tab = 'notices';
-  expect(n.mailDot()).toBe(false);
-  h.tab = null;
-  n.noticesSeen();
-  expect(n.mailDot()).toBe(false);
-  n.keep({ key: 'letter:1', kind: 'letter', title: 'Олена', text: 'Договір', at: at(11), open: { letter: 'https://mail.example.test/owa/?id=1' } });
-  expect([n.mailDot(), list().map(x => x.fresh)]).toEqual([true, [false, true]]);
-});
-test('kept over a restart, encrypted; a week, 200 lines', async () => {
+test('kept over a restart, encrypted, the first words left out; a week, 200 lines', async () => {
   letter('a', 'Глянеш до обіду?');
+  expect(list()[0].words).toBe('Доброго дня');
   const bin = fs.readFileSync(FILE(), 'utf8');
   expect(bin).not.toMatch(/Олена|Глянеш/);
+  expect(Buffer.from(bin, 'base64').toString()).not.toContain('Доброго');
   await restart();
-  expect([list().map(x => x.text), n.mailDot()]).toEqual([['Глянеш до обіду?'], true]);
-  h.crypt = false; // in memory: 200 writes took the disk 5 s at times
-  for (let i = 0; i < 199; i++) letter(`m${i}`, `m${i}`, at(12) + i + 1);
-  h.crypt = true;
-  letter('m199', 'm199', at(12) + 200);
+  expect([list().map(x => [x.text, x.words]), n.mailUnread()]).toEqual([[['Глянеш до обіду?', undefined]], 1]);
+  n.putLetters([one('a'), ...Array.from({ length: 200 }, (_, i) => one(`m${i}`, `m${i}`, at(12) + i + 1))]);
   await restart();
   expect([list().length, list().some(x => x.text === 'Глянеш до обіду?'), list()[0].text]).toEqual([200, false, 'm199']);
   vi.setSystemTime(at(12) + 7 * DAY + 100);
   expect(list().length).toBe(100);
   vi.setSystemTime(at(12) + 8 * DAY);
-  expect([list(), n.mailDot()]).toEqual([[], false]);
+  expect([list(), n.mailUnread()]).toEqual([[], 0]);
 });
 test('Windows cannot encrypt: the list in memory, no file at all', () => {
   h.crypt = false;
@@ -85,7 +71,7 @@ test('the kept file not readable, or not a list: empty, said once, and it goes o
     fs.writeFileSync(FILE(), bin);
     h.logs = [];
     await restart();
-    expect([list(), n.mailDot(), list(), h.logs.length]).toEqual([[], false, [], 1]);
+    expect([list(), n.mailUnread(), list(), h.logs.length]).toEqual([[], 0, [], 1]);
     letter('a');
     expect(list().length).toBe(1);
   }
@@ -97,10 +83,11 @@ test('a click opens what the line is about', async () => {
     ['zoom', { meeting: 'https://us02web.zoom.us/j/123' }, ['browser', 'https://us02web.zoom.us/j/123']],
     ['nothing', null, null]];
   for (const [key, what, did] of lines) {
-    n.keep({ key, kind: 'meeting', title: key, text: '', open: what });
+    if (key === 'letter') n.putLetters([{ ...one('A'), title: key }]); else n.keep({ key, title: key, text: '', open: what });
     h.did = [];
     await open(list().find(x => x.title === key)!.id);
     expect(opened(), key).toEqual(did ? [did] : []);
+    expect(h.did.some(d => d[0] === 'looked'), key).toBe(key === 'letter'); // it is read now: the list learns that soon
   }
 });
 test('pressed twice: opened once; a line gone or unknown: nothing', async () => {
@@ -116,15 +103,13 @@ test('pressed twice: opened once; a line gone or unknown: nothing', async () => 
   await open(id); await open('x'); await open(undefined as never);
   expect(opened()).toEqual([]);
 });
-test('cleared, or dropped with the mail\'s login: no lines, no file, no dot', () => {
-  for (const go of [() => n.dropNotices(), () => h.handlers['notices:clear']()]) {
+test('dropped with the mail\'s login: no lines, no file, no count', () => {
   letter('a');
-  n.keep({ key: 'meeting:1', kind: 'meeting', title: 'Звіт', text: '16:00', open: null });
+  n.keep({ key: 'meeting:1', title: 'Звіт', text: '16:00', open: null });
   expect(list().length).toBe(2);
   h.did = [];
-  go();
-  expect([list(), fs.existsSync(FILE()), n.mailDot(), h.did]).toEqual([[], false, false, [['panel', 'notices'], ['strip']]]);
-  }
+  n.dropNotices();
+  expect([list(), fs.existsSync(FILE()), n.mailUnread(), h.did]).toEqual([[], false, 0, [['panel', 'notices'], ['strip']]]);
 });
 test('the disk refuses: said in the log, the list goes on; nothing of a line is ever logged', async () => {
   fs.mkdirSync(`${FILE()}.tmp`); // the new file's place taken by a folder
@@ -140,7 +125,7 @@ test('the disk refuses: said in the log, the list goes on; nothing of a line is 
 });
 // the review of 2026-12-23: what a line opens went to the page inside its id; one kept so by the build before too
 test('the page gets nothing of what a line opens, not in its id either; each line its own, also after a restart', async () => {
-  letter('secret', 'раз'); n.noticesSeen(); letter('secret', 'два');
+  letter('secret', 'раз'); letter('secret2', 'два');
   const kept = JSON.parse(Buffer.from(fs.readFileSync(FILE(), 'utf8'), 'base64').toString());
   fs.writeFileSync(FILE(), Buffer.from(JSON.stringify(kept.map((x: object) => ({ ...x, id: '1:letter:secret' })))).toString('base64'));
   for (const again of [false, true]) {
@@ -149,24 +134,24 @@ test('the page gets nothing of what a line opens, not in its id either; each lin
   }
   h.did = [];
   await open(list().find(x => x.text === 'два')!.id);
-  expect(opened()).toEqual([['browser', 'https://mail.example.test/owa/?ItemID=secret']]);
+  expect(opened()).toEqual([['browser', 'https://mail.example.test/owa/?ItemID=secret2']]);
 });
 // The list had messages, mentions and missed calls too for a day (the user, 2026-12-23: «есть в тимс»)
 test('messages and calls kept by the build before: gone from the list and from the disk at the first look', async () => {
   letter('a');
-  const read = () => JSON.parse(Buffer.from(fs.readFileSync(FILE(), 'utf8'), 'base64').toString()) as { kind: string }[], [one] = read();
-  fs.writeFileSync(FILE(), Buffer.from(JSON.stringify([{ ...one, kind: 'message', open: { chat: '19:x@thread.v2' } }, { ...one, kind: 'call', open: 'teams' }, one])).toString('base64'));
+  const read = () => JSON.parse(Buffer.from(fs.readFileSync(FILE(), 'utf8'), 'base64').toString()) as { kind: string }[], [first] = read();
+  fs.writeFileSync(FILE(), Buffer.from(JSON.stringify([{ ...first, kind: 'message', open: { chat: '19:x@thread.v2' } }, { ...first, kind: 'call', open: 'teams' }, first])).toString('base64'));
   h.logs = [];
   await restart();
-  expect([n.mailDot(), read().map(x => x.kind), list().map(x => x.kind), h.logs]).toEqual([true, ['letter'], ['letter'], []]);
+  expect([n.mailUnread(), read().map(x => x.kind), list().map(x => x.kind), h.logs]).toEqual([1, ['letter'], ['letter'], []]);
 });
-// a scanner or a backup holds the file for a moment: what the user cleared came back with the next start
-test('cleared while another program holds the file: said once, gone once it lets go', async () => {
+// a scanner or a backup holds the file for a moment: the other mailbox's lines came back with the next start
+test('dropped while another program holds the file: said once, gone once it lets go', async () => {
   vi.useFakeTimers({ now: at(12), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   letter('a');
   const bin = fs.readFileSync(FILE());
   fs.rmSync(FILE()); fs.mkdirSync(FILE()); // cannot be removed as a file
-  h.handlers['notices:clear']();
+  n.dropNotices();
   vi.advanceTimersByTime(30_000);
   expect([list(), h.logs.filter(l => l.includes('not kept')).length]).toEqual([[], 1]);
   fs.rmdirSync(FILE()); fs.writeFileSync(FILE(), bin);

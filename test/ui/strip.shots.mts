@@ -3,7 +3,7 @@
 import { createRequire } from 'module';
 import type { Spec } from './shots.mts';
 const icon = `data:image/png;base64,${(createRequire(import.meta.url)('../../dist/icon') as { png(size: number): Buffer }).png(72).toString('base64')}`;
-const STATE = { badge: { red: 0, dot: false }, mail: { dot: false, open: false }, busy: '', note: '', net: null, active: true, panel: false, settings: false, covered: false, quick: 0 };
+const STATE = { badge: { red: 0, dot: false }, mail: { unread: 0, open: false }, busy: '', note: '', net: null, active: true, panel: false, settings: false, covered: false, quick: 0 };
 const at = (over: object) => ({ query: { icon }, over: { answers: { 'strip:get': { ...STATE, ...over } } } });
 
 export default {
@@ -21,8 +21,9 @@ export default {
     offline: at({ net: { text: 'Немає зв’язку · 3 хв', tip: 'Немає зв’язку з 18:39', back: false }, badge: { red: 3, dot: false } }),
     back: at({ net: { text: 'Підключаюся…', tip: 'Мережа повернулась', back: true } }),
     inactive: at({ active: false, badge: { red: 3, dot: false }, busy: 'Сорока пише відповідь' }),
-    mail: at({ mail: { dot: true, open: false }, badge: { red: 2, dot: false } }),
-    mailOpen: at({ mail: { dot: false, open: true } }),
+    mail: at({ mail: { unread: 3, open: false }, badge: { red: 2, dot: false } }),
+    mailMany: at({ mail: { unread: 100, open: false }, badge: { red: 12, dot: false } }),
+    mailOpen: at({ mail: { unread: 24, open: true } }),
     mailNone: at({ mail: null }),
     pressed: at({ panel: true, settings: true, badge: { red: 0, dot: true } }),
     covered: at({ covered: true }),

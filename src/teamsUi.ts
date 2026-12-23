@@ -16,10 +16,10 @@ export type UiAct = 'suggest' | 'improve' | 'summary' | 'drafts' | 'mail' | 'set
 const UI_ACTS: string[] = ['suggest', 'improve', 'summary', 'drafts', 'mail', 'settings', 'closeSettings', 'call'] satisfies UiAct[];
 // labels: "✨ Suggest reply" — the first word is the icon; ai: the AI ones are shown; running: a spinner, clicks wait
 export type Chips = { suggest: string; improve: string; summary: string; tips: Record<'suggest' | 'improve' | 'summary', string>; empty: string; ai: boolean; running: UiAct[] };
-// badge: the mark on ▤ (src/badge.ts); mail: ✉'s dot, its list open (src/notices.ts), null with no mail connected; busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
+// badge: the mark on ▤ (src/badge.ts); mail: ✉'s unread letters, its list open (src/notices.ts), null with no mail connected; busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
 // controls: the width Windows' buttons take over the window's right end, window: the window's width, in px
 // call: a call going on in its own window, the user's join (its pill ticks from it), its words and tip; null: none
-export type BarUi = { badge: { red: number; dot: boolean }; mail: { dot: boolean; open: boolean } | null; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; mail: string; settings: string };
+export type BarUi = { badge: { red: number; dot: boolean }; mail: { unread: number; open: boolean } | null; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; mail: string; settings: string };
   call: { since: number; label: string; tip: string } | null };
 // post: the label and tip of «↗ Агент» under a channel's recent posts; null (AI off, no agent): none
 export type PageUi = { chips: Chips; bar: BarUi; post: { label: string; tip: string } | null };
@@ -199,9 +199,9 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
         const ns = 'http://www.w3.org/2000/svg', letter = document.createElementNS(ns, 'svg'), came = document.createElement('span');
         letter.setAttribute('viewBox', '0 0 24 24'); letter.setAttribute('aria-hidden', 'true');
         for (const d of ['M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M3.5 6.5 12 13l8.5-6.5']) { const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); letter.append(path); }
-        came.className = 'tb-dot';
+        came.className = 'tb-badge'; came.textContent = (b.mail?.unread ?? 0) > 99 ? '99+' : String(b.mail?.unread);
         group.replaceChildren(button('drafts', '▤', b.busy || b.tips.drafts, b.panel, ...(b.badge.red || b.busy || b.badge.dot ? [mark] : [])),
-          ...(b.mail ? [button('mail', letter, b.tips.mail, b.mail.open, ...(b.mail.dot ? [came] : []))] : []),
+          ...(b.mail ? [button('mail', letter, b.tips.mail, b.mail.open, ...(b.mail.unread ? [came] : []))] : []),
           button('settings', '⚙', b.tips.settings, b.settings));
       }
       // no network: Wi-Fi struck through and its minutes; connecting again: a spinner (titleBar.ts netView). On the header itself,

@@ -5,6 +5,7 @@
 // open it; a chat that cannot be read leaves the one shown, and Teams' target with it. Nothing else takes a click.
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { invoke, on } from '../shared/bridge';
+import { initials, colour } from '../shared/avatar';
 import { dayLabel, dayOf, hm } from '../shared/day';
 import { t } from '../shared/i18n';
 import type { QuickChat, QuickLook, QuickMsg } from '../../src/shared/quick';
@@ -37,12 +38,6 @@ function scrolled() {
   }, 150);
 }
 
-// an avatar: the first letters of the first two words (of one word, its first two), picked by the name (a one-on-one chat
-// and its person share it) from Teams' own: a light shade with its dark letters (the first three measured on the user's Teams)
-const PALETTE = [['#e9ddd7', '#4d291c'], ['#fdefca', '#7c5e13'], ['#cfdae0', '#182e34'], ['#e5e0f4', '#3b2e7a'], ['#f6dbe7', '#6d1f45'],
-  ['#d6efe6', '#0b5a3c'], ['#fbe0d2', '#7a3a1b'], ['#dce4f5', '#24396b']] as const;
-const initials = (s: string) => { const [a = '', b] = s.match(/\p{L}+/gu) ?? []; return (b ? a.charAt(0) + b.charAt(0) : a.slice(0, 2)).toUpperCase(); };
-const colour = (s: string) => { const [background, color] = PALETTE[Math.abs([...s].reduce((h, c) => (h * 31 + c.codePointAt(0)!) | 0, 0)) % PALETTE.length]!; return { background, color }; };
 // as Teams groups them: one author's messages within 5 minutes on a day under one name and time, 2 px apart
 const newDay = (i: number) => i === 0 || dayOf(msgs.value[i]!.at) !== dayOf(msgs.value[i - 1]!.at);
 const starts = (i: number) => {

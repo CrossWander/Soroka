@@ -192,7 +192,7 @@ const lineOf = (m: MailMeeting) => [span(m), m.place.replace(/[;,]?\s*https?:\S+
 // Its line in the list, the same for both cards
 function list(m: MailMeeting) {
   const title = m.subject || t('mail.meeting');
-  keep({ key: `meeting:${m.start}:${title}`, kind: 'meeting', title, text: lineOf(m), open: m.link ? { meeting: m.link } : null });
+  keep({ key: `meeting:${m.start}:${title}`, title, text: lineOf(m), open: m.link ? { meeting: m.link } : null });
 }
 async function remind() {
   const ahead = due(meetings, Date.now(), shown);

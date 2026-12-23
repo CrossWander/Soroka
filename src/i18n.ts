@@ -336,11 +336,13 @@ const S: Record<string, [string, string, string]> = {
   'drafts.title': ['Сорока — відповіді', 'Soroka — replies', 'Сорока — ответы'],
   'drafts.head': ['Відповіді', 'Replies', 'Ответы'],
   'notices.head': ['Пошта', 'Mail', 'Почта'],
-  'notices.hint': ['Листи й зустрічі з робочої пошти. Клік відкриває лист або зустріч.', 'Letters and meetings of the work mail. A click opens the letter or the meeting.', 'Письма и встречи из рабочей почты. Клик открывает письмо или встречу.'],
   'notices.days': ['За 7 днів', 'The last 7 days', 'За 7 дней'],
-  'notices.clear': ['Очистити', 'Clear', 'Очистить'],
   'notices.empty': ['За 7 днів нічого не приходило.', 'Nothing came in the last 7 days.', 'За 7 дней ничего не приходило.'],
-  'notices.new': ['Нове', 'New', 'Новое'], // read aloud before a line not seen yet
+  'notices.unread': ['Непрочитаний лист', 'Unread letter', 'Непрочитанное письмо'], // read aloud before it
+  'unread.one': ['непрочитаний', 'unread', 'непрочитанное'],
+  'unread.few': ['непрочитані', 'unread', 'непрочитанных'],
+  'unread.many': ['непрочитаних', 'unread', 'непрочитанных'],
+  'unread.other': ['непрочитані', 'unread', 'непрочитанных'],
   'drafts.hide': ['Сховати панель', 'Hide the panel', 'Скрыть панель'],
   'drafts.empty': ['Відповідей, що чекають, немає', 'No replies are waiting', 'Ответов, которые ждут, нет'],
   'drafts.hint': ['Без «Надіслати» нічого не йде. Enter — надіслати, Shift+Enter — новий рядок.', 'Nothing goes out without “Send”. Enter sends, Shift+Enter starts a new line.', 'Без «Отправить» ничего не уходит. Enter — отправить, Shift+Enter — новая строка.'],

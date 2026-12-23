@@ -568,8 +568,8 @@ test('the list: a meeting by its name, time, place and link, the same line for b
   Object.assign(h, { started: [], toasts: [], list: [], inMeeting: 'Своя', callStart: at(9, 50).getTime() });
   m.startMail();
   await vi.advanceTimersByTimeAsync(5 * 60_000);
-  const key = (name: string) => `meeting:${at(10, 0).getTime()}:${name}`, A = { key: key('Звіт'), kind: 'meeting', title: 'Звіт', text: '10:00–10:30 · Кімната 5', open: { meeting: TEAMS } },
-    B = { key: key('mail.meeting'), kind: 'meeting', title: 'mail.meeting', text: '10:00–11:00', open: null };
+  const key = (name: string) => `meeting:${at(10, 0).getTime()}:${name}`, A = { key: key('Звіт'), title: 'Звіт', text: '10:00–10:30 · Кімната 5', open: { meeting: TEAMS } },
+    B = { key: key('mail.meeting'), title: 'mail.meeting', text: '10:00–11:00', open: null };
   expect(h.list).toEqual([A, B]);
   await vi.advanceTimersByTimeAsync(15 * 60_000);
   expect(h.list).toEqual([A, B, A, B]);

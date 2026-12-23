@@ -13,7 +13,7 @@ import type { NetView } from './shared/windows';
 import { teamsWin, teamsPage, summaryHere } from './teamsWindow';
 import { status, refresh } from './pageLoad';
 import { panelPages, panelTab, panelView, panelGoing, settingsView, settingsCover, layout, badgeNow, closePanel, showDrafts, showNotices, showSettings, closeSettings } from './panel';
-import { mailDot } from './notices';
+import { mailUnread } from './notices';
 import { mailOn } from './mail';
 import { quickUp, quickHead } from './quickView';
 import { callOn, showCall } from './calls';
@@ -82,7 +82,7 @@ const activity: string[] = []; // a list, not a set: two runs with the same labe
 // covered: Teams' header is the title bar — the strip, under the Teams page, must not keep its drag area: Windows asks the
 // window's own page too, and its header took every click on Teams' header for a drag (seen live 2026-11-23)
 const replies = () => !!panelTab && panelTab !== 'notices'; // ▤'s own: the replies, or the summary beside them
-const mail = () => (mailOn() ? { dot: mailDot(), open: panelTab === 'notices' } : null); // ✉; no mail connected: none
+const mail = () => (mailOn() ? { unread: mailUnread(), open: panelTab === 'notices' } : null); // ✉; no mail connected: none
 const stripState = () => ({ badge: badgeNow(), mail: mail(), busy: activity.at(-1) ?? '', note: status === 'ready' ? '' : t(`teams.${status}`), net: netView(),
   active: teamsWin?.isFocused() ?? true, panel: replies(), settings: !!settingsView, covered: !!bar && !quickUp(), quick: quickUp(), call: callOn(), head: quickHead() });
 // the network where the strip and Teams' header show it (network.ts netShown): after 10 s without it, with its minutes

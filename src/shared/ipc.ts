@@ -52,7 +52,6 @@ export interface Invoke {
   // the mail's list (notices.ts), newest first; a line is opened by its id
   'notices:get': () => Notice[];
   'notices:open': (id: string) => unknown;
-  'notices:clear': () => unknown;
   'drafts:get': () => Card[];
   'drafts:badge': () => Badge;
   'draft:send': (n: string, text: string, quote: boolean, allow?: boolean) => unknown; // allow: the agent's leave for today (autoSend.ts)

@@ -3,7 +3,7 @@
 import { expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ up: false, head: null as unknown, handlers: {} as Record<string, (...a: unknown[]) => any>,
-  call: 0, shown: 0, status: 'starting', uis: [] as any[], tab: null as string | null, dot: false, mail: true, did: [] as string[], settings: null as object | null })); // call: a call's join in its own window (calls.ts callOn); uis: what Teams' header was given
+  call: 0, shown: 0, status: 'starting', uis: [] as any[], tab: null as string | null, unread: 0, mail: true, did: [] as string[], settings: null as object | null })); // call: a call's join in its own window (calls.ts callOn); uis: what Teams' header was given
 vi.mock('electron', () => ({ nativeTheme: { shouldUseDarkColors: false } }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, settings: {}, handle: (c: string, fn: (...a: unknown[]) => unknown) => { h.handlers[c] = fn; } }));
 vi.mock('../src/teamsUi', () => ({ showUi: async (ui: unknown) => { h.uis.push(ui); } }));
@@ -16,7 +16,7 @@ vi.mock('../src/schedule', () => ({ hhmm: () => '' }));
 vi.mock('../src/teamsWindow', () => ({ teamsPage: {}, summaryHere: async () => {},
   teamsWin: { isDestroyed: () => false, isFocused: () => true, getContentSize: () => [1000, 800], setTitleBarOverlay() {}, webContents: { send() {} } } }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, refresh() {} }));
-vi.mock('../src/notices', () => ({ mailDot: () => h.dot })); // the mail's list
+vi.mock('../src/notices', () => ({ mailUnread: () => h.unread })); // the mail's list
 vi.mock('../src/mail', () => ({ mailOn: () => h.mail }));
 vi.mock('../src/panel', () => ({ panelPages: {}, get panelTab() { return h.tab; }, showNotices: () => { h.did.push('list'); }, panelView: null, panelGoing: null, get settingsView() { return h.settings; }, settingsCover: false,
   layout() {}, badgeNow: () => ({ red: 0, dot: false }), closePanel: () => { h.did.push('close'); }, showDrafts: () => { h.did.push('replies'); }, showSettings() {}, closeSettings: () => { h.did.push('settings gone'); h.settings = null; } }));
@@ -101,16 +101,16 @@ test('✉ and ▤: each opens its own, closes its own', () => {
   const press = (tab: string | null) => { h.tab = tab; h.did = []; tb.ACTIONS.mail(); tb.ACTIONS.drafts(); return h.did; };
   expect([null, 'notices', 'drafts', 'summary'].map(press)).toEqual([['list', 'replies'], ['close', 'replies'], ['list', 'close'], ['list', 'close']]);
 });
-test('✉ in the strip and in Teams\' header: its dot, pressed while the list is up; ▤ is not pressed then; no mail: none', () => {
+test('✉ in the strip and in Teams\' header: its unread, pressed while the list is up; ▤ is not pressed then; no mail: none', () => {
   h.status = 'ready';
-  Object.assign(h, { tab: null, dot: true });
+  Object.assign(h, { tab: null, unread: 3 });
   tb.pushStrip();
-  expect(h.handlers['strip:get']()).toMatchObject({ mail: { dot: true, open: false }, panel: false });
-  expect(h.uis.at(-1).bar).toMatchObject({ mail: { dot: true, open: false }, panel: false, tips: { mail: 'strip.mailTip' } });
-  Object.assign(h, { tab: 'notices', dot: false });
+  expect(h.handlers['strip:get']()).toMatchObject({ mail: { unread: 3, open: false }, panel: false });
+  expect(h.uis.at(-1).bar).toMatchObject({ mail: { unread: 3, open: false }, panel: false, tips: { mail: 'strip.mailTip' } });
+  Object.assign(h, { tab: 'notices', unread: 0 });
   tb.pushStrip();
-  expect(h.handlers['strip:get']()).toMatchObject({ mail: { dot: false, open: true }, panel: false });
-  expect(h.uis.at(-1).bar).toMatchObject({ mail: { dot: false, open: true }, panel: false });
+  expect(h.handlers['strip:get']()).toMatchObject({ mail: { unread: 0, open: true }, panel: false });
+  expect(h.uis.at(-1).bar).toMatchObject({ mail: { unread: 0, open: true }, panel: false });
   h.tab = 'summary';
   expect(h.handlers['strip:get']()).toMatchObject({ mail: { open: false }, panel: true });
   h.mail = false;

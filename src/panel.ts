@@ -7,7 +7,7 @@ import { magpiePicture } from './icon';
 import { summaryRuns } from './summary';
 import { raised, top, below, caption, pushStrip, hotkey } from './titleBar';
 import { teamsWin, teamsPage, teamsView, showTeams } from './teamsWindow';
-import { noticesSeen } from './notices';
+import { lookNow } from './letters';
 import { placeQuick } from './quickView';
 
 // the panel on the right of the Teams page: its pages (web/drafts and web/summary, two tabs; web/notices, the mail's list), one on screen at a time
@@ -67,7 +67,6 @@ const loaded = (page: Electron.WebContents) => new Promise<void>(done => {
 });
 export function panelLeft() { // the page on screen goes, or the app quits: what it had is seen
   if (panelTab === 'drafts') panelSeenAt = Date.now();
-  if (panelTab === 'notices') noticesSeen();
 }
 export function openPanel(tab: Tab) {
   let page = panelPages[tab];
@@ -138,13 +137,9 @@ export function showDrafts(show = false) {
   if (show) showTeams();
   openPanel('drafts').send('drafts');
 }
-export const showNotices = () => openPanel('notices').send('notices'); // the mail's list; its page may have been kept under another tab
-// The window hidden or minimized: the list goes, or what comes meanwhile would count as looked at once another tab takes its
-// place. A summary still going on under it, which closing the panel stops, comes back instead
-export function noticesAway() {
-  if (panelTab !== 'notices') return;
-  const summary = panelPages.summary?.webContents;
-  if (summary && summaryRuns.has(summary.id)) openPanel('summary'); else closePanel();
+export function showNotices() { // the mail's list, as the mailbox is now
+  openPanel('notices').send('notices'); // its page may have been kept under another tab
+  lookNow();
 }
 
 // The settings cover the Teams page under the title bar, whose ⚙ closes them again (as ▤ the panel); a press elsewhere in

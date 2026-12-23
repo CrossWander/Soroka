@@ -12,6 +12,26 @@
 >   missed calls are not in it: Teams has them itself, its own bell among them. Their cards come as before.
 > - Lines of those kinds kept by the build before leave the list and the file at the first start.
 
+> **Changed once more that evening: as Gmail on a phone.** The user: «может в почте нужно также красным отображать кол-во не
+> прочтенного?», «в принципе лучше было бы отображать по типу как Gmail»; of the two pictures: «делай как Gmail в телефоне».
+>
+> - **The letters are the mailbox's own:** the Inbox's letters of the last 7 days with the user in «To», read or not, 100 at
+>   most. An unread one is bold (sender, subject, the time in colour); its first words are plain under it. A round avatar with
+>   the sender's first letters, a calendar for a meeting. No hint and no «Очистити»: the list repeats the mailbox.
+> - **✉ has a red count** of the unread ones in place of the dot, «99+» at most; the head says «3 непрочитані».
+> - **Read elsewhere, deleted:** so here within a minute. Each minute the Inbox's two counts are asked for (`GetFolder`, a
+>   small answer); the letters again only when those changed, and every 10 minutes. Opening the list looks at once, opening a
+>   letter 10 s later: the mail's page marks it read. Soroka itself still marks nothing.
+> - **The switch «Сповіщати про нові листи»** is the cards' alone: off, the list and the count go on.
+> - **A meeting's line** comes with its card as before, never bold, not in the count. Nothing counts as «looked at» any more, so
+>   the list stays open when the window is hidden, as the replies do.
+> - **On disk** as before, encrypted; the first words in memory only: after a restart they come with the first look.
+> - **No VPN:** the list as it was at the last look.
+>
+> Approaches: the week's letters every minute (up to ~100 KB a time, too much for a weak network); the unread ones every
+> minute and the rest now and then (two lists to keep together, a letter read elsewhere before Soroka saw it late by
+> minutes); the counts first (chosen).
+
 ## Why
 
 A card is on screen for 4–10 seconds and then gone; the tray's «Останні сповіщення» keeps ten titles until a restart, and
