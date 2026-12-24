@@ -3,25 +3,27 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 type M = { id: string; author: string; mine: boolean; text: string };
-const h = vi.hoisted(() => ({ thread: null as M[] | null, did: [] as unknown[][], launch: null as Error | null, send: null as Error | null }));
+const h = vi.hoisted(() => ({ thread: null as M[] | null, did: [] as unknown[][], launch: null as Error | null, send: null as Error | null,
+  files: [] as { name: string; data: string }[], prompt: '' }));
 vi.mock('electron', () => ({ app: { isPackaged: true }, dialog: {} }));
 vi.mock('../src/base', () => ({ log() {}, errorText: (e: Error) => e.message, handle() {}, logged: (_n: string, f: unknown) => f, saveState() {}, serial: (f: () => unknown) => f(),
   state: {}, settings: { projectDir: '.', agent: 'a' } }));
 vi.mock('../src/i18n', () => ({ t: (k: string, p: Record<string, string> = {}) => [k, ...Object.values(p)].join(' ') }));
 vi.mock('../src/store', () => ({ place: async () => 'Команда · Загальний', postThread: async () => h.thread, state: () => 'ok' }));
-vi.mock('../src/teams', () => ({ postPictures: async () => [] }));
+vi.mock('../src/teams', () => ({ postPictures: async () => [], imageData: async () => [], history: async () => h.thread }));
 vi.mock('../src/teamsSend', () => ({ replyInThread: async (p: { conv: string; mid: string }, text: string) => { if (h.send) throw h.send; h.did.push(['reply', p.conv, p.mid, text]); } }));
 vi.mock('../src/filters', () => ({ notToAi() {}, forAi: (m: unknown) => m, skippedAuthor: () => false }));
 vi.mock('../src/toast', () => ({ toast: (o: { title: string; message: string; actions?: unknown }) => { h.did.push(['toast', o.title, o.message, ...(o.actions ? ['asks'] : [])]); }, keepCard() {} }));
-vi.mock('../src/agents', () => ({ detectAgents: () => [{ id: 'a', name: 'Claude' }], launch: async () => { if (h.launch) throw h.launch; h.did.push(['launch']); } }));
-vi.mock('../src/handoff', () => ({ cleanHandoffs() {}, findMarks: () => ({}), markNames: () => [], renderChat: () => '', writeHandoff: () => 'no-such-folder', agentPrompt: () => '' }));
+vi.mock('../src/agents', () => ({ detectAgents: () => [{ id: 'a', name: 'Claude' }], launch: async (_id: string, _dir: string, prompt: string) => { if (h.launch) throw h.launch; h.prompt = prompt; h.did.push(['launch']); } }));
+vi.mock('../src/handoff', () => ({ cleanHandoffs() {}, findMarks: () => ({}), markNames: () => [], renderChat: () => 'the chat', sinceAgent: () => ({}),
+  writeHandoff: (_t: string, files: { name: string; data: string }[]) => { h.files = files; return 'no-such-folder'; }, agentPrompt: (...a: unknown[]) => a.join(' ') }));
 vi.mock('../src/agentAccess', () => ({ applyAccess: async () => ({}), replyBack: () => '', tellsAgent: () => false }));
 vi.mock('../src/accessRun', () => ({ accessFound: () => [], runAccess() {} }));
 vi.mock('../src/teamsWindow', () => ({ inChat: async (_id: unknown, f: () => unknown) => f() }));
 vi.mock('../src/titleBar', () => ({ working: async (_t: string, f: () => unknown) => f() }));
 vi.mock('../src/aiuse', () => ({ when: () => '' }));
 for (const m of ['claude', 'teamsUi', 'summary', 'main']) vi.doMock(`../src/${m}`, () => ({}));
-const { postToAgent } = await import('../src/agentuse');
+const { postToAgent, toAgent } = await import('../src/agentuse');
 const { maySend, sinceFor } = await import('../src/later');
 
 const CONV = '19:c@thread.tacv2', ref = { conv: CONV, mid: '1000', total: 0 }, post: M = { id: '1000', author: 'Олена', mine: false, text: 'Ціна 0 грн' };
@@ -54,6 +56,16 @@ test('the mark not sent: said so, the hand-off stands; what comes from the press
   vi.useRealTimers();
   expect(h.did.at(-1)).toEqual(['toast', 'Команда · Загальний', 'post.takenFailed: the box is taken']);
   expect(sinceFor(`post:${CONV}/1000`)).toBe(5_000_000);
+});
+// 2026-12-24: the request went in a link of ~2048 characters, a Cyrillic letter 6 of them: a question past some 60 letters did not fit
+test('a question to the agent goes whole into question.md next to the chat, not into the request; no question, no file', async () => {
+  const question = 'Чому ціна нуль? '.repeat(30).trim(), chat = { chatId: 'c1', title: 'Олена', period: 'q' };
+  await toAgent({ ...chat, question });
+  expect(h.files).toEqual([{ name: 'chat.md', data: 'the chat' }, { name: 'question.md', data: question }]);
+  expect(h.prompt).toContain('agent.promptAsk');
+  expect(h.prompt).not.toContain('Чому');
+  await toAgent(chat);
+  expect(h.files.map(f => f.name)).toEqual(['chat.md']);
 });
 test('the reply may go by itself (told «надішли») only where the hand-off went through', async () => {
   h.launch = new Error('no editor');

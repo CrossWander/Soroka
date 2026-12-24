@@ -68,8 +68,7 @@ export function renderChat(o: { header: string; title: string; period: string; l
 // The short request the agent opens with, in one line: the cmd line that starts a terminal agent takes no quotes or line
 // breaks. No ";" either, from when Windows Terminal started them (wt splits commands on it); links encode it anyway.
 const flat = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/;/g, ',').replace(/"/g, "'").trim();
-export const agentPrompt = (template: string, file: string, question?: string) =>
-  flat(template.replace('{file}', () => file).replace('{question}', () => flat(question ?? '').slice(0, 300)));
+export const agentPrompt = (template: string, file: string) => flat(template.replace('{file}', () => file));
 
 // Away from the app's own data (its Teams session and keys) and from the project (git would see it).
 const ROOT = path.join(os.tmpdir(), 'Soroka-handoff');
