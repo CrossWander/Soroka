@@ -16,9 +16,10 @@ import { refreshTray } from './tray';
 // full: the whole message, lines kept (a text to confirm)
 // auto: its first button is pressed by itself when its life ends (web/toast): the seconds left on it, the mouse on it stops them
 // sample: the guide's example card (src/guide.ts) — its buttons explain themselves instead of acting (web/toast)
+// first: it cannot wait (a meeting's reminder): next after the one on screen, never dropped
 // channel: a channel's card, its id: the channel opened in the active window takes it away (dropChannel)
 // The page gets the card as ToastView (src/shared/windows.ts): the click, the actions' runs and gone stay here
-type Toast = Omit<ToastView, 'actions' | 'icon' | 'life' | 'closeLabel'> & { long?: boolean; stay?: boolean; click?: (msg?: number) => void; gone?: () => void;
+type Toast = Omit<ToastView, 'actions' | 'icon' | 'life' | 'closeLabel'> & { long?: boolean; stay?: boolean; first?: boolean; click?: (msg?: number) => void; gone?: () => void;
   actions?: { label: string; run: () => void }[]; channel?: string };
 // The cards (a message, the sign-in, a call): transparent, the page draws the card with its shadow and asks for its height.
 const CARD = 392;
@@ -96,10 +97,11 @@ export function toast(item: Toast, fromQueue = false) {
     recent.splice(10);
     refreshTray();
   }
+  if (toastOn && item.first) { toastQueue.splice(toastQueue.filter(x => x.first).length, 0, item); return; } // after those like it
   if (toastOn) { if (toastQueue.length < 5 || item.stay) toastQueue.push(item); else toastMissed++; return; } // a question to the user is never dropped
   toastOn = true; toastDraft = item.reply?.n ?? item.stack?.key; toastNow = item;
   if (!item.stay) toastGuard = setTimeout(nextToast, 60_000); // the card never reported back (its page crashed): don't block the rest
-  const { click, long, stay, gone, actions = [], channel: _, ...card } = item;
+  const { click, long, stay, gone, actions = [], channel: _, first: _first, ...card } = item;
   toastHandlers = [click, ...actions.map(a => a.run)];
   toastGone = gone;
   const payload: ToastView = { ...card, actions: actions.map(a => a.label), icon: APP_ICON_URL, life: item.auto ? 10_000 : stay ? 0 : long ? 10_000 : 4_000, // 10 s for what the user should act on

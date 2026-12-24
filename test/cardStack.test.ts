@@ -82,3 +82,17 @@ test('dropChannel: the channel in sight takes its cards away', () => {
   expect(toastQueue.map(x => x.title)).toEqual(['d']);
   expect(h.made.at(-1).sent.at(-1).channel).toBeUndefined(); // the page gets no channel
 });
+
+// a meeting's reminder behind five cards was only counted («ще 1»), and so missed
+test('a card that cannot wait: next after the one on screen, before all that wait, never only counted; two of them in their order', () => {
+  for (let i = 0; i < 9; i++) h.on['toast:hidden'](); // what the tests before left
+  const titles: string[] = [], hide = () => { titles.push(h.made.at(-1).sent[0].title); h.on['toast:hidden'](); };
+  for (let i = 0; i <= 5; i++) toast({ title: `m${i}`, message: '' }); // one on screen, five wait
+  toast({ title: 'm6', message: '' }); // the seventh is counted
+  toast({ title: 'soon', message: '', first: true });
+  toast({ title: 'soon too', message: '', first: true });
+  expect(h.made.at(-1).sent[0].title).toBe('m0'); // the one on screen is not pushed away: the user may be answering in it
+  for (let i = 0; i < 9; i++) hide();
+  expect(titles).toEqual(['m0', 'soon', 'soon too', 'm1', 'm2', 'm3', 'm4', 'm5', 'toast.more']);
+  expect(toastQueue).toEqual([]);
+});

@@ -120,7 +120,7 @@ async function remind(id: number) {
     if (mailMeetingCard({ title, line, link, chat: meetingChat(link), start: m.start })) { shown.push({ what: 'start', m }); list(id, m); }
     else if (ring?.now && !isShown(shown, 'beside', m)) { // two at once: this one's card waits for the other's, which may stay up all its time
       shown.push({ what: 'beside', m });
-      toast({ title, message: `${t('mail.now')} · ${line}`, long: true });
+      toast({ title, message: `${t('mail.now')} · ${line}`, long: true, first: true });
       list(id, m);
     }
   }
@@ -129,7 +129,7 @@ async function remind(id: number) {
     shown.push({ what: 'soon', m });
     log('mail: a meeting soon, its card');
     list(id, m);
-    toast({ title: m.subject || t('mail.meeting'), message: `${span(m)} · ${t('mail.soon', { n: Math.ceil((m.start - now) / 60_000) })}`, long: true });
+    toast({ title: m.subject || t('mail.meeting'), message: `${span(m)} · ${t('mail.soon', { n: Math.ceil((m.start - now) / 60_000) })}`, long: true, first: true });
     ding(true);
   }
 }

@@ -399,7 +399,7 @@ test('15 minutes before: one short card with the subject and the time, no button
   await vi.advanceTimersByTimeAsync(59_000);
   expect(h.toasts).toEqual([]);
   await vi.advanceTimersByTimeAsync(31_000);
-  expect(h.toasts).toEqual([{ title: 'Звіт', message: '10:15–10:45 · mail.soon 15', long: true }]);
+  expect(h.toasts).toEqual([{ title: 'Звіт', message: '10:15–10:45 · mail.soon 15', long: true, first: true }]);
   expect(h.dings).toEqual([true]);
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   expect(h.toasts.length).toBe(1);
@@ -411,7 +411,7 @@ test('15 minutes before: one short card with the subject and the time, no button
   m = await opened();
   m.startMail();
   await vi.advanceTimersByTimeAsync(0);
-  expect(h.toasts.slice(1)).toEqual([{ title: 'mail.meeting', message: '12:00–13:00 · mail.soon 8', long: true }]);
+  expect(h.toasts.slice(1)).toEqual([{ title: 'mail.meeting', message: '12:00–13:00 · mail.soon 8', long: true, first: true }]);
   vi.useRealTimers();
 });
 
@@ -513,7 +513,7 @@ test('two meetings at once: the second told of in a short card at once, its own 
   Object.assign(h, { started: [], toasts: [], ringUp: true, ring: { now: true } });
   m.startMail();
   await vi.advanceTimersByTimeAsync(4 * 60_000);
-  expect(h.toasts.filter(o => o.message.startsWith('mail.now'))).toEqual([{ title: 'Перша', message: 'mail.now · 10:00–10:30 · Кімната 5', long: true }]);
+  expect(h.toasts.filter(o => o.message.startsWith('mail.now'))).toEqual([{ title: 'Перша', message: 'mail.now · 10:00–10:30 · Кімната 5', long: true, first: true }]);
   Object.assign(h, { ringUp: false, ring: null });
   await vi.advanceTimersByTimeAsync(60_000);
   expect(h.started.length).toBe(1);
