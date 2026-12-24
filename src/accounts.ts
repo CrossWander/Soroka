@@ -10,7 +10,7 @@ import { toast } from './toast';
 import { quiet, screenBusy } from './filters';
 import { ewsUrl } from './ews';
 import { exchange } from './exchange';
-import { imap } from './imap';
+import { imap, imapHost } from './imap';
 import type { Answer, Login, Mailbox } from './mailbox';
 import type { MailKind } from './shared/mail';
 
@@ -114,23 +114,31 @@ function change(next: Own[]) {
 }
 const inSettings = (e: { sender: unknown }) => e.sender === settingsView?.webContents && settingsPage === 'settings'; // the guide shares the layer, not this
 
-handle('mail:login', () => own().map(a => ({ id: a.id, kind: a.kind, name: nameOf(a), user: a.login.user, url: a.login.url, host: a.kind === 'exchange' ? new URL(a.login.url).hostname : a.login.server ?? '',
+handle('mail:login', () => own().map(a => ({ id: a.id, kind: a.kind, name: nameOf(a), user: a.login.user, url: a.login.url, host: a.kind === 'exchange' ? new URL(a.login.url).hostname : imapHost(a.login),
   server: a.login.server ?? '', page: !!a.page, calendar: a.calendar, bad: a.bad() })));
 // The whole mailbox in the browser: a letter's own page there has no way to it (Exchange 2016, 2026-12-23)
 handle('mail:open', (_e, id) => { const a = own().find(x => x.id === id); if (a?.page) void shell.openExternal(a.page); });
+// One mailbox by what it is, not by its password or another mail's page
+const keyOf = (l: Login) => [l.kind, l.kind === 'exchange' ? l.url : '', l.user.toLowerCase(), l.server ?? ''].join('\n');
+const ADDRESS = /^[^\s@\\]+@[^\s@]+\.[^\s@]+$/, HOST = /^(?=.{4,253}$)[a-z\d-]+(?:\.[a-z\d-]+)+$/;
 // Saves a login the mail takes, tried first; id: the mailbox it is in place of
 handle('mail:loginSet', async (e, value, id) => {
   if (!inSettings(e)) return;
-  const login: Login = { kind: value.kind, url: String(value.url).trim(), user: String(value.user).trim(), password: String(value.password), server: value.server?.trim() || undefined, since: Date.now() };
-  if (login.kind === 'exchange') try { ewsUrl(login.url); } catch { throw new Error(t('set.mailUrlBad')); }
-  if (!login.user || !login.password) throw new Error(t('set.mailRefused'));
+  const { kind } = value, exch = kind === 'exchange', refused = t(exch ? 'set.mailRefused' : kind === 'gmail' ? 'set.mailRefusedGmail' : 'set.mailRefusedApp');
+  const login: Login = { kind, url: kind === 'gmail' ? '' : value.url.trim(), user: value.user.trim(), since: Date.now(),
+    password: kind === 'gmail' ? value.password.replace(/\s/g, '') : value.password, // Google shows an app password in four groups
+    server: kind === 'imap' ? value.server.trim().toLowerCase() : undefined };
+  if (!exch && !ADDRESS.test(login.user)) throw new Error(t('set.mailUserBad')); // the letters to the user are found by it
+  if (kind === 'imap' && !HOST.test(login.server!)) throw new Error(t('set.mailServerBad'));
+  if (exch || login.url) try { ewsUrl(login.url); } catch { throw new Error(t('set.mailUrlBad')); }
+  if (!login.user || !login.password) throw new Error(refused);
   if (!safeStorage.isEncryptionAvailable()) throw new Error(t('set.mailNoCrypt')); // never kept in plain text instead
-  const same = (a: Own) => (['kind', 'url', 'user', 'server'] as const).every(k => a.login[k] === login[k]);
+  const same = (a: Own) => keyOf(a.login) === keyOf(login);
   while (own().some(a => a.id === login.since)) login.since++;
   login.since = own().find(same)?.id ?? login.since; // a new password alone: the letters since the refusal are still told of
   const r = await boxOf(login, line => log(`mail: ${line}`)).check();
-  if (r?.signIn === 'refused') { log('mail: sign-in refused'); throw new Error(t('set.mailRefused')); }
-  if (!r?.value) { log(`mail: not reachable${r ? ` (${r.why})` : ''}`); throw new Error(t('set.mailAway')); }
+  if (r?.signIn === 'refused') { log('mail: sign-in refused'); throw new Error(refused); }
+  if (!r?.value) { log(`mail: not reachable${r ? ` (${r.why})` : ''}`); throw new Error(exch ? t('set.mailAway') : r ? t('set.mailBusy') : t('set.mailNoServer', { host: imapHost(login) })); }
   const list = own(), was = list.filter(a => a.id === id || same(a)), made = account(login);
   made.backAt = Date.now();
   told.delete(made.id);

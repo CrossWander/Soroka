@@ -37,6 +37,8 @@ function firstWords(got: Buffer, part: MessageStructureObject) {
   } catch { return ''; }
 }
 
+export const imapHost = (login: Login) => (login.kind === 'gmail' ? 'imap.gmail.com' : login.server ?? '');
+
 // What came before the server's NO is kept: one broken letter does not hide the others
 async function rows(c: ImapFlow, uids: number[], query: FetchQueryObject, each: (m: FetchMessageObject) => void) {
   try { for await (const m of c.fetch(uids, query, { uid: true })) each(m); } catch (e) { if (!c.usable) throw e; }
@@ -67,7 +69,7 @@ export function imap(login: Login, say: (line: string) => void): Mailbox {
     if (client?.usable) return client;
     const { ImapFlow } = await import('imapflow'); // 0.24 s: only once there is such a mailbox
     if (closed) throw { code: 'closed' }; // taken away meanwhile: signs in no more
-    const c = client = new ImapFlow({ host: gmail ? 'imap.gmail.com' : login.server ?? '', port: 993, secure: true, auth: { user: login.user, pass: login.password },
+    const c = client = new ImapFlow({ host: imapHost(login), port: 993, secure: true, auth: { user: login.user, pass: login.password },
       logger: false, disableAutoIdle: true, clientInfo: SELF,
       tls: { ca: [...tls.getCACertificates('default'), ...tls.getCACertificates('system')] } }); // an antivirus that looks into mail has its root in Windows' list
     c.on('error', () => {}); // the question gets it too; with none asked the next one finds the connection gone

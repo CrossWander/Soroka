@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { imapServer, standIn } from './imapServer';
+import { serverOf } from '../src/shared/mail';
 
 type Req = { host: string; partition: string; logins: unknown[][]; body: string; respond: (status: number, text?: string) => void; fail: () => void };
 const h = vi.hoisted(() => ({ dir: '', reqs: [] as any[], servers: {} as Record<string, (r: any) => unknown>, logs: [] as string[], toasts: [] as any[], opened: [] as string[], changes: [] as number[][],
@@ -24,7 +25,7 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => true, encryptString: (s: string) => Buffer.from(`enc:${s}`), decryptString: (b: Buffer) => { if (h.broken) throw new Error('key'); return b.toString().slice(4); } } }));
 vi.mock('../src/base', () => ({ file: (n: string) => path.join(h.dir, n), log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: (e: Error) => e.message, handle: (c: string, fn: (...a: any[]) => any) => { h.handlers[c] = fn; },
   readJson: (n: string, d: object) => { try { return { ...d, ...JSON.parse(fs.readFileSync(path.join(h.dir, n), 'utf8')) }; } catch { return { ...d }; } }, writeJson: (n: string, v: unknown) => fs.writeFileSync(path.join(h.dir, n), JSON.stringify(v)) }));
-vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
+vi.mock('../src/i18n', () => ({ t: (k: string, p?: { host?: string }) => (p?.host ? `${k} ${p.host}` : k) }));
 vi.mock('../src/panel', () => ({ settingsView: { webContents: h.sender }, settingsPage: 'settings', showSettings() {}, toPanel() {} }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding() {} }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
@@ -156,9 +157,9 @@ test('a mailbox over IMAP beside the work one: tried before it is saved, no Exch
   standIn();
   const { m, work } = await two(), gmail = { kind: 'gmail', url: '', user: 'me@gmail.com', password: 'app-word' };
   const s = imapServer('imap.gmail.com', { gmail: true, user: 'me@gmail.com', password: 'app-word' });
-  await expect(save({ ...gmail, password: 'wrong' })).rejects.toThrow('set.mailRefused');
+  await expect(save({ ...gmail, password: 'wrong' })).rejects.toThrow('set.mailRefusedGmail');
   s.off = 'ECONNREFUSED';
-  await expect(save(gmail)).rejects.toThrow('set.mailAway');
+  await expect(save(gmail)).rejects.toThrow('set.mailNoServer imap.gmail.com');
   expect(h.logs.slice(-2)).toEqual(['mail: no connection (ECONNREFUSED)', 'mail: not reachable']);
   s.off = '';
   await save(gmail);
@@ -167,7 +168,7 @@ test('a mailbox over IMAP beside the work one: tried before it is saved, no Exch
   expect((await a.ask(b => b.counts()))!.value).toBe('3/0/5000');
   expect((await work.ask(b => b.counts()))!.value).toBe('3/9');
   await vi.waitFor(() => expect(s.open()).toBe(1)); // the tries left none behind
-  await save({ ...gmail, url: '' });
+  await save({ ...gmail, user: 'Me@Gmail.com' });
   const b = m.accounts()[2]!;
   expect([b === a, b.id === a.id]).toEqual([false, true]);
   await b.ask(x => x.counts());
@@ -180,6 +181,62 @@ test('a mailbox over IMAP beside the work one: tried before it is saved, no Exch
   await vi.waitFor(() => expect(s.open()).toBe(0));
   expect(h.logs.join()).not.toMatch(/me@gmail|app-word/);
   vi.restoreAllMocks();
+});
+
+const OTHER = { kind: 'imap', url: '', user: 'me@example.test', password: 'two words', server: 'imap.example.test' };
+async function byImap() {
+  vi.useRealTimers();
+  standIn();
+  return { m: await load(), gmail: imapServer('imap.gmail.com', { gmail: true, user: 'me@gmail.com', password: 'abcdefghijklmnop' }), other: imapServer('imap.example.test', { password: 'two words' }) };
+}
+
+test('a login of each kind: what cannot be right is refused before anything is sent; Gmail\'s password goes without its spaces', async () => {
+  const { gmail, other } = await byImap(), GMAIL = { kind: 'gmail', url: '', user: 'me@gmail.com', password: ' abcd efgh ijkl mnop ', server: '' };
+  for (const [value, why] of [
+    [{ ...GMAIL, user: 'me' }, 'set.mailUserBad'], [{ ...OTHER, user: 'EXAMPLE\\me' }, 'set.mailUserBad'], [{ ...OTHER, user: 'a@b@example.test' }, 'set.mailUserBad'],
+    ...['https://imap.example.test', 'imap.example.test:993', 'imap example.test', 'imap.example.test/x', 'localhost', ''].map(server => [{ ...OTHER, server }, 'set.mailServerBad']),
+    ...['mail.example.test', 'http://mail.example.test', 'file:///c:/x', 'https://'].map(url => [{ ...OTHER, url }, 'set.mailUrlBad']),
+    [{ ...OTHER, password: '' }, 'set.mailRefusedApp'], [{ ...GMAIL, password: '  ' }, 'set.mailRefusedGmail'],
+  ] as const) await expect(save(value as object), JSON.stringify(value)).rejects.toThrow(new RegExp(`^${why}$`));
+  expect([gmail.sockets.length, other.sockets.length, h.reqs.length]).toEqual([0, 0, 0]);
+  await save(GMAIL);
+  await save({ ...OTHER, url: ' https://mail.example.test/ ', server: ' IMAP.example.test ' });
+  expect(onDisk().map((l: { since: number }) => ({ ...l, since: 0 }))).toEqual([
+    { kind: 'gmail', url: '', user: 'me@gmail.com', password: 'abcdefghijklmnop', since: 0 }, { ...OTHER, url: 'https://mail.example.test/', since: 0 }]);
+  expect(h.handlers['mail:login']!().map((b: { host: string; server: string; url: string; page: boolean }) => [b.host, b.server, b.url, b.page])).toEqual([
+    ['imap.gmail.com', '', '', true], ['imap.example.test', 'imap.example.test', 'https://mail.example.test/', true]]);
+});
+
+test('why a login was not saved: the password, a server that lets nobody in now, no answer; only Exchange is about the VPN', async () => {
+  const { other } = await byImap();
+  other.refuse = '[AUTHENTICATIONFAILED] no';
+  await expect(save(OTHER)).rejects.toThrow(/^set.mailRefusedApp$/);
+  other.refuse = '[UNAVAILABLE] later';
+  await expect(save(OTHER)).rejects.toThrow(/^set.mailBusy$/);
+  other.refuse = ''; other.off = 'ENOTFOUND';
+  await expect(save(OTHER)).rejects.toThrow(/^set.mailNoServer imap.example.test$/);
+  h.servers['work.example.test'] = r => r.fail();
+  await expect(save(WORK)).rejects.toThrow(/^set.mailAway$/);
+  h.servers['work.example.test'] = r => r.respond(500);
+  await expect(save(WORK)).rejects.toThrow(/^set.mailAway$/);
+  expect(fs.existsSync(BIN)).toBe(false);
+});
+
+test('the same address with another page of its is the same mailbox; changed to another kind it is another one', async () => {
+  const { m } = await byImap();
+  await save(OTHER);
+  const [was] = m.accounts();
+  await save({ ...OTHER, url: 'https://mail.example.test/', user: 'ME@example.test' }); // added once more, not changed
+  expect(m.accounts().map(a => [a.id === was!.id, a.page])).toEqual([[true, 'https://mail.example.test/']]);
+  await save({ kind: 'gmail', url: '', user: 'me@gmail.com', password: 'abcdefghijklmnop', server: '' }, was!.id);
+  expect(m.accounts().map(a => [a.id === was!.id, a.kind])).toEqual([[false, 'gmail']]);
+});
+
+test('the IMAP server and the page of well-known mail, by the address', () => {
+  expect(['me@icloud.com', 'me@Me.com ', 'me@mac.com', 'me@ukr.net', 'me@yahoo.com', 'me@ymail.com', 'me@gmail.com'].map(a => serverOf(a)?.server)).toEqual(
+    ['imap.mail.me.com', 'imap.mail.me.com', 'imap.mail.me.com', 'imap.ukr.net', 'imap.mail.yahoo.com', 'imap.mail.yahoo.com', 'imap.gmail.com']);
+  expect(serverOf('me@ukr.net')!.page).toBe('https://mail.ukr.net');
+  expect(['me@example.test', 'me@', 'ukr.net', '', 'me@constructor'].map(serverOf)).toEqual([null, null, null, null, null]);
 });
 
 test('only the settings page saves or removes; the log has neither the login, the password nor the address', async () => {

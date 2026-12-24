@@ -195,9 +195,12 @@ return {
     // each mailbox: what it is called, its note, its dot, whether the note is a warning, its buttons
     const lines = () => js(`[...document.querySelectorAll('.mbox')].map(e => [e.querySelector('.who > span').textContent, e.querySelector('.note').textContent, e.querySelector('.dot').classList[1], e.querySelector('.note').matches('.warn'), [...e.querySelectorAll('button')].map(b => b.textContent)])`);
     // the form: under which mailbox (-1 none of them), its fields, its buttons, its error; null: none
-    const form = () => js(`(f => f && ({ after: [...document.querySelectorAll('.mbox')].indexOf(f.previousElementSibling), fields: ['mailUrl', 'mailUser', 'mailPassword'].map(id => document.getElementById(id).value), buttons: [...f.querySelectorAll('button')].map(b => b.textContent), error: f.querySelector('[role=alert]')?.textContent ?? '' }))(document.querySelector('.mform'))`);
+    const form = () => js(`(f => f && ({ after: [...document.querySelectorAll('.mbox')].indexOf(f.previousElementSibling), fields: [...f.querySelectorAll('input')].map(i => i.value), buttons: [...f.querySelectorAll('.ctl button')].map(b => b.textContent), error: f.querySelector('[role=alert]')?.textContent ?? '' }))(document.querySelector('.mform'))`);
     const press = async (label: string, i = 0) => { await js(`[...document.querySelectorAll('.mbox button, .mform button, .madd')].filter(b => b.textContent.trim() === ${JSON.stringify(label)})[${i}].click()`); await sleep(80); };
     const add = () => js(`!!document.querySelector('.madd')`);
+    // the kind chosen, its hint, the fields it asks for with what is in them
+    const kind = () => js(`(f => [[...f.querySelectorAll('.kinds button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent).join(), f.querySelector('.hint').textContent.trim(), Object.fromEntries([...f.querySelectorAll('input')].map(i => [i.id, i.value]))])(document.querySelector('.mform'))`);
+    const OTHER = T('set.mailKindOther'), EX_HINT = T('set.mailHintExchange'), GM_HINT = `${T('set.mailHintGmail')} ${T('set.mailHowApp')} ↗`, OT_HINT = T('set.mailHintOther');
     const [EDIT, DEL, SAVE, CANCEL] = [T('set.mailEdit'), T('set.mailDelete'), T('set.mailSave'), T('set.mailCancel')], work = ['Робоча · mail.example.test', T('set.mailHasAll'), 'ok', false, [EDIT, DEL]];
     const sent = async (channel: string) => (await calls()).filter(c => c[0] === channel).map(c => c.slice(1));
 
@@ -247,10 +250,70 @@ return {
     await load('mail', { mail: [] });
     const none = [await lines(), await form(), await add()];
     check('mail: none connected: the fields at once, nothing to go back to', same(none, [[], { after: -1, fields: ['', '', ''], buttons: [SAVE], error: '' }, false]), JSON.stringify(none));
+    // the kinds: each with its own fields and hint; what was typed goes over
+    const kinds = [await js(`[...document.querySelectorAll('.kinds button')].map(b => b.textContent)`), await kind()];
+    await typeIn('#mailUrl', 'https://mail.example.test/');
+    await typeIn('#mailUser', 'olena@ukr.net');
+    await typeIn('#mailPassword', 'x');
+    await press('Gmail');
+    kinds.push(await kind());
+    await press(OTHER);
+    kinds.push(await kind());
+    await press('Exchange');
+    kinds.push(await kind());
+    check('mail: three kinds, each with its fields and hint; what was typed stays', same(kinds, [['Exchange', 'Gmail', OTHER], ['Exchange', EX_HINT, { mailUrl: '', mailUser: '', mailPassword: '' }],
+      ['Gmail', GM_HINT, { mailUser: 'olena@ukr.net', mailPassword: 'x' }], [OTHER, OT_HINT, { mailUser: 'olena@ukr.net', mailPassword: 'x', mailServer: 'imap.ukr.net', mailPage: 'https://mail.ukr.net' }],
+      ['Exchange', EX_HINT, { mailUrl: 'https://mail.example.test/', mailUser: 'olena@ukr.net', mailPassword: 'x' }]]), JSON.stringify(kinds));
+
+    // another mail's server and page by its address, till the user types their own
+    await press(OTHER);
+    const filled: unknown[] = [], put = async (id: string, text: string) => { await typeIn(`#${id}`, text); await sleep(60); filled.push(Object.values((await kind())[2]).slice(2)); };
+    await put('mailUser', 'olena@icloud.com');
+    await put('mailUser', 'olena@example.test');
+    await put('mailServer', 'imap.example.test');
+    await put('mailUser', 'olena@yahoo.com');
+    check('mail: the server and the page by the address, not over what the user typed', same(filled, [['imap.mail.me.com', 'https://www.icloud.com/mail'], ['', ''], ['imap.example.test', ''], ['imap.example.test', 'https://mail.yahoo.com']]), JSON.stringify(filled));
+    await typeIn('#mailServer', '');
+    await press(SAVE);
+    const noServer = (await sent('mail:loginSet')).length;
+    await typeIn('#mailServer', 'imap.example.test');
+    await press(SAVE);
+    await sleep(500);
+    check('mail: another mail goes with its server and page, not without the server', same([noServer, (await sent('mail:loginSet')).map(c => c[0])], [0, [{ kind: 'imap', url: 'https://mail.yahoo.com', user: 'olena@yahoo.com', password: 'x', server: 'imap.example.test' }]]), JSON.stringify(await sent('mail:loginSet')));
+
+    // Gmail: the help about the app password; refused: said under its own kind alone
+    await load('mail', { mail: [], fail: ['mail:loginSet'] });
+    await press('Gmail');
+    await js(`document.querySelector('.mform .link').click()`);
+    await typeIn('#mailUser', 'olena@gmail.example');
+    await typeIn('#mailPassword', 'abcd efgh ijkl mnop');
+    await key('Return');
+    await sleep(400);
+    const said = [(await form()).error];
+    await press('Exchange');
+    said.push((await form()).error);
+    await press('Gmail');
+    said.push((await form()).error);
+    check('mail: Gmail: an address and a password, how to get one; why it was refused stays with its kind', same([await sent('open:link'), (await sent('mail:loginSet'))[0]?.[0], said],
+      [[['https://support.google.com/accounts/answer/185833']], { kind: 'gmail', url: '', user: 'olena@gmail.example', password: 'abcd efgh ijkl mnop', server: '' }, ['stub: failed', '', 'stub: failed']]), JSON.stringify([await sent('open:link'), await sent('mail:loginSet'), said]));
+
+    // one of another kind changed: its own fields, as they were saved
+    await load('mail', { mail: [GMAIL, { ...GMAIL, id: 10, kind: 'imap', name: 'ukr.net', user: 'olena@ukr.net', url: 'https://mail.ukr.net', host: 'imap.my.example', server: 'imap.my.example' }] });
+    await press(EDIT);
+    const its = [await kind(), await js(`document.activeElement.id`)];
+    await press(EDIT);
+    its.push(await kind());
+    check('mail: «Змінити» opens the kind it is, with its own fields', same(its, [['Gmail', GM_HINT, { mailUser: 'olena@gmail.example', mailPassword: '' }], 'mailPassword', [OTHER, OT_HINT, { mailUser: 'olena@ukr.net', mailPassword: '', mailServer: 'imap.my.example', mailPage: 'https://mail.ukr.net' }]]), JSON.stringify(its));
+
     await size(600, 1000);
+    await load('mail', { mail: [WORK] });
+    await press(`+ ${T('set.mailAdd')}`);
+    const fits: unknown[] = [];
+    for (const k of ['Gmail', OTHER, 'Exchange']) { await press(k); fits.push(await js(`[document.documentElement.scrollWidth, (([a, b]) => Math.abs(a - b) < 10)([...document.querySelectorAll('.mform .ctl button')].map(e => e.getBoundingClientRect().top)), [...document.querySelectorAll('.mform input, .mform button')].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.width > 60 && e.checkVisibility(); })]`)); }
+    check('mail: each kind fits a narrow window, its two buttons side by side', same(fits, Array(3).fill([600, true, true])), JSON.stringify(fits));
     await load('mail', { mail: [{ ...WORK, id: 6, host: `${'довга-адреса.'.repeat(9)}test` }, WORK] });
     await press(EDIT, 1);
-    const narrow = await js(`[document.documentElement.scrollWidth, (t => Math.max(...t) - Math.min(...t) < 10)([...document.querySelectorAll('#mailUser, .mform button')].map(e => e.getBoundingClientRect().top)), [...document.querySelectorAll('.mbox button, .mform input, .mform button')].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && e.checkVisibility(); })]`);
+    const narrow = await js(`[document.documentElement.scrollWidth, (t => Math.max(...t) - Math.min(...t) < 10)([...document.querySelectorAll('#mailUser, .mform .ctl button')].map(e => e.getBoundingClientRect().top)), [...document.querySelectorAll('.mbox button, .mform input, .mform button')].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && e.checkVisibility(); })]`);
     await size(1000, 1000);
     check('mail: a narrow window, a long address: nothing sticks out, the buttons beside the fields', same(narrow, [600, true, true]), JSON.stringify(narrow));
   },

@@ -79,7 +79,7 @@ function serve(s: ReturnType<typeof make>, end: Duplex) {
     signing = '';
     s.logins.push(user!);
     if (s.refuse) return say(`${tag} NO ${s.refuse}`);
-    say(user === s.user && password === s.password ? `${tag} OK signed in` : `${tag} NO [AUTHENTICATIONFAILED] Invalid credentials for ${user}`);
+    say(user!.toLowerCase() === s.user.toLowerCase() && password === s.password ? `${tag} OK signed in` : `${tag} NO [AUTHENTICATIONFAILED] Invalid credentials for ${user}`);
   }
   function fetch(line: string) {
     const ranges = line.split(' ')[3]!.split(',').map(r => { const [a, b = a] = r.split(':').map(Number); return [a!, b!] as const; });

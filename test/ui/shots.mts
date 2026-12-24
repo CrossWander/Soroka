@@ -20,7 +20,12 @@ export interface Spec {
 }
 
 const WORK = { id: 7, kind: 'exchange', name: 'Робоча', url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', server: '', page: true, calendar: true, bad: false };
-const GMAIL = { ...WORK, id: 8, kind: 'gmail', name: 'Gmail', url: '', user: 'olena.pryklad@gmail.example', host: '', calendar: false };
+const GMAIL = { ...WORK, id: 8, kind: 'gmail', name: 'Gmail', url: '', user: 'olena.pryklad@gmail.example', host: 'imap.gmail.com', calendar: false };
+// the settings' form of a mailbox: the kind pressed, fields filled, saved; refused: the text in place of the stand-in's
+const mailForm = (kind: string, fields: Record<string, string> = {}, refused = '') => `(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); document.querySelector('.madd')?.click(); await wait(50);
+  [...document.querySelectorAll('.kinds button')].find(b => b.textContent === ${JSON.stringify(kind)}).click(); await wait(50);
+  for (const [id, text] of Object.entries(${JSON.stringify(fields)})) { const f = document.getElementById(id); f.value = text; f.dispatchEvent(new Event('input')); await wait(20); }
+  if (${JSON.stringify(refused)}) { document.getElementById('mailSave').click(); await wait(200); document.querySelector('.mform [role=alert]').textContent = ${JSON.stringify(refused)}; } document.activeElement.blur(); })()`;
 const PANEL = `!!document.querySelector('[role="tablist"]')`;
 const PAGES: Record<string, Spec> = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
@@ -32,6 +37,10 @@ const PAGES: Record<string, Spec> = {
       // the mailboxes (rows/MailLogin.vue): one, two, one more being added, one changed, one refused; none is the section's own state
       mailOne: { query: { at: 'mail' }, over: { mail: [WORK] } }, mailTwo: { query: { at: 'mail' }, over: { mail: [WORK, GMAIL] } }, mailBad: { query: { at: 'mail' }, over: { mail: [WORK, { ...GMAIL, bad: true }] } },
       mailAdd: { query: { at: 'mail' }, over: { mail: [WORK] }, act: `document.querySelector('.madd').click()` },
+      mailGmail: { query: { at: 'mail' }, over: { mail: [WORK] }, act: mailForm('Gmail') },
+      mailGmailNo: { query: { at: 'mail' }, over: { mail: [WORK], fail: ['mail:loginSet'] }, act: mailForm('Gmail', { mailUser: 'olena.pryklad@gmail.com', mailPassword: '1234567890' }, stub.T('set.mailRefusedGmail')) },
+      mailOther: { query: { at: 'mail' }, over: { mail: [WORK] }, act: mailForm(stub.T('set.mailKindOther')) },
+      mailOtherFilled: { query: { at: 'mail' }, over: { mail: [WORK, GMAIL] }, act: mailForm(stub.T('set.mailKindOther'), { mailUser: 'olena@ukr.net', mailPassword: '1234567890' }) },
       mailEdit: { query: { at: 'mail' }, over: { mail: [WORK, GMAIL], fail: ['mail:loginSet'] }, act: `document.querySelector('.mbox button').click(); setTimeout(() => { const p = document.getElementById('mailPassword'); p.value = 'x'; p.dispatchEvent(new Event('input')); document.getElementById('mailSave').click(); }, 100); setTimeout(() => { document.querySelector('.mform [role=alert]').textContent = ${JSON.stringify(stub.T('set.mailRefused'))}; }, 400)` } } },
   drafts: { widths: [360], height: 1100, ready: PANEL, states: {
     list: {}, ask: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, ask: { project: 'soroka', question: 'Коли реліз?', at: 1 }, from: 'ai', kind: 'request', last: '', note: 'Агент з soroka питає · Олена Приклад', text: 'Олено, коли плануєте реліз 2.4? Мені треба знати, чи встигаю з міграцією.' } : d)) } }, marked: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, triage: { day: 'Fri Dec 04 2026', answer: false } } : d)) } },empty: { over: { drafts: [] }, query: { magpie } }, dot: { over: { badge: { red: 0, dot: true } } },
