@@ -81,7 +81,11 @@ async function read(a: Account, calendar: NonNullable<Account['calendar']>, s: S
   const b = unread.length ? await calendar.ask(async box => await box.links?.(unread) ?? null) : null;
   if (!alive(a)) return;
   const links = b?.value ?? new Map<string, string>(); // not read: asked again next time
-  for (const m of unread) { const link = links.get(m.id); if (link !== undefined) m.link = link || linkIn(m.place); }
+  for (const m of unread) {
+    const link = links.get(m.id), was = week?.meetings.find(x => x.id === m.id);
+    if (link !== undefined) m.link = link || linkIn(m.place);
+    else if (was?.link) Object.assign(m, { link: was.link, changeKey: was.changeKey }); // edited: the link it had, its body asked again by the old key
+  }
   s.readAt = Date.now();
   kept().set(a.id, { meetings: list, until: to.getTime(), at: s.readAt });
   save();

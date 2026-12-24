@@ -190,6 +190,17 @@ test('a read that failed changes nothing; bodies not read: the meetings kept, th
   h.answer = works;
   await mail.readMail();
   expect(mail.mailMeetings()[0].link).toBe(TEAMS);
+  // edited, and its body not read: Join keeps the link it had, and the body is asked for again
+  mailHas([{ id: 'D', key: 'K2', subject: 'Інша тема' }], { D: `${TEAMS}?new` });
+  const edited = h.answer;
+  h.answer = r => (r.body.includes('<m:GetItem') ? r.respond(500, '') : edited(r));
+  await mail.readMail();
+  expect(mail.mailMeetings().map(m => [m.subject, m.link])).toEqual([['Інша тема', TEAMS]]);
+  h.answer = edited;
+  await mail.readMail();
+  expect(mail.mailMeetings()[0].link).toBe(`${TEAMS}?new`);
+  h.answer = works;
+  await mail.readMail();
 });
 
 test('kept over a restart: there before any read', async () => {
