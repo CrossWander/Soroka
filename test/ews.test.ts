@@ -138,6 +138,7 @@ test('parseLetters: letters and invitations, not cancellations or answers; who, 
     { id: 'B', from: 'Новини', subject: 'Розсилка', text: '', at: Date.parse('2026-12-23T08:04:00Z'), link: '', toMe: false, unread: false },
     { id: 'C', from: '', subject: '', text: '', at: Date.parse('2026-12-23T08:03:00Z'), link: '', toMe: false, unread: false }]);
   expect(parseLetters(inbox(''))).toEqual([]);
+  expect(parseLetters(inbox(letter('Message', 'U', '<t:Subject>\u202Ea\u200Bb</t:Subject><t:DateTimeReceived>2026-12-23T08:05:00Z</t:DateTimeReceived>')))![0]!.subject).toBe('ab'); // nothing that turns the line round
   // a letter that quotes such an answer, a meeting named so: not the answer's own word
   expect(parseLetters(inbox(letter('Message', 'Q', '<t:DateTimeReceived>2026-12-23T08:05:00Z</t:DateTimeReceived><t:Preview>у лозі ResponseClass="Error"</t:Preview>')))?.length).toBe(1);
   expect(parseMeetings(found(item('Q', '<t:Subject>ResponseClass="Error"</t:Subject>')))?.length).toBe(1);

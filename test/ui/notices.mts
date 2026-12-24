@@ -96,6 +96,10 @@ return {
     await load(undefined, { notices: whose, mail: [{ ...GMAIL, page: false }] });
     const bare = await look();
     check('several: a mailbox without a page has no link; none with a calendar: no tab for it', same([one[1], one[2], cal, bare.slice(1)], [T('mail.openIn'), ['Робоча'], [T('mail.openBox')], [T('notices.days'), [], [T('notices.head')]]]), JSON.stringify([one, cal, bare]));
+    await load(undefined, { notices: whose, mail: [GMAIL], slow: { 'mail:login': 700 } });
+    const early = await js(`document.querySelectorAll('.ptab').length`);
+    await sleep(900);
+    check('several: no tab for the calendar while it is not known whether there is one', same([early, await js(`[document.querySelectorAll('.ptab').length, document.querySelectorAll('.line').length]`)], [1, [1, 3]]), String(early));
     // the one with the calendar removed while it is on screen
     await load(undefined, { notices: whose, mail: [WORK, GMAIL] });
     await click(T('cal.tab'));

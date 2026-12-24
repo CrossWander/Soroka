@@ -37,6 +37,7 @@ const PAGES: Record<string, Spec> = {
       // the mailboxes (rows/MailLogin.vue): one, two, one more being added, one changed, one refused; none is the section's own state
       mailOne: { query: { at: 'mail' }, over: { mail: [WORK] } }, mailTwo: { query: { at: 'mail' }, over: { mail: [WORK, GMAIL] } }, mailBad: { query: { at: 'mail' }, over: { mail: [WORK, { ...GMAIL, bad: true }] } },
       mailAdd: { query: { at: 'mail' }, over: { mail: [WORK] }, act: `document.querySelector('.madd').click()` },
+      mailAway: { query: { at: 'mail' }, over: { mail: [{ ...WORK, away: new Date(2026, 0, 5, 18, 5).getTime() }, GMAIL] } },
       mailGmail: { query: { at: 'mail' }, over: { mail: [WORK] }, act: mailForm('Gmail') },
       mailGmailNo: { query: { at: 'mail' }, over: { mail: [WORK], fail: ['mail:loginSet'] }, act: mailForm('Gmail', { mailUser: 'olena.pryklad@gmail.com', mailPassword: '1234567890' }, stub.T('set.mailRefusedGmail')) },
       mailOther: { query: { at: 'mail' }, over: { mail: [WORK] }, act: mailForm(stub.T('set.mailKindOther')) },

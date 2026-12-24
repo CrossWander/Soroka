@@ -62,6 +62,38 @@ test('the search: from the day before, the newest 500 looked at, the newest 100 
   expect(bodies.some(l => l.startsWith('UID FETCH 1619 ') && l.includes('<0.8000>'))).toBe(true);
 });
 
+test('the user\'s own letter is found under more letters to lists than are looked at', async () => {
+  const lists = Array.from({ length: 600 }, (_, i) => letter(1000 + i, { to: 'list@example.test' }));
+  const s = imapServer('imap.example.test', { mails: [letter(10), ...lists] });
+  expect((await box().letters(AFTER))!.value!.map(l => l.id)).toEqual([`${SINCE}:7:10`]);
+  expect(s.seen.filter(l => l.includes('ENVELOPE')).map(l => l.split(' ')[2])).toEqual(['10']); // the lists' own are not even asked for
+  imapServer('imap.gmail.com', { gmail: true, user: GMAIL.user, mails: [letter(10), ...lists] });
+  expect((await box(GMAIL).letters(AFTER))!.value).toHaveLength(1);
+});
+
+test('the first words not read the first time are read the next', async () => {
+  const s = imapServer('imap.example.test', { mails: [letter(10), letter(11, { parts: [{ type: 'plain', charset: 'x-unheard-of', bytes: Buffer.from('x') }] })] }), b = box();
+  for (const way of ['no', 'dies'] as const) {
+    s.validity++;
+    s[way] = 'BODY.PEEK';
+    await b.letters(AFTER);
+    s[way] = '';
+    expect([way, (await b.letters(AFTER))!.value!.map(l => l.text)]).toEqual([way, ['', 'Words 10']]);
+  }
+  s.seen.length = 0;
+  await b.letters(AFTER); // read, or read and not understood: not asked for again
+  expect(s.seen.filter(l => l.includes('BODY'))).toEqual([]);
+});
+
+test('a sender and a subject: one line without unseen, turning or control characters, cut when it has no end', async () => {
+  const s = imapServer('imap.example.test', { mails: [
+    letter(10, { from: `${word('\u202EOle\u200Bna\u0000\u0007')} <olena@example.test>`, subject: word(`\u2066a\u0000b\u202E ${'x'.repeat(5000)}`) }), letter(11, { from: `${word('\u200B')} <olena@example.test>`, subject: word('👩\u200D💻 ok') }),
+  ] });
+  const [second, first] = (await box().letters(AFTER))!.value!;
+  expect([first!.from, first!.subject.slice(0, 5), first!.subject.length, second!.from, second!.subject]).toEqual(['Olena', 'ab xx', 255, 'olena@example.test', '👩\u200D💻 ok']);
+  expect(s.mails).toHaveLength(2);
+});
+
 test('a body given whole though its beginning was asked for: cut here', async () => {
   imapServer('imap.example.test', { whole: true, mails: [letter(10, { parts: [text('слово '.repeat(5000))] }), letter(11, { parts: [text(`початок${' '.repeat(3000)}далі`)] })] });
   const [short, long] = (await box().letters(AFTER))!.value!.map(l => l.text);
@@ -107,13 +139,16 @@ test('once read, a letter is not asked for again; its flags are; another uidVali
 test('refused: once per question, and what is no refusal', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T10:00:00Z') });
   const s = imapServer('imap.example.test');
-  for (const [refuse, why] of [['[AUTHENTICATIONFAILED] Invalid credentials', 'AUTHENTICATIONFAILED'], ['[ALERT] Application-specific password required', 'ALERT'], ['wrong', 'NO']] as const) {
+  for (const [refuse, why] of [['[AUTHENTICATIONFAILED] Invalid credentials', 'AUTHENTICATIONFAILED'], ['[ALERT] Application-specific password required: https://example.test (Failure)', 'ALERT'],
+    ['[ALERT] Please log in via your web browser (Failure)', 'ALERT'], ['wrong', 'NO'], ['Login failed, please try again', 'NO']] as const) {
     s.refuse = refuse; s.logins.length = 0;
     expect(await box().counts()).toEqual({ value: null, why, signIn: 'refused' });
     expect(s.logins).toHaveLength(1);
   }
-  for (const code of ['UNAVAILABLE', 'LIMIT', 'INUSE']) { // the server's own trouble: nothing is said of the password, and it is left alone for a while
-    s.refuse = `[${code}] try later`; s.logins.length = 0;
+  // the server's own trouble, by its code or, with none that tells, by its words: nothing is said of the password, and it is left alone for a while
+  for (const [refuse, code] of [['[UNAVAILABLE] later', 'UNAVAILABLE'], ['[LIMIT] later', 'LIMIT'], ['[INUSE] later', 'INUSE'], ['[ALERT] Too many simultaneous connections. (Failure)', 'ALERT'],
+    ['[ALERT] Account exceeded command or bandwidth limits. (Failure)', 'ALERT'], ['Temporary System Error (Failure)', 'NO']] as const) {
+    s.refuse = refuse; s.logins.length = 0;
     const b = box();
     expect(await b.counts()).toEqual({ value: null, why: code });
     expect(await b.letters(AFTER)).toEqual({ value: null, why: code });
@@ -122,6 +157,8 @@ test('refused: once per question, and what is no refusal', async () => {
     s.refuse = '';
     expect(await b.counts()).toMatchObject({ value: '3/0/5000', signIn: 'taken' });
   }
+  s.bye = true; s.logins.length = 0; // shut down before a password was sent: no answer
+  expect([await box().counts(), s.logins.length]).toEqual([null, 0]);
 });
 
 test('the connection is kept, one for each account; lost: a new one at the next question; close() closes it', async () => {

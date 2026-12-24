@@ -3,9 +3,10 @@
 // remove; one more under them. The app says whose and where they are, never a password; asked again on every show. The fields
 // (MailForm.vue) open under the mailbox being changed, or at the end; with none connected they are there at once. The saved login
 // stays till the mail takes the new one, and the other mailboxes go on meanwhile.
-import { ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { invoke, errorText } from '../../shared/bridge';
-import { t } from '../../shared/i18n';
+import { dayOf, hm } from '../../shared/day';
+import { locale, t } from '../../shared/i18n';
 import Row from '../../shared/Row.vue';
 import StatusDot from '../../shared/StatusDot.vue';
 import type { MailBox, MailForm as Form } from '../../../src/shared/mail';
@@ -18,13 +19,19 @@ const busy = ref(false), error = ref('');
 const show = async () => { boxes.value = await invoke('mail:login'); };
 watch(() => state.shown, show);
 const edit = (which?: number | 'new') => { open.value = which; error.value = ''; };
+async function shut() { // the fields go: the keyboard back to the button that opened them, or it would start from the page's top
+  const of = open.value;
+  edit();
+  await nextTick();
+  (document.querySelector<HTMLElement>(`.mbox [data-edit="${of}"]`) ?? document.querySelector<HTMLElement>('.madd'))?.focus();
+}
 async function save(value: Form, id?: number) {
   busy.value = true; error.value = '';
   try {
     await invoke('mail:loginSet', value, id);
     state.footer = t('set.saved');
     await show();
-    edit();
+    await shut();
   }
   catch (e) { error.value = errorText(e); }
   finally { busy.value = false; }
@@ -39,6 +46,8 @@ async function remove(id: number) {
   catch (e) { state.footer = t('set.error', { text: errorText(e) }); }
   finally { busy.value = false; void show(); }
 }
+const since = (at: number) => `${dayOf(at) === dayOf(Date.now()) ? '' : `${new Date(at).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}, `}${hm(at)}`;
+const note = (b: MailBox) => (b.bad ? t('set.mailRejected') : b.away ? t('set.mailSince', { when: since(b.away) }) : t(b.calendar ? 'set.mailHasAll' : 'set.mailHasLetters'));
 const title = (b: MailBox) => (b.kind === 'exchange' ? `${b.name} · ${b.host}` : `${b.user} · ${b.kind === 'gmail' ? 'Gmail' : b.host}`);
 </script>
 
@@ -47,13 +56,13 @@ const title = (b: MailBox) => (b.kind === 'exchange' ? `${b.name} · ${b.host}` 
     <div v-if="boxes" class="mails">
       <template v-for="b in boxes" :key="b.id">
         <div class="mbox">
-          <span class="who"><StatusDot :text="title(b)" :tone="b.bad ? 'warn' : 'ok'" /><span :class="['note', { warn: b.bad }]">{{ t(b.bad ? 'set.mailRejected' : b.calendar ? 'set.mailHasAll' : 'set.mailHasLetters') }}</span></span>
-          <button v-if="open !== b.id" :disabled="busy" :aria-label="`${t('set.mailEdit')}: ${title(b)}`" @click="edit(b.id)">{{ t('set.mailEdit') }}</button>
+          <span class="who"><StatusDot :text="title(b)" :tone="b.bad ? 'warn' : b.away ? '' : 'ok'" /><span :class="['note', { warn: b.bad }]">{{ note(b) }}</span></span>
+          <button v-if="open !== b.id" :data-edit="b.id" :disabled="busy" :aria-label="`${t('set.mailEdit')}: ${title(b)}`" @click="edit(b.id)">{{ t('set.mailEdit') }}</button>
           <button :disabled="busy" :aria-label="`${t('set.mailDelete')}: ${title(b)}`" @click="remove(b.id)">{{ t('set.mailDelete') }}</button>
         </div>
-        <MailForm v-if="open === b.id" :box="b" :busy="busy" :error="error" cancel @save="save($event, b.id)" @cancel="edit()" />
+        <MailForm v-if="open === b.id" :box="b" :busy="busy" :error="error" cancel @save="save($event, b.id)" @cancel="shut()" />
       </template>
-      <MailForm v-if="open === 'new' || !boxes.length" :busy="busy" :error="error" :cancel="!!boxes.length" @save="save" @cancel="edit()" />
+      <MailForm v-if="open === 'new' || !boxes.length" :busy="busy" :error="error" :cancel="!!boxes.length" @save="save" @cancel="shut()" />
       <button v-if="boxes.length && open === undefined" class="madd" @click="edit('new')">+ {{ t('set.mailAdd') }}</button>
     </div>
   </Row>

@@ -1,8 +1,9 @@
 // The mailboxes as the settings and the panel get them (src/accounts.ts), and a login as the settings give it.
 export type MailKind = 'exchange' | 'gmail' | 'imap';
-// name: whose a line is, when there are several; page: it has one to open in the browser; bad: the password is refused.
+// name: whose a line is, when there are several; page: it has one to open in the browser; bad: the password is refused; away: since when it
+// does not answer, 0 it does or did a moment ago.
 // Never the password
-export type MailBox = { id: number; kind: MailKind; name: string; user: string; url: string; host: string; server: string; page: boolean; calendar: boolean; bad: boolean };
+export type MailBox = { id: number; kind: MailKind; name: string; user: string; url: string; host: string; server: string; page: boolean; calendar: boolean; bad: boolean; away: number };
 export type MailForm = { kind: MailKind; url: string; user: string; password: string; server: string }; // url: Exchange's page, another mail's too ('' none); server: another mail's IMAP one
 
 // The IMAP server and the page of well-known mail, by the address; null for the rest: a company's domain says nothing of its server

@@ -3,7 +3,7 @@
 // ponytail: answers read by regex over the shape Exchange sends (t:/m: prefixes, the fields asked for); an XML parser if
 // another server's answers ever differ
 
-import { decode, linkIn, type Letter, type MailMeeting } from './mailbox';
+import { decode, linkIn, oneLine, type Letter, type MailMeeting } from './mailbox';
 
 // EWS' address on the mail's server: the address the user opens the mail at, its origin
 export function ewsUrl(owa: string) {
@@ -77,7 +77,7 @@ export function parseInbox(xml: string) {
 // gives it, exchange.ts makes the letter's page of it
 export function parseLetters(xml: string): Letter[] | null {
   if (!ok(xml)) return null;
-  const line = (x: string, name: string) => field(x, name).replace(/\s+/g, ' ').trim();
+  const line = (x: string, name: string) => oneLine(field(x, name));
   return items(xml, 'Message|MeetingRequest').filter(i => i.id).map(({ x, id }) => ({ id, from: line(/<t:From>([\s\S]*?)<\/t:From>/.exec(x)?.[1] ?? '', 'Name'),
     subject: line(x, 'Subject'), text: line(x, 'Preview'), at: Date.parse(field(x, 'DateTimeReceived')),
     link: field(x, 'WebClientReadFormQueryString'), toMe: /PropertyTag="0x0*57"[^>]*>\s*<t:Value>true</i.test(x), unread: field(x, 'IsRead') === 'false' })).filter(l => l.at);

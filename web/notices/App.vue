@@ -17,11 +17,11 @@ const tab = ref<'notices' | 'calendar'>('notices');
 const read = ref(0); // the app has read a month: the calendar asks again
 on('calendar', () => { read.value++; });
 const magpie = new URLSearchParams(location.search).get('magpie');
-const list = ref<Notice[]>(), boxes = ref<MailBox[]>([]);
-const load = async () => { [list.value, boxes.value] = await Promise.all([invoke('notices:get'), invoke('mail:login')]); };
+const list = ref<Notice[]>(), boxes = ref<MailBox[]>([]), known = ref(false); // known: which mailboxes there are
+const load = async () => { [list.value, boxes.value] = await Promise.all([invoke('notices:get'), invoke('mail:login')]); known.value = true; };
 on('notices', what => { if (what === 'open') tab.value = 'notices'; void load(); }); // ✉ always brings the letters
 void load();
-const calendar = computed(() => !boxes.value.length || boxes.value.some(b => b.calendar)); // none known: its own words say why
+const calendar = computed(() => known.value && (!boxes.value.length || boxes.value.some(b => b.calendar))); // none: its own words say why
 const view = computed(() => (calendar.value ? tab.value : 'notices'));
 const days = computed(() => {
   const by: Notice[][] = [];

@@ -115,7 +115,7 @@ test('one changed or removed while it is asked: that answer is none, the other\'
 test('the names: none for one mailbox; Робоча, Gmail, the domain; two alike by their login; the settings always have one', async () => {
   let m = await load();
   await save(WORK);
-  expect([m.accounts()[0]!.name(), h.handlers['mail:login']!()[0]]).toEqual(['', { id: NOW, kind: 'exchange', name: 'mail.work', user: WORK.user, url: WORK.url, host: 'work.example.test', server: '', page: true, calendar: true, bad: false }]);
+  expect([m.accounts()[0]!.name(), h.handlers['mail:login']!()[0]]).toEqual(['', { id: NOW, kind: 'exchange', name: 'mail.work', user: WORK.user, url: WORK.url, host: 'work.example.test', server: '', page: true, calendar: true, bad: false, away: 0 }]);
   vi.setSystemTime(NOW + 1000);
   await save(HOME);
   expect(m.accounts().map(a => a.name())).toEqual(['EXAMPLE\\one', 'two']);
@@ -136,6 +136,38 @@ test('each one\'s own page; two saved in the same moment are still two, the same
   expect(new Set(m.accounts().map(a => a.id)).size).toBe(4);
   await save({ ...HOME, password: 'N3w' });
   expect([m.accounts().length, m.accounts()[1]!.id, onDisk()[1].password]).toEqual([4, home.id, 'N3w']);
+});
+
+test('the same Exchange by another page of it, as copied from the browser, is the same mailbox', async () => {
+  const { m, work } = await two();
+  for (const url of ['https://work.example.test/owa', 'https://Work.example.test/owa/#path=/mail']) await save({ ...WORK, url });
+  expect(m.accounts().map(a => a.id)).toEqual([work.id, m.accounts()[1]!.id]);
+  expect(m.accounts()).toHaveLength(2);
+});
+
+test('the disk full while the logins are written: those saved before stay, on the disk too', async () => {
+  const { m } = await two(), before = onDisk(), real = fs.writeFileSync;
+  const full = vi.spyOn(fs, 'writeFileSync').mockImplementation(((p: string) => { real(p, ''); throw new Error('ENOSPC'); }) as typeof fs.writeFileSync);
+  await expect(save({ ...HOME, user: 'three' })).rejects.toThrow('ENOSPC');
+  full.mockRestore();
+  expect([onDisk(), m.accounts().length]).toEqual([before, 2]);
+});
+
+test('one that does not answer: since when, for the settings, from the tenth minute on; an answer ends it', async () => {
+  const { m, work } = await two(), away = () => h.handlers['mail:login']!().map((b: { away: number }) => b.away);
+  h.servers['work.example.test'] = r => r.fail();
+  const since = NOW + 60_000;
+  vi.setSystemTime(since);
+  await work.ask(b => b.counts());
+  vi.setSystemTime(since + 9 * 60_000);
+  await work.ask(b => b.counts());
+  expect(away()).toEqual([0, 0]);
+  vi.setSystemTime(since + 10 * 60_000);
+  expect(away()).toEqual([since, 0]);
+  h.servers['work.example.test'] = works;
+  await work.ask(b => b.counts());
+  expect(away()).toEqual([0, 0]);
+  expect(m.accounts()).toHaveLength(2);
 });
 
 test('a file Windows no longer gives back: said so, no mailbox, ✉ still there', async () => {

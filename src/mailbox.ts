@@ -30,6 +30,10 @@ export type Mailbox = {
 export const decode = (s: string) => s.replace(/&(?:#x([\da-f]+)|#(\d+)|(lt|gt|amp|quot|apos));/gi, (_, hex: string, dec: string, name: string) =>
   hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(+dec)
     : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: '\'' } as Record<string, string>)[name.toLowerCase()]);
+// A letter's sender, subject or first words as one line: without the unseen characters an advert is stuffed with and those that
+// turn the text round (a sender could rewrite the card's own words by them); the joiner inside an emoji stays. No longer than a
+// list or a card can show
+export const oneLine = (s = '') => [...s.replace(/\s+/g, ' ').replace(/[\p{Cc}\u034F]|(?!\u200D)\p{Cf}/gu, '').trim()].slice(0, 255).join('');
 
 // The join link in a body or a place: Teams' first (its long form or the short one), else Zoom's or Google Meet's; its &amp; as
 // the link's &. The host whole: a look-alike would open from the card's Join

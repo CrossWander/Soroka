@@ -617,6 +617,7 @@ const S: Record<string, [string, string, string]> = {
   'set.mailNoCrypt': ['Windows не може зашифрувати пароль — не збережено', 'Windows cannot encrypt the password, so it was not saved', 'Windows не может зашифровать пароль — не сохранён'],
   'set.mailUrlBad': ['Адреса пошти має починатися з https://', 'The mail\'s address must start with https://', 'Адрес почты должен начинаться с https://'],
   'set.mailRejected': ['Пошта не приймає пароль — збережіть новий', 'The mail no longer takes the password: save a new one', 'Почта не принимает пароль — сохраните новый'],
+  'set.mailSince': ['Не відповідає з {when}', 'Has not answered since {when}', 'Не отвечает с {when}'],
   'set.mailLetters': ['Сповіщати про нові листи', 'Tell about new letters', 'Уведомлять о новых письмах'],
   'set.mailLettersNote': ['Лише непрочитані у «Вхідних», де ви в «Кому». Картка на кілька секунд, клік відкриває лист у браузері.',
     'Only unread ones in the Inbox with you in To. A card for a few seconds; a click opens the letter in the browser.',

@@ -2,12 +2,14 @@
 // Inbox is only looked at (EXAMINE, BODY.PEEK): nothing here marks a letter as read, moves or deletes one. Apart from Electron.
 import tls from 'node:tls';
 import type { FetchMessageObject, FetchQueryObject, ImapFlow, MessageStructureObject } from 'imapflow';
-import { decode, type Answer, type Letter, type Login, type Mailbox } from './mailbox';
+import { decode, oneLine, type Answer, type Letter, type Login, type Mailbox } from './mailbox';
 
-const DAY = 86_400_000, AGAIN = 10 * 60_000;
+const DAY = 86_400_000, AGAIN = 10 * 60_000, MOST = 500; // MOST: letters looked at
 // The server's own trouble, not a word about the password (imapflow calls any NO to a sign-in a refused one)
 const BUSY = new Set(['UNAVAILABLE', 'INUSE', 'LIMIT', 'SERVERBUG', 'CONTACTADMIN', 'THROTTLED', 'OVERQUOTA']);
-type Failure = { authenticationFailed?: boolean; serverResponseCode?: unknown; code?: unknown };
+type Failure = { authenticationFailed?: boolean; responseStatus?: string; serverResponseCode?: unknown; response?: unknown; code?: unknown };
+// Gmail says «too many connections» with the same ALERT as «an app password is needed», or with no code at all: by its words then
+const later = (e: Failure, why: string) => BUSY.has(why) || (/^(?:ALERT|NO)$/.test(why) && /too many|exceeded|temporar/i.test(String(e.response)));
 // the server's code, never its words: they may have the address in them
 const codeOf = (e: Failure) => (/^[A-Z-]{2,30}$/.test(String(e.serverResponseCode)) ? String(e.serverResponseCode) : 'NO');
 // as Soroka names itself: the library would add its own version and address
@@ -24,16 +26,14 @@ const most = (p: MessageStructureObject) => (p.type === 'text/html' ? 8000 : 200
 const NAMED: Record<string, string> = { laquo: '«', raquo: '»', mdash: '—', ndash: '–', hellip: '…', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', bdquo: '„', copy: '©', reg: '®', trade: '™', euro: '€' };
 const bare = (html: string) => html.replace(/<!--[\s\S]*?(?:-->|$)/g, ' ').replace(/<(head|style|script)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ').replace(/<[^>]*(?:>|$)/g, ' ')
   .replace(/&(?!(?:lt|gt|amp|quot|apos);)([a-z]+\d*);/gi, (_, name: string) => NAMED[name.toLowerCase()] ?? ' ');
-// The first words in the beginning of that part, which may end anywhere; '' when they cannot be read. Without the unseen
-// characters an advert's first line is stuffed with
+// The first words in the beginning of that part, which may end anywhere; '' when they cannot be read
 function firstWords(got: Buffer, part: MessageStructureObject) {
   try {
     const raw = got.subarray(0, most(part)).toString('latin1'); // an antivirus in the middle may give the part whole
     const bytes = part.encoding === 'base64' ? Buffer.from(raw, 'base64') : Buffer.from(part.encoding !== 'quoted-printable' ? raw
       : raw.replace(/=[ \t]*\r?\n|=[\da-f]?$/gi, '').replace(/=([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))), 'latin1');
     const text = new TextDecoder(part.parameters?.charset ?? 'utf-8').decode(bytes, { stream: true }); // stream: a character cut in two is left out
-    const words = (part.type === 'text/html' ? decode(bare(text)) : text).replace(/[\p{Cf}\u034F]/gu, '').replace(/\s+/g, ' ').trim();
-    return [...words].slice(0, 255).join('');
+    return oneLine(part.type === 'text/html' ? decode(bare(text)) : text);
   } catch { return ''; }
 }
 
@@ -89,45 +89,53 @@ export function imap(login: Login, say: (line: string) => void): Mailbox {
     } catch (e) {
       close();
       const f = e as Failure, why = codeOf(f), code = /^\w{2,60}$/.test(String(f.code)) ? String(f.code) : '?';
-      if (f.authenticationFailed && !BUSY.has(why)) return { value: null, why, signIn: 'refused' };
-      if (f.authenticationFailed) { busy = { why, at: Date.now() }; return { value: null, why }; }
+      if (f.authenticationFailed && f.responseStatus) { // answered; without it the server went away before
+        if (!later(f, why)) return { value: null, why, signIn: 'refused' };
+        busy = { why, at: Date.now() };
+        return { value: null, why };
+      }
       if (!closed && code !== away) say(`no connection (${away = code})`);
       return null;
     }
   }
 
-  let validity = '', known = new Map<number, Letter>(); // the letters read before, by their number in the Inbox; validity: whose numbers they are
+  // The letters read before, by their number in the Inbox; validity: whose numbers they are; part: where the first words are, till they are read
+  let validity = '', known = new Map<number, { letter: Letter; part?: MessageStructureObject }>();
   async function letters(c: ImapFlow, after: number): Promise<Letter[] | null> {
     const inbox = String((await c.mailboxOpen('INBOX', { readOnly: true })).uidValidity);
     if (inbox !== validity) { validity = inbox; known = new Map(); }
     // SINCE knows the server's days alone: from the day before. Of Gmail only the tab that its own app tells of
-    const found = await c.search({ since: new Date(after - DAY), ...(gmail && c.capabilities.has('X-GM-EXT-1') ? { gmraw: 'category:primary' } : {}) }, { uid: true });
+    const when = { since: new Date(after - DAY), ...(gmail && c.capabilities.has('X-GM-EXT-1') ? { gmraw: 'category:primary' } : {}) };
+    let found = await c.search(when, { uid: true });
     if (!found) return null;
-    const uids = found.sort((a, b) => a - b).slice(-500), flags = new Map<number, Set<string>>();
+    // more than are looked at, mostly to lists: they would hide the user's own, so the server picks those out
+    if (found.length > MOST) found = (await c.search({ ...when, to: login.user }, { uid: true })) || found;
+    const uids = found.sort((a, b) => a - b).slice(-MOST), flags = new Map<number, Set<string>>();
     if (uids.length) for (const m of await c.fetchAll(uids, { flags: true }, { uid: true })) if (m.uid && m.flags) flags.set(m.uid, m.flags);
     known = new Map([...known].filter(([uid]) => flags.has(uid)));
-    const fresh = uids.filter(uid => flags.has(uid) && !known.has(uid)), parts = new Map<number, MessageStructureObject>();
+    const fresh = uids.filter(uid => flags.has(uid) && !known.has(uid));
     if (fresh.length) await rows(c, fresh, { envelope: true, bodyStructure: true, internalDate: true, threadId: true }, m => {
       if (!m.uid || !m.envelope) return; // another letter's flags, told by the way
-      const { from, to, subject, date } = m.envelope, line = (s = '') => s.replace(/\s+/g, ' ').trim(), part = wordsOf(m.bodyStructure);
-      if (part) parts.set(m.uid, part);
-      known.set(m.uid, { id: `${login.since}:${validity}:${m.uid}`, from: line(from?.[0]?.name || from?.[0]?.address), subject: line(subject), text: '', at: +new Date(m.internalDate ?? date ?? NaN),
-        link: gmail && /^\d+$/.test(m.threadId ?? '') ? `${page}#all/${BigInt(m.threadId!).toString(16)}` : '', toMe: !!to?.some(x => plain(x.address) === me), unread: false });
+      const { from, to, subject, date } = m.envelope, toMe = !!to?.some(x => plain(x.address) === me);
+      known.set(m.uid, { part: toMe ? wordsOf(m.bodyStructure) : undefined, letter: { id: `${login.since}:${validity}:${m.uid}`, from: oneLine(from?.[0]?.name) || oneLine(from?.[0]?.address), subject: oneLine(subject),
+        text: '', at: +new Date(m.internalDate ?? date ?? NaN), link: gmail && /^\d+$/.test(m.threadId ?? '') ? `${page}#all/${BigInt(m.threadId!).toString(16)}` : '', toMe, unread: false } });
     });
-    const mine = [...known].filter(([uid, l]) => l.toMe && l.at > after && !flags.get(uid)!.has('\\Deleted')).sort(([i, a], [j, b]) => b.at - a.at || j - i).slice(0, 100);
+    const mine = [...known].filter(([uid, { letter: l }]) => l.toMe && l.at > after && !flags.get(uid)!.has('\\Deleted')).sort(([i, a], [j, b]) => b.letter.at - a.letter.at || j - i).slice(0, 100);
     const alike = new Map<string, number[]>(); // the letters whose words are in the same place go in one request
-    for (const [uid] of mine) {
-      const p = parts.get(uid), place = p ? `${p.part ?? '1'} ${most(p)}` : '';
+    for (const [uid, { part: p }] of mine) {
+      const place = p ? `${p.part ?? '1'} ${most(p)}` : '';
       if (place) alike.set(place, [...alike.get(place) ?? [], uid]);
     }
     for (const [place, of] of alike) {
       const [key = '', max] = place.split(' ');
       await rows(c, of, { bodyParts: [{ key, start: 0, maxLength: Number(max) }] }, m => {
-        const got = m.bodyParts?.get(key), p = parts.get(m.uid), l = known.get(m.uid);
-        if (got && p && l) l.text = firstWords(got, p);
+        const got = m.bodyParts?.get(key), k = known.get(m.uid);
+        if (!m.bodyParts || !k?.part) return;
+        if (got) k.letter.text = firstWords(got, k.part);
+        k.part = undefined;
       });
     }
-    return mine.map(([uid, l]) => ({ ...l, unread: !flags.get(uid)!.has('\\Seen') }));
+    return mine.map(([uid, { letter }]) => ({ ...letter, unread: !flags.get(uid)!.has('\\Seen') }));
   }
 
   const box: Mailbox = {

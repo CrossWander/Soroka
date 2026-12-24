@@ -25,6 +25,7 @@ export type Account = {
   refused(): boolean; // no request goes now, as the password was refused
   bad(): boolean; // nor will one till a login is saved again
   close(): void; // it is gone, or another took its place
+  away: number; // since when it does not answer, 0 it does
   backAt: number; // since when it is worth asking again: it answers after it did not, or has a new login
 };
 type Own = Account & { login: Login };
@@ -61,7 +62,7 @@ function account(login: Login): Own {
   let bad = false, refusedAt = 0; // refusedAt: the first refusal, till the login is taken
   const paused = () => Date.now() - refusedAt < AGAIN;
   let turn: Promise<unknown> = Promise.resolve();
-  const a: Own = { login, id: login.since, kind: login.kind, calendar: !!box.meetings, page: box.page, backAt: 0,
+  const a: Own = { login, id: login.since, kind: login.kind, calendar: !!box.meetings, page: box.page, backAt: 0, away: 0,
     name: () => (own().length > 1 ? nameOf(a) : ''),
     say(line) {
       const alike = own().filter(x => x.kind === a.kind), n = alike.indexOf(a);
@@ -76,6 +77,7 @@ function account(login: Login): Own {
         if (bad || paused() || !alive(a)) return null; // one that waited its turn is not sent with another login
         const r = await question(box);
         if (!alive(a)) return null;
+        a.away = r ? 0 : a.away || Date.now();
         if (r?.signIn === 'taken') refusedAt = 0;
         if (r?.signIn !== 'refused') return r;
         if (!refusedAt) { refusedAt = Date.now(); a.say('sign-in refused, once more in 10 minutes'); return null; }
@@ -105,8 +107,11 @@ export function tell(key: 'mail.refused' | 'mail.notRead', a?: Account) {
 let changed = () => {};
 export const onChange = (fn: () => void) => { changed = fn; }; // a mailbox saved or removed, the list the new one already
 function change(next: Own[]) {
-  if (next.length) fs.writeFileSync(LOGIN, safeStorage.encryptString(JSON.stringify(next.map(a => a.login))), { mode: 0o600 });
-  else fs.rmSync(LOGIN, { force: true });
+  if (next.length) {
+    const bin = safeStorage.encryptString(JSON.stringify(next.map(a => a.login))), tmp = `${LOGIN}.tmp`;
+    fs.writeFileSync(tmp, bin, { mode: 0o600 }); // the disk full or a crash in the middle: the old one is whole (as notices.ts save)
+    try { fs.renameSync(tmp, LOGIN); } catch { fs.writeFileSync(LOGIN, bin, { mode: 0o600 }); fs.rmSync(tmp, { force: true }); }
+  } else fs.rmSync(LOGIN, { force: true });
   for (const a of all ?? []) if (!next.includes(a)) a.close();
   all = next; unreadable = false;
   changed();
@@ -115,11 +120,11 @@ function change(next: Own[]) {
 const inSettings = (e: { sender: unknown }) => e.sender === settingsView?.webContents && settingsPage === 'settings'; // the guide shares the layer, not this
 
 handle('mail:login', () => own().map(a => ({ id: a.id, kind: a.kind, name: nameOf(a), user: a.login.user, url: a.login.url, host: a.kind === 'exchange' ? new URL(a.login.url).hostname : imapHost(a.login),
-  server: a.login.server ?? '', page: !!a.page, calendar: a.calendar, bad: a.bad() })));
+  server: a.login.server ?? '', page: !!a.page, calendar: a.calendar, bad: a.bad(), away: a.away && Date.now() - a.away >= AGAIN ? a.away : 0 })));
 // The whole mailbox in the browser: a letter's own page there has no way to it (Exchange 2016, 2026-12-23)
 handle('mail:open', (_e, id) => { const a = own().find(x => x.id === id); if (a?.page) void shell.openExternal(a.page); });
-// One mailbox by what it is, not by its password or another mail's page
-const keyOf = (l: Login) => [l.kind, l.kind === 'exchange' ? l.url : '', l.user.toLowerCase(), l.server ?? ''].join('\n');
+// One mailbox by what it is, not by its password or the page typed
+const keyOf = (l: Login) => [l.kind, l.kind === 'exchange' ? new URL(l.url).origin : '', l.user.toLowerCase(), l.server ?? ''].join('\n');
 const ADDRESS = /^[^\s@\\]+@[^\s@]+\.[^\s@]+$/, HOST = /^(?=.{4,253}$)[a-z\d-]+(?:\.[a-z\d-]+)+$/;
 // Saves a login the mail takes, tried first; id: the mailbox it is in place of
 handle('mail:loginSet', async (e, value, id) => {

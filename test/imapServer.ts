@@ -28,6 +28,7 @@ const make = (host: string) => ({
   host, user: 'me@example.test', password: 'Secr3t-word', gmail: false, validity: 7, unseen: 3, mails: [] as Mail[],
   refuse: '', // the sign-in's NO, whole: '[ALERT] words'
   no: '', // a request that has this in it gets a NO
+  bye: false, // shuts down while greeting: before any password
   dies: '', // a request that has this in it breaks the connection
   silent: false, // hears and does not answer
   whole: false, // gives the body whole, whatever was asked for: as an antivirus in the middle does
@@ -65,11 +66,12 @@ function serve(s: ReturnType<typeof make>, end: Duplex) {
     const ok = (words = 'done') => say(`${tag} OK ${words}`);
     if (s.dies && line.includes(s.dies)) return void end.destroy();
     if (s.no && line.includes(s.no)) return say(`${tag} NO [SERVERBUG] the server's own words for ${s.user}`);
+    if (s.bye) { say(`* BYE shutting down\r\n${tag} OK done`); return void end.end(); }
     if (cmd === 'CAPABILITY') { say(`* CAPABILITY IMAP4rev1 ID UNSELECT AUTH=PLAIN${s.gmail ? ' X-GM-EXT-1' : ''}`); return ok(); }
     if (cmd === 'AUTHENTICATE') { signing = tag!; return say('+ '); }
     if (cmd === 'STATUS') { say(`* STATUS INBOX (UNSEEN ${s.unseen} MESSAGES ${s.mails.length} UIDNEXT 5000)`); return ok(); }
     if (cmd === 'EXAMINE') { say(`* ${s.mails.length} EXISTS\r\n* OK [UIDVALIDITY ${s.validity}] x\r\n* OK [UIDNEXT 5000] x\r\n* FLAGS (\\Seen)`); return ok('[READ-ONLY] done'); }
-    if (cmd === 'SEARCH') { say(`* SEARCH ${s.mails.map(m => m.uid).join(' ')}`); return ok(); }
+    if (cmd === 'SEARCH') { say(`* SEARCH ${s.mails.filter(m => !/ TO /.test(line) || (m.to ?? s.user).toLowerCase().includes(s.user.toLowerCase())).map(m => m.uid).join(' ')}`); return ok(); }
     if (cmd === 'FETCH') { fetch(line); return ok(); }
     if (cmd === 'LOGOUT') { say('* BYE'); ok(); return void end.end(); }
     ok();

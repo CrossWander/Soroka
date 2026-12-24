@@ -193,11 +193,12 @@ return {
     const GMAIL = { ...WORK, id: 8, kind: 'gmail', name: 'Gmail', url: '', user: 'olena@gmail.example', host: '', calendar: false };
     const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
     // each mailbox: what it is called, its note, its dot, whether the note is a warning, its buttons
-    const lines = () => js(`[...document.querySelectorAll('.mbox')].map(e => [e.querySelector('.who > span').textContent, e.querySelector('.note').textContent, e.querySelector('.dot').classList[1], e.querySelector('.note').matches('.warn'), [...e.querySelectorAll('button')].map(b => b.textContent)])`);
+    const lines = () => js(`[...document.querySelectorAll('.mbox')].map(e => [e.querySelector('.who > span').textContent, e.querySelector('.note').textContent, e.querySelector('.dot').classList[1] ?? '', e.querySelector('.note').matches('.warn'), [...e.querySelectorAll('button')].map(b => b.textContent)])`);
     // the form: under which mailbox (-1 none of them), its fields, its buttons, its error; null: none
     const form = () => js(`(f => f && ({ after: [...document.querySelectorAll('.mbox')].indexOf(f.previousElementSibling), fields: [...f.querySelectorAll('input')].map(i => i.value), buttons: [...f.querySelectorAll('.ctl button')].map(b => b.textContent), error: f.querySelector('[role=alert]')?.textContent ?? '' }))(document.querySelector('.mform'))`);
     const press = async (label: string, i = 0) => { await js(`[...document.querySelectorAll('.mbox button, .mform button, .madd')].filter(b => b.textContent.trim() === ${JSON.stringify(label)})[${i}].click()`); await sleep(80); };
     const add = () => js(`!!document.querySelector('.madd')`);
+    const focus = () => js(`(e => e.getAttribute('aria-label') ?? e.textContent.trim())(document.activeElement)`); // where the keyboard is
     // the kind chosen, its hint, the fields it asks for with what is in them
     const kind = () => js(`(f => [[...f.querySelectorAll('.kinds button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent).join(), f.querySelector('.hint').textContent.trim(), Object.fromEntries([...f.querySelectorAll('input')].map(i => [i.id, i.value]))])(document.querySelector('.mform'))`);
     const OTHER = T('set.mailKindOther'), EX_HINT = T('set.mailHintExchange'), GM_HINT = `${T('set.mailHintGmail')} ${T('set.mailHowApp')} ↗`, OT_HINT = T('set.mailHintOther');
@@ -218,7 +219,7 @@ return {
     await press(`+ ${T('set.mailAdd')}`);
     const open = [await lines(), await form(), await add(), await js(`document.activeElement.id`)];
     await press(CANCEL);
-    const shut = [(await lines()).length, await form(), await add(), (await sent('mail:loginSet')).length];
+    const shut = [(await lines()).length, await form(), await add(), (await sent('mail:loginSet')).length], back = [await focus()];
     check('mail: «Додати пошту» opens the empty fields under the list, «Скасувати» closes them', same([open, shut], [[[work], { after: 0, fields: ['', '', ''], buttons: [SAVE, CANCEL], error: '' }, false, 'mailUrl'], [1, null, true, 0]]), JSON.stringify([open, shut]));
     await press(`+ ${T('set.mailAdd')}`);
     for (const [id, text] of [['mailUrl', ' https://home.example.test/ '], ['mailUser', 'two']]) await typeIn(`#${id}`, text!);
@@ -229,8 +230,20 @@ return {
     await key('Return');
     await sleep(500);
     const saved = [early, await sent('mail:loginSet'), await form(), (await lines()).length, await shown(T('set.saved'))];
+    back.push(await focus());
     check('mail: saved with Enter once every field is filled; then it is in the list, the fields gone', same(saved, [0, [[{ kind: 'exchange', url: 'https://home.example.test/', user: 'two', password: 'x', server: '' }, null]], null, 2, true])
       || same(saved, [0, [[{ kind: 'exchange', url: 'https://home.example.test/', user: 'two', password: 'x', server: '' }]], null, 2, true]), JSON.stringify(saved));
+
+    await press(EDIT, 1);
+    await press(CANCEL);
+    back.push(await focus());
+    check('mail: the fields closed: the keyboard goes back to the button that opened them', same(back, [`+ ${T('set.mailAdd')}`, `+ ${T('set.mailAdd')}`, `${EDIT}: two · home.example.test`]) || same(back, [`+ ${T('set.mailAdd')}`, `+ ${T('set.mailAdd')}`, `${EDIT}: Робоча · home.example.test`]), JSON.stringify(back));
+
+    // one that does not answer: since when, quietly
+    const at = new Date(); at.setHours(0, 7, 0, 0);
+    await load('mail', { mail: [{ ...WORK, away: at.getTime() }, { ...GMAIL, away: new Date(2026, 0, 5, 18, 5).getTime() }] });
+    const quiet = await lines();
+    check('mail: one that does not answer says since when, without alarm', same(quiet.map((l: unknown[]) => l.slice(1, 4)), [[T('set.mailSince', { when: '00:07' }), '', false], [T('set.mailSince', { when: '5 січня, 18:05' }), '', false]]), JSON.stringify(quiet));
 
     // changed: the fields under its own line with what was saved, the password to type
     await load('mail', { mail: [WORK, { ...WORK, id: 9, name: 'two', user: 'two', host: 'home.example.test', url: 'https://home.example.test/', bad: true }], fail: ['mail:loginSet'] });
