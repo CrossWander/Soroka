@@ -77,6 +77,17 @@ export const latest = (id: string, n: number) => call(async () => {
   return (await teams.storeRun({ op: 'messages', suffix, id, since: 0, max: n, rich: true }) as { msgs: StoreMessage[] }).msgs;
 });
 
+// The user's own messages in the channels Teams keeps here, each with its channel's name as the cards give it, oldest first
+// (aiuse.ts learnStyle); null: no local data
+export const ownInChannels = () => call(async () => {
+  const { suffix, places } = last ?? await conversations(), own: { title: string; at: number; mine: boolean; text: string }[] = [];
+  for (const [id, title] of Object.entries<string>(places)) {
+    const { msgs } = await teams.storeRun({ op: 'messages', suffix, id, since: 0, max: 2000 }) as { msgs: StoreMessage[] };
+    own.push(...msgs.filter(m => m.mine).map(m => ({ title, at: m.at, mine: true, text: m.text })));
+  }
+  return own.sort((a, b) => a.at - b.at);
+});
+
 // The nest's read: every chat, meeting and the self-chat with a message since then, each read rich, only its messages since
 // then. null = no local data: the nest never reads the screen. A chat's failure (a huge chain, a timeout) is that chat's,
 // counted in skipped — not call's, which would turn the store off for every reader.

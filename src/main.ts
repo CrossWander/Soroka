@@ -121,7 +121,7 @@ handle('teams:check', () => checkTeams(false));
 handle('report:copy', () => clipboard.writeText(report()));
 handle('notify:test', () => toast({ title: t('toast.test'), message: t('toast.testText'), tone: 'accent' }));
 handle('teams:show', () => showTeams());
-handle('style:learn', logged('learn style', () => learnStyle()));
+handle('style:learn', logged('learn style', (_e, work: unknown) => learnStyle(work === true)));
 handle('drafts:badge', () => badgeNow());
 handle('chats:list', async () => recentChats((await serial(store.readChats)).filter(c => c.type !== 'self'), Date.now()).map(({ id, title, type }) => ({ id, title, type })));
 handle('summary:run', (e, chatId: string, title: string, period: string, ask: unknown) => windowSummary(e.sender, String(chatId), String(title), String(period), askFrom(ask)));

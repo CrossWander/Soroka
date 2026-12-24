@@ -2,7 +2,7 @@
 // The settings, as Teams' and Windows 11's own: the sections on the left, one of them on the right; a layer over the Teams
 // page under the title bar (src/panel.ts showSettings), whose ⚙ closes it, as Esc does; ?at=<section> opens that one (the
 // guide's "how to connect" → ai); the search at the top of the menu looks through them all.
-import { computed, nextTick, ref, watch, type Component } from 'vue';
+import { computed, h, nextTick, ref, watch, type Component } from 'vue';
 import { SCHEMA, type Entry } from '../../src/shared/settings';
 import { invoke } from '../shared/bridge';
 import { t } from '../shared/i18n';
@@ -26,7 +26,7 @@ import StatusSchedule from './rows/StatusSchedule.vue';
 import Presence from './rows/Presence.vue';
 import MailLogin from './rows/MailLogin.vue';
 
-const CUSTOM: Record<Custom, Component> = { triage: Triage, jiraToken: JiraToken, notifyTest: NotifyTest, quietHours: QuietHours, style: Style, aiPrograms: AiPrograms,
+const CUSTOM: Record<Custom, Component> = { triage: Triage, jiraToken: JiraToken, notifyTest: NotifyTest, quietHours: QuietHours, style: Style, workStyle: (_, { attrs }) => h(Style, { ...attrs, of: 'workStyle' }), aiPrograms: AiPrograms,
   modelsCheck: ModelsCheck, agent: Agent, agentAccess: AgentAccess, projectDir: ProjectDir, teamsState: TeamsState, selfCheck: SelfCheck, keys: Keys, statusSchedule: StatusSchedule, presence: Presence, mailLogin: MailLogin };
 
 const at = new URLSearchParams(location.search).get('at');

@@ -31,6 +31,8 @@ const PAGES: Record<string, Spec> = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
     states: { ...Object.fromEntries(['general', 'status', 'notify', 'calls', 'mail', 'replies', 'summary', 'ai', 'teams'].map(at => [at, { query: { at } }])),
       triage: { query: { at: 'ai' }, over: { settings: { triage: true }, status: { triage: { day: 'Fri Dec 04 2026', judged: 50, marked: 34, answered: 2 } } } },
+      workStyle: { query: { at: 'replies' }, over: { settings: { style: '- Пише коротко, на «ти».', workStyle: '- Спершу причина одним реченням, потім що зробити.\n- Коротко: 1–3 речення, без вступу.\n- На «ви», спокійно й по суті.\n- Якщо чогось не перевірив, прямо про це каже.' } },
+        act: `document.getElementById('workStyle').closest('.fold').querySelector('.fold-head').click()` },
       accessOff: { query: { at: 'ai' }, over: { answers: { 'access:state': { claude: null, codex: null } } } },
       accessOn: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: '' } } } },
       accessError: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: 'config.toml is locked' } } } },

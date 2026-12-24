@@ -103,8 +103,17 @@ because a colleague had answered meanwhile. The user: «раз уже сказа
   not write into groups and channels on its own, since what the others write there could steer it. Elsewhere the card waits for the click.
 - **Something new there** since the agent got it, before the count or during it: nothing goes and no card is made. The agent gets the
   messages, as data, and says whether the reply is still needed. Words of someone on «Не в ШІ» it does not get: then a card, for the user.
-- **The tone:** the hand-off's request asks for the reply in Ukrainian (in the Ukrainian app; else in the chat's language), short and
-  plain. One sentence: the request goes in a link of about 2048 characters, where a Cyrillic letter takes 6.
+- **The tone:** the reply is asked for in Ukrainian (in the Ukrainian app; else in the chat's language), short and plain.
+- **`task.md`** beside `chat.md` has the user's own words to the agent: the question, how to answer colleagues, how the user answers
+  themselves. The request only points there: it goes in a link of about 2048 characters, where a Cyrillic letter takes 6, and
+  `chat.md` is colleagues' words, never to be carried out.
+- **How sure the agent is** goes to the user, not to the colleagues: an answer sent in the user's name with a mark of its own certainty
+  reads as a bot's. The colleagues get as fact only what the agent saw, and in plain words what it did not check where that
+  matters; the user gets, in the agent's session, what was checked and what was not.
+- **How the user answers at work** (`workStyle`, «Відповіді» in the settings): typed, or built on a click by the AI from the user's own
+  messages in channels, with the chats' where those are under 20; not what an AI wrote for them (🤖) nor the «taken» mark. Apart
+  from the style of Soroka's own replies: that one, built from the chats, has their jokes, slang and swearing. The language is left
+  out of it: most of the user's messages are in Russian, the answers go in Ukrainian.
 
 ## To check live
 

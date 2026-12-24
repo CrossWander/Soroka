@@ -6,7 +6,7 @@ import type { ScalarKey } from '../../src/shared/settings';
 
 // rows of several elements: an attribute given to them is dropped, so they cannot be hidden (ai)
 type Multi = 'aiPrograms' | 'selfCheck' | 'keys';
-export type Custom = Multi | 'jiraToken' | 'mailLogin' | 'notifyTest' | 'quietHours' | 'style' | 'modelsCheck' | 'agent' | 'agentAccess' | 'projectDir' | 'teamsState' | 'statusSchedule' | 'presence' | 'triage';
+export type Custom = Multi | 'jiraToken' | 'mailLogin' | 'notifyTest' | 'quietHours' | 'style' | 'workStyle' | 'modelsCheck' | 'agent' | 'agentAccess' | 'projectDir' | 'teamsState' | 'statusSchedule' | 'presence' | 'triage';
 export type SectionRow = ScalarKey | { custom: Exclude<Custom, Multi>; ai?: 'ready' | 'on' } | { custom: Multi; ai?: never };
 export type Group = { title?: string; rows: SectionRow[] };
 export const SECTIONS: { id: string; title: string; intro?: string; groups: Group[] }[] = [
@@ -19,7 +19,7 @@ export const SECTIONS: { id: string; title: string; intro?: string; groups: Grou
     { title: 'set.sec.remind', rows: ['remindAfter', 'followUpAfter'] }] },
   { id: 'calls', title: 'set.sec.calls', groups: [{ rows: ['poorNetVideo', 'meetingCard', 'callMotion'] }] },
   { id: 'mail', title: 'set.sec.mail', groups: [{ rows: [{ custom: 'mailLogin' }, 'mailLetters'] }] },
-  { id: 'replies', title: 'set.sec.replies', groups: [{ rows: ['wakeMode', 'quickReplies'] }, { title: 'set.grp.writes', rows: [{ custom: 'style' }, 'tones', 'label'] }] },
+  { id: 'replies', title: 'set.sec.replies', groups: [{ rows: ['wakeMode', 'quickReplies'] }, { title: 'set.grp.writes', rows: [{ custom: 'style' }, { custom: 'workStyle' }, 'tones', 'label'] }] },
   { id: 'summary', title: 'set.sec.summary', groups: [{ rows: ['digestAt', 'summaryBackground'] }] },
   { id: 'ai', title: 'set.sec.ai', groups: [
     { rows: ['aiOff', { custom: 'aiPrograms' }, { custom: 'triage' }] },

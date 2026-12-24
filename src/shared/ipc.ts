@@ -41,7 +41,7 @@ export interface Invoke {
   'mail:loginSet': (value: MailForm, id?: number) => unknown;
   'mail:remove': (id: number) => unknown;
   'mail:open': (id: number) => unknown; // the whole mailbox, in the browser
-  'style:learn': () => string;
+  'style:learn': (work: boolean) => string; // work: the way they answer at work (workStyle), else the style of Soroka's replies
   'ai:login': (id: string) => unknown;
   'ai:install': (id: string) => unknown;
   'teams:show': () => unknown;

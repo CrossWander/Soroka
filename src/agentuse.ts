@@ -79,8 +79,8 @@ async function projectFolder() {
 // The chat handed over (toAgent, codeAnswer): "Not to AI", the project folder, then the chat of the period written to chat.md
 // of a folder of its own. local (a code question): read from Teams' local data while it is there — no chat opened, none marked
 // read, its pictures «[picture]» in the text; else on screen with its pictures, as «↗» always reads. signal: «Stop», before the
-// reading and during it.
-async function handOff(src: AgentSource, { local = false, signal }: { local?: boolean; signal?: AbortSignal } = {}) {
+// reading and during it. reply: the agent may answer in the chat, so it is told how.
+async function handOff(src: AgentSource, { local = false, signal, reply = false }: { local?: boolean; signal?: AbortSignal; reply?: boolean } = {}) {
   notToAi(src.title);
   const dir = await projectFolder();
   if (signal?.aborted) throw new Error(t('err.stopped'));
@@ -130,24 +130,28 @@ async function handOff(src: AgentSource, { local = false, signal }: { local?: bo
   const chat = 'chatId' in src ? src : null, marks = findMarks(lines.map(l => l.text)), question = chat?.question;
   const md = renderChat({ header: t('agent.header'), title: src.title, period: chat ? t(`summary.${chat.period}`) : '', lines, marks,
     talk: chat?.history ?? [], fence: crypto.randomBytes(8).toString('hex'), noImage: t('agent.noImage') });
-  // the user's question in a file of its own: outside chat.md, whose words are colleagues', and a link holds no long one (i18n agent.mcpTone)
-  const folder = writeHandoff(src.title, [{ name: 'chat.md', data: md }, ...(question ? [{ name: 'question.md', data: question }] : []), ...pictures]);
-  return { dir, folder, file: path.join(folder, 'chat.md'), pictures: pictures.map(p => path.join(folder, p.name)), count: lines.length, marks, question };
+  // the user's own words to the agent in a file of their own: outside chat.md, whose words are colleagues', and the request in a
+  // link holds about 2048 characters, a Cyrillic letter 6 of them (2026-12-24)
+  const task = [...(question ? [`${t('agent.taskAsk')}\n${question}`] : []), ...(reply ? [t('agent.taskReply')] : []),
+    ...(reply && settings.workStyle ? [`${t('agent.taskStyle')}\n${settings.workStyle}`] : [])].join('\n\n');
+  const folder = writeHandoff(src.title, [{ name: 'chat.md', data: md }, ...(task ? [{ name: 'task.md', data: `${task}\n` }] : []), ...pictures]);
+  return { dir, folder, file: path.join(folder, 'chat.md'), pictures: pictures.map(p => path.join(folder, p.name)), count: lines.length, marks, task: !!task };
 }
 export async function toAgent(src: AgentSource): Promise<string> {
   if (settings.aiOff) throw new Error(t('toast.aiOff'));
   const agent = pickAgent();
   if (!agent) throw new Error(t('err.noAgent'));
-  const h = await handOff(src);
+  const reply = tellsAgent(agent.id, !!settings.agentAccess, accessState(), 'chatId' in src || 'post' in src);
+  const h = await handOff(src, { reply });
   try {
     // t() empties a placeholder it is not given: it goes through as it is, for agentPrompt to fill and clean
     // with «Доступ агентів» on, an agent that has Soroka's MCP server is told how the reply comes back into the chat; no title
     // here: the chat's members set it, so it stays inside chat.md's fence (handoff.ts), not among the user's own words
     // Claude in a terminal starts in plan mode (agents.ts), which bars a card: the agent says how to leave it
     // a channel post's reply goes back into its thread by the post's key (channelPost.ts)
-    const back = !tellsAgent(agent.id, !!settings.agentAccess, accessState(), 'chatId' in src || 'post' in src) ? ''
+    const back = !reply ? ''
       : ` ${replyBack('post' in src ? src.post : undefined)}${agent.id === 'claude-terminal' ? ` ${t('agent.mcpPlan')}` : ''}`;
-    const template = t(h.question ? 'agent.promptAsk' : 'agent.prompt', { file: '{file}' }) + back;
+    const template = t(h.task ? 'agent.promptTask' : 'agent.prompt', { file: '{file}' }) + back;
     await agents.launch(agent.id, h.dir, agentPrompt(template, h.file), h.pictures);
   } catch (e) { fs.rmSync(h.folder, { recursive: true, force: true }); throw e; }
   log(`agent ${agent.id}: ${h.count} messages, ${h.pictures.length} pictures, found ${markNames(h.marks).join('/') || 'nothing'}`);
@@ -215,7 +219,7 @@ export async function codeAnswer(chatId: string, title: string, period: string, 
   const h = await handOff({ chatId, title: real?.title ?? title, period, question, history }, { local: true, signal });
   try {
     const m = settings.summaryModel, model = m.startsWith('claude:') ? m.slice('claude:'.length) : ''; // else Claude Code's own
-    const { text, session } = await claude.askCode(CODE(), agentPrompt(t('agent.promptAsk', { file: '{file}' }), h.file),
+    const { text, session } = await claude.askCode(CODE(), agentPrompt(t('agent.promptTask', { file: '{file}' }), h.file),
       model, h.dir, h.folder, signal);
     if (session) sessions.set(session, h.dir);
     return { text, count: h.count, from: '', resume: session || undefined }; // windowSummary logs it: "code question <chat>: N messages"

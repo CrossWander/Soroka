@@ -176,6 +176,14 @@ return {
     await sleep(1200);
     check('styleLearn: «learn my style» shows progress, then fills and saves', busy && await shown(T('set.styleDone')) && (await sets()).some(p => p.style === 'Коротко і по ділу.'));
   },
+  async workStyleLearn() { // the way they answer at work (2026-12-24): a box of its own, learnt from the channels
+    await load('replies');
+    await unfold('set.workStyle');
+    await js(`document.getElementById('workStyleLearn').click()`);
+    await sleep(1200);
+    const learnt = [await js(`document.getElementById('workStyle').value`), (await calls()).filter(c => c[0] === 'style:learn').map(c => c[1]), (await sets()).filter(p => 'workStyle' in p || 'style' in p)];
+    check('workStyleLearn: learnt at work, into its own box and setting', JSON.stringify(learnt) === JSON.stringify(['Коротко і по ділу.', [true], [{ workStyle: 'Коротко і по ділу.' }]]), JSON.stringify(learnt));
+  },
   async token() {
     const pwd = `(e => !!e && e.checkVisibility())(document.querySelector('input[type="password"]'))`;
     await load();

@@ -47,6 +47,8 @@ export const SCHEMA = {
   autostart: on(false, { name: 'set.autostart' }),
   summaryBackground: on(true, { name: 'set.summaryBackground' }),
   style: text(3000, { name: 'set.styleNote', ph: 'set.stylePlaceholder' }, { long: true, ai: 'ready' }),
+  // how the user answers at work: the agent gets it with a hand-off (agentuse.ts)
+  workStyle: text(3000, { name: 'set.workStyle', ph: 'set.workStylePh' }, { long: true, ai: 'ready' }),
   // '' = the system's language, resolved at start (main.ts); the page offers the three
   language: choice([{ value: 'uk', label: 'Українська' }, { value: 'en', label: 'English' }, { value: 'ru', label: 'Русский' }] as const, '', { name: 'set.language' }),
   onlyFrom: text(1000, { name: 'set.onlyFrom', ph: 'set.onlyFromPh' }),
