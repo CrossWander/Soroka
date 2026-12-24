@@ -147,7 +147,8 @@ const asked = (from: number) => h.reqs.slice(from).map(r => (r.body.includes('<m
   : `bodies ${[...r.body.matchAll(/ItemId Id="(\w+)"/g)].map((m: string[]) => m[1]).join(' ')}`));
 const what = (r: { body: string }) => (r.body.includes('<m:GetFolder>') ? 'counts' : r.body.includes('Id="inbox"') ? 'letters' : 'meetings');
 const BROKEN = '&#x110000;'; // no such character: the parser throws
-const kept = (i = 0) => { try { return Object.values<any>(JSON.parse(fs.readFileSync(path.join(h.dir, 'mail-meetings.json'), 'utf8')).weeks)[i]; } catch { return null; } };
+const weeks = () => JSON.parse(fs.readFileSync(path.join(h.dir, 'mail-meetings.bin'), 'utf8').replace(/^enc:/, '')); // decrypted
+const kept = (i = 0) => { try { return Object.values<any>(weeks())[i]; } catch { return null; } };
 async function signedIn() { h.answer = async r => { await r.login(HOST); r.respond(200, OK); }; await save(LOGIN); }
 
 test('today and the week after read, each body once: again only for a new meeting or a changed one', async () => {
@@ -735,7 +736,7 @@ test('the week the version before kept is the first mailbox\'s, over a second on
   const [work, home] = m.accounts();
   expect([m.mailWeek().meetings.length, m.mailMeetings().map(x => x.id)]).toEqual([1, ['W']]);
   await (await import('../src/mail')).readMail(home!);
-  expect([m.mailMeetings().map(x => x.id), Object.keys(JSON.parse(fs.readFileSync(path.join(h.dir, 'mail-meetings.json'), 'utf8')).weeks)]).toEqual([['W'], [`${work!.id}`, `${home!.id}`]]);
+  expect([m.mailMeetings().map(x => x.id), Object.keys(weeks())]).toEqual([['W'], [`${work!.id}`, `${home!.id}`]]);
   await without();
 });
 test('a meeting of either reminds; a mailbox that does not answer holds nobody else\'s card', async () => {
@@ -836,7 +837,7 @@ test('the calendar taken away from a mailbox that stays: its meetings go, no car
   await vi.advanceTimersByTimeAsync(60_000);
   expect(m.mailMeetings()).toHaveLength(1);
   await h.handlers['mail:loginSet']({ sender: h.sender }, { ...login, password: '', ical: null }, 3);
-  expect([m.accounts().length, m.mailMeetings(), fs.existsSync(path.join(h.dir, 'mail-meetings.json'))]).toEqual([1, [], false]);
+  expect([m.accounts().length, m.mailMeetings(), fs.existsSync(path.join(h.dir, 'mail-meetings.bin'))]).toEqual([1, [], false]);
   await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
   expect([h.toasts, h.started]).toEqual([[], []]);
   h.link = () => null;
@@ -851,4 +852,25 @@ test('a meeting of two calendars whose first copy has no link: Join by the other
   expect(h.started.map(o => [o.title, o.link])).toEqual([['Звіт', TEAMS]]);
   expect(h.list.filter(l => l.key).map(l => l.open)).toEqual([{ meeting: TEAMS }, { meeting: TEAMS }]);
   await without();
+});
+test('the kept meetings are encrypted; the open file of the version before is taken over once and goes', async () => {
+  const m = await two(at(8, 0)), files = () => fs.readdirSync(h.dir).filter(f => f.startsWith('mail-meetings'));
+  each(has([{ id: 'W', subject: 'Таємна' }]), has([]));
+  await m.readMail();
+  const bin = fs.readFileSync(path.join(h.dir, 'mail-meetings.bin'), 'utf8');
+  expect([bin.startsWith('enc:'), bin.includes('Таємна'), files()]).toEqual([true, true, ['mail-meetings.bin']]);
+  const before = JSON.stringify({ weeks: { [m.accounts()[0]!.id]: { ...kept(), meetings: [{ ...kept().meetings[0], id: 'before' }] } } });
+  const again = async () => { vi.resetModules(); const n = await opened(); return n.mailMeetings().map(x => x.id); };
+  fs.writeFileSync(path.join(h.dir, 'mail-meetings.json'), before);
+  fs.rmSync(path.join(h.dir, 'mail-meetings.bin'));
+  expect([await again(), files(), kept().meetings[0].id, await again()]).toEqual([['before'], ['mail-meetings.bin'], 'before', ['before']]);
+  // Windows does not give the logins back for a moment: whose the meetings are is not known, and none is thrown away
+  fs.writeFileSync(path.join(h.dir, 'mail-meetings.json'), before);
+  const logins = fs.readFileSync(path.join(h.dir, 'mail-login.bin'));
+  fs.writeFileSync(path.join(h.dir, 'mail-login.bin'), 'enc:?');
+  expect([await again(), files()]).toEqual([['before'], ['mail-meetings.bin', 'mail-meetings.json']]);
+  fs.writeFileSync(path.join(h.dir, 'mail-login.bin'), logins);
+  expect([await again(), files()]).toEqual([['before'], ['mail-meetings.bin']]);
+  await without();
+  expect(files()).toEqual([]);
 });

@@ -183,8 +183,10 @@ test('a file Windows no longer gives back: said so, no mailbox, ✉ still there'
   fs.writeFileSync(BIN, 'enc:garbage');
   const again = await load();
   expect([again.accounts(), again.lost()]).toEqual([[], true]);
+  const gone: boolean[] = [];
+  again.onChange(g => { gone.push(g); });
   await save(HOME); // the settings' way out
-  expect([again.accounts().length, again.lost()]).toEqual([1, false]);
+  expect([again.accounts().length, again.lost(), gone]).toEqual([1, false, [true]]); // whichever were there are gone
 });
 
 test('a mailbox over IMAP beside the work one: tried before it is saved, no Exchange address asked for; changed or removed, its connection goes', async () => {
@@ -383,7 +385,7 @@ test('a calendar alone, of Gmail and of any other mail: no server is asked for, 
   await expect(save({ ...OTHER, user: 'me', password: '', ical: CAL })).rejects.toThrow('set.mailUserBad');
   expect([listed(), m.accounts().map(a => a.letters), gmail.sockets.length + other.sockets.length]).toEqual([[[false, true, true], [false, true, true]], [null, null], 0]);
   expect(h.handlers['mail:login']!().map((b: { host: string }) => b.host)).toEqual(['imap.gmail.com', 'example.test']);
-  expect(JSON.stringify(h.handlers['mail:login']!())).not.toMatch(/0123|calendar\.example/);
+  expect(JSON.stringify(h.handlers['mail:login']!())).not.toMatch(/private-0123|calendar\.example/);
   await save(GM); // the letters added to it later
   expect(listed()[0]).toEqual([true, true, true]);
 });
@@ -448,4 +450,17 @@ test('another address of the same mailbox keeps its calendar; one put in place o
   expect([listed(), onDisk()[0].ical.includes('4567')]).toEqual([[[true, true, true]], true]);
   await save({ ...OTHER, ical: '' }, m.accounts()[0]!.id);
   expect(listed()).toEqual([[true, false, false]]);
+});
+
+test('whoever listens is told whether a mailbox is gone: removed, or another in its place; not of one added or saved again', async () => {
+  const { m } = await byImap(), gone: boolean[] = [];
+  h.changes = [];
+  m.onChange(g => { gone.push(g); });
+  await save(GM);
+  await save(GM, m.accounts()[0]!.id);
+  await save({ ...OTHER, password: '', server: '', ical: CAL });
+  expect(gone).toEqual([false, false, false]);
+  await save({ ...GM, password: '', user: 'you@gmail.com', ical: CAL }, m.accounts()[1]!.id);
+  await h.handlers['mail:remove']!({ sender: h.sender }, m.accounts()[0]!.id);
+  expect([gone, h.changes.length]).toEqual([[false, false, false, true, true], 5]); // the first one who listens is still told
 });

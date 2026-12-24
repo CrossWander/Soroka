@@ -3,6 +3,7 @@
 // its card (keep); those of a mailbox no longer connected go. The panel's page (web/notices) draws the lines and gives back an id
 // alone: links stay here. The log has a line's kind, never its words.
 import { safeStorage, shell } from 'electron';
+import { readSealed, writeSealed } from './sealed';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { accounts, lost } from './accounts';
@@ -25,7 +26,7 @@ let kept: Kept[] | undefined; // read at the first use: safeStorage works only o
 function read(): Kept[] {
   if (!fs.existsSync(KEPT)) return [];
   try {
-    const all: Kept[] = JSON.parse(safeStorage.decryptString(fs.readFileSync(KEPT)));
+    const all: Kept[] = readSealed(KEPT);
     const good = all.filter(n => n && [n.id, n.key, n.title, n.text].every(s => typeof s === 'string') && typeof n.at === 'number');
     if (good.length < all.length) log('notices: some kept lines not readable');
     const first = accounts()[0]?.id; // the version before had one mailbox and did not say whose a line is
@@ -39,10 +40,7 @@ function save() {
   try {
     if (!kept?.length) return fs.rmSync(KEPT, { force: true });
     if (!safeStorage.isEncryptionAvailable()) return;
-    const bin = safeStorage.encryptString(JSON.stringify(kept.map(n => ({ ...n, words: undefined })))), tmp = `${KEPT}.tmp`;
-    fs.writeFileSync(tmp, bin, { mode: 0o600 });
-    // a crash in the middle leaves the old one whole; that one held open by another program is written over (base.ts writeJson)
-    try { fs.renameSync(tmp, KEPT); } catch { fs.writeFileSync(KEPT, bin, { mode: 0o600 }); fs.rmSync(tmp, { force: true }); }
+    writeSealed(KEPT, kept.map(n => ({ ...n, words: undefined })));
   } catch (e) { // tried again till it works, or a list dropped meanwhile would be back at the next start
     if (!again) log('notices: not kept:', errorText(e));
     retry = setTimeout(save, 10_000);

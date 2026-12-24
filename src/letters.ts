@@ -8,7 +8,7 @@ import { log, errorText, readJson, writeJson, settings } from './base';
 import { t } from './i18n';
 import { toast, ding } from './toast';
 import { quiet, screenBusy } from './filters';
-import { accounts, alive, type Account } from './accounts';
+import { accounts, alive, onChange, type Account } from './accounts';
 import type { Letter } from './mailbox';
 import { putLetters } from './notices';
 
@@ -21,6 +21,8 @@ function from(at: number) {
   told = Object.fromEntries(Object.entries(told).filter(([, t]) => t > Date.now() - WEEK - 60_000)); // gone from the list by then
   writeJson(KEPT, { after, told });
 }
+// A mailbox is gone: nothing of its letters stays, not their ids either. Of the others' all before this moment are told of
+onChange(gone => { if (gone) { told = {}; from(after && Date.now()); } });
 
 // Of one mailbox. By the account itself: a login saved again begins anew
 type State = {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 type L = { id: string; from?: string; subject?: string; text?: string; at: number; link?: string; toMe?: boolean; unread?: boolean };
 const h = vi.hoisted(() => ({ box: [] as any[], asked: [] as string[], away: false, status: 200, counts: true, site: null as { url: string; savedAt: number } | null, more: null as { url: string; savedAt: number; box: any[]; away?: boolean; opened?: string[] } | null, kept: null as any, logs: [] as string[], toasts: [] as any[], lists: {} as Record<number, any[]>, get list() { return Object.values(this.lists).flat(); },
-  puts: 0, dings: [] as boolean[], opened: [] as string[], quiet: false, busy: false, idle: 'active', settings: { mailLetters: true } }));
+  changed: (() => {}) as (gone: boolean) => void, puts: 0, dings: [] as boolean[], opened: [] as string[], quiet: false, busy: false, idle: 'active', settings: { mailLetters: true } }));
 vi.mock('electron', () => ({ powerMonitor: { getSystemIdleState: (s: number) => (s === 300 ? h.idle : 'active') }, shell: { openExternal: async (u: string) => { h.opened.push(u); } } }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, settings: h.settings,
   readJson: (_n: string, d: object) => ({ ...d, ...h.kept }), writeJson: (_n: string, v: object) => { h.kept = JSON.parse(JSON.stringify(v)); } }));
@@ -31,7 +31,7 @@ vi.mock('../src/accounts', () => {
       opened: async (id: string) => { (more.opened ??= []).push(id); return more.away ? null : { value: true, why: 'OK' }; } }, ' (gmail)', 'Gmail')] : [])] };
     return was.all;
   };
-  return { accounts, alive: (a: object) => accounts().includes(a as never) };
+  return { accounts, alive: (a: object) => accounts().includes(a as never), onChange: (fn: (gone: boolean) => void) => { h.changed = fn; } };
 });
 
 const MIN = 60_000, START = new Date(2026, 11, 23, 10, 0).getTime(), DAY = 86_400_000, SITE = 'https://mail.example.test/owa/';
@@ -366,4 +366,26 @@ test('a mailbox without a page: a letter without a link opens nothing, from the 
   const [card] = h.toasts;
   card.click?.();
   expect([h.toasts.length, card.actions, h.opened]).toEqual([1, undefined, []]);
+});
+test('a mailbox gone: nothing of its letters stays on the disk; those of the other before that moment get no card again, a new one does', async () => {
+  h.more = { url: '', savedAt: START - DAY, box: [] };
+  await start();
+  comes({ id: 'W', at: START + 1_000 });
+  h.more.box = [letter('G', START + 2_000)];
+  await wait(MIN);
+  expect([h.toasts.length, Object.keys(h.kept.told).sort()]).toEqual([2, ['G', 'W']]);
+  h.changed(false); // a login saved again
+  expect(Object.keys(h.kept.told)).toHaveLength(2);
+  h.more = null;
+  h.changed(true);
+  expect(h.kept.told).toEqual({});
+  await wait(2 * MIN);
+  expect(h.toasts.length).toBe(2);
+  comes({ id: 'W2', at: Date.now() + 1_000 });
+  await wait(MIN);
+  expect(h.toasts.length).toBe(3);
+  h.settings.mailLetters = false; // the cards off: they stay so
+  await wait(MIN);
+  h.changed(true);
+  expect(h.kept).toEqual({ after: 0, told: {} });
 });

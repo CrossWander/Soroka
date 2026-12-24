@@ -8,6 +8,7 @@ import { t } from './i18n';
 import { settingsView, settingsPage, showSettings, toPanel } from './panel';
 import { toast } from './toast';
 import { quiet, screenBusy } from './filters';
+import { readSealed, writeSealed } from './sealed';
 import { ewsUrl } from './ews';
 import { exchange } from './exchange';
 import { icalLink, linkUrl } from './icalLink';
@@ -46,7 +47,7 @@ function own() {
   if (all && !unreadable) return all;
   unreadable = false;
   try {
-    const got = fs.existsSync(LOGIN) ? JSON.parse(safeStorage.decryptString(fs.readFileSync(LOGIN))) : [];
+    const got = fs.existsSync(LOGIN) ? readSealed(LOGIN) : [];
     // the version before kept one Exchange login, first without the time it was saved at: the file's own then
     all = (Array.isArray(got) ? got : [{ kind: 'exchange', since: Math.ceil(fs.statSync(LOGIN).mtimeMs), ...got }]).map((l: Login) => account(l));
   } catch { unreadable = true; all = []; } // tried again at the next look: the file may be held for a moment
@@ -130,17 +131,14 @@ export function tell(key: Exclude<Month['failed'], ''>, a?: Account) {
 }
 
 // ---------- the settings ----------
-let changed = () => {};
-export const onChange = (fn: () => void) => { changed = fn; }; // a mailbox saved or removed, the list the new one already
+const changed: ((gone: boolean) => void)[] = [];
+export const onChange = (fn: (gone: boolean) => void) => { changed.push(fn); }; // a mailbox saved or removed, the list the new one already; gone: one is there no more
 function change(next: Own[]) {
-  if (next.length) {
-    const bin = safeStorage.encryptString(JSON.stringify(next.map(a => a.login))), tmp = `${LOGIN}.tmp`;
-    fs.writeFileSync(tmp, bin, { mode: 0o600 }); // the disk full or a crash in the middle: the old one is whole (as notices.ts save)
-    try { fs.renameSync(tmp, LOGIN); } catch { fs.writeFileSync(LOGIN, bin, { mode: 0o600 }); fs.rmSync(tmp, { force: true }); }
-  } else fs.rmSync(LOGIN, { force: true });
+  if (next.length) writeSealed(LOGIN, next.map(a => a.login)); else fs.rmSync(LOGIN, { force: true });
+  const gone = unreadable || (all ?? []).some(a => !next.some(b => b.id === a.id)); // unreadable: whichever they were
   for (const a of all ?? []) if (!next.includes(a)) a.close();
   all = next; unreadable = false;
-  changed();
+  for (const fn of changed) fn(gone);
   toPanel('calendar');
 }
 const inSettings = (e: { sender: unknown }) => e.sender === settingsView?.webContents && settingsPage === 'settings'; // the guide shares the layer, not this

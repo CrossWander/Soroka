@@ -1,7 +1,7 @@
 // The mail's meetings: the week ahead of every mailbox that has a calendar (accounts.ts), read by itself and kept in a file, and
 // the reminders. A month to look at: calendar.ts.
 import fs from 'node:fs';
-import { file, log, errorText, readJson, writeJson } from './base';
+import { file, log, errorText, readJson } from './base';
 import { t } from './i18n';
 import { toPanel } from './panel';
 import { toast, ding } from './toast';
@@ -11,25 +11,29 @@ import { mailMeetingCard, inMeeting, callStart, ring } from './calls';
 import { due, isShown, placeOf, same, span, type Shown } from './meetingsDue';
 import { SOON } from './shared/calendar';
 import { keep, dropNotices } from './notices';
+import { readSealed, writeSealed } from './sealed';
 
 // ---------- the calendar: the meetings of today and the week after ----------
-// Read every 10 minutes and kept in a file: they remind with the VPN off too, on Monday from Friday's read. A read that
+// Read every 10 minutes and kept in a file, encrypted as the login: they remind with the VPN off too, on Monday from Friday's read. A read that
 // failed changes nothing and is tried again in a minute: nothing tells that the VPN came up.
-const KEPT = 'mail-meetings.json';
+const KEPT = file('mail-meetings.bin'), OPEN = 'mail-meetings.json'; // OPEN: the version before kept them for anyone to read; taken over once
 type Week = { meetings: MailMeeting[]; until: number; at: number }; // until: the end of what was read; at: when it was
 let weeks: Map<number, Week> | undefined; // by the mailbox's id; read at the first use, as the logins say whose the version before's one is
 function kept() {
   if (weeks) return weeks;
-  const k = readJson(KEPT, { weeks: {} as Record<string, Week>, meetings: [] as MailMeeting[], until: 0, at: 0 });
+  const open = fs.existsSync(file(OPEN)), k = readJson(OPEN, { weeks: {} as Record<string, Week>, meetings: [] as MailMeeting[], until: 0, at: 0 });
+  try { k.weeks = readSealed(KEPT); } catch { /* none, or not given back: read anew */ }
   weeks = new Map(Object.entries(k.weeks).map(([id, w]) => [+id, w]));
-  if (k.meetings.length) weeks.set(accounts()[0]?.id ?? 0, { meetings: k.meetings, until: k.until, at: k.at }); // the version before had one mailbox
+  if (k.meetings.length) weeks.set(accounts()[0]?.id ?? 0, { meetings: k.meetings, until: k.until, at: k.at }); // one before that had one mailbox
+  if (open && !lost()) try { save(); } catch (e) { log('mail: the meetings not kept:', errorText(e)); }
   for (const m of mailMeetings()) if (!m.link) delete m.link; // looked for again once a run: a newer Soroka may know more links
   return weeks;
 }
 function save() { // of the calendars there are: one may be taken away from a mailbox that stays
   const all = kept();
   for (const id of all.keys()) if (!accounts().some(a => a.id === id && a.calendar)) all.delete(id);
-  if (all.size) writeJson(KEPT, { weeks: Object.fromEntries(all) }); else fs.rmSync(file(KEPT), { force: true });
+  if (all.size) writeSealed(KEPT, Object.fromEntries(all)); else fs.rmSync(KEPT, { force: true });
+  fs.rmSync(file(OPEN), { force: true });
 }
 onChange(() => { save(); dropNotices(); });
 export const mailMeetings = () => [...kept().values()].flatMap(w => w.meetings);

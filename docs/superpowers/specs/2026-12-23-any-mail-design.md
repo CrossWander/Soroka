@@ -142,6 +142,8 @@ Each is a commit or a few of its own, and after each the app is whole.
   is no hour. Until then the kept week reminds.
 - A meeting in two calendars is one by its start and its join link, or its subject where one of them has no link: one card, with the link of
   whichever has one. In the month it stays on two lines.
+- The meetings read are kept encrypted, as the login and the letters' list; before that their file lay open (the user, 2026-12-24: «не хочу
+  чтобы данные утекали»). A mailbox removed leaves nothing: neither its login, its meetings and its lines, nor its letters' ids.
 - The file is taken meeting by meeting: `ical.js` refuses a whole file for one bad line. Those left out are counted in the log. A moved time
   that cannot be read hides itself, not its series.
 - A zone the file names and does not describe is taken from the computer's own list; one nobody knows is the computer's clock.
