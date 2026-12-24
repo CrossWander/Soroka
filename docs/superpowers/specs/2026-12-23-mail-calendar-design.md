@@ -30,7 +30,7 @@ one click away. Failure, even if it works: an empty day shown where the calendar
 5. **Now:** today a meeting that is over is pale, one going on is marked «триває». «Підключитися» is on a meeting with a known link
    from 15 minutes before its start to its end, unless the user is in it. It opens the way the card's button does.
 6. **Not shown:** cancelled meetings («главное чтобы не показывал задачи которые в статусе отменено») and declined ones.
-7. **Reading:** the shown month is asked for when it is opened, and again every 5 minutes while it is on screen. A month read
+7. **Reading:** the shown month is asked for when it is opened, and again every minute while it is on screen (5 minutes at first; the user, 2026-12-24: «что-то долго появлялась»). A month read
    once is shown at once the next time. One request at a time: months flipped past are not asked for.
 8. **No VPN:** the days Soroka keeps for the reminders are shown (also when they were read later than the month), any other day says «Зустрічі з пошти не прочитано — увімкнений
    VPN?», or that the password is not taken. «Зустрічей немає» is said only of a day that was read. The foot says when the picked

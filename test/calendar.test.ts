@@ -83,10 +83,10 @@ test('a month: its grid asked for once, given without links; all-day first, then
     { id: 'B', title: 'Звіт', place: 'Кімната 5', start: at(23, 16), end: at(23, 17), allDay: false, join: false }] });
   expect(h.asked.length).toBe(1);
 });
-test('read again once it is 5 minutes old, not before', async () => {
+test('read again once it is a minute old, not before: a meeting just made is looked for', async () => {
   gives(meeting('A'));
   await read();
-  await wait(5 * MIN - 1_000);
+  await wait(54_000);
   expect([get().reading, h.asked.length]).toEqual([false, 1]);
   await wait(1_000);
   expect([get().reading, ids(get()), h.asked.length]).toEqual([true, ['A'], 2]);

@@ -14,7 +14,7 @@ import { panelTab, toPanel } from './panel';
 import { dayAfter, monthDays, within, type Month } from './shared/calendar';
 import { windowInUse } from './teamsWindow';
 
-const FRESH = 5 * 60_000, AGAIN = 55_000; // read again when older than FRESH; after one that failed, once a minute (the page asks every 30 s)
+const FRESH = 55_000; // read again, and tried again, once a minute while it is looked at: a meeting just made is looked for here (the page asks every 30 s and when it is opened)
 type Kept = { meetings: MailMeeting[]; at: number; tried: number; failed: Month['failed'] };
 type Want = { key: string; days: number[] };
 // Of one mailbox, by the account itself: another one's months are never found. ponytail: every month looked at stays till Soroka
@@ -55,7 +55,7 @@ function monthOf(a: Account, key: string, days: number[]) {
   const k = s.months.get(key) ?? { meetings: [], at: 0, tried: 0, failed: '' as const };
   s.months.set(key, k);
   // only while somebody can see it: the page lives on under another tab and in the tray
-  if (now - k.at >= FRESH && (now - k.tried >= AGAIN || k.tried <= a.calendar!.backAt) && s.going?.key !== key && panelTab === 'notices' && windowInUse()) {
+  if (now - k.at >= FRESH && (now - k.tried >= FRESH || k.tried <= a.calendar!.backAt) && s.going?.key !== key && panelTab === 'notices' && windowInUse()) {
     s.next = { key, days };
     if (!s.going) void reads(a, s);
   }
