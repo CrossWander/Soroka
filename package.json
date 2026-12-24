@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc && vite build",
     "start": "npm run build && electron .",
-    "check": "node tools/vue-check/node_modules/vue-tsc/bin/vue-tsc.js -p web --noEmit && tsc -p tsconfig.scripts.json",
+    "check": "node tools/vue-check/node_modules/vue-tsc/bin/vue-tsc.js -p web --noEmit && tsc -p tsconfig.scripts.json && node tools/load-order.mts",
     "test": "vitest run",
     "test:ui": "npm run build && node test/ui/all.mts",
     "dist": "npm run check && npm run build && npm run icon && electron-builder --win nsis",
