@@ -230,10 +230,10 @@ const BINDING = 'tbChatsChanged', SHOWN = 'tbChatShown';
 let shownHook: ((what: string) => void) | null = null;
 export const onChatShown = (fn: typeof shownHook) => { shownHook = fn; };
 // The channel open in the page, told as it changes: its id ("19:…@thread.tacv2"), '?' for a channel's header in sight but no
-// id found, '' for none. The id is the channels list's selected item's (Teams' data-sid "channel-shown-<id>", "shown" there
-// meaning listed, not open). ponytail: read from Teams' code only (2026-12-16); the log says whether it is found (noteChannel).
+// id found, '' for none. The id is a prop of the header's title in React's tree, as Teams' code has it (2026-12-24; the
+// channels list's selected item, asked before, never had it). The log says whether it is found (noteChannel).
 const CHANNEL = 'tbChannelShown';
-const CHANNEL_SEL = ['[data-tid="channelTitle-text"]', '[role="treeitem"][aria-selected="true"] [data-tid="channel-list-item"]'];
+const CHANNEL_SEL = '[data-tid="channelTitle-text"]';
 export let channelInSight = '';
 let channelHook: ((id: string) => void) | null = null;
 export const onChannelShown = (fn: typeof channelHook) => { channelHook = fn; };
@@ -244,14 +244,25 @@ export async function watchChats(onChange: () => void) {
   // settings in sight instead: no chat to go back to, Teams' own way back stands (2026-12-15: a test call, started from the
   // settings, went back to the chat before them)
   await bind(SHOWN, what => { shownHook?.(what); if (what !== 'settings') void leftOff().catch(() => {}); else if (!kept) lastLeft = undefined; });
-  await run(([name, shown, h, settings, chanName, [chanTitle, chanItem]]) => {
+  await run(([name, shown, h, settings, chanName, chanTitle]) => {
     const w = window as any;
     w.__tbWatch?.disconnect();
     const unread = () => [...document.querySelectorAll('[role="treeitem"][data-item-type="chat"]')]
       .filter(e => (e.getAttribute('aria-labelledby') || '').includes('chat_list_unread_text'))
       .map(e => `${e.getAttribute('data-fui-tree-item-value')} ${e.querySelector('[id^="message-preview-chat-list-item_"]')?.textContent}`).join('\n');
-    const openChannel = () => !document.querySelector(chanTitle) ? ''
-      : (document.querySelector(chanItem)?.getAttribute('data-sid') ?? '').replace(/^channel-(shown|hidden)-/, '') || '?';
+    // up from the title to the root, then down its current tree: an element keeps the fiber it was made with, whose props may
+    // be the channel before; the nearest channel above the title counts
+    const openChannel = () => {
+      const e = document.querySelector(chanTitle) as any, key = e && Object.keys(e).find(k => k.startsWith('__reactFiber$')), up: any[] = [];
+      for (let f = key && e[key]; f; f = f.return) up.push(f);
+      let id = e ? '?' : '';
+      for (let at = up.pop()?.stateNode?.current; at;) {
+        const own = String(at.memoizedProps?.channelId ?? ''), next = up.pop();
+        if (/^19:.+@thread\.(tacv2|skype)$/.test(own)) id = own;
+        for (at = next && at.child; at && at !== next && at !== next.alternate;) at = at.sibling;
+      }
+      return id;
+    };
     let last = unread(), chat = '', channel = '', timer = 0;
     w.__tbWatch = new MutationObserver(() => { // Teams changes the page constantly: compare at most twice a second
       if (timer) return;
