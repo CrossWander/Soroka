@@ -3,7 +3,7 @@
 // opened from Soroka, in Gmail (opened). Apart from Electron.
 import tls from 'node:tls';
 import type { FetchMessageObject, FetchQueryObject, ImapFlow, MessageStructureObject } from 'imapflow';
-import { decode, oneLine, type Answer, type Letter, type Letters, type Login } from './mailbox';
+import { decode, oneLine, plainAddress, type Answer, type Letter, type Letters, type Login } from './mailbox';
 
 const DAY = 86_400_000, AGAIN = 10 * 60_000, MOST = 500; // MOST: letters looked at
 // The server's own trouble, not a word about the password (imapflow calls any NO to a sign-in a refused one)
@@ -47,12 +47,7 @@ async function rows(c: ImapFlow, uids: number[], query: FetchQueryObject, each: 
 
 export function imap(login: Login, say: (line: string) => void): Letters {
   const gmail = login.kind === 'gmail', page = gmail ? `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(login.user)}` : login.url;
-  // Gmail's own rule: the dots in a name are nothing, nor is what comes after a +
-  const plain = (address = '') => {
-    const [name = '', host = ''] = address.trim().toLowerCase().split('@');
-    return gmail ? `${name.split('+')[0]!.replace(/\./g, '')}@${host === 'googlemail.com' ? 'gmail.com' : host}` : `${name}@${host}`;
-  };
-  const me = plain(login.user);
+  const me = plainAddress(login.user, gmail);
 
   // One connection, kept between the looks: a sign-in each minute may be taken for an attack. After 5 minutes with no question
   // (nobody at the computer) imapflow closes it by itself, and the next question makes another
@@ -117,7 +112,7 @@ export function imap(login: Login, say: (line: string) => void): Letters {
     const fresh = uids.filter(uid => flags.has(uid) && !known.has(uid));
     if (fresh.length) await rows(c, fresh, { envelope: true, bodyStructure: true, internalDate: true, threadId: true }, m => {
       if (!m.uid || !m.envelope) return; // another letter's flags, told by the way
-      const { from, to, subject, date } = m.envelope, toMe = !!to?.some(x => plain(x.address) === me);
+      const { from, to, subject, date } = m.envelope, toMe = !!to?.some(x => plainAddress(x.address, gmail) === me);
       known.set(m.uid, { part: toMe ? wordsOf(m.bodyStructure) : undefined, letter: { id: `${login.since}:${validity}:${m.uid}`, from: oneLine(from?.[0]?.name) || oneLine(from?.[0]?.address), subject: oneLine(subject),
         text: '', at: +new Date(m.internalDate ?? date ?? NaN), link: gmail && /^\d+$/.test(m.threadId ?? '') ? `${page}#all/${BigInt(m.threadId!).toString(16)}` : '', toMe, unread: false } });
     });

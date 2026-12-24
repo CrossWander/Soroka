@@ -37,6 +37,12 @@ export const decode = (s: string) => s.replace(/&(?:#x([\da-f]+)|#(\d+)|(lt|gt|a
 // list or a card can show
 export const oneLine = (s = '') => [...s.replace(/\s+/g, ' ').replace(/[\p{Cc}\u034F]|(?!\u200D)\p{Cf}/gu, '').trim()].slice(0, 255).join('');
 
+// An address as it is compared with another. Gmail's own rule: the dots in a name are nothing, nor is what comes after a +
+export function plainAddress(address = '', gmail = false) {
+  const [name = '', host = ''] = address.trim().toLowerCase().split('@');
+  return gmail ? `${name.split('+')[0]!.replace(/\./g, '')}@${host === 'googlemail.com' ? 'gmail.com' : host}` : `${name}@${host}`;
+}
+
 // The join link in a body or a place: Teams' first (its long form or the short one), else Zoom's or Google Meet's; its &amp; as
 // the link's &. The host whole: a look-alike would open from the card's Join
 const LINKS = [/https:\/\/teams\.microsoft\.com\/(?:l\/meetup-join|meet)\/[^\s"'<>]+/, /https:\/\/(?:[\w-]+\.)*zoom\.us\/j\/[^\s"'<>]+/, /https:\/\/meet\.google\.com\/[\w-]+/];
