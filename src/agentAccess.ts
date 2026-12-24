@@ -26,7 +26,8 @@ export function withoutSoroka(text: string): string | null {
   const json = JSON.parse(text) as { servers?: Record<string, unknown> };
   if (!json.servers || !('soroka' in json.servers)) return null;
   delete json.servers.soroka;
-  return JSON.stringify(json, null, text.match(/\n([ \t]+)"/)?.[1] ?? '\t') + (text.endsWith('\n') ? '\n' : ''); // its last line as it was
+  const out = JSON.stringify(json, null, text.match(/\n([ \t]+)"/)?.[1] ?? '\t') + (text.endsWith('\n') ? '\n' : ''); // its last line as it was
+  return text.includes('\r\n') ? out.replace(/\n/g, '\r\n') : out;
 }
 
 // Code.exe and its cli.js, relative to code.cmd's folder: run directly with ELECTRON_RUN_AS_NODE, as code.cmd does, so the
@@ -41,14 +42,15 @@ export function codeCli(cmdText: string): [string, string] | null {
 export const agentRefused = (url: string, on: boolean) => !on && new URL(url, 'http://x').searchParams.get('via') === 'mcp';
 
 // Each program found, one after another: '' when done, else why not — the program's last line, not the command it ran. A
-// remove that fails had nothing to take out, unless it says so itself (report: VS Code's file it could not read).
+// remove that fails had nothing to take out, unless it says so itself (report: VS Code's file it could not read); an add that
+// worked after it wrote over the old entry.
 const why = (e: unknown) => String((e as { output?: string }).output || (e instanceof Error ? e.message : e)).trim().split('\n').filter(Boolean).pop() ?? '';
 export async function applyAccess(on: boolean, { found, launch, run }: { found: AccessAgent[]; launch: string[]; run(agent: AccessAgent, args: string[]): Promise<void> }) {
   const result: Record<string, string> = {};
   for (const agent of found) {
     result[agent] = '';
     for (const args of accessCommands(agent, on, launch)) {
-      try { await run(agent, args); } catch (e) { if (args[1] !== 'remove' || (e as { report?: boolean }).report) result[agent] = why(e) || 'failed'; }
+      try { await run(agent, args); if (args[1] !== 'remove') result[agent] = ''; } catch (e) { if (args[1] !== 'remove' || (e as { report?: boolean }).report) result[agent] = why(e) || 'failed'; }
     }
   }
   return result;

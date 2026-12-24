@@ -100,6 +100,7 @@ test('withoutSoroka: only its entry goes, the others and the tabs stay; none →
   // the file's last line as it was: VS Code writes it without a newline at the end
   expect(withoutSoroka('{\n  "servers": {\n    "soroka": {}\n  }\n}')).toBe('{\n  "servers": {}\n}');
   expect(withoutSoroka('{\n  "servers": {\n    "soroka": {}\n  }\n}\n')).toBe('{\n  "servers": {}\n}\n');
+  expect(withoutSoroka('{\r\n  "servers": {\r\n    "soroka": {}\r\n  }\r\n}\r\n')).toBe('{\r\n  "servers": {}\r\n}\r\n'); // its line endings too
   expect(() => withoutSoroka('{\n\t// mine\n\t"servers": { "soroka": {} }\n}')).toThrow();
 });
 
@@ -113,6 +114,10 @@ test('apply: a removal that reports (VS Code\'s file it could not read) says why
   const bad = Object.assign(new Error('C:\\Users\\u\\AppData\\Roaming\\Code\\User\\mcp.json: not JSON, left as it is'), { report: true });
   expect(await applyAccess(false, { found: ['vscode', 'claude'], launch, run: async agent => { if (agent === 'vscode') throw bad; throw new Error('No MCP server found'); } }))
     .toEqual({ vscode: 'C:\\Users\\u\\AppData\\Roaming\\Code\\User\\mcp.json: not JSON, left as it is', claude: '' });
+  // switched on, VS Code itself writes the entry over the old one, comments or not: added is added
+  const on = (add?: Error) => applyAccess(true, { found: ['vscode'], launch, run: async (_a, args) => { if (args[1] === 'remove') throw bad; if (add) throw add; } });
+  expect(await on()).toEqual({ vscode: '' });
+  expect(await on(new Error('no'))).toEqual({ vscode: 'no' });
 });
 
 test('tellsAgent: a channel card (from Teams\' toast, no post) is no chat a reply can go back to: draft_reply is not named', () => {

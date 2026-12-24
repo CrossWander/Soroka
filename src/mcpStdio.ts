@@ -92,9 +92,9 @@ export function serve() {
     if (canRoots) await Promise.race([rootsReady, new Promise(r => setTimeout(r, 2000))]);
     return projectName(process.cwd(), roots, client);
   };
-  const call = async (route: string, body: object) => forward(`${route}?via=mcp`, { ...body, project: await project() }, { token: token(), port });
+  const call = async (route: string, body: object, timeoutMs?: number) => forward(`${route}?via=mcp`, { ...body, project: await project() }, { token: token(), port, timeoutMs });
   const get = (route: string, query: Record<string, string> = {}) => forward(`${route}?${new URLSearchParams({ ...query, via: 'mcp' })}`, undefined, { token: token(), port });
-  const look = async (n: string) => ((await call('/answers', { q: n })).questions as Question[])[0];
+  const look = async (n: string, ms: number) => ((await call('/answers', { q: n }, ms)).questions as Question[])[0];
   const wait = (n: string, budgetMs: number) => waitAnswer(n, budgetMs, look);
   const tools = [
     draftTool(async (chat, text, note, send) => {

@@ -7,6 +7,7 @@ import { accessFound, runAccess } from './accessRun';
 
 export async function removeAll() {
   const { app } = require('electron') as typeof import('electron'); // here, not at the top: as mcpStdio.ts
+  app.disableHardwareAcceleration(); // no GPU process that outlives it and keeps Soroka.exe from the uninstaller
   app.setPath('userData', path.join(app.getPath('temp'), 'soroka-mcp')); // the live profile untouched, as mcpStdio.ts
   const log = (s: string) => { try { fs.writeSync(2, `soroka mcp-remove: ${s}\n`); } catch { /* no stderr */ } };
   try {

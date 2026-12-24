@@ -36,6 +36,12 @@ test('askTool: chat and question required; the wait gets the card and what is le
   expect(asked).toHaveLength(1);
 });
 
+test('askTool: the wait fails after the card is there: the agent still gets its number, not to ask again', async () => {
+  const t = askTool(async () => '7', async () => { throw new Error('Soroka did not answer in 12 s'); });
+  const text = await t.run({ chat: 'Олена Приклад', question: 'Коли реліз?' });
+  expect(text).toMatch(/#7.*Soroka did not answer in 12 s.*not ask it again.*answers with question 7/s);
+});
+
 test('answersTool: a number waits on that question for 50 s; none lists this project\'s questions', async () => {
   const calls: unknown[] = [];
   const t = answersTool(async (n, budget) => { calls.push(['wait', n, budget]); return 'a'; }, async () => { calls.push(['list']); return 'l'; });
@@ -63,6 +69,11 @@ test('waitAnswer: done at once on an answer, a rejection, a stale question or a 
   expect((await run([q(), q(), said('так')], 50_000)).looks).toBe(3);
   expect((await run([q()], 0)).looks).toBe(1); // the ask took the whole budget: one look, no wait
   expect((await run([undefined], 50_000)).text).toBe('No question #7 from this project.');
+  // each look has what is left of the budget, 2 s at least: one on a slow page would pass the client's own limit (Codex: 60 s)
+  const left: number[] = [];
+  let clock = 0;
+  await waitAnswer('7', 12_000, async (_n, ms) => { left.push(ms); clock += 1_000; return q(); }, { now: () => clock, sleep: async ms => { clock += ms; } });
+  expect(left).toEqual([12_000, 6_000, 2_000]);
 });
 
 test('answersText: what the agent does next, per state', () => {

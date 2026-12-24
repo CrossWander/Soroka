@@ -183,7 +183,9 @@ export function askTool(ask: (chat: string, question: string) => Promise<string>
       if (typeof chat !== 'string' || !chat.trim()) throw new Error('chat and question required');
       const q = textArg(question, 'question', 'chat and question required');
       const start = now(), n = await ask(chat.trim(), q);
-      return wait(n, Math.max(0, BUDGET - (now() - start)));
+      // the card is there whatever comes of the wait: without its number the agent asked again, a second card
+      return wait(n, Math.max(0, BUDGET - (now() - start))).catch(e => `Question #${n} is a card in Soroka; waiting for its answer failed: ${e instanceof Error ? e.message : e}. `
+        + `Do not ask it again: call answers with question ${n} to keep waiting.`);
     },
   };
 }
@@ -271,12 +273,12 @@ export function summaryTool(get: (chat: string, n: number) => Promise<{ chat: st
 }
 
 // Looks at the question every 5 s until it is answered, turned down, past its 10 minutes or held by a call, or the budget
-// would pass; the text of the last look.
-export async function waitAnswer(n: string, budgetMs: number, look: (n: string) => Promise<Question | undefined>,
+// would pass; the text of the last look. ms: how long a look may take, what is left of the budget (2 s at least).
+export async function waitAnswer(n: string, budgetMs: number, look: (n: string, ms: number) => Promise<Question | undefined>,
   { sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms)), now = Date.now, everyMs = 5_000 } = {}) {
   const end = now() + budgetMs;
   for (;;) {
-    const q = await look(n);
+    const q = await look(n, Math.max(2_000, end - now()));
     if (!q) return `No question #${n} from this project.`;
     if (q.state === 'answered' || q.state === 'rejected' || !q.fresh || q.inCall || now() + everyMs > end) return answersText([q]);
     await sleep(everyMs);
