@@ -22,7 +22,7 @@ test('taken: a colleague\'s «took it» reply, or any reply of the user\'s own',
   expect(taken([post, reply('Я', 'Дивлюсь', true)]), 'the user answered there already').toBe(true);
 });
 
-test('markDue: «Взяв у роботу» offered only under a post nobody took; no thread to look at, nothing offered', () => {
+test('markDue: «Взяв у роботу» only under a post nobody took; no thread to look at, none', () => {
   expect(markDue([post])).toBe('due');
   expect(markDue([post, reply('Дмитро Савіч', 'Взяв у роботу')])).toBe('taken');
   expect(markDue(null)).toBe('unread');

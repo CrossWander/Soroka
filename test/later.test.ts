@@ -7,6 +7,7 @@ vi.mock('../src/store', () => ({
   postThread: async (conv: string, mid: string, total: number) => { h.asked.push(['thread', conv, mid, total]); return h.msgs; },
 }));
 import { given, newer, shownTo, sinceFor } from '../src/later';
+import { t } from '../src/i18n';
 
 const m = (id: number, author: string, text: string, mine = false) => ({ id: String(id), author, mine, text });
 beforeEach(() => { h.asked = []; h.msgs = null; });
@@ -23,6 +24,12 @@ test('newer: a post\'s thread from the local data, never opened (total 0), the p
   h.msgs = [m(150, 'Олена', 'Не друкується акт'), m(160, 'Іван', 'Дивлюсь'), m(220, 'Олена', 'Розібралась')];
   expect(await newer({ chatId: '19:x@thread.tacv2', post: '150' }, 100)).toEqual([{ who: 'Іван', text: 'Дивлюсь', at: 160 }, { who: 'Олена', text: 'Розібралась', at: 220 }]);
   expect(h.asked).toEqual([['thread', '19:x@thread.tacv2', '150', 0]]);
+});
+
+// 2026-12-24: «2 нових» on the card, one of them Soroka's own mark
+test('newer: Soroka\'s own «Взяв у роботу» is no news; the user\'s other words and a colleague\'s the same are', async () => {
+  h.msgs = [m(150, 'Олена', 'Не друкується акт'), m(160, 'Я', t('post.taken'), true), m(170, 'Іван', t('post.taken')), m(180, 'Я', 'Вже дивлюсь', true)];
+  expect((await newer({ chatId: '19:x@thread.tacv2', post: '150' }, 100))?.map(x => x.at)).toEqual([170, 180]);
 });
 
 test('newer: the 10 newest at most', async () => {

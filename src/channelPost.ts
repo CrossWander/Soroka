@@ -26,6 +26,6 @@ export function threadSeen(msgs: ThreadMsg[] | null | undefined) {
   const r = msgs.slice(1).map(m => who(m) + (TOOK.test(m.text) ? '*' : ''));
   return `${r.length} replies${r.length ? `: ${r.slice(-20).join(' ')}` : ''}`;
 }
-// «Взяв у роботу» under a post just handed to the agent: offered only where nobody took it (agentuse.ts postToAgent). msgs: the
-// thread as Teams' local data has it; none: no thread to look at, nothing offered
+// «Взяв у роботу» under a post just handed to the agent: written only where nobody took it (agentuse.ts postToAgent). msgs: the
+// thread as Teams' local data has it; none: no thread to look at, nothing written
 export const markDue = (msgs: ThreadMsg[] | null | undefined) => (!msgs?.length ? 'unread' : taken(msgs) ? 'taken' : 'due');

@@ -34,7 +34,8 @@ the post should say it is taken, as a colleague does by hand; «если кто-
 - **Taken.** Before writing «Взяв у роботу», the thread's replies (Teams' local data, as the hand-off reads them) are
   looked at: a reply from anyone but the post's author whose text has «взя», «візьм», «беру», «в роботу», «в работу»,
   «в роботі» counts as taken (my call: words, not «any reply», since a colleague's question is not taking it). The user's
-  own earlier «Взяв у роботу» counts too, so a second «↗» writes nothing.
+  own earlier «Взяв у роботу» counts too, so a second «↗» writes nothing. Offered as a button on the hand-off's card from
+  2026-12-17, written at once by the press on «↗» since 2026-12-24 (the user's pick).
 
 ## Builder's calls
 

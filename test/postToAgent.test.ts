@@ -1,0 +1,57 @@
+// «↗ Агент» on a channel post (src/agentuse.ts postToAgent): «Взяв у роботу» goes into its thread at once, with no question (the
+// user, 2026-12-24: «если нажал на кнопку агенту - сразу отправляй»), unless someone took the post or the hand-off failed.
+import { beforeEach, expect, test, vi } from 'vitest';
+
+type M = { id: string; author: string; mine: boolean; text: string };
+const h = vi.hoisted(() => ({ thread: null as M[] | null, did: [] as unknown[][], launch: null as Error | null, send: null as Error | null }));
+vi.mock('electron', () => ({ app: { isPackaged: true }, dialog: {} }));
+vi.mock('../src/base', () => ({ log() {}, errorText: (e: Error) => e.message, handle() {}, logged: (_n: string, f: unknown) => f, saveState() {}, serial: (f: () => unknown) => f(),
+  state: {}, settings: { projectDir: '.', agent: 'a' } }));
+vi.mock('../src/i18n', () => ({ t: (k: string, p: Record<string, string> = {}) => [k, ...Object.values(p)].join(' ') }));
+vi.mock('../src/store', () => ({ place: async () => 'Команда · Загальний', postThread: async () => h.thread, state: () => 'ok' }));
+vi.mock('../src/teams', () => ({ postPictures: async () => [] }));
+vi.mock('../src/teamsSend', () => ({ replyInThread: async (p: { conv: string; mid: string }, text: string) => { if (h.send) throw h.send; h.did.push(['reply', p.conv, p.mid, text]); } }));
+vi.mock('../src/filters', () => ({ notToAi() {}, forAi: (m: unknown) => m, skippedAuthor: () => false }));
+vi.mock('../src/toast', () => ({ toast: (o: { title: string; message: string; actions?: unknown }) => { h.did.push(['toast', o.title, o.message, ...(o.actions ? ['asks'] : [])]); }, keepCard() {} }));
+vi.mock('../src/agents', () => ({ detectAgents: () => [{ id: 'a', name: 'Claude' }], launch: async () => { if (h.launch) throw h.launch; h.did.push(['launch']); } }));
+vi.mock('../src/handoff', () => ({ cleanHandoffs() {}, findMarks: () => ({}), markNames: () => [], renderChat: () => '', writeHandoff: () => 'no-such-folder', agentPrompt: () => '' }));
+vi.mock('../src/agentAccess', () => ({ applyAccess: async () => ({}), replyBack: () => '', tellsAgent: () => false }));
+vi.mock('../src/accessRun', () => ({ accessFound: () => [], runAccess() {} }));
+vi.mock('../src/teamsWindow', () => ({ inChat: async (_id: unknown, f: () => unknown) => f() }));
+vi.mock('../src/titleBar', () => ({ working: async (_t: string, f: () => unknown) => f() }));
+vi.mock('../src/aiuse', () => ({ when: () => '' }));
+for (const m of ['claude', 'teamsUi', 'summary', 'main']) vi.doMock(`../src/${m}`, () => ({}));
+const { postToAgent } = await import('../src/agentuse');
+const { sinceFor } = await import('../src/later');
+
+const CONV = '19:c@thread.tacv2', ref = { conv: CONV, mid: '1000', total: 0 }, post: M = { id: '1000', author: 'Олена', mine: false, text: 'Ціна 0 грн' };
+beforeEach(() => { h.thread = [post]; h.did = []; h.launch = h.send = null; });
+
+test('a post nobody took: handed over, then the mark into its thread, no question asked', async () => {
+  await postToAgent(ref);
+  expect(h.did).toEqual([['launch'], ['toast', 'card.agentDone Claude', 'Команда · Загальний'], ['reply', CONV, '1000', 'post.taken'], ['toast', 'toast.sent', 'Команда · Загальний: post.taken']]);
+});
+test('pressed twice at once: one hand-off, one mark', async () => {
+  await Promise.all([postToAgent(ref), postToAgent(ref)]);
+  expect(h.did.filter(d => d[0] !== 'toast')).toEqual([['launch'], ['reply', CONV, '1000', 'post.taken']]);
+});
+test('taken by a colleague or by the user, or not handed over: no mark', async () => {
+  for (const r of [{ author: 'Дмитро', mine: false, text: 'Взяв у роботу' }, { author: 'Я', mine: true, text: 'Дивлюсь' }]) {
+    h.thread = [post, { id: '1001', ...r }];
+    await postToAgent(ref);
+  }
+  h.thread = [post]; h.launch = new Error('no editor');
+  await postToAgent(ref);
+  expect(h.did.filter(d => d[0] === 'reply')).toEqual([]);
+  expect(h.did.at(-1)).toEqual(['toast', 'Команда · Загальний', 'no editor']);
+});
+test('the mark not sent: said so, the hand-off stands; what comes from the press on is news to the agent\'s reply', async () => {
+  vi.useFakeTimers({ now: 5_000_000 });
+  h.send = new Error('the box is taken');
+  const done = postToAgent(ref);
+  vi.setSystemTime(5_010_000); // the agent took 10 s to open
+  await done;
+  vi.useRealTimers();
+  expect(h.did.at(-1)).toEqual(['toast', 'Команда · Загальний', 'post.takenFailed: the box is taken']);
+  expect(sinceFor(`post:${CONV}/1000`)).toBe(5_000_000);
+});

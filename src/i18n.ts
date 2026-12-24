@@ -390,7 +390,6 @@ const S: Record<string, [string, string, string]> = {
   'drafts.laterChat': ['Поки агент думав, у чаті написали:', 'While the agent was thinking, the chat got:', 'Пока агент думал, в чате написали:'],
   'drafts.laterThread': ['Поки агент думав, у гілці написали:', 'While the agent was thinking, the thread got:', 'Пока агент думал, в ветке написали:'],
   'drafts.laterNew': ['З\'явились нові повідомлення — вони на картці вище. Натисніть «Надіслати» ще раз, щоб надіслати', 'New messages came — they are on the card above. Press Send again to send', 'Появились новые сообщения — они на карточке выше. Нажмите «Отправить» ещё раз, чтобы отправить'],
-  'post.offer': ['👀 Взяв у роботу', '👀 On it', '👀 Взял в работу'],
   'post.taken': ['👀 Взяв у роботу, відповім у цій гілці', '👀 On it, I\'ll reply in this thread', '👀 Взял в работу, отвечу в этой ветке'],
   'post.takenFailed': ['«Взяв у роботу» не надіслано', '«On it» not sent', '«Взял в работу» не отправлено'],
   'drafts.thread': ['{title} · відповідь у гілку', '{title} · reply in the thread', '{title} · ответ в ветку'],

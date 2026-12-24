@@ -160,25 +160,25 @@ const posting = new Set<string>();
 export async function postToAgent(ref: teamsUi.PostRef) {
   if (posting.has(ref.mid)) return;
   posting.add(ref.mid);
+  given(postKey(ref.conv, ref.mid)); // what is written from the press on is news to the agent's reply (later.ts)
   const title = await store.place(ref.conv);
   try {
     if (!title) throw new Error(t('err.postNoData')); // «Не в ШІ» goes by the name: without one nothing goes
     const name = await toAgent({ title, post: ref });
-    // «Взяв у роботу» offered on the hand-off's card, unless someone took the post (channelPost.ts): the thread as the hand-off
-    // just left it in Teams' local data, nothing opened; the user's press writes it into the thread (2026-12-17: variant A)
+    // «Взяв у роботу» into the post's thread at once (the user, 2026-12-24: the press on «↗» is enough), unless someone took the
+    // post (channelPost.ts): the thread as the hand-off just left it in Teams' local data, nothing opened
     const msgs = await store.postThread(ref.conv, ref.mid, ref.total, async () => async () => {}).catch(() => null);
     const due = markDue(msgs);
-    log(`post: the thread read: ${threadSeen(msgs)}; the «taken» mark ${due === 'due' ? 'offered' : due}`);
-    toast({ title: t('card.agentDone', { name }), message: title, ...(due === 'due' ? { long: true, actions: [{ label: t('post.offer'), run: () => void writeMark(ref, title) }] } : {}) });
-    given(postKey(ref.conv, ref.mid)); // what is written after this is news to the agent's reply (later.ts)
+    log(`post: the thread read: ${threadSeen(msgs)}; the «taken» mark ${due}`);
+    toast({ title: t('card.agentDone', { name }), message: title });
+    if (due === 'due') await writeMark(ref, title);
   } catch (e) { toast({ title: title || 'Teams', message: errorText(e), tone: 'error' }); }
   finally { posting.delete(ref.mid); }
 }
-// The mark's press: into the post's thread without the 🤖 label (the user's own), then no news to the agent's reply (later.ts)
+// The mark: into the post's thread without the 🤖 label (the user's own)
 async function writeMark(ref: teamsUi.PostRef, title: string) {
   try {
     await inChat(undefined, () => teamsSend.replyInThread({ conv: ref.conv, mid: ref.mid, title }, t('post.taken')));
-    given(postKey(ref.conv, ref.mid));
     log('post: the «taken» mark written');
     toast({ title: t('toast.sent'), message: `${title}: ${t('post.taken')}` });
   } catch (e) {
