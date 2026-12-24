@@ -95,7 +95,7 @@ test('the counts not given: the letters are read each time; no answer at all: no
 });
 test('opened from the list or a card: looked at again 10 s later, as the mail\'s page marks it read; the list opened: at once', async () => {
   const a = comes({ id: 'A', at: START - 1_000 }), m = await start();
-  m.letterOpened();
+  m.letterOpened('letter:none');
   a.unread = false;
   await wait(9_000);
   expect(list()).toEqual([['A', true]]);
@@ -105,6 +105,21 @@ test('opened from the list or a card: looked at again 10 s later, as the mail\'s
   m.lookNow();
   await wait(0);
   expect(list()).toEqual([['A', true]]);
+});
+// 2026-12-24: a letter opened from the list stayed bold there: Gmail had not marked it, and the work mail's took 10 s and more
+test('opened from the list or its card: read in the list at once, before the mail says so; the mail\'s own word stands after', async () => {
+  comes({ id: 'A', at: START - 2_000 });
+  comes({ id: 'B', at: START - 1_000, link: '' }); // no page of its own: the click opens the mailbox, the letter is not read by that
+  const m = await start();
+  m.letterOpened('letter:A'); m.letterOpened('letter:B');
+  expect(list()).toEqual([['B', true], ['A', false]]);
+  await wait(MIN);
+  expect([list(), reads()]).toEqual([[['B', true], ['A', false]], 1]); // the counts as they were: no other read
+  comes({ id: 'C', at: START + 30_000 });
+  await wait(MIN);
+  expect(list()).toEqual([['C', true], ['B', true], ['A', true]]);
+  h.toasts[0].click();
+  expect(list()).toEqual([['C', false], ['B', true], ['A', true]]);
 });
 test('another mailbox: its letters at once, whatever its counts; a login changed between the two requests: nothing put', async () => {
   comes({ id: 'A', at: START - 1_000 });

@@ -31,6 +31,9 @@ type State = {
 };
 const states = new WeakMap<Account, State>();
 
+const keyOf = (l: Letter) => `letter:${l.id}`;
+const put = (a: Account, list: Letter[]) => putLetters(a.id, list.map(l => { const letter = l.link || a.page;
+  return { key: keyOf(l), title: l.from || t('mail.letter'), text: l.subject, words: l.text, at: l.at, unread: l.unread, open: letter ? { letter } : null }; }));
 // The letters as they are now, null when they cannot be read. The Inbox's two counts first, a small answer: the letters themselves
 // (up to 100, ~1 KB each) only once those changed, and every 10 minutes, as one read and another marked unread change neither
 async function letters(a: Account, s: State) {
@@ -43,7 +46,7 @@ async function letters(a: Account, s: State) {
   if (s.lost !== !list) a.say((s.lost = !list) ? `letters not read${r ? ` (${r.why})` : ''}` : 'letters read again');
   if (!list || same) return list;
   s.box = { sign, at: Date.now(), letters: list };
-  putLetters(a.id, list.map(l => { const letter = l.link || a.page; return { key: `letter:${l.id}`, title: l.from || t('mail.letter'), text: l.subject, words: l.text, at: l.at, unread: l.unread, open: letter ? { letter } : null }; }));
+  put(a, list);
   const line = `${list.length} letters of 7 days, ${list.filter(l => l.unread).length} unread`;
   if (line !== s.said) a.say(s.said = line);
   return list;
@@ -72,7 +75,7 @@ function show(letters: Letter[], a: Account) {
   const names = letters.slice(0, 3).map(x => cut([x.from, x.subject].filter(Boolean).join(' · ')) || t('mail.letter'));
   toast({ title: `✉ ${one ? l.from || t('mail.letter') : t('mail.letters', { n })}${whose ? ` · ${whose}` : ''}`, tone: 'accent', full: true,
     message: (one ? [cut(l.subject), cut(l.text)] : [...names, n > 3 ? t('mail.lettersMore', { n: n - 3 }) : '']).filter(Boolean).join('\n'),
-    click: url ? () => { void shell.openExternal(url); letterOpened(); } : undefined, // a mailbox may have no page
+    click: url ? () => { void shell.openExternal(url); letterOpened(one ? keyOf(l) : ''); } : undefined, // a mailbox may have no page
     ...(!a.page || url === a.page ? {} : { actions: [{ label: t('mail.box'), run: () => void shell.openExternal(a.page) }] }) }); // the letter's own page has no way to the mailbox
   ding(false);
 }
@@ -86,7 +89,15 @@ export function lookNow() {
     void look(a, of).catch(e => a.say(errorText(e))).finally(() => { of.asking = false; });
   }
 }
-export const letterOpened = () => { setTimeout(lookNow, 10_000); }; // the mail's page marks it read: the list and the count learn that soon
+// A letter opened on the mail's site by a click here: read in the list and in the count at once; whether the site marked it is
+// seen soon. One with no page of its own opened the mailbox alone: it stays as it is
+export function letterOpened(key: string) {
+  for (const a of accounts()) {
+    const list = states.get(a)?.box?.letters, l = list?.find(x => keyOf(x) === key);
+    if (l?.link && l.unread) { l.unread = false; put(a, list!); }
+  }
+  setTimeout(lookNow, 10_000);
+}
 export function startLetters() {
   lookNow();
   setInterval(lookNow, 60_000);

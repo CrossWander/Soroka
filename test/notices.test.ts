@@ -14,7 +14,7 @@ vi.mock('../src/base', () => ({ file: (n: string) => path.join(h.dir, n), log: (
 vi.mock('../src/accounts', () => ({ accounts: () => h.mailboxes.map(id => ({ id, name: () => (h.mailboxes.length > 1 ? `Пошта ${id}` : '') })), lost: () => h.lost })); // the ids of the mailboxes connected
 vi.mock('../src/panel', () => ({ get panelTab() { return h.tab; }, toPanel: (e: string) => { h.did.push(['panel', e]); } }));
 vi.mock('../src/titleBar', () => ({ pushStrip: () => { h.did.push(['strip']); } }));
-vi.mock('../src/letters', () => ({ letterOpened: () => { h.did.push(['looked']); } }));
+vi.mock('../src/letters', () => ({ letterOpened: (key: string) => { h.did.push(['looked', key]); } }));
 vi.mock('../src/linkHandler', () => ({ takeLink: (a: string) => { h.did.push(['link', a]); } }));
 h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-notices-test-'));
 afterAll(() => { vi.useRealTimers(); fs.rmSync(h.dir, { recursive: true, force: true }); });
@@ -88,7 +88,7 @@ test('a click opens what the line is about', async () => {
     h.did = [];
     await open(list().find(x => x.title === key)!.id);
     expect(opened(), key).toEqual(did ? [did] : []);
-    expect(h.did.some(d => d[0] === 'looked'), key).toBe(key === 'letter'); // it is read now: the list learns that soon
+    expect(h.did.filter(d => d[0] === 'looked'), key).toEqual(key === 'letter' ? [['looked', 'letter:A']] : []); // it is read now: the list shows it
   }
 });
 test('pressed twice: opened once; a line gone or unknown: nothing', async () => {

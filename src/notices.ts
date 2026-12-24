@@ -86,6 +86,6 @@ handle('notices:open', (_e, id: string) => {
   if (!n || !open || last.id === id && Date.now() - last.at < 1000) return;
   last = { id, at: Date.now() };
   log(`notices: opened, ${n.kind}`);
-  if ('letter' in open) { letterOpened(); return shell.openExternal(open.letter); }
+  if ('letter' in open) { letterOpened(n.key); return shell.openExternal(open.letter); }
   return openMeeting(open.meeting);
 });
