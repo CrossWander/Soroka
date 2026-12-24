@@ -136,10 +136,15 @@ Each is a commit or a few of its own, and after each the app is whole.
 ## Decided with the calendar by a link (2026-12-24)
 
 - A mailbox has two sides, letters and calendar, each asked by itself (`accounts.ts` `Line`); for Exchange both are one.
-- What was saved need not be typed again: Google shows an app password once. The saved password goes to its own address and server alone.
-- A link that opens nothing is tried on every 10 minutes and called dead after an hour: the server may be ailing. Until then the kept week reminds.
-- A meeting in two calendars is one by its start and its join link, or its subject where one of them has no link: one card. In the month it stays on two lines.
-- The file is taken meeting by meeting: `ical.js` refuses a whole file for one bad line. Those left out are counted in the log.
+- What was saved need not be typed again: Google shows an app password once. The saved password goes to its own address and server alone;
+  the link stays with another address of the same mailbox, as it is sent to its own host only.
+- A link that opens nothing is tried on every 10 minutes and called dead after an hour of refusals in a row: the server may be ailing, and a night asleep
+  is no hour. Until then the kept week reminds.
+- A meeting in two calendars is one by its start and its join link, or its subject where one of them has no link: one card, with the link of
+  whichever has one. In the month it stays on two lines.
+- The file is taken meeting by meeting: `ical.js` refuses a whole file for one bad line. Those left out are counted in the log. A moved time
+  that cannot be read hides itself, not its series.
+- A zone the file names and does not describe is taken from the computer's own list; one nobody knows is the computer's clock.
 - The file is asked for by `net.request`: Electron's `net.fetch` does not say where a redirect led, and only `https:` may be followed.
 
 ## My calls

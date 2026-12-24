@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The fields of one mailbox's login (MailLogin.vue), by its kind: empty for a new one; for one being changed (box) as they were
-// saved. The password and the calendar's link are never read back: an empty field says that they are saved, and leaves them so,
-// for the same address and server. Exchange's password is typed again. What was typed stays till the mail takes it (the VPN off),
+// saved. The password and the calendar's link are never read back: an empty field says that they are saved, and leaves them so; the
+// password for the same address and server alone. Exchange's password is typed again. What was typed stays till the mail takes it (the VPN off),
 // and goes over to another kind.
 import { computed, onMounted, ref, watch } from 'vue';
 import { invoke } from '../../shared/bridge';
@@ -28,12 +28,12 @@ function fill(address: string) {
 fill(user.value);
 watch(user, fill);
 
-const own = computed(() => kind.value !== 'exchange' && props.box?.kind === kind.value && user.value.trim().toLowerCase() === props.box.user.toLowerCase());
-const keptPassword = computed(() => own.value && props.box!.letters && server.value.trim().toLowerCase() === props.box!.server), keptIcal = computed(() => own.value && props.box!.link);
+const own = computed(() => kind.value !== 'exchange' && props.box?.kind === kind.value), keptIcal = computed(() => own.value && props.box!.link);
+const keptPassword = computed(() => own.value && props.box!.letters && user.value.trim().toLowerCase() === props.box!.user.toLowerCase() && server.value.trim().toLowerCase() === props.box!.server);
 
 const first = ref<HTMLInputElement>(), secret = ref<HTMLInputElement>(), link = ref<HTMLInputElement>();
 // opened by a click, not there from the start: to what is to be typed
-onMounted(() => { if (props.cancel) (!props.box ? first : keptPassword.value && !props.box.bad ? link : secret).value?.focus(); });
+onMounted(() => { if (props.cancel) (!props.box ? first : own.value && !props.box.bad ? link : secret).value?.focus(); });
 // Enter in any field too, as the button: not while saving, not with a field empty. Another mail's page may be, and its password or
 // its calendar's link, one of the two. off: the calendar goes
 function save(off = false) {

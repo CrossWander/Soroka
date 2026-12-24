@@ -823,3 +823,32 @@ test('a calendar by a link that answers 404: what was read goes on reminding, no
   h.link = () => null;
   await without();
 });
+test('the calendar taken away from a mailbox that stays: its meetings go, no card of them comes', async () => {
+  vi.useFakeTimers({ now: at(8, 0) });
+  const start = at(9, 0).getTime(), one = { id: 'A', changeKey: '', subject: 'Звіт', start, end: start + 30 * 60_000, place: '', cancelled: false, response: '', allDay: false, link: '' };
+  const login = { ...LETTERS, since: 3, ical: 'https://calendar.example.test/a.ics' };
+  fs.writeFileSync(path.join(h.dir, 'mail-login.bin'), `enc:${JSON.stringify([login])}`);
+  h.link = () => ({ value: [one], why: 'OK', signIn: 'taken' });
+  Object.assign(h, { toasts: [], started: [], idle: 'active' });
+  vi.resetModules();
+  const m = await opened();
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(m.mailMeetings()).toHaveLength(1);
+  await h.handlers['mail:loginSet']({ sender: h.sender }, { ...login, password: '', ical: null }, 3);
+  expect([m.accounts().length, m.mailMeetings(), fs.existsSync(path.join(h.dir, 'mail-meetings.json'))]).toEqual([1, [], false]);
+  await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+  expect([h.toasts, h.started]).toEqual([[], []]);
+  h.link = () => null;
+  await without();
+});
+test('a meeting of two calendars whose first copy has no link: Join by the other\'s, on the card and in the list', async () => {
+  const m = await two(at(9, 40));
+  each(has([{ id: 'W', subject: 'Звіт', ...times(at(10, 0)) }]), has([{ id: 'H', subject: 'Звіт', ...times(at(10, 0)) }], { H: TEAMS }));
+  h.started = []; h.list = [];
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(25 * 60_000);
+  expect(h.started.map(o => [o.title, o.link])).toEqual([['Звіт', TEAMS]]);
+  expect(h.list.filter(l => l.key).map(l => l.open)).toEqual([{ meeting: TEAMS }, { meeting: TEAMS }]);
+  await without();
+});

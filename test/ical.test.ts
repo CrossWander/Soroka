@@ -20,7 +20,13 @@ test('a single meeting: in UTC, in a zone, by its length, with no zone; one that
   expect(when([['UID:a', kyiv('DTSTART', '20261224T100000'), 'DURATION:PT45M']])).toEqual(['12-24T08:00 45']);
   expect(when([['UID:a', 'DTSTART;TZID=Asia/Tokyo:20261224T100000', 'DTEND;TZID=Asia/Tokyo:20261224T110000']])).toEqual(['12-24T01:00 60']);
   expect(when([['UID:a', 'DTSTART:20261224T100000', 'DTEND:20261224T103000']])).toEqual(['12-24T08:00 30']);
-  expect(when([['UID:a', 'DTSTART;TZID=Nowhere/Named:20261224T100000', 'DTEND;TZID=Nowhere/Named:20261224T103000']])).toEqual(['12-24T08:00 30']); // not described in the file
+  expect(when([['UID:a', 'DTSTART;TZID=Nowhere/Named:20261224T100000', 'DTEND;TZID=Nowhere/Named:20261224T103000']])).toEqual(['12-24T08:00 30']); // nobody knows it
+  // named, but not described in the file: the computer knows it, summer and winter
+  const by = (zone: string, d: string, at = '10', of = '') => meetingsIn({ text: file(['UID:a', `DTSTART;TZID=${zone}:${d}T${at}0000`]).replace('BEGIN:VEVENT', `${of}BEGIN:VEVENT`), user: '', gmail: false, of: 1, from: day(1, 1), to: day(13, 4) })
+    .meetings.map(m => new Date(m.start).toISOString().slice(5, 16)).join();
+  expect([by('Europe/London', '20261224'), by('"Europe/Paris"', '20260701'), by('America/New_York', '20260308', '05')]).toEqual(['12-24T10:00', '07-01T08:00', '03-08T09:00']); // the last one hours after its change of the clock
+  const own = ['BEGIN:VTIMEZONE', 'TZID:Europe/Rome', 'BEGIN:STANDARD', 'TZOFFSETFROM:+0500', 'TZOFFSETTO:+0500', 'DTSTART:19700101T000000', 'END:STANDARD', 'END:VTIMEZONE', ''].join('\r\n');
+  expect(by('Europe/Rome', '20261224', '10', own)).toBe('12-24T05:00'); // described in the file: as it says
   const one = [['UID:a', kyiv('DTSTART', '20261224T230000'), kyiv('DTEND', '20261225T010000')]];
   expect([[24, 25], [25, 26], [23, 24], [26, 27]].map(([f, t]) => when(one, { from: day(12, f!), to: day(12, t!) }).length)).toEqual([1, 1, 0, 0]);
   expect(when([['UID:a', 'DTSTART:20261224T080000Z']])).toEqual(['12-24T08:00 0']); // a mark in the calendar
@@ -62,6 +68,28 @@ test('one of its times out; one moved, near and to another week; each once', () 
   expect(read(onwards).meetings.map(m => m.subject).sort()).toEqual(['Перенесена', 'Перенесена', 'Перенесена', 'Щоденна', 'Щоденна']);
 });
 
+test('a moved time that cannot be read hides itself alone; one told in another zone is still that time', () => {
+  const rest = ['12-21T08:00 30', '12-22T08:00 30', '12-24T08:00 30', '12-25T08:00 30'];
+  const cancelled = ['UID:r', kyiv('RECURRENCE-ID', '20261223T100000'), 'STATUS:CANCELLED']; // with no time of its own
+  for (const events of [[DAILY, cancelled], [cancelled, DAILY]]) expect(when(events)).toEqual(rest);
+  const lost = read([DAILY, ['UID:r', 'RECURRENCE-ID:колись', kyiv('DTSTART', '20261223T150000')]]);
+  expect([lost.meetings.length, lost.broken]).toEqual([5, 1]); // which one it was nobody can tell
+  const tokyo = ['UID:r', 'RECURRENCE-ID;TZID=Asia/Tokyo:20261223T170000', kyiv('DTSTART', '20261230T150000'), kyiv('DTEND', '20261230T160000')];
+  for (const events of [[DAILY, tokyo], [tokyo, DAILY]]) expect(when(events)).toEqual([...rest, '12-30T13:00 60']);
+  expect(when([DAILY, tokyo], { from: day(12, 21), to: day(12, 28) })).toEqual(rest);
+  const hourly = ['UID:r', kyiv('DTSTART', '20261223T100000'), kyiv('DTEND', '20261223T103000'), 'RRULE:FREQ=HOURLY;COUNT=8']; // its last one at 17:00 too, but here
+  expect(when([hourly, tokyo]).slice(-2)).toEqual(['12-23T15:00 30', '12-30T13:00 60']);
+  expect(when([DAILY, ['UID:r', 'RECURRENCE-ID;RANGE=THISANDFUTURE;TZID=Europe/Kyiv:20261223T100000']])).toEqual(rest);
+});
+
+test('a rule that never comes true: its own first time alone, and at once', () => {
+  const never = (rule: string) => when([['UID:n', kyiv('DTSTART', '20261224T120000'), kyiv('DTEND', '20261224T123000'), `RRULE:${rule}`], DAILY]).length;
+  expect(['FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30', 'FREQ=YEARLY;BYMONTH=2,4;BYMONTHDAY=31', 'FREQ=MONTHLY;BYMONTH=6;BYMONTHDAY=-31'].map(never)).toEqual([6, 6, 6]);
+  const first = ['UID:n', kyiv('RECURRENCE-ID', '20261224T120000'), kyiv('DTSTART', '20261224T180000')]; // moved, and it is all there is
+  expect(when([['UID:n', kyiv('DTSTART', '20261224T120000'), 'RRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30'], first])).toEqual(['12-24T16:00 0']);
+  expect(when([['UID:n', 'DTSTART;VALUE=DATE:20240229', 'RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29']], { from: day(1, 1), to: new Date(2028, 2, 2).getTime() })).toHaveLength(1);
+});
+
 test('the ids: another for each time and each mailbox, the same at the next read, also of one moved', () => {
   const ids = (events: string[][], o?: Partial<Job>) => read(events, o).meetings.map(m => m.id);
   expect(new Set(ids([DAILY, ['UID:a', 'DTSTART:20261224T080000Z']])).size).toBe(6);
@@ -69,6 +97,8 @@ test('the ids: another for each time and each mailbox, the same at the next read
   expect(ids([DAILY], { of: 8 })[0]).not.toBe(ids([DAILY])[0]);
   const one = (hour: string) => ids([['UID:a', `DTSTART:20261224T${hour}0000Z`]]);
   expect(one('08')).toEqual(one('09'));
+  const alike = [['DTSTART:20261224T080000Z', 'SUMMARY:Перша'], ['DTSTART:20261224T090000Z', 'SUMMARY:Друга'], ['UID:z', 'DTSTART:20261224T100000Z'], ['UID:z', 'DTSTART:20261224T110000Z']]; // no id, or one for two
+  expect([read(alike).meetings.length, new Set(ids(alike)).size]).toEqual([4, 4]);
 });
 
 test('cancelled and declined are marked so: by the user\'s own answer, however Gmail writes the address', () => {
@@ -79,6 +109,7 @@ test('cancelled and declined are marked so: by the user\'s own answer, however G
   expect(of(['STATUS:CONFIRMED', 'ATTENDEE;CN=Олена;PARTSTAT=DECLINED:mailto:Olena@Example.test'])).toEqual([false, 'Decline']);
   expect(of(['ATTENDEE;PARTSTAT=DECLINED:mailto:marko@example.test', 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:olena@example.test'])).toEqual([false, '']);
   expect(of(['ATTENDEE;PARTSTAT=DECLINED:mailto:olena.pryklad+x@gmail.com'], { user: 'olenapryklad@gmail.com', gmail: true })).toEqual([false, 'Decline']);
+  expect(of(['ATTENDEE;CN=Олена;EMAIL="olena@example.test";PARTSTAT=DECLINED:/a1b2c3/principal/'])).toEqual([false, 'Decline']); // iCloud's way
   // one time of a repeating one alone
   const no = ['UID:r', kyiv('RECURRENCE-ID', '20261223T100000'), kyiv('DTSTART', '20261223T100000'), kyiv('DTEND', '20261223T103000'), 'STATUS:CANCELLED'];
   expect(read([DAILY, no]).meetings.map(m => m.cancelled).sort()).toEqual([false, false, false, false, true]);
@@ -90,6 +121,7 @@ test('the words and the join link: from the place, the description or the confer
   expect([link(`LOCATION:${MEET}`), link(`DESCRIPTION:Порядок денний\\n${MEET}\\nдалі`), link(`X-GOOGLE-CONFERENCE:${MEET}`), link(`CONFERENCE;VALUE=URI;FEATURE=VIDEO:${MEET}`), link(`URL:${MEET}`)]).toEqual(Array(5).fill(MEET));
   expect(link('X-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=1')).toMatch(/^https:\/\/teams/);
   expect(link('DESCRIPTION:без посилання')).toBe('');
+  expect(link('CONFERENCE;VALUE=URI;FEATURE=PHONE:tel:+380000000000', `CONFERENCE;VALUE=URI;FEATURE=VIDEO:${MEET}`)).toBe(MEET);
   const m = read([[...at, 'SUMMARY:Звіт\\, план\\nна грудень', 'LOCATION:Кімната 5\\; поверх 2']]).meetings[0]!;
   expect([m.subject, m.place, m.changeKey]).toEqual(['Звіт, план на грудень', 'Кімната 5; поверх 2', '']);
   expect(read([at]).meetings[0]).toMatchObject({ subject: '', place: '' });
@@ -98,10 +130,13 @@ test('the words and the join link: from the place, the description or the confer
 
 test('a broken meeting hides itself alone', () => {
   const good = ['UID:g', 'DTSTART:20261224T080000Z'];
-  for (const broken of [['UID:b', 'DTSTART:20261224T090000Z', 'рядок без двокрапки'], ['UID:b', 'DTSTART:20261224T090000Z', 'RRULE:FREQ=OFTEN'], ['UID:b', 'DTSTART:2026-12-24'], ['UID:b', 'SUMMARY:без часу'],
+  for (const broken of [['UID:b', 'DTSTART:20261224T090000Z', 'RRULE:FREQ=OFTEN'], ['UID:b', 'DTSTART:2026-12-24'], ['UID:b', 'SUMMARY:без часу'],
     ['UID:r', 'RECURRENCE-ID:колись', 'DTSTART:20261224T090000Z']])
     expect([when([broken, good]), read([broken, good]).broken], broken.join()).toEqual([['12-24T08:00 0'], 1]);
-  const zone = meetingsIn({ text: file(good).replace('BEGIN:VTIMEZONE\r\nTZID:Europe/Kyiv', 'BEGIN:VTIMEZONE\r\nне рядок'), user: '', gmail: false, of: 1, ...DECEMBER });
+  // a line break as it was typed inside the words: the rest of them is no line of the file
+  const typed = ['UID:r', 'SUMMARY:Перенесена', 'DESCRIPTION:Порядок денний', 'перше: звіт', '', 'друге', kyiv('RECURRENCE-ID', '20261223T100000'), kyiv('DTSTART', '20261223T150000'), kyiv('DTEND', '20261223T153000')];
+  expect([when([DAILY, typed]), read([DAILY, typed]).broken]).toEqual([['12-21T08:00 30', '12-22T08:00 30', '12-23T13:00 30', '12-24T08:00 30', '12-25T08:00 30'], 0]);
+  const zone = meetingsIn({ text: file(good).replace('FREQ=YEARLY;BYMONTH=3', 'FREQ=OFTEN;BYMONTH=3'), user: '', gmail: false, of: 1, ...DECEMBER });
   expect([zone.meetings.length, zone.broken]).toEqual([1, 0]); // no meeting is lost by it
   expect(read([])).toEqual({ meetings: [], broken: 0 });
   expect(meetingsIn({ text: file(good).replace(/\r\n/g, '\n'), user: '', gmail: false, of: 1, ...DECEMBER }).meetings).toHaveLength(1); // some send bare line ends

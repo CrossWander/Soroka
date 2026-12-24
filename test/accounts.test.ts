@@ -356,6 +356,11 @@ test('the saved password goes to its own server and address alone', async () => 
   const [a] = m.accounts(), n = other.sockets.length;
   for (const o of [{ server: 'imap.other.test' }, { user: 'you@example.test' }, { server: 'imap.other.test', ical: CAL }]) await expect(save({ ...OTHER, ical: '', password: '', ...o }, a!.id), JSON.stringify(o)).rejects.toThrow(/^set.mailPasswordAgain$/);
   expect([evil.sockets.length, other.sockets.length - n, h.links.length, m.accounts()[0] === a]).toEqual([0, 0, 0, true]);
+  h.servers['work.example.test'] = h.servers['home.example.test'] = works; // Exchange's is typed again, whatever changed
+  await save(WORK);
+  const asked = h.reqs.length;
+  for (const o of [{}, { url: HOME.url }]) await expect(save({ ...WORK, ...o, password: '' }, m.accounts()[1]!.id)).rejects.toThrow(/^set.mailRefused$/);
+  expect(h.reqs.length).toBe(asked);
 });
 
 test('what is wrong with each part, a line for each; nothing is saved', async () => {
@@ -406,7 +411,41 @@ test('a calendar that gives no meetings, for the settings: since when, then that
   expect(of()).toEqual([0, 0, false]);
   vi.setSystemTime(NOW + 10 * 60_000);
   expect(of()).toEqual([0, NOW, false]);
-  vi.setSystemTime(NOW + 60 * 60_000);
-  await meets(a);
+  for (let i = 1; i <= 6; i++) { vi.setSystemTime(NOW + i * 10 * 60_000); await meets(a); }
   expect(of()).toEqual([0, NOW, true]);
+});
+
+test('a dead link\'s hour is of refusals in a row: a night asleep or an hour with no network is none', async () => {
+  const { a } = await linked(), dead = { value: null, why: '404', signIn: 'refused' };
+  h.link = () => dead;
+  await meets(a);
+  vi.setSystemTime(NOW + 15 * 60 * 60_000); // the computer slept
+  await meets(a);
+  expect(a.calendar!.bad()).toBe(false);
+  h.link = () => null;
+  for (let i = 0; i < 6; i++) { vi.setSystemTime(Date.now() + 10 * 60_000); await meets(a); } // no network for an hour
+  h.link = () => dead;
+  await meets(a);
+  expect(a.calendar!.bad()).toBe(false);
+  for (let i = 0; i < 6; i++) { h.link = () => (i > 0 && i < 4 ? { value: null, why: '503' } : dead); vi.setSystemTime(Date.now() + 10 * 60_000); await meets(a); }
+  expect(a.calendar!.bad()).toBe(true); // its own trouble in between is an answer too
+});
+
+test('another address of the same mailbox keeps its calendar; one put in place of another mailbox keeps that one\'s letters', async () => {
+  const { m, gmail } = await byImap();
+  await save({ ...GM, password: '', user: 'mw@gmail.com', ical: CAL }); // a slip in the address
+  await save({ ...GM, password: '', ical: '' }, m.accounts()[0]!.id);
+  expect([listed(), onDisk()[0].user, onDisk()[0].ical.startsWith('https://'), h.links.length]).toEqual([[[false, true, true]], 'me@gmail.com', true, 1]);
+  await save(GM, m.accounts()[0]!.id);
+  expect(listed()).toEqual([[true, true, true]]); // the letters with another address: not a word lost
+  await save({ ...GM, password: '', user: 'other@gmail.com', ical: CAL });
+  const n = gmail.sockets.length;
+  await save({ ...GM, password: '', ical: '' }, m.accounts()[1]!.id); // the second one becomes the first one's address
+  expect([listed(), onDisk()[0].password, gmail.sockets.length - n]).toEqual([[[true, true, true]], 'abcdefghijklmnop', 0]);
+  // of two calendars the one being changed stays; one of another kind takes no link along
+  await save({ ...GM, password: '', user: 'third@gmail.com', ical: CAL.replace('0123', '4567') });
+  await save({ ...GM, password: '', ical: '' }, m.accounts()[1]!.id);
+  expect([listed(), onDisk()[0].ical.includes('4567')]).toEqual([[[true, true, true]], true]);
+  await save({ ...OTHER, ical: '' }, m.accounts()[0]!.id);
+  expect(listed()).toEqual([[true, false, false]]);
 });

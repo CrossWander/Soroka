@@ -60,12 +60,13 @@ export const lost = () => { own(); return unreadable; }; // it is, but Windows d
 const label = (l: Login) => (l.kind === 'gmail' ? 'Gmail' : l.kind === 'imap' ? l.user.split('@').at(-1)! : t('mail.work'));
 const nameOf = (a: Own) => (own().filter(x => label(x.login) === label(a.login)).length > 1 ? a.login.user : label(a.login));
 
-const AGAIN = 10 * 60_000, GONE = 60 * 60_000;
+const AGAIN = 10 * 60_000, GONE = 60 * 60_000, ASLEEP = 20 * 60_000;
 function line<B>(box: B, a: () => Account, { link = false, bad = false } = {}): Line<B> {
   // the saved password refused twice, 10 minutes apart (the first may be the server's own trouble): no request till a login is
   // saved again, as repeated refusals could lock the account. ponytail: in memory, so a restart sends it once more
   // A link that opens nothing locks nothing: it is tried on (icalLink.ts), and called dead only after an hour, as the server may be ailing
-  let refusedAt = 0; // refusedAt: the first refusal, till the login is taken
+  // The hour is of refusals in a row: with no answer for 20 minutes in between (asleep, no network) it begins anew
+  let refusedAt = 0, answeredAt = 0; // refusedAt: the first refusal, till the login is taken
   const paused = () => Date.now() - refusedAt < AGAIN;
   let turn: Promise<unknown> = Promise.resolve();
   const l: Line<B> = { backAt: 0, away: 0,
@@ -78,6 +79,8 @@ function line<B>(box: B, a: () => Account, { link = false, bad = false } = {}): 
         const r = await question(box);
         if (!alive(a())) return null;
         l.away = (link ? r?.value : r) ? 0 : l.away || Date.now();
+        if (link && Date.now() - answeredAt > ASLEEP) refusedAt = 0;
+        if (r) answeredAt = Date.now();
         if (r?.signIn === 'taken') { refusedAt = 0; bad = false; }
         if (r?.signIn !== 'refused') return r;
         if (link) {
@@ -174,13 +177,14 @@ handle('mail:loginSet', async (e, value, id) => {
   if (!exch && !ADDRESS.test(login.user)) throw new Error(t('set.mailUserBad')); // the letters to the user are found by it
   if (exch || login.url) try { ewsUrl(login.url); } catch { throw new Error(t('set.mailUrlBad')); }
   if (ical) try { ical = linkUrl(ical); } catch { throw new Error(t('set.mailIcalBad')); }
-  const same = (a: Own) => keyOf(a.login) === keyOf(login), was = own().find(a => a.id === id) ?? own().find(same);
-  // What was saved stays where nothing was typed: Google shows an app password once. It goes to its own server alone
-  if (!exch && was && was.kind === kind && was.login.user.toLowerCase() === login.user.toLowerCase()) {
-    if (was.login.server === login.server) login.password ||= was.login.password;
-    if (value.ical !== null) ical ||= was.login.ical ?? '';
-  }
-  if (!exch && !login.password && was?.login.password) throw new Error(t('set.mailPasswordAgain')); // or its letters would be gone without a word
+  // Whose place it takes, the one being changed first
+  const same = (a: Own) => keyOf(a.login) === keyOf(login), takes = () => own().filter(a => a.id === id || same(a)).sort((a, b) => +(b.id === id) - +(a.id === id)), was = takes();
+  // What was saved stays where nothing was typed: Google shows an app password once. The password goes to its own address and server
+  // alone, the link to nobody but its own host: another address of the same mailbox keeps it, as its field says
+  const mine = was.find(a => !exch && a.kind === kind && a.login.password && a.login.user.toLowerCase() === login.user.toLowerCase() && a.login.server === login.server);
+  login.password ||= mine?.login.password ?? '';
+  if (!exch && value.ical !== null) ical ||= was.find(a => a.kind === kind && a.login.ical)?.login.ical ?? '';
+  if (!exch && !login.password && was.some(a => a.login.password)) throw new Error(t('set.mailPasswordAgain')); // or its letters would be gone without a word
   if (ical) login.ical = ical;
   if (kind === 'imap' && (login.password || !ical) && !HOST.test(login.server ?? '')) throw new Error(t('set.mailServerBad'));
   if (!login.user || !(login.password || ical)) throw new Error(refused);
@@ -192,7 +196,7 @@ handle('mail:loginSet', async (e, value, id) => {
     password ? lettersOf(login, say).check().then(r => wrongLetters(login, r, refused)) : '',
     ical && value.ical ? icalLink(login, say).meetings(day, new Date(day.getTime() + 7 * 86_400_000)).then(wrongCalendar) : '']);
   if (wrong.some(Boolean)) throw new Error(wrong.filter(Boolean).join('\n'));
-  const list = own(), old = list.filter(a => a.id === id || same(a)), made = account(login, !password && !!was?.letters?.bad());
+  const list = own(), old = takes(), made = account(login, !password && !!mine?.letters?.bad());
   for (const l of [made.letters, made.calendar]) if (l) l.backAt = Date.now();
   for (const key of told.keys()) if (key.startsWith(`${made.id} `)) told.delete(key);
   change(old.length ? list.flatMap(a => (a === old[0] ? [made] : old.includes(a) ? [] : [a])) : [...list, made]);

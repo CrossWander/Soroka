@@ -12,7 +12,7 @@ export type Shown = { what: 'soon' | 'start' | 'beside'; m: MailMeeting };
 // One meeting may be in two calendars, the work one and the user's own: there it has another id, so it is known by its start and
 // the join link, or by the subject where one of them has no link
 const word = (m: MailMeeting) => m.subject.trim().toLowerCase();
-const same = (a: MailMeeting, b: MailMeeting) => a.start === b.start && (a.id === b.id || (a.link && b.link ? a.link === b.link : word(a) === word(b)));
+export const same = (a: MailMeeting, b: MailMeeting) => a.start === b.start && (a.id === b.id || (a.link && b.link ? a.link === b.link : word(a) === word(b)));
 export const isShown = (shown: readonly Shown[], what: Shown['what'], m: MailMeeting) => shown.some(s => s.what === what && same(s.m, m));
 
 // Neither cancelled nor declined: the user wants to see nothing of those (2026-12-23)

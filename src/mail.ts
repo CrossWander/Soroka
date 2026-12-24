@@ -8,7 +8,7 @@ import { toast, ding } from './toast';
 import { accounts, alive, byLink, calendarWord, lost, onChange, tell, type Account } from './accounts';
 import { linkIn, meetingChat, type MailMeeting } from './mailbox';
 import { mailMeetingCard, inMeeting, callStart, ring } from './calls';
-import { due, isShown, placeOf, span, type Shown } from './meetingsDue';
+import { due, isShown, placeOf, same, span, type Shown } from './meetingsDue';
 import { SOON } from './shared/calendar';
 import { keep, dropNotices } from './notices';
 
@@ -26,9 +26,9 @@ function kept() {
   for (const m of mailMeetings()) if (!m.link) delete m.link; // looked for again once a run: a newer Soroka may know more links
   return weeks;
 }
-function save() { // of the mailboxes there are
+function save() { // of the calendars there are: one may be taken away from a mailbox that stays
   const all = kept();
-  for (const id of all.keys()) if (!accounts().some(a => a.id === id)) all.delete(id);
+  for (const id of all.keys()) if (!accounts().some(a => a.id === id && a.calendar)) all.delete(id);
   if (all.size) writeJson(KEPT, { weeks: Object.fromEntries(all) }); else fs.rmSync(file(KEPT), { force: true });
 }
 onChange(() => { save(); dropNotices(); });
@@ -90,11 +90,13 @@ async function read(a: Account, calendar: NonNullable<Account['calendar']>, s: S
 // name only, so one alike may be another meeting: its start is taken for met only in a call begun near it.
 // ponytail: what was shown is in memory; a restart in a meeting's last 15 minutes shows its card again
 const shown: Shown[] = [];
+// of two calendars that have it, one may not know the link
+const linkOf = (m: MailMeeting) => m.link || mailMeetings().find(x => x.link && same(x, m))?.link || '';
 const lineOf = (m: MailMeeting) => [span(m), placeOf(m)].filter(Boolean).join(' · ');
 // Its line in the list, the same for both cards; of: whose it is
 function list(of: number, m: MailMeeting) {
-  const title = m.subject || t('mail.meeting');
-  keep({ of, key: `meeting:${m.start}:${title}`, title, text: lineOf(m), open: m.link ? { meeting: m.link } : null });
+  const title = m.subject || t('mail.meeting'), link = linkOf(m);
+  keep({ of, key: `meeting:${m.start}:${title}`, title, text: lineOf(m), open: link ? { meeting: link } : null });
 }
 // Each mailbox's by itself: one that does not answer holds nobody else's card
 async function remind(id: number) {
@@ -107,7 +109,7 @@ async function remind(id: number) {
   for (const m of start) {
     if (isShown(shown, 'start', m)) continue; // twice in one calendar
     if (inMeeting(m.subject)) { if (callStart() >= m.start - SOON) shown.push({ what: 'start', m }); continue; }
-    const link = m.link ?? '', title = m.subject || t('mail.meeting');
+    const link = linkOf(m), title = m.subject || t('mail.meeting');
     const line = lineOf(m);
     if (mailMeetingCard({ title, line, link, chat: meetingChat(link), start: m.start })) { shown.push({ what: 'start', m }); list(id, m); }
     else if (ring?.now && !isShown(shown, 'beside', m)) { // two at once: this one's card waits for the other's, which may stay up all its time

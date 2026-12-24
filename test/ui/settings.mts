@@ -354,6 +354,10 @@ return {
     const has = await lines();
     await press(EDIT);
     const off = [await hints(), (await form()).buttons];
+    await typeIn('#mailUser', 'other@gmail.example'); // the calendar stays with another address, said by its field
+    const kept = [(await hints()).mailIcal, (await form()).buttons.length, (await hints()).mailPassword];
+    await typeIn('#mailUser', LINKED.user);
+    check('mail: another address keeps the calendar, not the password', same(kept, [T('set.mailIcalKept'), 3, T('set.mailPasswordApp')]), JSON.stringify(kept));
     await press(T('set.mailIcalOff'));
     await sleep(300);
     off.push(await last());
@@ -365,6 +369,12 @@ return {
     await load('mail', { mail: [{ ...LINKED, linkBad: true, linkAway: at.getTime() }, { ...LINKED, linkAway: at.getTime() }, { ...LINKED, bad: true, linkBad: true }] });
     const ills = await js(`[...document.querySelectorAll('.mbox')].map(e => [[...e.querySelectorAll('.note')].map(n => [n.textContent, n.matches('.warn')]), e.querySelector('.dot').classList[1] ?? ''])`), GONE = [T('set.mailIcalGone'), true];
     check('mail: what is wrong with the letters and with the calendar, each by itself', same(ills, [[[GONE], 'warn'], [[[T('set.mailIcalSince', { when: '00:07' }), false]], ''], [[[T('set.mailRejected'), true], GONE], 'warn']]), JSON.stringify(ills));
+
+    // the keyboard: to the link where it is what is wrong or all there is, to the password where that is refused
+    await load('mail', { mail: [{ ...ALONE, linkBad: true }, { ...LINKED, linkBad: true }, { ...LINKED, id: 10, bad: true }, WORK] });
+    const at_: string[] = [];
+    for (let i = 0; i < 4; i++) { await press(EDIT, i); at_.push(await js('document.activeElement.id')); await press(CANCEL); }
+    check('mail: «Змінити» puts the keyboard where something is to be typed', same(at_, ['mailIcal', 'mailIcal', 'mailPassword', 'mailPassword']), JSON.stringify(at_));
 
     // a calendar alone: no password, no server
     await load('mail', { mail: [] });
