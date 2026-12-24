@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The mail's list (src/notices.ts) in Gmail's way: the letters and meetings of the last 7 days, newest first under their day; a
 // letter not read yet is bold, as in the mailbox. A click opens the letter or the meeting. The app sends the lines without their
-// links and gets an id back. Its second tab is the mail's calendar (Calendar.vue), while a mailbox with one is connected.
+// links and gets an id back. Its second tab is the mail's calendar (Calendar.vue), while a mailbox with one is connected; it is the
+// first to be seen while none has letters.
 import { computed, ref } from 'vue';
 import type { MailBox } from '../../src/shared/mail';
 import type { Notice } from '../../src/shared/notices';
@@ -13,16 +14,17 @@ import PanelHead from '../shared/PanelHead.vue';
 import Calendar from './Calendar.vue';
 import Foot from './Foot.vue';
 
-const tab = ref<'notices' | 'calendar'>('notices');
+const tab = ref<'notices' | 'calendar'>(); // the one picked; none yet: the letters, where there are any
 const read = ref(0); // the app has read a month: the calendar asks again
 on('calendar', () => { read.value++; });
 const magpie = new URLSearchParams(location.search).get('magpie');
 const list = ref<Notice[]>(), boxes = ref<MailBox[]>([]), known = ref(false); // known: which mailboxes there are
 const load = async () => { [list.value, boxes.value] = await Promise.all([invoke('notices:get'), invoke('mail:login')]); known.value = true; };
-on('notices', what => { if (what === 'open') tab.value = 'notices'; void load(); }); // ✉ always brings the letters
+on('notices', what => { if (what === 'open') tab.value = undefined; void load(); }); // ✉ always brings the letters
 void load();
 const calendar = computed(() => known.value && (!boxes.value.length || boxes.value.some(b => b.calendar))); // none: its own words say why
-const view = computed(() => (calendar.value ? tab.value : 'notices'));
+const letters = computed(() => !boxes.value.length || boxes.value.some(b => b.letters));
+const view = computed(() => (!calendar.value ? 'notices' : tab.value ?? (letters.value ? 'notices' : 'calendar')));
 const days = computed(() => {
   const by: Notice[][] = [];
   for (const n of list.value ?? []) { if (by.length && dayOf(by.at(-1)![0]!.at) === dayOf(n.at)) by.at(-1)!.push(n); else by.push([n]); }

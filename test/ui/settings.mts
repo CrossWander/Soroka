@@ -197,7 +197,7 @@ return {
     check('token: works / another address / refused / none', [...ok, ...other, ...bad, ...none].every(Boolean), JSON.stringify({ ok, other, bad, none }));
   },
   async mail() { // the mailboxes connected (rows/MailLogin.vue) and the fields of one (rows/MailForm.vue)
-    const WORK = { id: 7, kind: 'exchange', name: 'Робоча', url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', server: '', page: true, calendar: true, bad: false };
+    const WORK = { id: 7, kind: 'exchange', name: 'Робоча', url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', server: '', page: true, letters: true, calendar: true, link: false, linkBad: false, linkAway: 0, bad: false };
     const GMAIL = { ...WORK, id: 8, kind: 'gmail', name: 'Gmail', url: '', user: 'olena@gmail.example', host: '', calendar: false };
     const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
     // each mailbox: what it is called, its note, its dot, whether the note is a warning, its buttons
@@ -208,8 +208,8 @@ return {
     const add = () => js(`!!document.querySelector('.madd')`);
     const focus = () => js(`(e => e.getAttribute('aria-label') ?? e.textContent.trim())(document.activeElement)`); // where the keyboard is
     // the kind chosen, its hint, the fields it asks for with what is in them
-    const kind = () => js(`(f => [[...f.querySelectorAll('.kinds button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent).join(), f.querySelector('.hint').textContent.trim(), Object.fromEntries([...f.querySelectorAll('input')].map(i => [i.id, i.value]))])(document.querySelector('.mform'))`);
-    const OTHER = T('set.mailKindOther'), EX_HINT = T('set.mailHintExchange'), GM_HINT = `${T('set.mailHintGmail')} ${T('set.mailHowApp')} ↗`, OT_HINT = T('set.mailHintOther');
+    const kind = () => js(`(f => [[...f.querySelectorAll('.kinds button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent).join(), [...f.querySelectorAll('.hint')].map(e => e.textContent.trim()).join(' | '), Object.fromEntries([...f.querySelectorAll('input')].map(i => [i.id, i.value]))])(document.querySelector('.mform'))`);
+    const OTHER = T('set.mailKindOther'), EX_HINT = T('set.mailHintExchange'), GM_HINT = `${T('set.mailHintGmail')} ${T('set.mailHowApp')} ↗ | ${T('set.mailHintGmailCal')} ${T('set.mailHowIcal')} ↗`, OT_HINT = `${T('set.mailHintOther')} | ${T('set.mailHintOtherCal')}`;
     const [EDIT, DEL, SAVE, CANCEL] = [T('set.mailEdit'), T('set.mailDelete'), T('set.mailSave'), T('set.mailCancel')], work = ['Робоча · mail.example.test', T('set.mailHasAll'), 'ok', false, [EDIT, DEL]];
     const sent = async (channel: string) => (await calls()).filter(c => c[0] === channel).map(c => c.slice(1));
 
@@ -283,12 +283,12 @@ return {
     await press('Exchange');
     kinds.push(await kind());
     check('mail: three kinds, each with its fields and hint; what was typed stays', same(kinds, [['Exchange', 'Gmail', OTHER], ['Exchange', EX_HINT, { mailUrl: '', mailUser: '', mailPassword: '' }],
-      ['Gmail', GM_HINT, { mailUser: 'olena@ukr.net', mailPassword: 'x' }], [OTHER, OT_HINT, { mailUser: 'olena@ukr.net', mailPassword: 'x', mailServer: 'imap.ukr.net', mailPage: 'https://mail.ukr.net' }],
+      ['Gmail', GM_HINT, { mailUser: 'olena@ukr.net', mailPassword: 'x', mailIcal: '' }], [OTHER, OT_HINT, { mailUser: 'olena@ukr.net', mailPassword: 'x', mailServer: 'imap.ukr.net', mailPage: 'https://mail.ukr.net', mailIcal: '' }],
       ['Exchange', EX_HINT, { mailUrl: 'https://mail.example.test/', mailUser: 'olena@ukr.net', mailPassword: 'x' }]]), JSON.stringify(kinds));
 
     // another mail's server and page by its address, till the user types their own
     await press(OTHER);
-    const filled: unknown[] = [], put = async (id: string, text: string) => { await typeIn(`#${id}`, text); await sleep(60); filled.push(Object.values((await kind())[2]).slice(2)); };
+    const filled: unknown[] = [], put = async (id: string, text: string) => { await typeIn(`#${id}`, text); await sleep(60); filled.push(Object.values((await kind())[2]).slice(2, 4)); };
     await put('mailUser', 'olena@icloud.com');
     await put('mailUser', 'olena@example.test');
     await put('mailServer', 'imap.example.test');
@@ -300,7 +300,7 @@ return {
     await typeIn('#mailServer', 'imap.example.test');
     await press(SAVE);
     await sleep(500);
-    check('mail: another mail goes with its server and page, not without the server', same([noServer, (await sent('mail:loginSet')).map(c => c[0])], [0, [{ kind: 'imap', url: 'https://mail.yahoo.com', user: 'olena@yahoo.com', password: 'x', server: 'imap.example.test' }]]), JSON.stringify(await sent('mail:loginSet')));
+    check('mail: another mail goes with its server and page, not without the server', same([noServer, (await sent('mail:loginSet')).map(c => c[0])], [0, [{ kind: 'imap', url: 'https://mail.yahoo.com', user: 'olena@yahoo.com', password: 'x', server: 'imap.example.test', ical: '' }]]), JSON.stringify(await sent('mail:loginSet')));
 
     // Gmail: the help about the app password; refused: said under its own kind alone
     await load('mail', { mail: [], fail: ['mail:loginSet'] });
@@ -316,7 +316,7 @@ return {
     await press('Gmail');
     said.push((await form()).error);
     check('mail: Gmail: an address and a password, how to get one; why it was refused stays with its kind', same([await sent('open:link'), (await sent('mail:loginSet'))[0]?.[0], said],
-      [[['https://support.google.com/accounts/answer/185833']], { kind: 'gmail', url: '', user: 'olena@gmail.example', password: 'abcd efgh ijkl mnop', server: '' }, ['stub: failed', '', 'stub: failed']]), JSON.stringify([await sent('open:link'), await sent('mail:loginSet'), said]));
+      [[['https://support.google.com/accounts/answer/185833']], { kind: 'gmail', url: '', user: 'olena@gmail.example', password: 'abcd efgh ijkl mnop', server: '', ical: '' }, ['stub: failed', '', 'stub: failed']]), JSON.stringify([await sent('open:link'), await sent('mail:loginSet'), said]));
 
     // one of another kind changed: its own fields, as they were saved
     await load('mail', { mail: [GMAIL, { ...GMAIL, id: 10, kind: 'imap', name: 'ukr.net', user: 'olena@ukr.net', url: 'https://mail.ukr.net', host: 'imap.my.example', server: 'imap.my.example' }] });
@@ -324,7 +324,58 @@ return {
     const its = [await kind(), await js(`document.activeElement.id`)];
     await press(EDIT);
     its.push(await kind());
-    check('mail: «Змінити» opens the kind it is, with its own fields', same(its, [['Gmail', GM_HINT, { mailUser: 'olena@gmail.example', mailPassword: '' }], 'mailPassword', [OTHER, OT_HINT, { mailUser: 'olena@ukr.net', mailPassword: '', mailServer: 'imap.my.example', mailPage: 'https://mail.ukr.net' }]]), JSON.stringify(its));
+    check('mail: «Змінити» opens the kind it is, with its own fields', same(its, [['Gmail', GM_HINT, { mailUser: 'olena@gmail.example', mailPassword: '', mailIcal: '' }], 'mailIcal', [OTHER, OT_HINT, { mailUser: 'olena@ukr.net', mailPassword: '', mailServer: 'imap.my.example', mailPage: 'https://mail.ukr.net', mailIcal: '' }]]), JSON.stringify(its));
+
+    // the calendar's link: added to a mailbox saved before, its password not typed again; hidden as a password is; taken away alone
+    const hints = () => js(`Object.fromEntries([...document.querySelectorAll('.mform input')].map(i => [i.id, i.placeholder]))`), last = async () => (await sent('mail:loginSet')).at(-1);
+    await load('mail', { mail: [GMAIL], fail: ['mail:loginSet'] });
+    await press(EDIT);
+    await js(`document.querySelectorAll('.mform .link')[1].click()`);
+    const ical = [await hints(), await js(`document.getElementById('mailIcal').type`), (await form()).buttons, await sent('open:link')];
+    await press(SAVE);
+    await sleep(300);
+    ical.push(await last()); // nothing typed, but all of it is saved: no harm
+    await typeIn('#mailIcal', ' https://calendar.example.test/a.ics ');
+    await key('Return');
+    await sleep(300);
+    ical.push(await last());
+    check('mail: a calendar added to a Gmail saved before: its password need not be typed again', same(ical, [{ mailUser: T('set.mailUserGmail'), mailPassword: T('set.mailKept'), mailIcal: T('set.mailIcal') }, 'password', [SAVE, CANCEL], [['https://support.google.com/calendar/answer/37648']],
+      [{ kind: 'gmail', url: '', user: 'olena@gmail.example', password: '', server: '', ical: '' }, 8], [{ kind: 'gmail', url: '', user: 'olena@gmail.example', password: '', server: '', ical: 'https://calendar.example.test/a.ics' }, 8]]), JSON.stringify(ical));
+    await typeIn('#mailUser', 'other@gmail.example'); // another address: nothing of the saved one goes with it
+    const anew = [await hints()];
+    await typeIn('#mailIcal', '');
+    const before = (await sent('mail:loginSet')).length;
+    await press(SAVE);
+    anew.push((await sent('mail:loginSet')).length - before);
+    check('mail: another address: its password and link are to be typed', same(anew, [{ mailUser: T('set.mailUserGmail'), mailPassword: T('set.mailPasswordApp'), mailIcal: T('set.mailIcal') }, 0]), JSON.stringify(anew));
+
+    const LINKED = { ...GMAIL, calendar: true, link: true }, ALONE = { ...LINKED, id: 9, kind: 'imap', name: 'example.com', user: 'olena@example.com', host: 'example.com', page: false, letters: false };
+    await load('mail', { mail: [LINKED, ALONE] });
+    const has = await lines();
+    await press(EDIT);
+    const off = [await hints(), (await form()).buttons];
+    await press(T('set.mailIcalOff'));
+    await sleep(300);
+    off.push(await last());
+    await press(EDIT, 1);
+    off.push((await form()).buttons, await hints());
+    check('mail: letters and a calendar, a calendar alone; the calendar can be taken away from the letters', same([has.map((l: unknown[]) => l.slice(0, 3)), off], [[['olena@gmail.example · Gmail', T('set.mailHasAll'), 'ok'], ['olena@example.com · example.com', T('set.mailHasCalendar'), 'ok']],
+      [{ mailUser: T('set.mailUserGmail'), mailPassword: T('set.mailKept'), mailIcal: T('set.mailIcalKept') }, [T('set.mailIcalOff'), SAVE, CANCEL], [{ kind: 'gmail', url: '', user: 'olena@gmail.example', password: '', server: '', ical: null }, 8], [SAVE, CANCEL],
+        { mailUser: T('set.mailUserOther'), mailPassword: T('set.mailPassword'), mailServer: T('set.mailServer'), mailPage: T('set.mailPage'), mailIcal: T('set.mailIcalKept') }]]), JSON.stringify([has, off]));
+    await load('mail', { mail: [{ ...LINKED, linkBad: true, linkAway: at.getTime() }, { ...LINKED, linkAway: at.getTime() }, { ...LINKED, bad: true, linkBad: true }] });
+    const ills = await js(`[...document.querySelectorAll('.mbox')].map(e => [[...e.querySelectorAll('.note')].map(n => [n.textContent, n.matches('.warn')]), e.querySelector('.dot').classList[1] ?? ''])`), GONE = [T('set.mailIcalGone'), true];
+    check('mail: what is wrong with the letters and with the calendar, each by itself', same(ills, [[[GONE], 'warn'], [[[T('set.mailIcalSince', { when: '00:07' }), false]], ''], [[[T('set.mailRejected'), true], GONE], 'warn']]), JSON.stringify(ills));
+
+    // a calendar alone: no password, no server
+    await load('mail', { mail: [] });
+    await press(OTHER);
+    await typeIn('#mailUser', 'olena@example.com');
+    await press(SAVE);
+    const nothing = (await sent('mail:loginSet')).length;
+    await typeIn('#mailIcal', 'webcal://example.com/a.ics');
+    await press(SAVE);
+    await sleep(300);
+    check('mail: another mail by its calendar alone', same([nothing, (await last())?.[0]], [0, { kind: 'imap', url: '', user: 'olena@example.com', password: '', server: '', ical: 'webcal://example.com/a.ics' }]), JSON.stringify([nothing, await last()]));
 
     await size(600, 1000);
     await load('mail', { mail: [WORK] });
@@ -332,6 +383,10 @@ return {
     const fits: unknown[] = [];
     for (const k of ['Gmail', OTHER, 'Exchange']) { await press(k); fits.push(await js(`[document.documentElement.scrollWidth, (([a, b]) => Math.abs(a - b) < 10)([...document.querySelectorAll('.mform .ctl button')].map(e => e.getBoundingClientRect().top)), [...document.querySelectorAll('.mform input, .mform button')].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.width > 60 && e.checkVisibility(); })]`)); }
     check('mail: each kind fits a narrow window, its two buttons side by side', same(fits, Array(3).fill([600, true, true])), JSON.stringify(fits));
+    await load('mail', { mail: [LINKED] });
+    await press(EDIT);
+    const row = await js(`(t => [t.length, Math.max(...t) - Math.min(...t) < 10, document.documentElement.scrollWidth])([...document.querySelectorAll('#mailIcal, .mform .ctl button')].map(e => e.getBoundingClientRect().top))`);
+    check('mail: a narrow window: the calendar\'s field and its three buttons in one row', same(row, [4, true, 600]), JSON.stringify(row));
     await load('mail', { mail: [{ ...WORK, id: 6, host: `${'довга-адреса.'.repeat(9)}test` }, WORK] });
     await press(EDIT, 1);
     const narrow = await js(`[document.documentElement.scrollWidth, (t => Math.max(...t) - Math.min(...t) < 10)([...document.querySelectorAll('#mailUser, .mform .ctl button')].map(e => e.getBoundingClientRect().top)), [...document.querySelectorAll('.mbox button, .mform input, .mform button')].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && e.checkVisibility(); })]`);

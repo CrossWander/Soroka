@@ -10,7 +10,7 @@ import { toast } from './toast';
 import { quiet, screenBusy } from './filters';
 import { ewsUrl } from './ews';
 import { exchange } from './exchange';
-import { icalLink } from './icalLink';
+import { icalLink, linkUrl } from './icalLink';
 import { imap, imapHost } from './imap';
 import type { Answer, Calendar, Letters, Login } from './mailbox';
 import type { Month } from './shared/calendar';
@@ -48,7 +48,7 @@ function own() {
   try {
     const got = fs.existsSync(LOGIN) ? JSON.parse(safeStorage.decryptString(fs.readFileSync(LOGIN))) : [];
     // the version before kept one Exchange login, first without the time it was saved at: the file's own then
-    all = (Array.isArray(got) ? got : [{ kind: 'exchange', since: Math.ceil(fs.statSync(LOGIN).mtimeMs), ...got }]).map(account);
+    all = (Array.isArray(got) ? got : [{ kind: 'exchange', since: Math.ceil(fs.statSync(LOGIN).mtimeMs), ...got }]).map((l: Login) => account(l));
   } catch { unreadable = true; all = []; } // tried again at the next look: the file may be held for a moment
   return all;
 }
@@ -61,11 +61,11 @@ const label = (l: Login) => (l.kind === 'gmail' ? 'Gmail' : l.kind === 'imap' ? 
 const nameOf = (a: Own) => (own().filter(x => label(x.login) === label(a.login)).length > 1 ? a.login.user : label(a.login));
 
 const AGAIN = 10 * 60_000, GONE = 60 * 60_000;
-function line<B>(box: B, a: () => Account, link = false): Line<B> {
+function line<B>(box: B, a: () => Account, { link = false, bad = false } = {}): Line<B> {
   // the saved password refused twice, 10 minutes apart (the first may be the server's own trouble): no request till a login is
   // saved again, as repeated refusals could lock the account. ponytail: in memory, so a restart sends it once more
   // A link that opens nothing locks nothing: it is tried on (icalLink.ts), and called dead only after an hour, as the server may be ailing
-  let bad = false, refusedAt = 0; // refusedAt: the first refusal, till the login is taken
+  let refusedAt = 0; // refusedAt: the first refusal, till the login is taken
   const paused = () => Date.now() - refusedAt < AGAIN;
   let turn: Promise<unknown> = Promise.resolve();
   const l: Line<B> = { backAt: 0, away: 0,
@@ -97,11 +97,11 @@ function line<B>(box: B, a: () => Account, link = false): Line<B> {
   return l;
 }
 const lettersOf = (login: Login, say: (line: string) => void): Letters => (login.kind === 'exchange' ? exchange(login) : imap(login, say));
-function account(login: Login): Own {
+function account(login: Login, refused = false): Own { // refused: its password is, already
   const work = login.kind === 'exchange' ? exchange(login) : null, box = work ?? imap(login, line => a.say(line)), both = work && line(work, () => a);
   const a: Own = { login, id: login.since, kind: login.kind, page: box.page,
-    letters: both ?? (login.password ? line(box, () => a) : null),
-    calendar: both ?? (login.ical ? line(icalLink(login, line => a.say(line)), () => a, true) : null),
+    letters: both ?? (login.password ? line(box, () => a, { bad: refused }) : null),
+    calendar: both ?? (login.ical ? line(icalLink(login, line => a.say(line)), () => a, { link: true }) : null),
     name: () => (own().length > 1 ? nameOf(a) : ''),
     say(line) {
       const alike = own().filter(x => x.kind === a.kind), n = alike.indexOf(a);
@@ -143,35 +143,59 @@ function change(next: Own[]) {
 const inSettings = (e: { sender: unknown }) => e.sender === settingsView?.webContents && settingsPage === 'settings'; // the guide shares the layer, not this
 
 const awayOf = (l: { away: number } | null) => (l?.away && Date.now() - l.away >= AGAIN ? l.away : 0);
-handle('mail:login', () => own().map(a => ({ id: a.id, kind: a.kind, name: nameOf(a), user: a.login.user, url: a.login.url, host: a.kind === 'exchange' ? new URL(a.login.url).hostname : imapHost(a.login),
-  server: a.login.server ?? '', page: !!a.page, calendar: !!a.calendar, bad: !!a.letters?.bad(), away: awayOf(a.letters) })));
+handle('mail:login', () => own().map(a => ({ id: a.id, kind: a.kind, name: nameOf(a), user: a.login.user, url: a.login.url, host: a.kind === 'exchange' ? new URL(a.login.url).hostname : imapHost(a.login) || label(a.login),
+  server: a.login.server ?? '', page: !!a.page, letters: !!a.letters, calendar: !!a.calendar, link: byLink(a), bad: !!a.letters?.bad(), away: awayOf(a.letters),
+  linkBad: byLink(a) && a.calendar!.bad(), linkAway: byLink(a) ? awayOf(a.calendar) : 0 })));
 // The whole mailbox in the browser: a letter's own page there has no way to it (Exchange 2016, 2026-12-23)
 handle('mail:open', (_e, id) => { const a = own().find(x => x.id === id); if (a?.page) void shell.openExternal(a.page); });
 // One mailbox by what it is, not by its password or the page typed
 const keyOf = (l: Login) => [l.kind, l.kind === 'exchange' ? new URL(l.url).origin : '', l.user.toLowerCase(), l.server ?? ''].join('\n');
 const ADDRESS = /^[^\s@\\]+@[^\s@]+\.[^\s@]+$/, HOST = /^(?=.{4,253}$)[a-z\d-]+(?:\.[a-z\d-]+)+$/;
-// Saves a login the mail takes, tried first; id: the mailbox it is in place of
+// Why a part of a login was not taken, '' it was: r is its answer to a question
+function wrongLetters(login: Login, r: Answer<unknown>, refused: string) {
+  if (r?.signIn === 'refused') { log('mail: sign-in refused'); return refused; }
+  if (r?.value) return '';
+  log(`mail: not reachable${r ? ` (${r.why})` : ''}`);
+  return login.kind === 'exchange' ? t('set.mailAway') : r ? t('set.mailBusy') : t('set.mailNoServer', { host: imapHost(login) });
+}
+function wrongCalendar(r: Answer<unknown>) {
+  if (r?.value) return '';
+  log(`mail: the calendar's link not taken (${r?.why ?? 'no answer'})`);
+  return t(r?.why === 'page' ? 'set.mailIcalPage' : r?.signIn === 'refused' ? 'set.mailIcalDead' : r && /^[a-z]+$/.test(r.why) ? 'set.mailIcalUnread' : 'set.mailIcalAway');
+}
+// Saves a login the mail takes, each part that was typed tried first; id: the mailbox it is in place of
 handle('mail:loginSet', async (e, value, id) => {
   if (!inSettings(e)) return;
   const { kind } = value, exch = kind === 'exchange', refused = t(exch ? 'set.mailRefused' : kind === 'gmail' ? 'set.mailRefusedGmail' : 'set.mailRefusedApp');
-  const login: Login = { kind, url: kind === 'gmail' ? '' : value.url.trim(), user: value.user.trim(), since: Date.now(),
-    password: kind === 'gmail' ? value.password.replace(/\s/g, '') : value.password, // Google shows an app password in four groups
-    server: kind === 'imap' ? value.server.trim().toLowerCase() : undefined };
+  const password = kind === 'gmail' ? value.password.replace(/\s/g, '') : value.password; // Google shows an app password in four groups
+  let ical = exch ? '' : value.ical?.trim() ?? '';
+  const login: Login = { kind, url: kind === 'gmail' ? '' : value.url.trim(), user: value.user.trim(), since: Date.now(), password,
+    server: kind === 'imap' ? value.server.trim().toLowerCase() || undefined : undefined };
   if (!exch && !ADDRESS.test(login.user)) throw new Error(t('set.mailUserBad')); // the letters to the user are found by it
-  if (kind === 'imap' && !HOST.test(login.server!)) throw new Error(t('set.mailServerBad'));
   if (exch || login.url) try { ewsUrl(login.url); } catch { throw new Error(t('set.mailUrlBad')); }
-  if (!login.user || !login.password) throw new Error(refused);
+  if (ical) try { ical = linkUrl(ical); } catch { throw new Error(t('set.mailIcalBad')); }
+  const same = (a: Own) => keyOf(a.login) === keyOf(login), was = own().find(a => a.id === id) ?? own().find(same);
+  // What was saved stays where nothing was typed: Google shows an app password once. It goes to its own server alone
+  if (!exch && was && was.kind === kind && was.login.user.toLowerCase() === login.user.toLowerCase()) {
+    if (was.login.server === login.server) login.password ||= was.login.password;
+    if (value.ical !== null) ical ||= was.login.ical ?? '';
+  }
+  if (!exch && !login.password && was?.login.password) throw new Error(t('set.mailPasswordAgain')); // or its letters would be gone without a word
+  if (ical) login.ical = ical;
+  if (kind === 'imap' && (login.password || !ical) && !HOST.test(login.server ?? '')) throw new Error(t('set.mailServerBad'));
+  if (!login.user || !(login.password || ical)) throw new Error(refused);
   if (!safeStorage.isEncryptionAvailable()) throw new Error(t('set.mailNoCrypt')); // never kept in plain text instead
-  const same = (a: Own) => keyOf(a.login) === keyOf(login);
   while (own().some(a => a.id === login.since)) login.since++;
   login.since = own().find(same)?.id ?? login.since; // a new password alone: the letters since the refusal are still told of
-  const r = await lettersOf(login, line => log(`mail: ${line}`)).check();
-  if (r?.signIn === 'refused') { log('mail: sign-in refused'); throw new Error(refused); }
-  if (!r?.value) { log(`mail: not reachable${r ? ` (${r.why})` : ''}`); throw new Error(exch ? t('set.mailAway') : r ? t('set.mailBusy') : t('set.mailNoServer', { host: imapHost(login) })); }
-  const list = own(), was = list.filter(a => a.id === id || same(a)), made = account(login);
+  const say = (line: string) => log(`mail: ${line}`), day = new Date();
+  const wrong = await Promise.all([
+    password ? lettersOf(login, say).check().then(r => wrongLetters(login, r, refused)) : '',
+    ical && value.ical ? icalLink(login, say).meetings(day, new Date(day.getTime() + 7 * 86_400_000)).then(wrongCalendar) : '']);
+  if (wrong.some(Boolean)) throw new Error(wrong.filter(Boolean).join('\n'));
+  const list = own(), old = list.filter(a => a.id === id || same(a)), made = account(login, !password && !!was?.letters?.bad());
   for (const l of [made.letters, made.calendar]) if (l) l.backAt = Date.now();
   for (const key of told.keys()) if (key.startsWith(`${made.id} `)) told.delete(key);
-  change(was.length ? list.flatMap(a => (a === was[0] ? [made] : was.includes(a) ? [] : [a])) : [...list, made]);
+  change(old.length ? list.flatMap(a => (a === old[0] ? [made] : old.includes(a) ? [] : [a])) : [...list, made]);
   made.say('login saved');
 });
 handle('mail:remove', (e, id) => {

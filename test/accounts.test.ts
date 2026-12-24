@@ -118,7 +118,7 @@ test('one changed or removed while it is asked: that answer is none, the other\'
 test('the names: none for one mailbox; Робоча, Gmail, the domain; two alike by their login; the settings always have one', async () => {
   let m = await load();
   await save(WORK);
-  expect([m.accounts()[0]!.name(), h.handlers['mail:login']!()[0]]).toEqual(['', { id: NOW, kind: 'exchange', name: 'mail.work', user: WORK.user, url: WORK.url, host: 'work.example.test', server: '', page: true, calendar: true, bad: false, away: 0 }]);
+  expect([m.accounts()[0]!.name(), h.handlers['mail:login']!()[0]]).toEqual(['', { id: NOW, kind: 'exchange', name: 'mail.work', user: WORK.user, url: WORK.url, host: 'work.example.test', server: '', page: true, letters: true, calendar: true, link: false, bad: false, away: 0, linkBad: false, linkAway: 0 }]);
   vi.setSystemTime(NOW + 1000);
   await save(HOME);
   expect(m.accounts().map(a => a.name())).toEqual(['EXAMPLE\\one', 'two']);
@@ -332,4 +332,81 @@ test('a link is called dead after an hour of refusals, not before, and tried on;
 test('a calendar alone: no letters, nothing asked of the mail\'s server; its page still opens', async () => {
   const { a } = await linked({ password: '' });
   expect([a.letters, (await meets(a))!.value, a.page]).toEqual([null, [], 'https://mail.google.com/mail/u/?authuser=olena%40gmail.com']);
+});
+
+const GM = { kind: 'gmail', url: '', user: 'me@gmail.com', password: 'abcd efgh ijkl mnop', server: '', ical: '' }, CAL = 'webcal://calendar.example.test/private-0123/basic.ics';
+const listed = () => h.handlers['mail:login']!().map((b: Record<string, unknown>) => [b.letters, b.calendar, b.link]);
+
+test('a calendar added to a mailbox saved before: its password stays, nothing is asked of the letters, the same mailbox', async () => {
+  const { m, gmail } = await byImap();
+  await save(GM);
+  const [was] = m.accounts(), n = gmail.sockets.length;
+  await save({ ...GM, password: '', ical: ` ${CAL} ` }, was!.id);
+  expect([onDisk()[0].password, onDisk()[0].ical, m.accounts().map(a => a.id), gmail.sockets.length - n]).toEqual(['abcdefghijklmnop', CAL.replace('webcal', 'https'), [was!.id], 0]);
+  expect([listed(), h.links.length]).toEqual([[[true, true, true]], 1]); // the link alone was tried
+  await save({ ...GM, password: 'abcdefghijklmnop' }, was!.id); // and a new password alone keeps the link
+  expect([onDisk()[0].ical.startsWith('https://'), h.links.length]).toEqual([true, 1]);
+  await save({ ...GM, password: '', ical: null }, was!.id);
+  expect([listed(), onDisk()[0].password]).toEqual([[[true, false, false]], 'abcdefghijklmnop']);
+});
+
+test('the saved password goes to its own server and address alone', async () => {
+  const { m, other } = await byImap(), evil = imapServer('imap.other.test', { password: 'two words' });
+  await save(OTHER);
+  const [a] = m.accounts(), n = other.sockets.length;
+  for (const o of [{ server: 'imap.other.test' }, { user: 'you@example.test' }, { server: 'imap.other.test', ical: CAL }]) await expect(save({ ...OTHER, ical: '', password: '', ...o }, a!.id), JSON.stringify(o)).rejects.toThrow(/^set.mailPasswordAgain$/);
+  expect([evil.sockets.length, other.sockets.length - n, h.links.length, m.accounts()[0] === a]).toEqual([0, 0, 0, true]);
+});
+
+test('what is wrong with each part, a line for each; nothing is saved', async () => {
+  const { gmail } = await byImap();
+  gmail.refuse = '[AUTHENTICATIONFAILED] no';
+  const why = async (answer: unknown, o: object = {}) => { h.link = () => answer; return save({ ...GM, password: '', ical: CAL, ...o }).then(() => 'saved', (e: Error) => e.message); };
+  expect(await why({ value: null, why: '404', signIn: 'refused' }, { password: 'x' })).toBe('set.mailRefusedGmail\nset.mailIcalDead');
+  expect(await why({ value: null, why: 'page', signIn: 'refused' })).toBe('set.mailIcalPage');
+  expect(await why({ value: null, why: 'big' })).toBe('set.mailIcalUnread');
+  expect(await why({ value: null, why: 'slow', signIn: 'taken' })).toBe('set.mailIcalUnread');
+  expect([await why(null), await why({ value: null, why: '503' })]).toEqual(['set.mailIcalAway', 'set.mailIcalAway']);
+  for (const ical of ['http://calendar.example.test/a.ics', 'my calendar']) expect(await why(null, { ical })).toBe('set.mailIcalBad');
+  expect([fs.existsSync(BIN), h.logs.join().includes('0123')]).toEqual([false, false]);
+});
+
+test('a calendar alone, of Gmail and of any other mail: no server is asked for, no letters; the address still is', async () => {
+  const { m, gmail, other } = await byImap();
+  await save({ ...GM, password: '', ical: CAL });
+  await save({ ...OTHER, password: '', server: '', ical: CAL });
+  await expect(save({ ...OTHER, user: 'me', password: '', ical: CAL })).rejects.toThrow('set.mailUserBad');
+  expect([listed(), m.accounts().map(a => a.letters), gmail.sockets.length + other.sockets.length]).toEqual([[[false, true, true], [false, true, true]], [null, null], 0]);
+  expect(h.handlers['mail:login']!().map((b: { host: string }) => b.host)).toEqual(['imap.gmail.com', 'example.test']);
+  expect(JSON.stringify(h.handlers['mail:login']!())).not.toMatch(/0123|calendar\.example/);
+  await save(GM); // the letters added to it later
+  expect(listed()[0]).toEqual([true, true, true]);
+});
+
+test('a password refused before is not sent again because a calendar was added', async () => {
+  const { m, gmail } = await byImap();
+  await save(GM);
+  gmail.refuse = '[AUTHENTICATIONFAILED] no'; gmail.drop();
+  vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
+  const [a] = m.accounts();
+  await a!.letters!.ask(b => b.counts());
+  vi.setSystemTime(Date.now() + 10 * 60_000);
+  await a!.letters!.ask(b => b.counts());
+  expect(a!.letters!.bad()).toBe(true);
+  await save({ ...GM, password: '', ical: CAL }, a!.id);
+  const n = gmail.sockets.length, [b] = m.accounts();
+  expect([b!.letters!.bad(), await b!.letters!.ask(x => x.counts()), gmail.sockets.length - n, (await meets(b!))!.value]).toEqual([true, null, 0, []]);
+});
+
+test('a calendar that gives no meetings, for the settings: since when, then that its address is dead', async () => {
+  const { a } = await linked(), of = () => { const [b] = h.handlers['mail:login']!(); return [b.away, b.linkAway, b.linkBad]; };
+  h.link = () => ({ value: null, why: '404', signIn: 'refused' });
+  await meets(a);
+  vi.setSystemTime(NOW + 9 * 60_000);
+  expect(of()).toEqual([0, 0, false]);
+  vi.setSystemTime(NOW + 10 * 60_000);
+  expect(of()).toEqual([0, NOW, false]);
+  vi.setSystemTime(NOW + 60 * 60_000);
+  await meets(a);
+  expect(of()).toEqual([0, NOW, true]);
 });

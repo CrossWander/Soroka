@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The mailboxes connected (src/accounts.ts): each on a line with what it gives, or that its password is refused, to change or
-// remove; one more under them. The app says whose and where they are, never a password; asked again on every show. The fields
+// remove; one more under them. The app says whose and where they are, never a password or a calendar's link; asked again on every show. The fields
 // (MailForm.vue) open under the mailbox being changed, or at the end; with none connected they are there at once. The saved login
 // stays till the mail takes the new one, and the other mailboxes go on meanwhile.
 import { nextTick, ref, watch } from 'vue';
@@ -47,7 +47,10 @@ async function remove(id: number) {
   finally { busy.value = false; void show(); }
 }
 const since = (at: number) => `${dayOf(at) === dayOf(Date.now()) ? '' : `${new Date(at).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}, `}${hm(at)}`;
-const note = (b: MailBox) => (b.bad ? t('set.mailRejected') : b.away ? t('set.mailSince', { when: since(b.away) }) : t(b.calendar ? 'set.mailHasAll' : 'set.mailHasLetters'));
+// what is wrong, its letters and a calendar by a link each by itself; else what it gives
+const wrong = (b: MailBox) => [b.bad ? { text: t('set.mailRejected'), warn: true } : b.away ? { text: t('set.mailSince', { when: since(b.away) }), warn: false } : null,
+  b.linkBad ? { text: t('set.mailIcalGone'), warn: true } : b.linkAway ? { text: t('set.mailIcalSince', { when: since(b.linkAway) }), warn: false } : null].filter(n => n !== null);
+const notes = (b: MailBox) => { const all = wrong(b); return all.length ? all : [{ text: t(!b.letters ? 'set.mailHasCalendar' : b.calendar ? 'set.mailHasAll' : 'set.mailHasLetters'), warn: false }]; };
 const title = (b: MailBox) => (b.kind === 'exchange' ? `${b.name} · ${b.host}` : `${b.user} · ${b.kind === 'gmail' ? 'Gmail' : b.host}`);
 </script>
 
@@ -56,7 +59,7 @@ const title = (b: MailBox) => (b.kind === 'exchange' ? `${b.name} · ${b.host}` 
     <div v-if="boxes" class="mails">
       <template v-for="b in boxes" :key="b.id">
         <div class="mbox">
-          <span class="who"><StatusDot :text="title(b)" :tone="b.bad ? 'warn' : b.away ? '' : 'ok'" /><span :class="['note', { warn: b.bad }]">{{ note(b) }}</span></span>
+          <span class="who"><StatusDot :text="title(b)" :tone="b.bad || b.linkBad ? 'warn' : b.away || b.linkAway ? '' : 'ok'" /><span v-for="n in notes(b)" :key="n.text" :class="['note', { warn: n.warn }]">{{ n.text }}</span></span>
           <button v-if="open !== b.id" :data-edit="b.id" :disabled="busy" :aria-label="`${t('set.mailEdit')}: ${title(b)}`" @click="edit(b.id)">{{ t('set.mailEdit') }}</button>
           <button :disabled="busy" :aria-label="`${t('set.mailDelete')}: ${title(b)}`" @click="remove(b.id)">{{ t('set.mailDelete') }}</button>
         </div>

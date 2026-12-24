@@ -133,6 +133,15 @@ Each is a commit or a few of its own, and after each the app is whole.
 - `exchange(login)` is made anew for each question: what is worked out of a calendar's file has to outlive one question.
 - `mail.ts` puts the link it kept over the one just read when the id and the change key match: for a link calendar only where none came.
 
+## Decided with the calendar by a link (2026-12-24)
+
+- A mailbox has two sides, letters and calendar, each asked by itself (`accounts.ts` `Line`); for Exchange both are one.
+- What was saved need not be typed again: Google shows an app password once. The saved password goes to its own address and server alone.
+- A link that opens nothing is tried on every 10 minutes and called dead after an hour: the server may be ailing. Until then the kept week reminds.
+- A meeting in two calendars is one by its start and its join link, or its subject where one of them has no link: one card. In the month it stays on two lines.
+- The file is taken meeting by meeting: `ical.js` refuses a whole file for one bad line. Those left out are counted in the log.
+- The file is asked for by `net.request`: Electron's `net.fetch` does not say where a redirect led, and only `https:` may be followed.
+
 ## My calls
 
 - One choice of kind in the settings instead of guessing it by the address: a company's domain says nothing of its server.

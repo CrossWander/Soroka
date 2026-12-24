@@ -9,7 +9,7 @@ const line = (over: object = {}) => ({ id: `i${++n}`, kind: 'letter', title: 'О
 const LONG = `<b>Дуже</b> 🎉 ${'довга тема листа '.repeat(20)}`;
 const LINES = [line({ id: 'L', kind: 'letter', title: LONG, text: LONG, words: LONG, at: day(0, 0, 5), unread: true }), line({ id: 'M', kind: 'meeting', title: 'Звіт за тиждень', text: '16:00–16:30 · Кімната 5', words: undefined, at: day(0, 0, 4), opens: false }),
   line({ id: 'C', title: 'Іван Петренко', text: '', words: '', at: day(1, 14, 25) }), line({ id: 'O', at: day(5, 9, 7) })];
-const box = (id: number, name: string, over: object = {}) => ({ id, kind: 'exchange', name, user: name, url: 'https://mail.example.test/', host: 'mail.example.test', server: '', page: true, calendar: true, bad: false, ...over }), WORK = box(7, 'Робоча'), GMAIL = box(8, 'Gmail', { kind: 'gmail', calendar: false });
+const box = (id: number, name: string, over: object = {}) => ({ id, kind: 'exchange', name, user: name, url: 'https://mail.example.test/', host: 'mail.example.test', server: '', page: true, letters: true, calendar: true, link: false, linkBad: false, linkAway: 0, bad: false, ...over }), WORK = box(7, 'Робоча'), GMAIL = box(8, 'Gmail', { kind: 'gmail', calendar: false });
 const lines = () => js(`[...document.querySelectorAll('.line')].map(e => ({ tag: e.tagName, title: e.querySelector('.who').textContent, text: e.querySelector('.what')?.textContent ?? null, words: e.querySelector('.words')?.textContent ?? null, time: e.querySelector('time').textContent,
   icon: !!e.querySelector('.av'), tall: Math.round(e.getBoundingClientRect().height), markup: !!e.querySelector('b'), focus: e.tabIndex }))`);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -25,6 +25,18 @@ return {
       same(got, [`# ${T('quick.today')}`, '00:05', '00:04', `# ${T('quick.yesterday')}`, '14:25', `# ${date}`, '09:07']), JSON.stringify(got));
     const words = await js(`[[...document.querySelectorAll('.ptab')].map(e => e.firstChild.textContent), document.querySelector('.foot').textContent, document.title]`);
     check('words: the head, the foot', same(words, [[T('notices.head'), T('cal.tab')], T('notices.days') + T('mail.openBox'), T('notices.head')]), JSON.stringify(words));
+  },
+  async alone() { // no mailbox with letters: ✉ opens on the calendar, its list a click away
+    const CAL = box(7, 'Gmail', { letters: false, link: true }), view = () => js(`[[...document.querySelectorAll('.ptab')].findIndex(b => b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true' || b.matches('.on')), !!document.querySelector('.cal .grid')]`);
+    await load(undefined, { notices: [], mail: [CAL] });
+    const got = [await view()];
+    await js(`document.querySelectorAll('.ptab')[0].click()`); await sleep(100);
+    got.push(await view());
+    await emit('notices', 'open'); await sleep(200);
+    got.push(await view());
+    await load(undefined, { notices: LINES, mail: [CAL, WORK] });
+    got.push(await view());
+    check('alone: a calendar without letters opens first, each time', same(got.map(g => g[1]), [true, false, true, false]), JSON.stringify(got));
   },
   async line() { // one line for who, one for the subject, one for the first words, never markup, never wider than the panel; nothing to open: no button
     await load(undefined, { notices: LINES });
