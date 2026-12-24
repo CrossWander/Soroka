@@ -47,6 +47,7 @@ export interface Invoke {
   'teams:show': () => unknown;
   'teams:check': () => unknown;
   'report:copy': () => unknown;
+  'emoji:panel': () => unknown; // Windows' own panel of emoji, at the caret (rows/Taken.vue)
   'notify:test': () => unknown;
   'frame:get': () => Frame;
   // the panel: «Replies» (a card is its number n) and «Summary»

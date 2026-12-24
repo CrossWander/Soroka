@@ -119,6 +119,7 @@ handle('ai:login', (_e, id: string) => ai.login(String(id)));
 handle('ai:install', (_e, id: string) => { const url = ai.installPage(String(id)); if (url) void shell.openExternal(url); }); // only the pages in the registry
 handle('teams:check', () => checkTeams(false));
 handle('report:copy', () => clipboard.writeText(report()));
+handle('emoji:panel', () => app.showEmojiPanel());
 handle('notify:test', () => toast({ title: t('toast.test'), message: t('toast.testText'), tone: 'accent' }));
 handle('teams:show', () => showTeams());
 handle('style:learn', logged('learn style', (_e, work: unknown) => learnStyle(work === true)));

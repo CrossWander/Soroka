@@ -184,6 +184,37 @@ return {
     const learnt = [await js(`document.getElementById('workStyle').value`), (await calls()).filter(c => c[0] === 'style:learn').map(c => c[1]), (await sets()).filter(p => 'workStyle' in p || 'style' in p)];
     check('workStyleLearn: learnt at work, into its own box and setting', JSON.stringify(learnt) === JSON.stringify(['Коротко і по ділу.', [true], [{ workStyle: 'Коротко і по ділу.' }]]), JSON.stringify(learnt));
   },
+  async taken() { // what goes under a post at «↗ Агент» (2026-12-24): a ready emoji at a click, any other, the user's own words
+    const own = T('post.taken'), rest = own.replace('👀 ', ''), field = `document.querySelector('[name="takenText"]')`;
+    const press = async (what: string) => { await js(`[...document.querySelectorAll('.taken .emo button')].find(b => b.textContent === ${JSON.stringify(what)}).click()`); await sleep(250); };
+    const on = () => js(`[...document.querySelectorAll('.taken [aria-pressed="true"]')].map(b => b.textContent).join()`), saved = async () => (await sets()).flatMap(p => ('takenText' in p ? [p.takenText] : []));
+    await load('replies', { answers: { 'emoji:panel': null } });
+    const line = () => js(`document.querySelector('.taken .sum').textContent`), was = await line();
+    await unfold('set.taken');
+    const seen = [was, await on(), await js(`${field}.placeholder`)];
+    await press('💪');
+    const picked = [await line(), await on()];
+    await type('takenText', 'Беру, до вечора відпишу');
+    await js(`${field}.blur()`);
+    await sleep(250);
+    const bare = await on();
+    await press('🛠️');
+    await press(T('set.takenNone'));
+    await press(T('set.takenMore')); // the panel of Windows puts the emoji at the caret: over the one there, or first
+    const caret = await js(`[document.activeElement === ${field}, ${field}.selectionStart, ${field}.selectionEnd]`);
+    await type('takenText', '🦄Беру, до вечора відпишу');
+    await js(`${field}.blur()`);
+    await sleep(250);
+    await press(T('set.takenMore'));
+    const over = await js(`[${field}.selectionStart, ${field}.selectionEnd]`);
+    await type('takenText', own); // Soroka's own words typed: as empty, they follow the language
+    await js(`${field}.blur()`);
+    await sleep(250);
+    const got = { seen, picked, bare, caret, over, saved: await saved(), asked: (await calls()).filter(c => c[0] === 'emoji:panel').length };
+    check('taken: the line under a post as it goes; an emoji picked, taken off, put from Windows\' panel; the user\'s own words; Soroka\'s own is empty', JSON.stringify(got) === JSON.stringify({
+      seen: [own, '👀', own], picked: [`💪 ${rest}`, '💪'], bare: T('set.takenNone'), caret: [true, 0, 0], over: [0, 2],
+      saved: [`💪 ${rest}`, 'Беру, до вечора відпишу', '🛠️ Беру, до вечора відпишу', 'Беру, до вечора відпишу', '🦄 Беру, до вечора відпишу', ''], asked: 2 }), JSON.stringify(got));
+  },
   async token() {
     const pwd = `(e => !!e && e.checkVisibility())(document.querySelector('input[type="password"]'))`;
     await load();

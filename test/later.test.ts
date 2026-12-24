@@ -1,7 +1,8 @@
 // What came into a chat or a post's thread after an agent got it (src/later.ts): the agent's card shows it, Send looks again.
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ asked: [] as unknown[], msgs: null as { id: string; author: string; mine: boolean; text: string }[] | null }));
+const h = vi.hoisted(() => ({ settings: { takenText: '' }, asked: [] as unknown[], msgs: null as { id: string; author: string; mine: boolean; text: string }[] | null }));
+vi.mock('../src/base', () => ({ settings: h.settings }));
 vi.mock('../src/store', () => ({
   history: async (c: unknown, n: number, o: unknown) => { h.asked.push(['history', c, n, o]); return h.msgs && { msgs: h.msgs }; },
   postThread: async (conv: string, mid: string, total: number) => { h.asked.push(['thread', conv, mid, total]); return h.msgs; },
@@ -30,6 +31,18 @@ test('newer: a post\'s thread from the local data, never opened (total 0), the p
 test('newer: Soroka\'s own «Взяв у роботу» is no news; the user\'s other words and a colleague\'s the same are', async () => {
   h.msgs = [m(150, 'Олена', 'Не друкується акт'), m(160, 'Я', t('post.taken'), true), m(170, 'Іван', t('post.taken')), m(180, 'Я', 'Вже дивлюсь', true)];
   expect((await newer({ chatId: '19:x@thread.tacv2', post: '150' }, 100))?.map(x => x.at)).toEqual([170, 180]);
+});
+
+// Teams may keep an emoji as a picture, and then the text comes without it
+test('newer: the mark in the user\'s own words is no news either, its emoji there or not; nor is Soroka\'s, written before', async () => {
+  h.settings.takenText = '🛠️ Беру, до вечора відпишу';
+  h.msgs = [m(150, 'Олена', 'Не друкується акт'), m(160, 'Я', '🛠 Беру, до вечора відпишу', true), m(161, 'Я', 'Беру, до вечора відпишу', true), m(162, 'Я', t('post.taken'), true),
+    m(170, 'Я', 'Беру іншу', true)];
+  expect((await newer({ chatId: '19:x@thread.tacv2', post: '150' }, 100))?.map(x => x.at)).toEqual([170]);
+  h.settings.takenText = '👀';
+  h.msgs = [m(150, 'Олена', 'Не друкується акт'), m(160, 'Я', '👀', true), m(170, 'Я', '👍', true)];
+  expect((await newer({ chatId: '19:x@thread.tacv2', post: '150' }, 100))?.map(x => x.at)).toEqual([170]);
+  h.settings.takenText = '';
 });
 
 test('newer: the 10 newest at most', async () => {

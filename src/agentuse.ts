@@ -18,7 +18,7 @@ import { toast, toastDraft, keepCard } from './toast';
 import * as teamsUi from './teamsUi';
 import * as teamsSend from './teamsSend';
 import { markDue, postKey, threadSeen } from './channelPost';
-import { given, handed } from './later';
+import { given, handed, takenMark } from './later';
 import { when } from './aiuse';
 import { askFrom, range } from './summary';
 import { teamsWin, inChat, readHistory } from './teamsWindow';
@@ -181,12 +181,13 @@ export async function postToAgent(ref: teamsUi.PostRef) {
   } catch (e) { toast({ title: title || 'Teams', message: errorText(e), tone: 'error' }); }
   finally { posting.delete(ref.mid); }
 }
-// The mark: into the post's thread without the 🤖 label (the user's own)
+// The mark, as the settings have it: into the post's thread without the 🤖 label (the user's own)
 async function writeMark(ref: teamsUi.PostRef, title: string) {
+  const text = takenMark();
   try {
-    await inChat(undefined, () => teamsSend.replyInThread({ conv: ref.conv, mid: ref.mid, title }, t('post.taken')));
+    await inChat(undefined, () => teamsSend.replyInThread({ conv: ref.conv, mid: ref.mid, title }, text));
     log('post: the «taken» mark written');
-    toast({ title: t('toast.sent'), message: `${title}: ${t('post.taken')}` });
+    toast({ title: t('toast.sent'), message: `${title}: ${text}` });
   } catch (e) {
     log('post: the «taken» mark not written:', errorText(e));
     toast({ title, message: `${t('post.takenFailed')}: ${errorText(e)}`, tone: 'error', long: true });

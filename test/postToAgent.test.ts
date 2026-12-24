@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 type M = { id: string; author: string; mine: boolean; text: string };
 const h = vi.hoisted(() => ({ thread: null as M[] | null, did: [] as unknown[][], launch: null as Error | null, send: null as Error | null,
-  files: [] as { name: string; data: string }[], prompt: '', access: false, settings: { projectDir: '.', agent: 'a', workStyle: '' } }));
+  files: [] as { name: string; data: string }[], prompt: '', access: false, settings: { projectDir: '.', agent: 'a', workStyle: '', takenText: '' } }));
 vi.mock('electron', () => ({ app: { isPackaged: true }, dialog: {} }));
 vi.mock('../src/base', () => ({ log() {}, errorText: (e: Error) => e.message, handle() {}, logged: (_n: string, f: unknown) => f, saveState() {}, serial: (f: () => unknown) => f(),
   state: {}, settings: h.settings }));
@@ -27,11 +27,17 @@ const { postToAgent, toAgent } = await import('../src/agentuse');
 const { maySend, sinceFor } = await import('../src/later');
 
 const CONV = '19:c@thread.tacv2', ref = { conv: CONV, mid: '1000', total: 0 }, post: M = { id: '1000', author: 'Олена', mine: false, text: 'Ціна 0 грн' };
-beforeEach(() => { h.thread = [post]; h.did = []; h.launch = h.send = null; h.access = false; h.settings.workStyle = ''; });
+beforeEach(() => { h.thread = [post]; h.did = []; h.launch = h.send = null; h.access = false; h.settings.workStyle = h.settings.takenText = ''; });
 
 test('a post nobody took: handed over, then the mark into its thread, no question asked', async () => {
   await postToAgent(ref);
   expect(h.did).toEqual([['launch'], ['toast', 'card.agentDone Claude', 'Команда · Загальний'], ['reply', CONV, '1000', 'post.taken'], ['toast', 'toast.sent', 'Команда · Загальний: post.taken']]);
+});
+// 2026-12-24: «добавил текст и возможность выбора эмодзи … чтобы можно было задавать кастомно»
+test('the mark in the user\'s own words', async () => {
+  h.settings.takenText = '💪 Беру, до вечора відпишу';
+  await postToAgent(ref);
+  expect(h.did.slice(2)).toEqual([['reply', CONV, '1000', '💪 Беру, до вечора відпишу'], ['toast', 'toast.sent', 'Команда · Загальний: 💪 Беру, до вечора відпишу']]);
 });
 test('pressed twice at once: one hand-off, one mark', async () => {
   await Promise.all([postToAgent(ref), postToAgent(ref)]);

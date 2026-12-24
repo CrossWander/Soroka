@@ -12,6 +12,7 @@ import { teamsWin, inChat, readHistory } from './teamsWindow';
 import { toPanel, showSettings } from './panel';
 import { refreshTray } from './tray';
 import * as store from './store';
+import { isMark } from './later';
 
 // Until "Refresh" asks Claude Code: the models a plan includes as of 2026-11 (Fable 5.1 needs paid usage credits).
 const MODELS = ['claude:claude-opus-5-5', 'claude:claude-sonnet-5-5', 'claude:claude-haiku-5-5'];
@@ -219,8 +220,8 @@ export async function checkModels(ids = aiInfo.filter(i => i.ready).map(i => i.i
 // work: the way they answer colleagues at work, for the agent's replies (agentuse.ts): from their messages in channels, with the
 // chats' where those are few. The chats alone gave banter, slang and swearing (2026-12-24).
 export async function learnStyle(work = false) {
-  // the user's own words: not what an AI wrote for them, nor Soroka's «Взяв у роботу»
-  const own = (msgs: { mine: boolean; text: string }[]) => msgs.filter(m => m.mine && m.text && !m.text.startsWith('🤖') && m.text !== t('post.taken')).map(m => m.text);
+  // the user's own words: not what an AI wrote for them, nor the «taken» mark under a post
+  const own = (msgs: { mine: boolean; text: string }[]) => msgs.filter(m => m.mine && m.text && !m.text.startsWith('🤖') && !isMark(m)).map(m => m.text);
   const channels = work ? own((await store.ownInChannels() ?? []).filter(m => !aiSkipped(m.title))) : [];
   const held = store.state() !== 'ok';
   const load = async () => {

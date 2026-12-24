@@ -12,7 +12,7 @@ describe('settings schema', () => {
   test('defaults are unchanged', () => {
     expect(DEFAULTS).toEqual({
       wakeMode: 'notify', draftModel: 'claude:claude-haiku-5-5', summaryModel: 'claude:claude-opus-5-5',
-      label: true, autostart: false, summaryBackground: true, style: '', workStyle: '', language: '',
+      label: true, autostart: false, summaryBackground: true, style: '', workStyle: '', takenText: '', language: '',
       onlyFrom: '', keywords: '', quietFrom: '', quietTo: '', digestAt: '', jiraUrl: '',
       muteFrom: '', groups: false, quietDnd: true, tones: '', remindAfter: '240', followUpAfter: '240', quickReplies: '', triage: false, triageModel: 'claude:claude-haiku-5-5', links: '', officeMenu: true, activity: true, theme: '', aiSkip: '', webChat: '', aiOff: false,
       agent: '', agentAccess: false, projectDir: '', projectAsk: false, handoffKeep: '24', fullScreen: 'urgent', presence: '',

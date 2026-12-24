@@ -13,6 +13,7 @@ import JiraToken from './rows/JiraToken.vue';
 import NotifyTest from './rows/NotifyTest.vue';
 import QuietHours from './rows/QuietHours.vue';
 import Style from './rows/Style.vue';
+import Taken from './rows/Taken.vue';
 import AiPrograms from './rows/AiPrograms.vue';
 import ModelsCheck from './rows/ModelsCheck.vue';
 import Agent from './rows/Agent.vue';
@@ -26,7 +27,7 @@ import StatusSchedule from './rows/StatusSchedule.vue';
 import Presence from './rows/Presence.vue';
 import MailLogin from './rows/MailLogin.vue';
 
-const CUSTOM: Record<Custom, Component> = { triage: Triage, jiraToken: JiraToken, notifyTest: NotifyTest, quietHours: QuietHours, style: Style, workStyle: (_, { attrs }) => h(Style, { ...attrs, of: 'workStyle' }), aiPrograms: AiPrograms,
+const CUSTOM: Record<Custom, Component> = { triage: Triage, jiraToken: JiraToken, notifyTest: NotifyTest, quietHours: QuietHours, style: Style, workStyle: (_, { attrs }) => h(Style, { ...attrs, of: 'workStyle' }), takenText: Taken, aiPrograms: AiPrograms,
   modelsCheck: ModelsCheck, agent: Agent, agentAccess: AgentAccess, projectDir: ProjectDir, teamsState: TeamsState, selfCheck: SelfCheck, keys: Keys, statusSchedule: StatusSchedule, presence: Presence, mailLogin: MailLogin };
 
 const at = new URLSearchParams(location.search).get('at');
