@@ -111,7 +111,7 @@ test('askToast: a snoozed question comes back as a plain toast that opens «Ві
 });
 
 // A reaction to the question (Teams' local data; store.history names who put it): an answer too, in time order with the
-// messages. Only on the user's own messages from the question on, put after it (5 s of drift as for messages).
+// messages. Only on the question itself, put after it (5 s of drift as for messages).
 test('answersIn: a colleague\'s reaction to the question is an answer, its emoji named; one before it or on another\'s message is not', () => {
   const sent = 1_000_000;
   const q = { ...m(sent + 50, 'Вы', 'Коли реліз?', true), reactions: [
@@ -121,6 +121,18 @@ test('answersIn: a colleague\'s reaction to the question is an answer, its emoji
     { id: `${sent + 50}:like:${sent + 3000}`, who: 'Олена Приклад', text: '👍 (reaction: a yes)', reaction: '👍' },
     { id: `${sent + 50}:1f44d_thumbsup:${sent + 4000}`, who: 'Олена Приклад', text: '👍 (reaction: a yes)', reaction: '👍' },
     { id: String(sent + 9000), who: 'Олена Приклад', text: 'у четвер' }]);
+});
+
+// 2026-12-24 («что за куча уведомлений, если вопрос был давно?»): one 😆 on a message of today was carded for three questions
+// of three days ago in that chat, and a 👍 on such a message reached the agent as a yes to its question
+test('answersIn: a reaction on the user\'s other message is no answer, neither to an older question nor to one beside it', () => {
+  const first = 1_000_000, second = first + 40_000, like = (at: number) => [{ key: 'like', who: 'Петро', at }];
+  const msgs = [{ ...m(first - 900, 'Вы', 'Коли реліз?', true), reactions: like(first + 50_000) }, { ...m(first + 7000, 'Вы', 'і хто бере?', true), reactions: like(first + 51_000) },
+    { ...m(second - 900, 'Вы', 'А тести?', true), reactions: like(first + 52_000) }, { ...m(first + 3_600_000, 'Вы', 'смішно', true), reactions: like(first + 3_700_000) }];
+  const on = (sent: number, read = msgs) => answersIn(read, sent, () => false).map(a => a.id.split(':')[0]);
+  expect(on(first)).toEqual([String(first - 900)]);
+  expect(on(second)).toEqual([String(second - 900)]);
+  expect(on(first, msgs.slice(3))).toEqual([]); // the question no longer among the messages read
 });
 
 test('answersIn: a reaction by someone unnamed in a group; a person on «Не в ШІ» without it; an unknown kind by its name', () => {

@@ -24,14 +24,17 @@ export function noteGate() {
 
 // The colleague's messages after the question: not the user's, their Teams id (the server's time in ms) past the send less
 // 5 s of clock drift — a message in the 5 s before the click is taken too. In a group every such message counts. A reaction
-// too (the user's ask, 2026-12-16): on the question or the user's later message, put after the same moment; who unnamed is
-// `other` (a one-on-one's other person), else "(someone)". In time order, the last 20.
+// on the question itself too (the user's ask, 2026-12-16), put after the same moment; who unnamed is `other` (a one-on-one's
+// other person), else "(someone)". The question is the user's message nearest to the send, a minute off at most; one on their
+// later message is no answer: a joke's 😆 was carded for three old questions, its 👍 read as a yes (2026-12-24). In time
+// order, the last 20.
 type Read = { id: string; author: string; mine: boolean; text: string; reactions?: { key: string; who: string; at: number }[] };
 export function answersIn(msgs: Read[], sent: number, hidden: (who: string) => boolean, other = ''): Answer[] {
   const after = sent - 5000;
   const said = msgs.filter(m => !m.mine && Number(m.id) > after).map(m => ({ at: Number(m.id), id: m.id, who: m.author, text: m.text }));
-  const reacted = msgs.filter(m => m.mine && Number(m.id) > after).flatMap(m => (m.reactions ?? []).filter(r => r.at > after)
-    .map(r => { const e = emoji(r.key); return { at: r.at, id: `${m.id}:${r.key}:${r.at}`, who: r.who || other || '(someone)', text: `${e} (reaction: ${agreed(e) ? 'a yes' : 'not a plain yes'})`, reaction: e }; }));
+  const off = (m: Read) => Math.abs(Number(m.id) - sent), [q] = msgs.filter(m => m.mine && off(m) < 60_000).sort((a, b) => off(a) - off(b));
+  const reacted = (q?.reactions ?? []).filter(r => r.at > after)
+    .map(r => { const e = emoji(r.key); return { at: r.at, id: `${q!.id}:${r.key}:${r.at}`, who: r.who || other || '(someone)', text: `${e} (reaction: ${agreed(e) ? 'a yes' : 'not a plain yes'})`, reaction: e }; });
   return [...said, ...reacted].sort((a, b) => a.at - b.at).slice(-20)
     .map(({ at: _, ...a }): Answer => (hidden(a.who) ? { id: a.id, who: a.who, text: '', hidden: true } : a));
 }
