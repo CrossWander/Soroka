@@ -38,7 +38,7 @@ const buttons = computed(() => {
 // a click that did not reach Teams leaves the card up, saying so: Teams' window comes up with its own buttons
 function click(i: number) {
   busy.value = true;
-  invoke('ring:click', i).catch(e => { busy.value = false; error.value = errorText(e); });
+  invoke('ring:click', i, ring.value!.title).catch(e => { busy.value = false; error.value = errorText(e); });
 }
 // every ring is a card as new: the window is fitted to it (+ the margins left for the shadow), then it slides in
 watch(ring, async r => {
@@ -56,7 +56,7 @@ watch(ring, async r => {
     <symbol id="i-video" viewBox="0 0 24 24"><path fill="currentColor" d="M17 10.5V7c0-.6-.4-1-1-1H4c-.6 0-1 .4-1 1v10c0 .6.4 1 1 1h12c.6 0 1-.4 1-1v-3.5l4 4v-11l-4 4z"/></symbol>
   </svg>
   <div v-if="ring" ref="card" :class="['card', { live: ring.live, shown }]">
-    <button class="close" :title="t(ring.now ? 'toast.close' : 'call.hide')" @click="invoke('ring:dismiss')">✕</button>
+    <button class="close" :title="t(ring.now ? 'toast.close' : 'call.hide')" @click="invoke('ring:dismiss', ring.title)">✕</button>
     <div class="head">
       <div class="avatar">{{ avatar }}</div>
       <div class="who"><div :class="['kind', { error }]" :title="line">{{ line }}</div><div class="title" :title="title">{{ title }}</div></div>

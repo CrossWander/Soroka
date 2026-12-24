@@ -82,13 +82,13 @@ return {
     await js(`document.querySelector('.buttons .video').click()`);
     await sleep(200);
     const c = await card();
-    check('click: a button asks for Teams\' own button by its number, and every button waits', eq(await called('ring:click'), [[2]]) && c.buttons.every(b => b[3]) && !c.error, JSON.stringify(c.buttons));
+    check('click: a button asks for Teams\' own button by its number, and every button waits', eq(await called('ring:click'), [[2, 'Олена Приклад']]) && c.buttons.every(b => b[3]) && !c.error, JSON.stringify(c.buttons));
   },
   async clickIndex() {
     await load(undefined, at(call));
     await js(`document.querySelector('.buttons .no').click()`);
     await sleep(100);
-    check('clickIndex: decline is Teams\' button 1, wherever the card puts it', eq(await called('ring:click'), [[1]]));
+    check('clickIndex: decline is Teams\' button 1, wherever the card puts it', eq(await called('ring:click'), [[1, 'Олена Приклад']]));
   },
   async clickFails() {
     await load(undefined, { ...at(call), fail: ['ring:click'] });
@@ -109,7 +109,7 @@ return {
     const title = await js(`document.querySelector('.close').title`);
     await js(`document.querySelector('.close').click()`);
     await sleep(100);
-    check('dismiss: ✕ hides the card (the call goes on in Teams)', title === T('call.hide') && eq(await called('ring:dismiss'), [[]]), title);
+    check('dismiss: ✕ hides the card (the call goes on in Teams)', title === T('call.hide') && eq(await called('ring:dismiss'), [['Олена Приклад']]), title);
   },
   async size() {
     await load(undefined, at(call));

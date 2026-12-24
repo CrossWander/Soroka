@@ -25,6 +25,7 @@ const h = vi.hoisted(() => {
       this.emit('close', { preventDefault: () => { held = true; } });
       if (!held) { this.destroyed = true; this.visible = false; this.emit('closed'); }
     }
+    destroy() { if (this.destroyed) return; this.destroyed = true; this.visible = false; this.emit('closed'); }
     isDestroyed() { return this.destroyed; }
     show() { this.visible = true; } showInactive() { this.visible = true; } hide() { this.visible = false; }
     isVisible() { return this.visible; } isMinimized() { return this.minimized; } isMaximized() { return false; } isFocused() { return false; }
@@ -103,7 +104,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   calls.onRing(null);
-  h.handlers['ring:dismiss']();
+  h.handlers['ring:dismiss']({}, calls.ring?.title);
   callWindow()?.close();
   await vi.advanceTimersByTimeAsync(2_000);
 });
@@ -165,7 +166,7 @@ test('a meeting joined from the card during a call: Teams on its chat is not the
   h.callUi = true;
   await vi.advanceTimersByTimeAsync(61_000);
   calls.onRing(MEETING);
-  await h.handlers['ring:click']({}, 0);
+  await h.handlers['ring:click']({}, 0, calls.ring?.title);
   calls.onRing(null);
   Object.assign(h, { callUi: false, afterCall: true });
   calls.onCall('');
@@ -184,7 +185,7 @@ test('a ring answered by message during a call does not hold the call\'s end', a
   await vi.advanceTimersByTimeAsync(61_000);
   calls.onRing({ kind: 'call', title: 'Олена Приклад', message: '', outline: '',
     buttons: [{ label: 'Прийняти', reject: false }, { label: 'Відхилити', reject: true }, { label: 'Повідомлення', reject: false }] });
-  await h.handlers['ring:click']({}, 2);
+  await h.handlers['ring:click']({}, 2, calls.ring?.title);
   calls.onRing(null);
   Object.assign(h, { callUi: false, afterCall: true }); // the other side hung up: Teams on the chat
   calls.onCall('');
@@ -368,12 +369,12 @@ test('a mail meeting whose Teams chat had Soroka\'s own card: none more, and the
   h.events = [{ at: at(30, 10), ended: false }];
   await vi.advanceTimersByTimeAsync(20_000);
   expect(calls.ring?.chatId).toBe(CHAT);
-  h.handlers['ring:dismiss']();
+  h.handlers['ring:dismiss']({}, calls.ring?.title);
   expect([calls.mailMeetingCard(mailed({ start: at(30) })), calls.ring]).toEqual([true, null]);
   vi.setSystemTime(at(30) + 86_400_000);
   h.events = [{ at: at(30, 10) + 86_400_000, ended: false }];
   expect(calls.mailMeetingCard(mailed())).toBe(true);
-  h.handlers['ring:dismiss']();
+  h.handlers['ring:dismiss']({}, calls.ring?.title);
   await vi.advanceTimersByTimeAsync(40_000);
   expect(calls.ring).toBe(null);
   Object.assign(h, { meetings: [], events: [] });
@@ -404,18 +405,48 @@ test('a call answered over the mail meeting\'s card leaves that card', async () 
   calls.mailMeetingCard(mailed());
   calls.onRing(CALL);
   h.pressed = () => calls.onRing(null);
-  await h.handlers['ring:click']({}, 0);
+  await h.handlers['ring:click']({}, 0, calls.ring?.title);
   h.pressed = null;
   expect(calls.ring).toMatchObject({ title: 'Звіт', now: true });
+});
+// Electron closes a window a few ms after close() (3 ms, measured 2026-12-24): a card sent to it meanwhile went with it
+test('a card that comes as the ring\'s window closes has a window of its own', async () => {
+  calls.onRing(CALL);
+  const win = h.wins.at(-1)!, close = win.close.bind(win);
+  win.close = () => { setTimeout(close, 3); };
+  calls.onRing(null);
+  calls.mailMeetingCard(mailed());
+  await vi.advanceTimersByTimeAsync(10);
+  expect([calls.ring?.title, h.wins.at(-1)!.destroyed]).toEqual(['Звіт', false]);
+});
+// The call ends as the user reaches for its button: the mail's card, just back under the pointer, took the press
+test('a press meant for the card before this one does nothing to it', async () => {
+  h.taken.length = 0;
+  calls.mailMeetingCard(mailed());
+  calls.onRing(CALL);
+  calls.onRing(null);
+  await h.handlers['ring:click']({}, 0, 'Олена');
+  h.handlers['ring:dismiss']({}, 'Олена');
+  expect([h.taken, calls.ring?.title]).toEqual([[], 'Звіт']);
+  await h.handlers['ring:click']({}, 0, 'Звіт');
+  expect([h.taken.length, calls.ring]).toEqual([1, null]);
+});
+test('the mail meeting joined by Teams\' own toast over its card: the card does not come back', async () => {
+  await vi.advanceTimersByTimeAsync(30_000);
+  calls.mailMeetingCard(mailed({ title: 'Echo' }));
+  calls.onRing({ ...MEETING, title: 'Echo' });
+  await openCall();
+  calls.onRing(null);
+  expect(calls.ring).toBe(null);
 });
 test('Join on the mail meeting\'s card: a Teams link opens in Soroka, another in the browser', async () => {
   h.taken.length = h.opened.length = 0;
   calls.mailMeetingCard(mailed());
-  await h.handlers['ring:click']({}, 0);
+  await h.handlers['ring:click']({}, 0, calls.ring?.title);
   expect([h.taken, h.opened, calls.ring]).toEqual([['msteams://teams.microsoft.com/l/meetup-join/19%3ameeting_AbC%40thread.v2/0?context=%7b%7d'], [], null]);
   await vi.advanceTimersByTimeAsync(1_000);
   calls.mailMeetingCard(mailed({ link: 'https://example.zoom.us/j/123?pwd=x', chat: '' }));
-  await h.handlers['ring:click']({}, 0);
+  await h.handlers['ring:click']({}, 0, calls.ring?.title);
   expect([h.taken.length, h.opened, calls.ring]).toEqual([1, ['https://example.zoom.us/j/123?pwd=x'], null]);
 });
 // The page's title in these tests names the call «Echo»
@@ -427,7 +458,7 @@ test('the mail meeting\'s card over a call window: stays for another call, goes 
   expect([calls.inMeeting('Echo'), calls.inMeeting('Звіт')]).toEqual([true, false]);
   (calls.callPage as any).getTitle = () => 'Microsoft Teams'; // names no call: not one without a subject either
   expect(calls.inMeeting('')).toBe(false);
-  h.handlers['ring:dismiss']();
+  h.handlers['ring:dismiss']({}, calls.ring?.title);
   callWindow().close();
   await vi.advanceTimersByTimeAsync(2_000);
   expect(calls.inMeeting('Echo')).toBe(false);
@@ -448,10 +479,10 @@ test('Soroka\'s own card of the meeting shown before its start: the mail\'s come
   h.events = [{ at: at(16, 50), ended: false }];
   await vi.advanceTimersByTimeAsync(20_000);
   expect(calls.ring?.chatId).toBe(CHAT);
-  h.handlers['ring:dismiss']();
+  h.handlers['ring:dismiss']({}, calls.ring?.title);
   vi.setSystemTime(at(30));
   expect([calls.mailMeetingCard(mailed({ start: at(30) })), calls.ring?.now]).toEqual([true, true]);
-  h.handlers['ring:dismiss']();
+  h.handlers['ring:dismiss']({}, calls.ring?.title);
   await vi.advanceTimersByTimeAsync(40_000);
   expect(calls.ring).toBe(null); // and Soroka's own not after the mail's
   vi.setSystemTime(at(27) + 86_400_000);
@@ -469,11 +500,11 @@ test('Join on the mail meeting\'s card during another call: the card says why an
   h.taken.length = 0;
   await openCall();
   calls.mailMeetingCard(mailed());
-  await expect(h.handlers['ring:click']({}, 0)).rejects.toThrow('err.linkInCall');
+  await expect(h.handlers['ring:click']({}, 0, calls.ring?.title)).rejects.toThrow('err.linkInCall');
   expect([h.taken, calls.ring?.title]).toEqual([[], 'Звіт']);
   callWindow().close();
   await vi.advanceTimersByTimeAsync(2_000);
-  await h.handlers['ring:click']({}, 0);
+  await h.handlers['ring:click']({}, 0, calls.ring?.title);
   expect([h.taken.length, calls.ring]).toEqual([1, null]);
 });
 test('a missed call: its card, with its chat to open; one with no chat opens Teams', async () => {

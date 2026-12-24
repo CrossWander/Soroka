@@ -100,8 +100,8 @@ export interface Invoke {
   'strip:act': (name: string) => unknown;
   'strip:controls': (width: number) => unknown;
   'strip:covered': () => unknown;
-  'ring:click': (i: number) => unknown; // i: the button's index in Teams' toast
-  'ring:dismiss': () => unknown;
+  'ring:click': (i: number, title: string) => unknown; // i: the button's index in Teams' toast; title: the card it was on
+  'ring:dismiss': (title: string) => unknown;
   'ring:size': (height: number) => unknown;
   'mini:act': (what: MiniAct) => unknown;
   'mini:size': (width: number, height: number) => unknown;

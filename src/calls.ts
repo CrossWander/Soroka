@@ -86,7 +86,8 @@ function closeRing() {
   clearTimeout(ringTimer);
   const back = under;
   ring = under = null;
-  if (back && Date.now() < back.until!) showMail(back); else ringWin?.close();
+  if (back && Date.now() < back.until! && !inMeeting(back.title)) showMail(back);
+  else ringWin?.destroy(); // close() takes a few ms: a card sent to it meanwhile went with it
   linkReady(); // a Teams link that waited for the ring
 }
 async function ringAction(i: number) {
@@ -757,8 +758,10 @@ async function missedLook() {
 }
 setInterval(() => void missedLook().catch(e => log('calls: missed:', errorText(e))), 120_000);
 
-handle('ring:click', logged('ring', (_e, i: number) => ringAction(Number(i))));
-handle('ring:dismiss', () => { if (ring?.live) ringHidden = ring.title; closeRing(); });
+// title: the card the user pressed; a call over that moment, and the mail's card back under the pointer is not it
+const passed = (title: string) => { if (ring?.title !== title) log('ring: a press for the card before this one, not taken'); return ring?.title !== title; };
+handle('ring:click', logged('ring', (_e, i: number, title: string) => (passed(title) ? undefined : ringAction(Number(i)))));
+handle('ring:dismiss', (_e, title: string) => { if (passed(title)) return; if (ring?.live) ringHidden = ring.title; closeRing(); });
 handle('mini:act', logged('compact view', async (e, what: string) => {
   if (!miniWin || e.sender !== miniWin.webContents || !callWin || !callPage) return;
   if (what === 'fold' || what === 'unfold') { state.miniMode = what === 'fold' ? 'bar' : ''; return saveState(); } // the page folds itself
