@@ -2,12 +2,12 @@
 // first 10 minutes; each once per meeting and start.
 process.env.TZ = 'Europe/Kyiv'; // before any Date: the times are shown in local time
 import { expect, test } from 'vitest';
-import { due, dueKey, span } from '../src/meetingsDue';
+import { due, span, type Shown } from '../src/meetingsDue';
 import type { MailMeeting } from '../src/mailbox';
 
 const MIN = 60_000, T = Date.parse('2026-12-23T08:00:00Z');
 const meeting = (o: Partial<MailMeeting> = {}): MailMeeting => ({ id: 'A', changeKey: 'K', subject: 'Звіт', start: T, end: T + 30 * MIN, place: '', cancelled: false, response: 'Accept', allDay: false, ...o });
-const at = (now: number, m = meeting(), shown: string[] = []) => { const d = due([m], now, new Set(shown)); return d.soon.length ? 'soon' : d.start.length ? 'start' : ''; };
+const at = (now: number, m = meeting(), shown: Shown[] = []) => { const d = due([m], now, shown); return d.soon.length ? 'soon' : d.start.length ? 'start' : ''; };
 
 test('soon from 15 minutes before, start for the first 10 minutes, nothing around them', () => {
   expect([-16 * MIN, -15 * MIN, -1, 0, 10 * MIN - 1, 10 * MIN].map(d => at(T + d))).toEqual(['', 'soon', 'soon', 'start', 'start', '']);
@@ -15,10 +15,18 @@ test('soon from 15 minutes before, start for the first 10 minutes, nothing aroun
 
 test('each once; moved to another time, both again', () => {
   const m = meeting();
-  expect(at(T - 5 * MIN, m, [dueKey('soon', m)])).toBe('');
-  expect(at(T, m, [dueKey('soon', m)])).toBe('start');
-  expect(at(T, m, [dueKey('soon', m), dueKey('start', m)])).toBe('');
-  expect(at(T + 45 * MIN, meeting({ start: T + 60 * MIN, end: T + 90 * MIN }), [dueKey('soon', m), dueKey('start', m)])).toBe('soon');
+  expect(at(T - 5 * MIN, m, [{ what: 'soon', m }])).toBe('');
+  expect(at(T, m, [{ what: 'soon', m }])).toBe('start');
+  expect(at(T, m, [{ what: 'soon', m }, { what: 'start', m }])).toBe('');
+  expect(at(T + 45 * MIN, meeting({ start: T + 60 * MIN, end: T + 90 * MIN }), [{ what: 'soon', m }, { what: 'start', m }])).toBe('soon');
+  expect(at(T, meeting({ subject: 'Звіт, інша назва', link: 'https://meet.google.com/abc' }), [{ what: 'start', m }])).toBe(''); // renamed meanwhile
+});
+
+test('a meeting of two calendars is one: by its link, else by its name; another at the same time is another', () => {
+  const link = 'https://teams.microsoft.com/meet/1', shown: Shown[] = [{ what: 'start', m: meeting({ link }) }], other = (o: Partial<MailMeeting>) => at(T, meeting({ id: 'B', ...o }), shown);
+  expect([other({ subject: 'звіт ', link }), other({ subject: 'FW: Звіт', link }), other({}), other({ link: '' })]).toEqual(['', '', '', '']);
+  expect([other({ link: 'https://teams.microsoft.com/meet/2' }), other({ subject: 'Інша' })]).toEqual(['start', 'start']);
+  expect(at(T + 60 * MIN, meeting({ id: 'B', link, start: T + 60 * MIN, end: T + 90 * MIN }), shown)).toBe('start');
 });
 
 test('none for a meeting cancelled, declined, over or all day long', () => {

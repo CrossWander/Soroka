@@ -2,8 +2,8 @@
 // and which day a meeting is on.
 export type Meeting = { id: string; title: string; place: string; start: number; end: number; allDay: boolean; join: boolean; box?: string }; // join: its link is known; box: whose it is, when there are several calendars
 // read: when each day of the grid (monthDays) was read, 0 never: a long meeting of a day read may be on one that was not;
-// failed: why the last try gave none
-export type Month = { meetings: Meeting[]; read: number[]; reading: boolean; failed: '' | 'away' | 'refused' };
+// failed: why the last try gave none, as a text's key
+export type Month = { meetings: Meeting[]; read: number[]; reading: boolean; failed: '' | 'mail.refused' | 'mail.notRead' };
 
 export const SOON = 15 * 60_000; // before its start: the reminder's card, and Join in the calendar
 // Each day's start, whole weeks from a Monday; month 0–11. By the clock: a day may have 23 or 25 hours

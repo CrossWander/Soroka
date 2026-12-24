@@ -14,7 +14,7 @@ vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, d
 vi.mock('../src/filters', () => ({ quiet: () => h.quiet, screenBusy: () => h.busy }));
 vi.mock('../src/notices', () => ({ putLetters: (of: number, l: unknown[]) => { h.puts++; h.lists[h.site?.savedAt === of ? 0 : of] = l; } })); // the list behind ✉; 0: whatever mailbox `site` is
 // the mailbox: the Inbox's two counts; the letters received after a time, the newest first
-const account = vi.hoisted(() => (site: { url: string; savedAt: number }, box: object, tag = '', name = '') => ({ id: site.savedAt, kind: tag === ' (gmail)' ? 'gmail' : 'exchange', page: site.url, name: () => name, say: (line: string) => { h.logs.push(`mail${tag}: ${line}`); }, ask: (question: (b: object) => unknown) => question(box) }));
+const account = vi.hoisted(() => (site: { url: string; savedAt: number }, box: object, tag = '', name = '') => ({ id: site.savedAt, kind: tag === ' (gmail)' ? 'gmail' : 'exchange', page: site.url, name: () => name, say: (line: string) => { h.logs.push(`mail${tag}: ${line}`); }, calendar: null, letters: { ask: (question: (b: object) => unknown) => question(box) } }));
 const work = vi.hoisted(() => ({
   counts: async () => { h.asked.push('counts'); return h.away ? null : h.counts ? { value: `${h.box.filter(l => l.unread).length}/${h.box.length}`, why: '200' } : { value: null, why: '500' }; },
   letters: async (after: Date) => {

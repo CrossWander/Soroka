@@ -38,8 +38,8 @@ vi.mock('../src/panel', () => ({ settingsView: { webContents: h.sender }, settin
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding: (important: boolean) => { h.dings.push(important); } }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
 vi.mock('../src/notices', () => ({ keep: (n: unknown) => { h.list.push(n); }, dropNotices: () => { h.list.push(fs.existsSync(path.join(h.dir, 'mail-login.bin')) ? 'logins changed' : 'no mail'); } })); // its list
-// one of these mailboxes has letters alone
-vi.mock('../src/exchange', async real => { const { exchange } = await real<typeof import('../src/exchange')>(); return { exchange: (l: { url: string }) => ({ ...exchange(l as never), ...(l.url.includes('letters.') ? { meetings: undefined } : {}) }) }; });
+// one of these mailboxes has letters alone, and nobody here asks for them
+vi.mock('../src/imap', () => ({ imapHost: () => 'imap.example.test', imap: () => ({ page: '', check: async () => ({ value: '0/0', why: 'OK' }), counts: () => { throw new Error('asked'); } }) }));
 vi.mock('../src/calls', () => ({ mailMeetingCard: (m: unknown) => { if (!h.ringUp) h.started.push(m); return !h.ringUp; }, inMeeting: (s: string) => !!s && s === h.inMeeting,
   callStart: () => h.callStart, get ring() { return h.ring; } }));
 h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-mail-test-'));
@@ -47,8 +47,8 @@ afterAll(() => fs.rmSync(h.dir, { recursive: true, force: true }));
 // the app started, with the one mailbox most of these tests have by the names its questions go by here
 async function opened() {
   const m = await import('../src/mail'), { accounts, mailOn } = await import('../src/accounts'), one = () => accounts()[0];
-  type Ask = NonNullable<ReturnType<typeof one>>['ask'];
-  return { ...m, accounts, mailOn, ask: ((q: Parameters<Ask>[0]) => one()?.ask(q) ?? Promise.resolve(null)) as Ask, mailBad: () => !!one()?.bad(), mailRefused: () => !!one()?.refused(), mailBack: () => one()!.backAt,
+  type Ask = NonNullable<NonNullable<ReturnType<typeof one>>['letters']>['ask'];
+  return { ...m, accounts, mailOn, ask: ((q: Parameters<Ask>[0]) => one()?.letters!.ask(q) ?? Promise.resolve(null)) as Ask, mailBad: () => !!one()?.letters!.bad(), mailRefused: () => !!one()?.letters!.refused(), mailBack: () => one()!.calendar!.backAt,
     mailSite: () => (one() ? { url: one()!.page, savedAt: one()!.id } : null), mailWeek: () => m.mailWeek(one()?.id ?? 0), readMail: async () => { if (one()) await m.readMail(one()!); } };
 }
 const mail = await opened();
@@ -688,12 +688,12 @@ test('the whole mailbox opens at its address; no login: nothing', async () => {
 });
 
 // ---------- several mailboxes ----------
-const HOME = { url: 'https://home.example.test/owa/', user: 'EXAMPLE\\home', password: 'P2' }, LETTERS = { ...HOME, url: 'https://letters.example.test/owa/' };
+const HOME = { url: 'https://home.example.test/owa/', user: 'EXAMPLE\\home', password: 'P2' }, LETTERS = { kind: 'imap', url: '', user: 'home@example.test', password: 'P2', server: 'imap.example.test' };
 const no = async (r: any) => { await r.login({ ...HOST, host: new URL(r.opts.url).hostname }); r.respond(401, ''); }, off = (r: any) => { r.on_.error(new Error('off')); };
 const each = (work: (r: any) => unknown, home: (r: any) => unknown) => { h.answer = r => (r.opts.url.includes('//mail.') ? work : home)(r); };
 const times = (when: Date) => ({ start: when.toISOString(), end: new Date(when.getTime() + 30 * 60_000).toISOString() });
 // Soroka started afresh with the work mailbox and another beside it
-async function two(when: Date, other = HOME) {
+async function two(when: Date, other: object = HOME) {
   await signedIn();
   vi.useFakeTimers({ now: when });
   each(has([]), has([]));
@@ -782,9 +782,20 @@ test('refused, both: a card for each with its name, once a day; the meetings not
 test('a mailbox without a calendar: never asked for one, nor said to have its meetings «not read»', async () => {
   const m = await two(at(8, 0), LETTERS), n = h.reqs.length;
   each(has([]), off);
-  expect(m.accounts().map(a => a.calendar)).toEqual([true, false]);
+  expect(m.accounts().map(a => !!a.calendar)).toEqual([true, false]);
   m.startMail();
   await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
-  expect([h.toasts, h.reqs.slice(n).filter(r => r.opts.url.includes('letters.')), h.logs]).toEqual([[], [], ['mail (exchange): 0 meetings, 0 with a link']]);
+  expect([h.toasts, h.reqs.length - n, h.logs]).toEqual([[], 13, ['mail (exchange): 0 meetings, 0 with a link']]);
+  await without();
+});
+test('the same meeting in both calendars: one card before it, one at its start', async () => {
+  const m = await two(at(9, 40));
+  each(has([{ id: 'W', subject: 'Звіт', ...times(at(10, 0)) }]), has([{ id: 'H', subject: 'Звіт', ...times(at(10, 0)) }, { id: 'I', subject: 'Інша', ...times(at(10, 0)) }]));
+  h.started = [];
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect(h.toasts.map(o => o.title).sort()).toEqual(['Інша', 'Звіт']);
+  await vi.advanceTimersByTimeAsync(15 * 60_000);
+  expect(h.started.map(o => o.title).sort()).toEqual(['Інша', 'Звіт']);
   await without();
 });

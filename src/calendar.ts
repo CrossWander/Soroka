@@ -2,7 +2,7 @@
 // looked at and kept in memory. The page gets the meetings without their links and gives back an id alone. The reminders have a
 // read of their own, every 10 minutes (mail.ts mailWeek): its days, the week ahead, are taken from there when it is the newer one,
 // or the only one. The log has counts, never a subject.
-import { accounts, alive, lost, type Account } from './accounts';
+import { accounts, alive, calendarWord, lost, type Account } from './accounts';
 import { handle, log, errorText } from './base';
 import { inMeeting } from './calls';
 import { t } from './i18n';
@@ -28,7 +28,7 @@ async function read(a: Account, s: State, { key, days }: Want) {
   let why = 'no answer';
   k.tried = Date.now();
   try {
-    const r = await a.ask(async m => await m.meetings?.(new Date(days[0]!), new Date(dayAfter(days.at(-1)!))) ?? null);
+    const r = await a.calendar!.ask(m => m.meetings(new Date(days[0]!), new Date(dayAfter(days.at(-1)!))));
     if (!alive(a)) return;
     if (r?.value) {
       Object.assign(k, { meetings: r.value.filter(goesOn), at: Date.now(), failed: '' });
@@ -36,7 +36,7 @@ async function read(a: Account, s: State, { key, days }: Want) {
     }
     if (r) why = r.why;
   } catch (e) { why = errorText(e); }
-  k.failed = a.refused() ? 'refused' : 'away'; // till a read works: a new try does not take the word back
+  k.failed = calendarWord(a); // till a read works: a new try does not take the word back
   say(`the calendar not read (${why})`);
 }
 async function reads(a: Account, s: State) {
@@ -55,7 +55,7 @@ function monthOf(a: Account, key: string, days: number[]) {
   const k = s.months.get(key) ?? { meetings: [], at: 0, tried: 0, failed: '' as const };
   s.months.set(key, k);
   // only while somebody can see it: the page lives on under another tab and in the tray
-  if (now - k.at >= FRESH && (now - k.tried >= AGAIN || k.tried <= a.backAt) && s.going?.key !== key && panelTab === 'notices' && windowInUse()) {
+  if (now - k.at >= FRESH && (now - k.tried >= AGAIN || k.tried <= a.calendar!.backAt) && s.going?.key !== key && panelTab === 'notices' && windowInUse()) {
     s.next = { key, days };
     if (!s.going) void reads(a, s);
   }
@@ -65,10 +65,10 @@ function monthOf(a: Account, key: string, days: number[]) {
 }
 handle('calendar:get', (_e, year, month): Month => {
   const days = monthDays(year, month), each = accounts().filter(a => a.calendar).map(a => monthOf(a, `${year}-${month}`, days));
-  if (!each.length) return { meetings: [], read: days.map(() => 0), reading: false, failed: lost() ? 'refused' : 'away' };
+  if (!each.length) return { meetings: [], read: days.map(() => 0), reading: false, failed: lost() ? 'mail.refused' : 'mail.notRead' };
   const links = new Map(mailMeetings().map(m => [m.id, m.link]));
   return { read: days.map((_, i) => Math.min(...each.map(m => m.read[i]!))), // a day is read once every mailbox's is
-    failed: (['refused', 'away'] as const).find(why => each.some(m => m.failed === why)) ?? '', reading: each.some(m => m.reading),
+    failed: (['mail.refused', 'mail.notRead'] as const).find(why => each.some(m => m.failed === why)) ?? '', reading: each.some(m => m.reading),
     meetings: each.flatMap(({ meetings, whose }) => meetings.map(m => ({ id: m.id, title: m.subject || t('mail.meeting'), place: placeOf(m), ...(each.length > 1 ? { box: whose } : {}),
       start: m.start, end: m.end, allDay: m.allDay, join: !!links.get(m.id) && !inMeeting(m.subject) }))).sort((a, b) => +b.allDay - +a.allDay || a.start - b.start) };
 });

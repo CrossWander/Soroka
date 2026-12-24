@@ -68,7 +68,7 @@ const joins = (m: Meeting) => m.join && !m.allDay && now.value >= m.start - SOON
 const heading = computed(() => `${dayLabel(picked.value)}, ${long(picked.value, { weekday: 'long' })}${read.value && list.value.length ? ` · ${count(list.value.length)}` : ''}`);
 const note = computed(() => { // «no meetings» is said only of a day that was read
   const d = data.value;
-  return !d ? '' : read.value ? (list.value.length ? '' : t('cal.none')) : d.failed === 'refused' ? t('mail.refused') : d.failed ? t('mail.notRead') : t('cal.reading');
+  return !d ? '' : read.value ? (list.value.length ? '' : t('cal.none')) : t(d.failed || 'cal.reading');
 });
 const foot = computed(() => {
   const d = data.value;

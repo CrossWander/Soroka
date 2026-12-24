@@ -38,18 +38,18 @@ vi.mock('../src/mail', () => ({ mailMeetings: () => h.week,
   mailWeek: (id: number) => ({ meetings: id === h.site?.savedAt ? h.week : [], at: id === h.site?.savedAt ? h.weekAt : 0, from: new Date(2026, 11, 23).getTime(), until: new Date(2026, 11, 31).getTime() }) }));
 // one mailbox, `site`; in the tests at the end `more` beside it
 vi.mock('../src/accounts', () => {
-  const made = (id: number, o: object, answer: () => unknown, tag = '', name = '') => ({ id, calendar: true, name: () => name, say: (line: string) => { h.logs.push(`mail${tag}: ${line}`); }, ask: (question: (box: object) => unknown) => question({ meetings: async (from: Date, to: Date) => {
+  const made = (id: number, o: object, answer: () => unknown, tag = '', name = '') => ({ id, letters: null, name: () => name, say: (line: string) => { h.logs.push(`mail${tag}: ${line}`); }, calendar: { ask: (question: (box: object) => unknown) => question({ meetings: async (from: Date, to: Date) => {
     if (!tag.includes('gmail')) h.asked.push(`${from.toDateString()} – ${to.toDateString()}`);
     const r = await answer() as { status: number; text: string } | null;
     return r && { value: r.status === 200 ? JSON.parse(r.text) : null, why: String(r.status) };
-  } }), refused: () => h.bad, get backAt() { return h.back; }, ...o });
+  } }), refused: () => h.bad, get backAt() { return h.back; }, ...o } });
   let was = { key: '', more: null as object | null, all: [] as object[] };
   const accounts = () => {
     const key = JSON.stringify(h.site);
-    if (key !== was.key || h.more !== was.more) was = { key, more: h.more, all: [...(h.site ? [made(h.site.savedAt, {}, () => h.answer(), h.more ? ' (exchange)' : '', h.more ? 'Робоча' : '')] : []), ...(h.more ? [made(h.more.id, { refused: () => !!h.more.bad, calendar: h.more.calendar ?? true }, () => h.more.answer(), ' (gmail)', 'Gmail')] : [])] };
+    if (key !== was.key || h.more !== was.more) was = { key, more: h.more, all: [...(h.site ? [made(h.site.savedAt, {}, () => h.answer(), h.more ? ' (exchange)' : '', h.more ? 'Робоча' : '')] : []), ...(h.more ? [{ ...made(h.more.id, { refused: () => !!h.more.bad }, () => h.more.answer(), ' (gmail)', 'Gmail'), ...(h.more.calendar === false ? { calendar: null } : {}) }] : [])] };
     return was.all;
   };
-  return { accounts, alive: (a: object) => accounts().includes(a), lost: () => !h.site && h.bad };
+  return { accounts, alive: (a: object) => accounts().includes(a), calendarWord: (a: { calendar: { refused(): boolean } }) => (a.calendar.refused() ? 'mail.refused' : 'mail.notRead'), lost: () => !h.site && h.bad };
 });
 
 const MIN = 60_000, START = new Date(2026, 11, 23, 10, 0).getTime(), TEAMS = 'https://teams.microsoft.com/meet/123?p=x';
@@ -96,17 +96,17 @@ test('flipped through ten months with no answer: the first and the last are aske
   for (let m = 0; m < 10; m++) get(2027, m);
   await wait(60_000);
   expect(h.asked).toEqual(['Mon Dec 28 2026 – Mon Feb 01 2027', 'Mon Sep 27 2027 – Mon Nov 01 2027']);
-  expect([get(2027, 9).failed, brief(get(2027, 4))]).toEqual(['away', { meetings: [], read: [0], reading: true, failed: '' }]);
+  expect([get(2027, 9).failed, brief(get(2027, 4))]).toEqual(['mail.notRead', { meetings: [], read: [0], reading: true, failed: '' }]);
 });
 test('no answer: away, with the days kept for the reminders; tried once a minute, said once in the log', async () => {
   h.week = [meeting('W'), meeting('next', { start: at(29, 10), end: at(29, 11) })];
-  expect(brief(await read())).toMatchObject({ read: [0], reading: false, failed: 'away', meetings: [{ id: 'W' }, { id: 'next' }] });
+  expect(brief(await read())).toMatchObject({ read: [0], reading: false, failed: 'mail.notRead', meetings: [{ id: 'W' }, { id: 'next' }] });
   expect(ids(await read(2027, 0))).toEqual(['next']);
   h.asked = [];
   for (let i = 0; i < 20; i++) { await wait(MIN / 2); get(); }
   expect([h.asked.length, h.logs]).toEqual([10, ['mail: the calendar not read (no answer)']]);
   await wait(MIN);
-  expect(get()).toMatchObject({ failed: 'away', reading: true }); // the word stays while it is tried once more
+  expect(get()).toMatchObject({ failed: 'mail.notRead', reading: true }); // the word stays while it is tried once more
   await wait(MIN);
   gives(meeting('A'));
   expect(await read()).toMatchObject({ failed: '', meetings: [{ id: 'A' }] });
@@ -117,14 +117,14 @@ test('a month read before, no answer now: as it was, with its time', async () =>
   await read();
   h.answer = () => ({ status: 503, text: '' });
   await wait(5 * MIN);
-  expect(brief(await read())).toMatchObject({ read: [START], failed: 'away', meetings: [{ id: 'A' }] });
+  expect(brief(await read())).toMatchObject({ read: [START], failed: 'mail.notRead', meetings: [{ id: 'A' }] });
   expect(h.logs.at(-1)).toBe('mail: the calendar not read (503)');
 });
 test('an answer that is no calendar, a failure on the way: not read, never «no meetings»', async () => {
   h.answer = () => ({ status: 200, text: 'null' });
-  expect(brief(await read())).toMatchObject({ read: [0], failed: 'away' });
+  expect(brief(await read())).toMatchObject({ read: [0], failed: 'mail.notRead' });
   h.answer = () => { throw new Error('broken'); };
-  expect(brief(await read(2027, 0))).toMatchObject({ read: [0], reading: false, failed: 'away' });
+  expect(brief(await read(2027, 0))).toMatchObject({ read: [0], reading: false, failed: 'mail.notRead' });
 });
 test('the reminders have read their week since: its days are as they know them, the rest of the month as it was', async () => {
   gives(meeting('gone'), meeting('stays', { start: at(24, 10), end: at(24, 11) }), meeting('past', { start: at(10, 10), end: at(10, 11) }), meeting('trip', { allDay: true, start: at(21), end: at(25) }));
@@ -168,9 +168,9 @@ test('nobody sees it: another tab of the panel, the window in the tray: nothing 
 });
 test('a refused password is told from no answer', async () => {
   h.bad = true;
-  expect(brief(await read())).toMatchObject({ read: [0], failed: 'refused' });
+  expect(brief(await read())).toMatchObject({ read: [0], failed: 'mail.refused' });
   h.site = null; // Windows no longer gives the login back
-  expect(brief(get())).toEqual({ meetings: [], read: [0], reading: false, failed: 'refused' });
+  expect(brief(get())).toEqual({ meetings: [], read: [0], reading: false, failed: 'mail.refused' });
 });
 test('not shown: cancelled by the mark or by the word, declined; not answered yet: shown', async () => {
   h.week = [meeting('mark', { cancelled: true }), meeting('W')];
@@ -188,7 +188,7 @@ test('another mailbox, or none: nothing of the one before', async () => {
   await wait(0);
   h.site = null;
   h.asked = [];
-  expect([brief(get()), h.asked]).toEqual([{ meetings: [], read: [0], reading: false, failed: 'away' }, []]);
+  expect([brief(get()), h.asked]).toEqual([{ meetings: [], read: [0], reading: false, failed: 'mail.notRead' }, []]);
 });
 test('a login changed while a month is read: its answer is not the new mailbox\'s', async () => {
   h.answer = slow({ status: 200, text: JSON.stringify([meeting('old')]) });
@@ -237,12 +237,12 @@ test('one not read: its days are not, the word is why, the other\'s meetings are
   await wait(0);
   expect([ids(get()), brief(get())]).toEqual([['H'], expect.objectContaining({ read: [0], reading: true, failed: '' })]);
   await wait(15_000);
-  expect(brief(get())).toMatchObject({ read: [0], reading: false, failed: 'away', meetings: [{ id: 'H' }] });
+  expect(brief(get())).toMatchObject({ read: [0], reading: false, failed: 'mail.notRead', meetings: [{ id: 'H' }] });
   h.more.bad = true;
   h.more.answer = () => null;
   gives(meeting('W'));
   await wait(5 * MIN);
-  expect(brief(await read())).toMatchObject({ read: [START], failed: 'refused', meetings: [{ id: 'W' }, { id: 'H' }] }); // as old as the older one
+  expect(brief(await read())).toMatchObject({ read: [START], failed: 'mail.refused', meetings: [{ id: 'W' }, { id: 'H' }] }); // as old as the older one
 });
 test('a mailbox without a calendar: never asked for one, the days are the other\'s', async () => {
   gives(meeting('W'));

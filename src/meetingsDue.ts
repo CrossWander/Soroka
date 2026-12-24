@@ -6,19 +6,24 @@ const START = 10 * 60_000;
 // cancelled: the server's mark, or the word the mail puts before the subject (uk, ru, en) where the mark is missing
 const CANCELLED = /^\s*(?:скасовано|отменено|cancell?ed)\s*:/i;
 
-// a reminder already out: once per meeting and start, so a meeting moved to another time reminds again
+// A reminder already out: once per meeting and start, so a meeting moved to another time reminds again
 // (beside: told of while another's start card was up)
-export const dueKey = (what: 'soon' | 'start' | 'beside', m: MailMeeting) => `${what}|${m.id}|${m.start}`;
+export type Shown = { what: 'soon' | 'start' | 'beside'; m: MailMeeting };
+// One meeting may be in two calendars, the work one and the user's own: there it has another id, so it is known by its start and
+// the join link, or by the subject where one of them has no link
+const word = (m: MailMeeting) => m.subject.trim().toLowerCase();
+const same = (a: MailMeeting, b: MailMeeting) => a.start === b.start && (a.id === b.id || (a.link && b.link ? a.link === b.link : word(a) === word(b)));
+export const isShown = (shown: readonly Shown[], what: Shown['what'], m: MailMeeting) => shown.some(s => s.what === what && same(s.m, m));
 
 // Neither cancelled nor declined: the user wants to see nothing of those (2026-12-23)
 export const goesOn = (m: MailMeeting) => !m.cancelled && !CANCELLED.test(m.subject) && m.response !== 'Decline';
 
 // soon: from 15 minutes before the start; start: for its first 10 minutes, while it goes on
-export function due(meetings: MailMeeting[], now: number, shown: ReadonlySet<string>) {
+export function due(meetings: MailMeeting[], now: number, shown: readonly Shown[]) {
   const on = meetings.filter(m => goesOn(m) && !m.allDay && m.end > now);
   return {
-    soon: on.filter(m => now >= m.start - SOON && now < m.start && !shown.has(dueKey('soon', m))),
-    start: on.filter(m => now >= m.start && now < m.start + START && !shown.has(dueKey('start', m))),
+    soon: on.filter(m => now >= m.start - SOON && now < m.start && !isShown(shown, 'soon', m)),
+    start: on.filter(m => now >= m.start && now < m.start + START && !isShown(shown, 'start', m)),
   };
 }
 

@@ -38,10 +38,10 @@ const put = (a: Account, list: Letter[]) => putLetters(a.id, list.map(l => { con
 // The letters as they are now, null when they cannot be read. The Inbox's two counts first, a small answer: the letters themselves
 // (up to 100, ~1 KB each) only once those changed, and every 10 minutes, as one read and another marked unread change neither
 async function letters(a: Account, s: State) {
-  const { box } = s, c = await a.ask(m => m.counts()), sign = c?.value ?? '';
+  const { box } = s, c = await a.letters!.ask(m => m.counts()), sign = c?.value ?? '';
   if (c && !sign && !s.blind) { s.blind = true; a.say(`the counts not given (${c.why})`); }
   const same = box && sign && sign === box.sign && Date.now() - box.at < AGAIN ? box.letters : null;
-  const r = c && !same ? await a.ask(m => m.letters(new Date(Date.now() - WEEK))) : null;
+  const r = c && !same ? await a.letters!.ask(m => m.letters(new Date(Date.now() - WEEK))) : null;
   if (!alive(a)) return null; // another login saved meanwhile
   const list = same ?? r?.value?.filter(l => l.toMe) ?? null;
   if (s.lost !== !list) a.say((s.lost = !list) ? `letters not read${r ? ` (${r.why})` : ''}` : 'letters read again');
@@ -82,6 +82,7 @@ function show(letters: Letter[], a: Account) {
 }
 export function lookNow() {
   for (const a of accounts()) {
+    if (!a.letters) continue;
     let s = states.get(a);
     if (!s) states.set(a, s = { asking: false, box: null, lost: false, blind: false, said: '', held: 0 });
     const of = s;
@@ -98,7 +99,7 @@ export function letterOpened(key: string) {
     if (!l?.link || !l.unread) continue;
     l.unread = false;
     put(a, list!);
-    if (a.kind === 'gmail') void a.ask(m => m.opened!(l.id)).then(r => a.say(`the letter opened: ${r?.value ? 'marked read' : `not marked read (${r?.why ?? 'no answer'})`}`), e => a.say(errorText(e)));
+    if (a.kind === 'gmail') void a.letters!.ask(m => m.opened!(l.id)).then(r => a.say(`the letter opened: ${r?.value ? 'marked read' : `not marked read (${r?.why ?? 'no answer'})`}`), e => a.say(errorText(e)));
   }
   setTimeout(lookNow, 10_000);
 }

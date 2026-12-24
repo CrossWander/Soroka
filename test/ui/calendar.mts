@@ -103,12 +103,12 @@ return {
     const words = () => js(`[document.querySelector('.none').textContent || null, document.querySelector('.foot span').textContent]`);
     const said = async (over: Over, meetings: object[] = []) => { await open(meetings, over); return words(); };
     const hm = (t: number) => new Date(t).toTimeString().slice(0, 5), read = Date.now();
-    const got = [await said({ at: 0, reading: true }), await said({ at: 0, failed: 'away' }), await said({ at: 0, failed: 'away', reading: true }), await said({ at: 0, failed: 'refused' }), await said({ at: read }), await said({ at: read, failed: 'away' })];
+    const got = [await said({ at: 0, reading: true }), await said({ at: 0, failed: 'mail.notRead' }), await said({ at: 0, failed: 'mail.notRead', reading: true }), await said({ at: 0, failed: 'mail.refused' }), await said({ at: read }), await said({ at: read, failed: 'mail.notRead' })];
     check('unread: reading, no answer, a refused password, none', same(got, [[T('cal.reading'), T('cal.reading')], [T('mail.notRead'), T('cal.old')], [T('mail.notRead'), T('cal.old')], [T('mail.refused'), T('cal.old')],
       [T('cal.none'), T('cal.at', { t: hm(read) })], [T('cal.none'), T('cal.at', { t: hm(read) })]]), JSON.stringify(got));
     // the kept week alone: today read, another day not, though a long one of the week is on it
     const D = today.getDate(), other = D > 14 ? D - 10 : D + 10, today_ = (new Date(Y, Mo, 1).getDay() + 6) % 7 + D - 1;
-    const kept = [await said({ failed: 'away', read: Array.from({ length: 42 }, (_, i) => (i === today_ ? read : 0)) }, [meeting(at(0, D, 0, 1), at(0, D, 23, 58)), meeting(at(0, other), at(0, other + 1), { allDay: true })])];
+    const kept = [await said({ failed: 'mail.notRead', read: Array.from({ length: 42 }, (_, i) => (i === today_ ? read : 0)) }, [meeting(at(0, D, 0, 1), at(0, D, 23, 58)), meeting(at(0, other), at(0, other + 1), { allDay: true })])];
     const view = () => js(`[document.querySelectorAll('.meet').length, document.querySelector('.day').textContent.includes('·'), document.querySelector('.cell.pick').getAttribute('aria-label').split(', ')[1]]`);
     kept.push(await view());
     await pick(other);

@@ -3,7 +3,7 @@
 // mail's domain: Chromium signs in with the login given on the request's 'login' event.
 import { net, session } from 'electron';
 import { ewsUrl, calendarRequest, bodiesRequest, inboxRequest, lettersRequest, parseMeetings, parseBodies, parseInbox, parseLetters } from './ews';
-import type { Answer, Login, Mailbox } from './mailbox';
+import type { Answer, Calendar, Letters, Login } from './mailbox';
 
 // A SOAP request to EWS with this login: the answer, or null with none in 15 s (no VPN; counted from the start, or one that
 // Chromium never took up would stop every read and reminder after it) or a failed request. The login is
@@ -64,7 +64,7 @@ export function exchange(login: Login) {
     }
     return r && { value: null, why, ...(r.status === 401 ? { signIn: 'refused' } : {}) };
   }
-  const box: Mailbox & Required<Pick<Mailbox, 'meetings' | 'links'>> = {
+  const box: Letters & Required<Calendar> = {
     page: login.url,
     counts: () => answer(inboxRequest, xml => parseInbox(xml) || null),
     letters: after => answer(lettersRequest(after), xml => parseLetters(xml)?.map(l => ({ ...l, link: letterUrl(l.link, login.url) })) ?? null),

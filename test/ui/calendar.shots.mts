@@ -16,4 +16,4 @@ const over = (month: object, read = Date.now() - MIN) => ({ notices: letters, ma
 const tab = `__stub.emit('frame', { top: 48, right: 138 }); document.querySelectorAll('.ptab')[1].click()`;
 const busy = `${tab}; setTimeout(() => [...document.querySelectorAll('.cell:not(.out)')][${BUSY - 1}].click(), 200)`;
 export default { widths: [360], height: 588, ready: `!!document.querySelector('.line')`,
-  states: { today: { over: over({ meetings }), act: tab }, two: { over: over({ meetings: meetings.map((m, i) => ({ ...m, box: i % 2 ? 'Gmail' : 'Робоча' })) }), act: tab }, busy: { over: over({ meetings }), act: busy }, unread: { over: over({ failed: 'away' }, 0), act: tab }, none: { over: over({}), act: tab } } } satisfies Spec;
+  states: { today: { over: over({ meetings }), act: tab }, two: { over: over({ meetings: meetings.map((m, i) => ({ ...m, box: i % 2 ? 'Gmail' : 'Робоча' })) }), act: tab }, busy: { over: over({ meetings }), act: busy }, unread: { over: over({ failed: 'mail.notRead' }, 0), act: tab }, none: { over: over({}), act: tab } } } satisfies Spec;

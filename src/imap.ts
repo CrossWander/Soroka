@@ -1,9 +1,9 @@
-// Any mail with IMAP as a kind of mailbox (mailbox.ts): its letters alone, no calendar. The protocol is imapflow's; TLS only. The
+// Any mail with IMAP as a kind of mailbox (mailbox.ts): its letters alone. The protocol is imapflow's; TLS only. The
 // Inbox is only looked at (EXAMINE, BODY.PEEK): nothing here moves or deletes a letter, nor marks one as read but the one the user
 // opened from Soroka, in Gmail (opened). Apart from Electron.
 import tls from 'node:tls';
 import type { FetchMessageObject, FetchQueryObject, ImapFlow, MessageStructureObject } from 'imapflow';
-import { decode, oneLine, type Answer, type Letter, type Login, type Mailbox } from './mailbox';
+import { decode, oneLine, type Answer, type Letter, type Letters, type Login } from './mailbox';
 
 const DAY = 86_400_000, AGAIN = 10 * 60_000, MOST = 500; // MOST: letters looked at
 // The server's own trouble, not a word about the password (imapflow calls any NO to a sign-in a refused one)
@@ -45,7 +45,7 @@ async function rows(c: ImapFlow, uids: number[], query: FetchQueryObject, each: 
   try { for await (const m of c.fetch(uids, query, { uid: true })) each(m); } catch (e) { if (!c.usable) throw e; }
 }
 
-export function imap(login: Login, say: (line: string) => void): Mailbox {
+export function imap(login: Login, say: (line: string) => void): Letters {
   const gmail = login.kind === 'gmail', page = gmail ? `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(login.user)}` : login.url;
   // Gmail's own rule: the dots in a name are nothing, nor is what comes after a +
   const plain = (address = '') => {
@@ -139,7 +139,7 @@ export function imap(login: Login, say: (line: string) => void): Mailbox {
     return mine.map(([uid, { letter }]) => ({ ...letter, unread: !flags.get(uid)!.has('\\Seen') }));
   }
 
-  const box: Mailbox = {
+  const box: Letters = {
     page,
     counts: () => question(15_000, async c => {
       const s = await c.status('INBOX', { unseen: true, messages: true, uidNext: true });

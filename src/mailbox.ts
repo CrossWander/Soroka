@@ -1,5 +1,6 @@
 // What Soroka asks of the user's mail, whatever kind it is: the letters, the calendar and the reminders know a mailbox by these
-// questions alone (through accounts.ts ask). A kind of mail is a file that answers them: exchange.ts, imap.ts. Apart from Electron.
+// questions alone (through accounts.ts ask). A kind of mail is a file that answers them, or one side of them: exchange.ts both,
+// imap.ts the letters. Apart from Electron.
 import type { MailKind } from './shared/mail';
 
 // A meeting as read: start, end epoch ms; response: EWS' MyResponseType (Accept, Decline, Organizer…); link: the join link, ''
@@ -14,17 +15,17 @@ export type Login = { kind: MailKind; url: string; user: string; password: strin
 // null: no answer at all. value: null when the answer had none; why: the server's own state, for the log, never a secret;
 // signIn: what became of the login, where the answer tells
 export type Answer<T> = { value: T | null; why: string; signIn?: 'taken' | 'refused' } | null;
-export type Mailbox = {
+export type Letters = {
   page: string; // where the whole mailbox opens, '' nowhere
   counts(): Promise<Answer<string>>; // differs once the Inbox changed: '3/1204'
   letters(after: Date): Promise<Answer<Letter[]>>; // the newest first
   opened?(id: string): Promise<Answer<true>>; // the letter the user opened on the mail's site, marked read: where the site does not by its link
-  // a mailbox without a calendar has neither. meetings: repeating ones as each of their times; links: the join links not known yet,
-  // by the meeting's id; '' none
-  meetings?(from: Date, to: Date): Promise<Answer<MailMeeting[]>>;
-  links?(of: MailMeeting[]): Promise<Answer<Map<string, string>>>;
   check(): Promise<Answer<unknown>>; // a login about to be saved: does the mail take it
   close?(): void; // the mailbox is gone or has another login: no connection of its stays
+};
+export type Calendar = {
+  meetings(from: Date, to: Date): Promise<Answer<MailMeeting[]>>; // repeating ones as each of their times
+  links?(of: MailMeeting[]): Promise<Answer<Map<string, string>>>; // the join links not known yet, by the meeting's id; '' none
 };
 
 // XML's entities, once: a value as the server meant it. Throws at a number that is no character's

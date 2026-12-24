@@ -1,14 +1,14 @@
 // Letters over IMAP (src/imap.ts) from a made-up server (imapServer.ts): what is asked of it, what becomes of its answers.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { imap } from '../src/imap';
-import type { Login, Mailbox } from '../src/mailbox';
+import type { Letters, Login } from '../src/mailbox';
 import { imapServer, quoted, standIn, text, word, type Mail } from './imapServer';
 
 const AFTER = new Date('2026-12-17T08:00:00Z'), SINCE = 1766000000000;
 const LOGIN: Login = { kind: 'imap', url: '', user: 'me@example.test', password: 'Secr3t-word', server: 'imap.example.test', since: SINCE };
 const GMAIL: Login = { kind: 'gmail', url: '', user: 'Olena.Pryklad@gmail.com', password: 'Secr3t-word', since: SINCE };
 const CP1251 = Buffer.from('cff0e8e2b3f2', 'hex'), KOI8U = Buffer.from('f0d2c9d7a6d4', 'hex'); // «Привіт»
-let logs: string[] = [], boxes: Mailbox[] = [];
+let logs: string[] = [], boxes: Letters[] = [];
 const box = (login = LOGIN) => { const b = imap(login, line => { logs.push(line); }); boxes.push(b); return b; };
 const letter = (uid: number, over: Partial<Mail> = {}): Mail => ({ uid, from: 'Olena <olena@example.test>', subject: `Letter ${uid}`, parts: [text(`Words ${uid}`)], ...over });
 beforeEach(() => { logs = []; boxes = []; standIn(); });
@@ -246,7 +246,7 @@ test('Gmail: the Primary tab, the letter\'s own page, dots and + in the address'
   s.gmail = false; // the antivirus in the middle may hide what Gmail can do: the whole Inbox then
   expect((await box(GMAIL).letters(AFTER))!.value).toHaveLength(2);
   const other = box({ ...LOGIN, url: 'https://mail.example.test/' });
-  expect([other.page, box().page, other.meetings, other.links]).toEqual(['https://mail.example.test/', '', undefined, undefined]);
+  expect([other.page, box().page]).toEqual(['https://mail.example.test/', '']);
 });
 
 // 2026-12-24: a letter opened by its link stayed unread in Gmail itself. That one alone is marked, by the user's click

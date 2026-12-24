@@ -5,10 +5,10 @@ import { file, log, errorText, readJson, writeJson } from './base';
 import { t } from './i18n';
 import { toPanel } from './panel';
 import { toast, ding } from './toast';
-import { accounts, alive, lost, onChange, tell, type Account } from './accounts';
+import { accounts, alive, calendarWord, lost, onChange, tell, type Account } from './accounts';
 import { linkIn, meetingChat, type MailMeeting } from './mailbox';
 import { mailMeetingCard, inMeeting, callStart, ring } from './calls';
-import { due, dueKey, placeOf, span } from './meetingsDue';
+import { due, isShown, placeOf, span, type Shown } from './meetingsDue';
 import { SOON } from './shared/calendar';
 import { keep, dropNotices } from './notices';
 
@@ -51,35 +51,35 @@ function stateOf(a: Account) {
 
 export async function readMail(a: Account) {
   const s = stateOf(a);
-  if (a.calendar && !a.bad()) await (s.reading ??= read(a, s).finally(() => { s.reading = null; }));
+  if (a.calendar && !a.calendar.bad()) await (s.reading ??= read(a, a.calendar, s).finally(() => { s.reading = null; }));
 }
-async function read(a: Account, s: State) {
+async function read(a: Account, calendar: NonNullable<Account['calendar']>, s: State) {
   const from = new Date(), to = new Date(), say = (line: string) => { if (line !== s.said) a.say(s.said = line); };
   from.setHours(0, 0, 0, 0);
   to.setHours(8 * 24, 0, 0, 0); // by the clock
-  const r = await a.ask(async box => await box.meetings?.(from, to) ?? null), list = r?.value;
+  const r = await calendar.ask(box => box.meetings(from, to)), list = r?.value;
   if (!alive(a)) return;
-  if (a.refused()) { s.said = ''; return; } // said by itself
+  if (calendar.refused()) { s.said = ''; return; } // said by itself
   const week = kept().get(a.id);
   if (!list) {
     s.awayAt ||= Date.now();
-    if (Date.now() > (week?.until ?? 0) && Date.now() - s.awayAt >= 10 * 60_000) tell('mail.notRead', a); // nothing kept for today: said, not silence
+    if (Date.now() > (week?.until ?? 0) && Date.now() - s.awayAt >= 10 * 60_000) tell(calendarWord(a), a); // nothing kept for today: said, not silence
     return say(r ? `calendar not read (${r.why})` : 'not reachable');
   }
   const wasAway = s.awayAt > 0;
   s.awayAt = 0;
-  // a meeting's body is read once, for its link; again when the meeting changed (its change key)
+  // where a link takes a question of its own (Exchange has it in the body) it is asked for once; again when the meeting changed (its change key)
   const known = new Map(week?.meetings.map(m => [`${m.id}|${m.changeKey}`, m.link]));
-  for (const m of list) { const link = known.get(`${m.id}|${m.changeKey}`); if (link !== undefined) m.link = link; }
+  for (const m of list) m.link ??= known.get(`${m.id}|${m.changeKey}`);
   const unread = list.filter(m => m.link === undefined);
-  const b = unread.length ? await a.ask(async box => await box.links?.(unread) ?? null) : null;
+  const b = unread.length ? await calendar.ask(async box => await box.links?.(unread) ?? null) : null;
   if (!alive(a)) return;
   const links = b?.value ?? new Map<string, string>(); // not read: asked again next time
   for (const m of unread) { const link = links.get(m.id); if (link !== undefined) m.link = link || linkIn(m.place); }
   s.readAt = Date.now();
   kept().set(a.id, { meetings: list, until: to.getTime(), at: s.readAt });
   save();
-  if (wasAway) { a.backAt = Date.now(); toPanel('calendar'); } // the calendar on screen asks at once
+  if (wasAway) { calendar.backAt = Date.now(); toPanel('calendar'); } // the calendar on screen asks at once
   say(`${list.length} meetings, ${list.filter(m => m.link).length} with a link`);
 }
 
@@ -89,7 +89,7 @@ async function read(a: Account, s: State) {
 // At its start the call card's window (calls.ts mailMeetingCard), with Join; neither while the user is in it. By the call's
 // name only, so one alike may be another meeting: its start is taken for met only in a call begun near it.
 // ponytail: what was shown is in memory; a restart in a meeting's last 15 minutes shows its card again
-const shown = new Set<string>();
+const shown: Shown[] = [];
 const lineOf = (m: MailMeeting) => [span(m), placeOf(m)].filter(Boolean).join(' · ');
 // Its line in the list, the same for both cards; of: whose it is
 function list(of: number, m: MailMeeting) {
@@ -105,19 +105,20 @@ async function remind(id: number) {
   if (a && Date.now() - stateOf(a).readAt > 60_000) await readMail(a);
   const now = Date.now(), { soon, start } = due(meetings(), now, shown);
   for (const m of start) {
-    if (inMeeting(m.subject)) { if (callStart() >= m.start - SOON) shown.add(dueKey('start', m)); continue; }
+    if (isShown(shown, 'start', m)) continue; // twice in one calendar
+    if (inMeeting(m.subject)) { if (callStart() >= m.start - SOON) shown.push({ what: 'start', m }); continue; }
     const link = m.link ?? '', title = m.subject || t('mail.meeting');
     const line = lineOf(m);
-    if (mailMeetingCard({ title, line, link, chat: meetingChat(link), start: m.start })) { shown.add(dueKey('start', m)); list(id, m); }
-    else if (ring?.now && !shown.has(dueKey('beside', m))) { // two at once: this one's card waits for the other's, which may stay up all its time
-      shown.add(dueKey('beside', m));
+    if (mailMeetingCard({ title, line, link, chat: meetingChat(link), start: m.start })) { shown.push({ what: 'start', m }); list(id, m); }
+    else if (ring?.now && !isShown(shown, 'beside', m)) { // two at once: this one's card waits for the other's, which may stay up all its time
+      shown.push({ what: 'beside', m });
       toast({ title, message: `${t('mail.now')} · ${line}`, long: true });
       list(id, m);
     }
   }
   for (const m of soon) {
-    if (inMeeting(m.subject)) continue;
-    shown.add(dueKey('soon', m));
+    if (inMeeting(m.subject) || isShown(shown, 'soon', m)) continue;
+    shown.push({ what: 'soon', m });
     log('mail: a meeting soon, its card');
     list(id, m);
     toast({ title: m.subject || t('mail.meeting'), message: `${span(m)} · ${t('mail.soon', { n: Math.ceil((m.start - now) / 60_000) })}`, long: true });
@@ -134,8 +135,8 @@ export function startMail() {
       if (was) tell('mail.refused'); else log('mail: login not readable');
     }
     for (const a of accounts()) {
-      if (a.bad()) tell('mail.refused', a);
-      else if (Date.now() - stateOf(a).readAt >= 10 * 60_000) void readMail(a).catch(failed);
+      if (a.letters?.bad()) tell('mail.refused', a);
+      if (Date.now() - stateOf(a).readAt >= 10 * 60_000) void readMail(a).catch(failed);
     }
   };
   const look = () => { for (const id of kept().keys()) void remind(id).catch(failed); };

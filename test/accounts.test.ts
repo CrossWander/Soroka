@@ -51,7 +51,7 @@ afterEach(() => { vi.useRealTimers(); });
 test('the login of the version before is the first mailbox, nothing asked anew; a second beside it keeps it as it was', async () => {
   fs.writeFileSync(BIN, `enc:${JSON.stringify({ url: WORK.url, user: WORK.user, password: WORK.password })}`);
   const at = Math.ceil(fs.statSync(BIN).mtimeMs), m = await load();
-  expect(m.accounts().map(a => [a.id, a.kind, a.page, a.calendar])).toEqual([[at, 'exchange', WORK.url, true]]);
+  expect(m.accounts().map(a => [a.id, a.kind, a.page, !!a.calendar])).toEqual([[at, 'exchange', WORK.url, true]]);
   expect(h.reqs).toEqual([]);
   vi.setSystemTime(at + 1000);
   await save(HOME);
@@ -61,7 +61,7 @@ test('the login of the version before is the first mailbox, nothing asked anew; 
 
 test('two mailboxes: each asked with its own login, in a session of its own', async () => {
   const { work, home } = await two();
-  for (const a of [work, home, work]) expect((await a.ask(b => b.counts()))?.value).toBe('3/9');
+  for (const a of [work, home, work]) expect((await a.letters!.ask(b => b.counts()))?.value).toBe('3/9');
   expect(h.reqs.map(r => [r.host, r.logins])).toEqual([['work.example.test', [['EXAMPLE\\one', 'P1']]], ['home.example.test', [['two', 'P2']]], ['work.example.test', [['EXAMPLE\\one', 'P1']]]]);
   const [a, b, c] = h.reqs.map(r => r.partition);
   expect([a === c, a === b]).toEqual([true, false]); // one session would answer the second over a connection signed in as the first
@@ -70,8 +70,8 @@ test('two mailboxes: each asked with its own login, in a session of its own', as
 test('one that does not answer keeps the other waiting for nothing', async () => {
   const { work, home } = await two();
   h.servers['work.example.test'] = () => {};
-  const slow = work.ask(b => b.counts());
-  expect((await home.ask(b => b.counts()))?.value).toBe('3/9'); // no timer moved
+  const slow = work.letters!.ask(b => b.counts());
+  expect((await home.letters!.ask(b => b.counts()))?.value).toBe('3/9'); // no timer moved
   await vi.advanceTimersByTimeAsync(15_000);
   expect(await slow).toBeNull();
 });
@@ -79,14 +79,14 @@ test('one that does not answer keeps the other waiting for nothing', async () =>
 test('a refused password stops its own mailbox alone, and says which one it is', async () => {
   const { work, home } = await two();
   h.servers['home.example.test'] = r => r.respond(401);
-  await home.ask(b => b.counts());
-  expect([home.refused(), home.bad(), work.refused()]).toEqual([true, false, false]);
+  await home.letters!.ask(b => b.counts());
+  expect([home.letters!.refused(), home.letters!.bad(), work.letters!.refused()]).toEqual([true, false, false]);
   await vi.advanceTimersByTimeAsync(10 * 60_000);
-  await home.ask(b => b.counts());
-  expect([home.bad(), work.bad(), work.refused(), (await work.ask(b => b.counts()))?.value]).toEqual([true, false, false, '3/9']);
+  await home.letters!.ask(b => b.counts());
+  expect([home.letters!.bad(), work.letters!.bad(), work.letters!.refused(), (await work.letters!.ask(b => b.counts()))?.value]).toEqual([true, false, false, '3/9']);
   expect(h.toasts.map(o => [o.title, o.message])).toEqual([['mail.refused', 'two']]);
   const n = h.reqs.length;
-  expect([await home.ask(b => b.counts()), h.reqs.length]).toEqual([null, n]);
+  expect([await home.letters!.ask(b => b.counts()), h.reqs.length]).toEqual([null, n]);
   expect(h.handlers['mail:login']!().map((b: { bad: boolean }) => b.bad)).toEqual([false, true]);
   expect(h.logs.filter(l => l.includes('refused'))).toEqual(['mail (exchange 2): sign-in refused, once more in 10 minutes', 'mail (exchange 2): sign-in refused']);
 });
@@ -95,14 +95,14 @@ test('one changed or removed while it is asked: that answer is none, the other\'
   const { m, work, home } = await two();
   const held: Req[] = [];
   h.servers = { 'work.example.test': r => { held.push(r); }, 'home.example.test': r => { held.push(r); } };
-  let asked = [work.ask(b => b.counts()), home.ask(b => b.counts())];
+  let asked = [work.letters!.ask(b => b.counts()), home.letters!.ask(b => b.counts())];
   await vi.advanceTimersByTimeAsync(0);
   await h.handlers['mail:remove']!({ sender: h.sender }, home.id);
   held.forEach(works);
   expect((await Promise.all(asked)).map(r => r?.value)).toEqual(['3/9', undefined]);
   expect([m.alive(home), m.alive(work), h.changes.at(-1), onDisk().length]).toEqual([false, true, [work.id], 1]); // told once the list is the new one
   held.length = 0;
-  asked = [work.ask(b => b.counts())];
+  asked = [work.letters!.ask(b => b.counts())];
   await vi.advanceTimersByTimeAsync(0);
   h.servers['work.example.test'] = works;
   await save({ ...WORK, password: 'N3w' }, work.id); // a new password alone: the same mailbox
@@ -158,14 +158,14 @@ test('one that does not answer: since when, for the settings, from the tenth min
   h.servers['work.example.test'] = r => r.fail();
   const since = NOW + 60_000;
   vi.setSystemTime(since);
-  await work.ask(b => b.counts());
+  await work.letters!.ask(b => b.counts());
   vi.setSystemTime(since + 9 * 60_000);
-  await work.ask(b => b.counts());
+  await work.letters!.ask(b => b.counts());
   expect(away()).toEqual([0, 0]);
   vi.setSystemTime(since + 10 * 60_000);
   expect(away()).toEqual([since, 0]);
   h.servers['work.example.test'] = works;
-  await work.ask(b => b.counts());
+  await work.letters!.ask(b => b.counts());
   expect(away()).toEqual([0, 0]);
   expect(m.accounts()).toHaveLength(2);
 });
@@ -196,19 +196,19 @@ test('a mailbox over IMAP beside the work one: tried before it is saved, no Exch
   s.off = '';
   await save(gmail);
   const a = m.accounts()[2]!;
-  expect([a.kind, a.calendar, a.page, h.reqs.length]).toEqual(['gmail', false, 'https://mail.google.com/mail/u/?authuser=me%40gmail.com', 0]);
-  expect((await a.ask(b => b.counts()))!.value).toBe('3/0/5000');
-  expect((await work.ask(b => b.counts()))!.value).toBe('3/9');
+  expect([a.kind, a.calendar, a.page, h.reqs.length]).toEqual(['gmail', null, 'https://mail.google.com/mail/u/?authuser=me%40gmail.com', 0]);
+  expect((await a.letters!.ask(b => b.counts()))!.value).toBe('3/0/5000');
+  expect((await work.letters!.ask(b => b.counts()))!.value).toBe('3/9');
   await vi.waitFor(() => expect(s.open()).toBe(1)); // the tries left none behind
   await save({ ...gmail, user: 'Me@Gmail.com' });
   const b = m.accounts()[2]!;
   expect([b === a, b.id === a.id]).toEqual([false, true]);
-  await b.ask(x => x.counts());
+  await b.letters!.ask(x => x.counts());
   await vi.waitFor(() => expect(s.open()).toBe(1));
   s.off = 'ENOTFOUND'; s.drop();
-  await vi.waitFor(async () => { await b.ask(x => x.counts()); expect(h.logs.at(-1)).toBe('mail (gmail): no connection (ENOTFOUND)'); });
+  await vi.waitFor(async () => { await b.letters!.ask(x => x.counts()); expect(h.logs.at(-1)).toBe('mail (gmail): no connection (ENOTFOUND)'); });
   s.off = '';
-  await b.ask(x => x.counts());
+  await b.letters!.ask(x => x.counts());
   await h.handlers['mail:remove']!({ sender: h.sender }, b.id);
   await vi.waitFor(() => expect(s.open()).toBe(0));
   expect(h.logs.join()).not.toMatch(/me@gmail|app-word/);
