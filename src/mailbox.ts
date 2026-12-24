@@ -1,5 +1,5 @@
 // What Soroka asks of the user's mail, whatever kind it is: the letters, the calendar and the reminders know a mailbox by these
-// questions alone (through accounts.ts ask). A kind of mail is a file that answers them: exchange.ts. Apart from Electron.
+// questions alone (through accounts.ts ask). A kind of mail is a file that answers them: exchange.ts, imap.ts. Apart from Electron.
 import type { MailKind } from './shared/mail';
 
 // A meeting as read: start, end epoch ms; response: EWS' MyResponseType (Accept, Decline, Organizer…); link: the join link, ''
@@ -23,7 +23,13 @@ export type Mailbox = {
   meetings?(from: Date, to: Date): Promise<Answer<MailMeeting[]>>;
   links?(of: MailMeeting[]): Promise<Answer<Map<string, string>>>;
   check(): Promise<Answer<unknown>>; // a login about to be saved: does the mail take it
+  close?(): void; // the mailbox is gone or has another login: no connection of its stays
 };
+
+// XML's entities, once: a value as the server meant it. Throws at a number that is no character's
+export const decode = (s: string) => s.replace(/&(?:#x([\da-f]+)|#(\d+)|(lt|gt|amp|quot|apos));/gi, (_, hex: string, dec: string, name: string) =>
+  hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(+dec)
+    : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: '\'' } as Record<string, string>)[name.toLowerCase()]);
 
 // The join link in a body or a place: Teams' first (its long form or the short one), else Zoom's or Google Meet's; its &amp; as
 // the link's &. The host whole: a look-alike would open from the card's Join

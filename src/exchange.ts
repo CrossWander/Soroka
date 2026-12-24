@@ -53,7 +53,7 @@ function letterUrl(link: string, site: string) {
   } catch { return ''; }
 }
 
-export function exchange(login: Login): Required<Mailbox> {
+export function exchange(login: Login) {
   // An answer the parser throws at (a character code that is none) is one without a value: the login was taken all the same
   async function answer<T>(body: string, parse: (xml: string) => T | null): Promise<Answer<T>> {
     const r = await post(login, body), why = String(r?.status);
@@ -64,7 +64,7 @@ export function exchange(login: Login): Required<Mailbox> {
     }
     return r && { value: null, why, ...(r.status === 401 ? { signIn: 'refused' } : {}) };
   }
-  const box: Required<Mailbox> = {
+  const box: Mailbox & Required<Pick<Mailbox, 'meetings' | 'links'>> = {
     page: login.url,
     counts: () => answer(inboxRequest, xml => parseInbox(xml) || null),
     letters: after => answer(lettersRequest(after), xml => parseLetters(xml)?.map(l => ({ ...l, link: letterUrl(l.link, login.url) })) ?? null),

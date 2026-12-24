@@ -10,6 +10,7 @@ import { toast } from './toast';
 import { quiet, screenBusy } from './filters';
 import { ewsUrl } from './ews';
 import { exchange } from './exchange';
+import { imap } from './imap';
 import type { Answer, Login, Mailbox } from './mailbox';
 import type { MailKind } from './shared/mail';
 
@@ -23,6 +24,7 @@ export type Account = {
   ask<T>(question: (box: Mailbox) => Promise<Answer<T>>): Promise<Answer<T>>;
   refused(): boolean; // no request goes now, as the password was refused
   bad(): boolean; // nor will one till a login is saved again
+  close(): void; // it is gone, or another took its place
   backAt: number; // since when it is worth asking again: it answers after it did not, or has a new login
 };
 type Own = Account & { login: Login };
@@ -50,9 +52,10 @@ export const lost = () => { own(); return unreadable; }; // it is, but Windows d
 const label = (l: Login) => (l.kind === 'gmail' ? 'Gmail' : l.kind === 'imap' ? l.user.split('@').at(-1)! : t('mail.work'));
 const nameOf = (a: Own) => (own().filter(x => label(x.login) === label(a.login)).length > 1 ? a.login.user : label(a.login));
 
+const boxOf = (login: Login, say: (line: string) => void): Mailbox => (login.kind === 'exchange' ? exchange(login) : imap(login, say));
 const AGAIN = 10 * 60_000;
 function account(login: Login): Own {
-  const box = exchange(login);
+  const box = boxOf(login, line => a.say(line));
   // the saved password refused twice, 10 minutes apart (the first may be the server's own trouble): no request till a login is
   // saved again, as repeated refusals could lock the account. ponytail: in memory, so a restart sends it once more
   let bad = false, refusedAt = 0; // refusedAt: the first refusal, till the login is taken
@@ -66,6 +69,7 @@ function account(login: Login): Own {
     },
     bad: () => bad,
     refused: () => bad || paused(),
+    close: () => box.close?.(),
     // One question at a time, so a refused password goes once. null: no answer, refused (said here), or the login changed meanwhile
     ask(question) {
       const r = turn.then(async () => {
@@ -103,6 +107,7 @@ export const onChange = (fn: () => void) => { changed = fn; }; // a mailbox save
 function change(next: Own[]) {
   if (next.length) fs.writeFileSync(LOGIN, safeStorage.encryptString(JSON.stringify(next.map(a => a.login))), { mode: 0o600 });
   else fs.rmSync(LOGIN, { force: true });
+  for (const a of all ?? []) if (!next.includes(a)) a.close();
   all = next; unreadable = false;
   changed();
   toPanel('calendar');
@@ -117,13 +122,13 @@ handle('mail:open', (_e, id) => { const a = own().find(x => x.id === id); if (a?
 handle('mail:loginSet', async (e, value, id) => {
   if (!inSettings(e)) return;
   const login: Login = { kind: value.kind, url: String(value.url).trim(), user: String(value.user).trim(), password: String(value.password), server: value.server?.trim() || undefined, since: Date.now() };
-  try { ewsUrl(login.url); } catch { throw new Error(t('set.mailUrlBad')); }
+  if (login.kind === 'exchange') try { ewsUrl(login.url); } catch { throw new Error(t('set.mailUrlBad')); }
   if (!login.user || !login.password) throw new Error(t('set.mailRefused'));
   if (!safeStorage.isEncryptionAvailable()) throw new Error(t('set.mailNoCrypt')); // never kept in plain text instead
   const same = (a: Own) => (['kind', 'url', 'user', 'server'] as const).every(k => a.login[k] === login[k]);
   while (own().some(a => a.id === login.since)) login.since++;
   login.since = own().find(same)?.id ?? login.since; // a new password alone: the letters since the refusal are still told of
-  const r = await exchange(login).check();
+  const r = await boxOf(login, line => log(`mail: ${line}`)).check();
   if (r?.signIn === 'refused') { log('mail: sign-in refused'); throw new Error(t('set.mailRefused')); }
   if (!r?.value) { log(`mail: not reachable${r ? ` (${r.why})` : ''}`); throw new Error(t('set.mailAway')); }
   const list = own(), was = list.filter(a => a.id === id || same(a)), made = account(login);

@@ -3,7 +3,7 @@
 // ponytail: answers read by regex over the shape Exchange sends (t:/m: prefixes, the fields asked for); an XML parser if
 // another server's answers ever differ
 
-import { linkIn, type Letter, type MailMeeting } from './mailbox';
+import { decode, linkIn, type Letter, type MailMeeting } from './mailbox';
 
 // EWS' address on the mail's server: the address the user opens the mail at, its origin
 export function ewsUrl(owa: string) {
@@ -31,10 +31,6 @@ export const bodiesRequest = (items: { id: string; changeKey: string }[]) => soa
   + '<t:BodyType>HTML</t:BodyType><t:AdditionalProperties><t:FieldURI FieldURI="item:Body"/></t:AdditionalProperties></m:ItemShape><m:ItemIds>'
   + items.map(i => `<t:ItemId Id="${xmlText(i.id)}" ChangeKey="${xmlText(i.changeKey)}"/>`).join('') + '</m:ItemIds></m:GetItem>');
 
-// XML's entities, once: a value as the server meant it
-const decode = (s: string) => s.replace(/&(?:#x([\da-f]+)|#(\d+)|(lt|gt|amp|quot|apos));/gi, (_, hex: string, dec: string, name: string) =>
-  hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(+dec)
-    : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: '\'' } as Record<string, string>)[name.toLowerCase()]);
 const field = (x: string, name: string) => decode(new RegExp(`<t:${name}(?: [^>]*)?>([\\s\\S]*?)</t:${name}>`).exec(x)?.[1] ?? '');
 const items = (xml: string, kinds = 'CalendarItem') => [...xml.matchAll(new RegExp(`<t:(${kinds})>([\\s\\S]*?)</t:\\1>`, 'g'))].map(m => {
   const id = /<t:ItemId Id="([^"]*)" ChangeKey="([^"]*)"/.exec(m[2]);

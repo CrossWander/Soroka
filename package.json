@@ -72,6 +72,7 @@
   "author": "Pavlo Dykalo",
   "license": "Apache-2.0",
   "dependencies": {
+    "imapflow": "2.12.2",
     "koffi": "^3.3.7"
   },
   "overrides": {

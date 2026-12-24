@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { imapServer, standIn } from './imapServer';
 
 type Req = { host: string; partition: string; logins: unknown[][]; body: string; respond: (status: number, text?: string) => void; fail: () => void };
 const h = vi.hoisted(() => ({ dir: '', reqs: [] as any[], servers: {} as Record<string, (r: any) => unknown>, logs: [] as string[], toasts: [] as any[], opened: [] as string[], changes: [] as number[][],
@@ -148,6 +149,37 @@ test('a file Windows no longer gives back: said so, no mailbox, ✉ still there'
   expect([again.accounts(), again.lost()]).toEqual([[], true]);
   await save(HOME); // the settings' way out
   expect([again.accounts().length, again.lost()]).toEqual([1, false]);
+});
+
+test('a mailbox over IMAP beside the work one: tried before it is saved, no Exchange address asked for; changed or removed, its connection goes', async () => {
+  vi.useRealTimers();
+  standIn();
+  const { m, work } = await two(), gmail = { kind: 'gmail', url: '', user: 'me@gmail.com', password: 'app-word' };
+  const s = imapServer('imap.gmail.com', { gmail: true, user: 'me@gmail.com', password: 'app-word' });
+  await expect(save({ ...gmail, password: 'wrong' })).rejects.toThrow('set.mailRefused');
+  s.off = 'ECONNREFUSED';
+  await expect(save(gmail)).rejects.toThrow('set.mailAway');
+  expect(h.logs.slice(-2)).toEqual(['mail: no connection (ECONNREFUSED)', 'mail: not reachable']);
+  s.off = '';
+  await save(gmail);
+  const a = m.accounts()[2]!;
+  expect([a.kind, a.calendar, a.page, h.reqs.length]).toEqual(['gmail', false, 'https://mail.google.com/mail/u/?authuser=me%40gmail.com', 0]);
+  expect((await a.ask(b => b.counts()))!.value).toBe('3/0/5000');
+  expect((await work.ask(b => b.counts()))!.value).toBe('3/9');
+  await vi.waitFor(() => expect(s.open()).toBe(1)); // the tries left none behind
+  await save({ ...gmail, url: '' });
+  const b = m.accounts()[2]!;
+  expect([b === a, b.id === a.id]).toEqual([false, true]);
+  await b.ask(x => x.counts());
+  await vi.waitFor(() => expect(s.open()).toBe(1));
+  s.off = 'ENOTFOUND'; s.drop();
+  await vi.waitFor(async () => { await b.ask(x => x.counts()); expect(h.logs.at(-1)).toBe('mail (gmail): no connection (ENOTFOUND)'); });
+  s.off = '';
+  await b.ask(x => x.counts());
+  await h.handlers['mail:remove']!({ sender: h.sender }, b.id);
+  await vi.waitFor(() => expect(s.open()).toBe(0));
+  expect(h.logs.join()).not.toMatch(/me@gmail|app-word/);
+  vi.restoreAllMocks();
 });
 
 test('only the settings page saves or removes; the log has neither the login, the password nor the address', async () => {
