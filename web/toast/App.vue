@@ -34,7 +34,8 @@ function explainEnter(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div id="card" ref="card" :class="['card', { shown, leaving: going }]" @click.capture="explain" @keydown.capture="explainEnter" @click="act(-1, first)" @mouseenter="enter"
+  <!-- one that goes by itself is answered by its buttons only -->
+  <div id="card" ref="card" :class="['card', { shown, leaving: going, auto: view?.auto }]" @click.capture="explain" @keydown.capture="explainEnter" @click="view?.auto || act(-1, first)" @mouseenter="enter"
     @mouseleave="away">
     <div>
       <!-- the magpie, small, before the title: the card is Soroka's -->
@@ -62,6 +63,7 @@ body { display: flex; flex-direction: column; justify-content: flex-end; }
 .card { margin: 12px 16px 20px; padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: start; position: relative;
   background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 22px rgba(0,0,0,.28); cursor: pointer;
   opacity: 0; transform: translateY(110%); transition: opacity .38s cubic-bezier(.215,.61,.355,1), transform .38s cubic-bezier(.215,.61,.355,1); }
+.card.auto { cursor: default; }
 .card.shown { opacity: 1; transform: none; }
 .card.leaving { transition-duration: .22s; transition-timing-function: cubic-bezier(.55,.055,.675,.19); }
 .top { display: flex; align-items: center; gap: 6px; } /* the magpie, small, before the title: the card is Soroka's */

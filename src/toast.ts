@@ -14,6 +14,7 @@ import { refreshTray } from './tray';
 // stay: no timeout, the card waits for the user's answer; gone: it closed without one of its actions
 // stack: the mentions of one channel, in one card without a reply (key: 'chan:' + the channel)
 // full: the whole message, lines kept (a text to confirm)
+// auto: its first button is pressed by itself when its life ends (web/toast): the seconds left on it, the mouse on it stops them
 // sample: the guide's example card (src/guide.ts) — its buttons explain themselves instead of acting (web/toast)
 // channel: a channel's card, its id: the channel opened in the active window takes it away (dropChannel)
 // The page gets the card as ToastView (src/shared/windows.ts): the click, the actions' runs and gone stay here
@@ -101,7 +102,7 @@ export function toast(item: Toast, fromQueue = false) {
   const { click, long, stay, gone, actions = [], channel: _, ...card } = item;
   toastHandlers = [click, ...actions.map(a => a.run)];
   toastGone = gone;
-  const payload: ToastView = { ...card, actions: actions.map(a => a.label), icon: APP_ICON_URL, life: stay ? 0 : long ? 10_000 : 4_000, // 10 s for what the user should act on
+  const payload: ToastView = { ...card, actions: actions.map(a => a.label), icon: APP_ICON_URL, life: item.auto ? 10_000 : stay ? 0 : long ? 10_000 : 4_000, // 10 s for what the user should act on
     closeLabel: t('toast.close') };
   if (toastWin) return toastWin.webContents.send('toast', payload);
   toastWin = cardWindow({ height: 160 });
@@ -133,12 +134,14 @@ handle('toast:click', (_e, action: number, msg?: unknown) => { // -1 = the card 
 });
 // A Claude session sends only what the user confirms in the app too: a card with the chat and the text, and the request
 // waits for the click. No answer in 3 minutes, or the card closed: not sent.
-export function confirmSend(title: string, text: string) {
+// auto: the user told the agent to send it (api.ts agentReply): the card counts 10 s down and lets it go by itself, unless cancelled.
+export function confirmSend(title: string, text: string, auto = false) {
   return new Promise<boolean>(ok => {
     let done = false;
     const answer = (yes: boolean) => { if (!done) { done = true; clearTimeout(timer); ok(yes); } };
-    const card: Toast = { title: t('toast.claudeSends', { title }), message: text, tone: 'accent', stay: true, full: true, gone: () => answer(false),
-      actions: [{ label: t('act.send'), run: () => answer(true) }, { label: t('act.dontSend'), run: () => answer(false) }] };
+    const card: Toast = { title: t(auto ? 'toast.agentSends' : 'toast.claudeSends', { title }), message: text, tone: 'accent', stay: true, full: true,
+      auto, gone: () => answer(false), actions: [{ label: t(auto ? 'act.sendNow' : 'act.send'), run: () => answer(true) },
+        { label: t(auto ? 'act.cancelSend' : 'act.dontSend'), run: () => answer(false) }] };
     // no answer in time: its card goes too, on screen or still waiting its turn (a click on it now would send nothing)
     const timer = setTimeout(() => {
       answer(false);

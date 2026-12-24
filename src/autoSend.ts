@@ -12,7 +12,7 @@ export const allow = (list: AutoSend[], a: Pick<AutoSend, 'chatId' | 'title' | '
   [...live(list, now).filter(x => !same(x, a.chatId, a.project)), { ...a, until: endOfDay(now), sent: [] }];
 export const revoke = (list: AutoSend[], chatId: string, project: string) => list.filter(a => !same(a, chatId, project));
 // a slot of the hour, taken before the send
-export function takeSlot(a: AutoSend, now: number) {
+export function takeSlot(a: Pick<AutoSend, 'sent'>, now: number) {
   a.sent = a.sent.filter(t => now - t < 3_600_000);
   if (a.sent.length >= 10) return false;
   a.sent.push(now);

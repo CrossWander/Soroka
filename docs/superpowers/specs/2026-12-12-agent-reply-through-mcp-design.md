@@ -90,6 +90,22 @@ header (turned down: the token leaves) / a Node script beside `tb.mjs` (turned d
    the existing `suggest(n, { hint })`, «what the reply must say». The card comes into «Відповіді» as «Запропонувати
    відповідь» does.
 
+## Told to send (2026-12-24)
+
+The first live hand-off of a channel post: the user told the agent to send, and still had to press «Надіслати» twice, the second time
+because a colleague had answered meanwhile. The user: «раз уже сказал отправлять», no more asking; and «ответы должны быть на
+украинском и человечно».
+
+- **`send: true`** in `draft_reply`: only when the user, in the agent's session and in their own words, told it to send. A card with the
+  text and «Скасувати» stands for 10 s, the mouse on it stops the count, then the reply goes as from «Відповіді» (all its checks).
+  Cancelled, the reply waits in «Відповіді».
+- **Only where the user handed the chat or post over** with «↗», for a day, 10 an hour. The decision of 2026-12-16 stands: an agent does
+  not write into groups and channels on its own, since what the others write there could steer it. Elsewhere the card waits for the click.
+- **Something new there** since the agent got it, before the count or during it: nothing goes and no card is made. The agent gets the
+  messages, as data, and says whether the reply is still needed. Words of someone on «Не в ШІ» it does not get: then a card, for the user.
+- **The tone:** the hand-off's request asks for the reply in Ukrainian (in the Ukrainian app; else in the chat's language), short and
+  plain. One sentence: the request goes in a link of about 2048 characters, where a Cyrillic letter takes 6.
+
 ## To check live
 
 - The terminal agent starts in plan mode (`--permission-mode plan`), Codex in `--sandbox read-only -a on-request`. Whether

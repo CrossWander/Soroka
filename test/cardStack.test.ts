@@ -2,7 +2,7 @@
 // right of a 1920×1040 work area, the column 392 px) wherever the compact view stands, the view over them.
 import { expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ made: [] as any[] }));
+const h = vi.hoisted(() => ({ made: [] as any[], on: {} as Record<string, (...a: any[]) => void> }));
 vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => '.' },
   screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }) },
@@ -15,14 +15,34 @@ vi.mock('electron', () => ({
     close() { this.closed = true; this.on_.closed?.(); }
   },
 }));
-vi.mock('../src/base', () => ({ built: (n: string) => n, handle() {}, log() {}, errorText: String, settings: {}, APP_ICON: '', APP_ICON_URL: '', preload: '' }));
+vi.mock('../src/base', () => ({ built: (n: string) => n, handle: (ch: string, fn: any) => { h.on[ch] = fn; }, log() {}, errorText: String, settings: {}, APP_ICON: '', APP_ICON_URL: '', preload: '' }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/signin', () => ({ signInCard: null }));
 vi.mock('../src/handoff', () => ({ marksOf: () => [] }));
 vi.mock('../src/main', () => ({ quitting: false }));
 vi.mock('../src/panel', () => ({ showDrafts() {} }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
-const { cardWindow, corner, setMini, placeRing, toast, toastQueue, dropChannel } = await import('../src/toast');
+const { cardWindow, confirmSend, corner, setMini, placeRing, toast, toastQueue, dropChannel } = await import('../src/toast');
+
+// 2026-12-24: an agent's reply the user told it to send goes by itself in 10 s (the page counts them and presses the first button,
+// test/ui/toast.mts auto); what Claude asks to send on its own still waits for the click
+test('confirmSend: told to send, a card of 10 s with «Send now» and «Cancel»; else one that waits; closed, not sent', async () => {
+  const card = (auto: boolean) => { const sent = confirmSend('Олена', 'Так', auto), win = h.made.at(-1); return { sent, view: win.sent[0], win }; };
+  const a = card(true);
+  expect([a.view.life, a.view.auto, a.view.full, a.view.actions]).toEqual([10_000, true, true, ['act.sendNow', 'act.cancelSend']]);
+  h.on['toast:click']({}, 0);
+  expect(await a.sent).toBe(true);
+  const b = card(true);
+  h.on['toast:click']({}, 1);
+  expect(await b.sent).toBe(false);
+  const c = card(true);
+  h.on['toast:hidden']();
+  expect(await c.sent).toBe(false);
+  const d = card(false);
+  expect([d.view.life, d.view.auto, d.view.actions]).toEqual([0, false, ['act.send', 'act.dontSend']]);
+  h.on['toast:hidden']();
+  expect(await d.sent).toBe(false);
+});
 
 test('cardWindow: out of a share and of screenshots', () => {
   const win = cardWindow() as any;

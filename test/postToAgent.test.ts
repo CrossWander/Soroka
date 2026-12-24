@@ -22,7 +22,7 @@ vi.mock('../src/titleBar', () => ({ working: async (_t: string, f: () => unknown
 vi.mock('../src/aiuse', () => ({ when: () => '' }));
 for (const m of ['claude', 'teamsUi', 'summary', 'main']) vi.doMock(`../src/${m}`, () => ({}));
 const { postToAgent } = await import('../src/agentuse');
-const { sinceFor } = await import('../src/later');
+const { maySend, sinceFor } = await import('../src/later');
 
 const CONV = '19:c@thread.tacv2', ref = { conv: CONV, mid: '1000', total: 0 }, post: M = { id: '1000', author: 'Олена', mine: false, text: 'Ціна 0 грн' };
 beforeEach(() => { h.thread = [post]; h.did = []; h.launch = h.send = null; });
@@ -54,4 +54,12 @@ test('the mark not sent: said so, the hand-off stands; what comes from the press
   vi.useRealTimers();
   expect(h.did.at(-1)).toEqual(['toast', 'Команда · Загальний', 'post.takenFailed: the box is taken']);
   expect(sinceFor(`post:${CONV}/1000`)).toBe(5_000_000);
+});
+test('the reply may go by itself (told «надішли») only where the hand-off went through', async () => {
+  h.launch = new Error('no editor');
+  await postToAgent({ ...ref, mid: '2000' });
+  expect(maySend(`post:${CONV}/2000`)).toBe(false);
+  h.launch = null;
+  await postToAgent({ ...ref, mid: '2000' });
+  expect(maySend(`post:${CONV}/2000`)).toBe(true);
 });

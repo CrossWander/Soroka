@@ -19,6 +19,7 @@ test('forward: a summary has minutes, the other calls a minute', () => {
   expect(timeoutFor('/summary?chat=x&n=500&via=mcp')).toBeGreaterThanOrEqual(170_000);
   expect(timeoutFor('/messages?chat=x&via=mcp')).toBe(60_000);
   expect(timeoutFor('/send-gif?via=mcp'), 'the user has 3 minutes to confirm a GIF').toBeGreaterThanOrEqual(185_000);
+  expect(timeoutFor('/draft?via=mcp'), 'its countdown card waits under the mouse, 3 minutes at most').toBeGreaterThanOrEqual(185_000);
 });
 
 test('lines: split, joined, blank skipped', () => {

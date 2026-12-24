@@ -6,7 +6,7 @@ vi.mock('../src/store', () => ({
   history: async (c: unknown, n: number, o: unknown) => { h.asked.push(['history', c, n, o]); return h.msgs && { msgs: h.msgs }; },
   postThread: async (conv: string, mid: string, total: number) => { h.asked.push(['thread', conv, mid, total]); return h.msgs; },
 }));
-import { given, newer, shownTo, sinceFor } from '../src/later';
+import { given, handed, maySend, newer, shownTo, sinceFor } from '../src/later';
 import { t } from '../src/i18n';
 
 const m = (id: number, author: string, text: string, mine = false) => ({ id: String(id), author, mine, text });
@@ -43,6 +43,22 @@ test('sinceFor: when the agent got the chat; never given, now', () => {
   given('c1');
   vi.setSystemTime(5000);
   expect([sinceFor('c1'), sinceFor('c2')]).toEqual([1000, 5000]);
+  given('c1', 3000); // the agent was told what came up to then
+  expect(sinceFor('c1')).toBe(3000);
+  vi.useRealTimers();
+});
+
+// 2026-12-24: told «надішли», an agent's reply goes by itself after a countdown card — only where the user handed the chat over
+test('maySend: a chat handed over by the user, for a day, 10 an hour; one an agent only read, never', () => {
+  vi.useFakeTimers({ now: 1_000_000 });
+  given('read');
+  expect(maySend('read')).toBe(false);
+  handed('c9');
+  expect(Array.from({ length: 11 }, () => maySend('c9'))).toEqual([...Array(10).fill(true), false]);
+  vi.setSystemTime(1_000_000 + 3_600_001);
+  expect(maySend('c9')).toBe(true);
+  vi.setSystemTime(1_000_000 + 24 * 3_600_000);
+  expect(maySend('c9')).toBe(false);
   vi.useRealTimers();
 });
 

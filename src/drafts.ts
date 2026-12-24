@@ -168,7 +168,7 @@ const flat = (s: string) => s.replace(/\s+/g, '');
 // One send per card at a time: a second Enter or click while it goes out is turned down, never a second message.
 const sending = new Set<string>();
 // allow: «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: the agent may write there by itself today
-async function sendDraft(n: string, text: string, quote = false, allow = false) {
+export async function sendDraft(n: string, text: string, quote = false, allow = false) {
   const d = state.drafts[n];
   if (d?.status !== 'pending') throw new Error(t('err.handled'));
   if (!text.trim()) throw new Error(t('err.empty'));

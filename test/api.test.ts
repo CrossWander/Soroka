@@ -5,28 +5,30 @@ import crypto from 'node:crypto';
 import { afterAll, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
-  drafts: [] as any[], sent: [] as string[], given: [] as string[], looked: [] as unknown[][], newer: [] as unknown[] }));
+  drafts: [] as any[], sent: [] as string[], given: [] as string[], looked: [] as unknown[][], newer: [] as unknown[],
+  may: false, go: true, confirm: [] as unknown[][], during: null as null | (() => void), sendErr: null as Error | null }));
 vi.mock('../src/base', () => ({ TOKEN: 'k', log: () => {}, errorText: (e: Error) => e.message, serial: (f: () => unknown) => f(),
   settings: { agentAccess: true, aiOff: false }, saveState() {}, state: { calls: [], drafts: {}, get autoSend() { return h.autoSend; }, set autoSend(v) { h.autoSend = v; } } }));
 vi.mock('../src/teams', () => ({ findChat: (_p: string, chats: unknown[]) => chats[0] }));
 vi.mock('../src/teamsSend', () => ({}));
 vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: '', type: h.type }],
   place: async (conv: string) => (conv === '19:pos@thread.tacv2' ? 'POS 2.0 · General' : '') }));
-vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: () => false, authorOf: () => '', skipDraft: () => false,
+vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: (who: string) => who === 'Прихований', authorOf: () => '', skipDraft: () => false,
   wanted: () => true, notToAi: () => {}, forAi: (m: unknown) => m }));
 vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.push(id); }, readHistory: vi.fn(), openInTeams() {} }));
 vi.mock('../src/pageLoad', () => ({ status: 'ready', chatsBack: async () => {} }));
 vi.mock('../src/panel', () => ({ showDrafts: () => {} }));
-vi.mock('../src/drafts', () => ({ withLabel: (x: string) => x, addDraft: (d: unknown) => { h.drafts.push(d); return 7; } }));
+vi.mock('../src/drafts', () => ({ withLabel: (x: string) => x, addDraft: (d: unknown) => { h.drafts.push(d); return '7'; },
+  sendDraft: async (n: string, text: string) => { if (h.sendErr) throw h.sendErr; h.sent.push(`${n}: ${text}`); } }));
 vi.mock('../src/summary', () => ({ windowAnswer: (_id: string, _t: string, _p: string, _a: unknown, signal?: AbortSignal) => {
   h.signal = signal; h.asked();
   return new Promise(() => {}); // the AI still thinking
 } }));
-vi.mock('../src/toast', () => ({ toast: h.toast, confirmSend: vi.fn() }));
+vi.mock('../src/toast', () => ({ toast: h.toast, confirmSend: async (...a: unknown[]) => { h.confirm.push(a); h.during?.(); return h.go; } }));
 vi.mock('../src/callTimes', () => ({ callsOn: () => [], dayOf: () => '' }));
 vi.mock('../src/asks', () => ({}));
 vi.mock('../src/askAnswers', () => ({ hideAnswers: (a: unknown) => a }));
-vi.mock('../src/later', () => ({ given: (k: string) => { h.given.push(k); }, sinceFor: () => 1000,
+vi.mock('../src/later', () => ({ given: (k: string, at?: number) => { h.given.push(at === undefined ? k : `${k} ${at}`); }, sinceFor: () => 1000, maySend: () => h.may,
   newer: async (d: { chatId: string; post?: string }, after: number) => { h.looked.push([d.chatId, d.post, after]); return h.newer; } }));
 
 const PORT = 40_000 + Math.floor(Math.random() * 10_000);
@@ -76,9 +78,9 @@ test('POST /draft: an agent with leave for this one-on-one sends at once; anothe
   expect(await answer(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'Так, о 15:00', project: 'soroka' }))).toEqual({ sent: true });
   expect([h.sent, h.drafts.length]).toEqual([['c1'], 0]);
   expect(h.toast.mock.lastCall?.[0].title).toBe(t('toast.agentSent', { project: 'soroka' }));
-  expect(await answer(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'ok', project: 'other' }))).toEqual({ draft: 7 });
+  expect(await answer(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'ok', project: 'other' }))).toEqual({ draft: '7' });
   h.type = 'group';
-  expect(await answer(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'ok', project: 'soroka' }))).toEqual({ draft: 7 });
+  expect(await answer(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'ok', project: 'soroka' }))).toEqual({ draft: '7' });
   expect(h.sent).toEqual(['c1']);
   expect(h.drafts.map(d => [d.project, d.direct])).toEqual([['other', true], ['soroka', false]]);
   h.type = 'direct'; h.autoSend = [];
@@ -91,7 +93,7 @@ test('POST /draft: a post\'s key makes a card for its thread; never at once; an 
   h.autoSend = [{ chatId: '19:pos@thread.tacv2', title: 'POS 2.0 · General', project: 'soroka', until: Date.now() + 3_600_000, sent: [] }];
   h.drafts.length = h.sent.length = 0;
   expect(await answer(request('POST', '/draft?via=mcp', { chat: 'post:19:pos@thread.tacv2/1766000000000', text: 'Це очікувана поведінка', project: 'soroka' })))
-    .toEqual({ status: 200, draft: 7 });
+    .toEqual({ status: 200, draft: '7' });
   expect(h.sent).toEqual([]);
   expect(h.drafts.map(d => [d.chatId, d.post, d.title, d.direct, d.from])).toEqual([['19:pos@thread.tacv2', '1766000000000', 'POS 2.0 · General', false, 'ai']]);
   expect((await answer(request('POST', '/draft?via=mcp', { chat: 'post:19:other@thread.tacv2/1', text: 'x', project: 'soroka' }))).status).toBe(404);
@@ -105,7 +107,7 @@ test('POST /draft: the card has what came after the agent got the chat or post; 
   h.drafts.length = h.sent.length = h.looked.length = 0;
   h.newer = [{ who: 'Олена', text: 'Вже не треба', at: 1200 }];
   h.autoSend = [{ chatId: 'c1', title: 'Олена', project: 'soroka', until: Date.now() + 3_600_000, sent: [] }];
-  expect(await answer(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'Так', project: 'soroka' }))).toEqual({ draft: 7 });
+  expect(await answer(request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'Так', project: 'soroka' }))).toEqual({ draft: '7', later: h.newer });
   await answer(request('POST', '/draft?via=mcp', { chat: 'post:19:pos@thread.tacv2/1766000000000', text: 'Так', project: 'soroka' }));
   expect([h.sent, h.looked]).toEqual([[], [['c1', undefined, 1000], ['19:pos@thread.tacv2', '1766000000000', 1000]]]);
   expect(h.drafts.map(d => [d.since, d.later])).toEqual([[1000, h.newer], [1000, h.newer]]);
@@ -118,4 +120,44 @@ test('GET /messages: the chat counts as given to the agent from then (later.ts)'
   h.given.length = 0;
   await new Promise(r => request('GET', '/messages?chat=%D0%9E&via=mcp').on('response', res => { res.resume(); res.on('end', r); }));
   expect(h.given).toEqual(['c1']);
+});
+
+// 2026-12-24: the user told the agent «надішли»: a countdown card with «Скасувати», then the reply goes; only where the user handed
+// the chat or post over, and never past what came there meanwhile: the agent gets that instead
+test('POST /draft with send: a countdown card, then sent; cancelled, not handed over or failed: a card, and why', async () => {
+  const answer = (o: object) => new Promise<any>(r => request('POST', '/draft?via=mcp', { chat: 'post:19:pos@thread.tacv2/1766000000000', text: 'Так', project: 'soroka', ...o })
+    .on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r(JSON.parse(b))); }));
+  h.drafts.length = h.sent.length = h.confirm.length = 0;
+  h.may = true;
+  expect(await answer({ send: true })).toEqual({ sent: true });
+  expect([h.confirm, h.sent]).toEqual([[['POS 2.0 · General', 'Так', true]], ['7: Так']]);
+  expect(await answer({ chat: 'Олена', send: true })).toEqual({ sent: true });
+  h.sent.length = h.confirm.length = 0;
+  h.go = false;
+  expect(await answer({ send: true })).toEqual({ draft: '7', why: 'cancelled' });
+  h.go = true; h.sendErr = new Error('no such post');
+  expect(await answer({ send: true })).toEqual({ draft: '7', why: 'failed', error: 'no such post' });
+  h.sendErr = null; h.confirm.length = 0;
+  expect(await answer({ send: 'yes' }), 'only true sends').toEqual({ draft: '7' });
+  h.may = false;
+  expect(await answer({ send: true })).toEqual({ draft: '7', why: 'leave' });
+  expect([h.sent, h.confirm]).toEqual([[], []]);
+});
+test('POST /draft with send: news before it or during the countdown goes to the agent, no card, and is no news the next time', async () => {
+  const answer = () => new Promise<any>(r => request('POST', '/draft?via=mcp', { chat: 'Олена', text: 'Так', project: 'soroka', send: true })
+    .on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r(JSON.parse(b))); }));
+  h.drafts.length = h.sent.length = h.given.length = h.confirm.length = 0;
+  h.may = true;
+  const news = [{ who: 'Олена', text: 'Вже не треба', at: 1200 }, { who: 'Я', text: 'Ок', at: 1300, mine: true }];
+  h.newer = news;
+  expect(await answer()).toEqual({ later: news });
+  expect([h.confirm, h.given]).toEqual([[], ['c1 1300']]);
+  h.newer = []; h.during = () => { h.newer = news; };
+  expect(await answer()).toEqual({ later: news });
+  expect([h.sent, h.drafts, h.confirm.length]).toEqual([[], [], 1]);
+  // words of someone kept from the AI: the agent cannot weigh them, so the user does, on a card
+  h.during = null; h.given.length = 0; h.newer = [...news, { who: 'Прихований', text: 'секрет', at: 1400 }];
+  expect(await answer()).toEqual({ draft: '7', why: 'hidden', later: news });
+  expect([h.sent, h.given, h.drafts[0].later.length]).toEqual([[], [], 3]);
+  h.newer = []; h.may = false;
 });

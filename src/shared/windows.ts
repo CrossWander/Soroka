@@ -25,6 +25,6 @@ export type MiniAct = 'mic' | 'video' | 'hand' | 'roster' | 'leave' | 'fold' | '
 // (marks); stack: a channel's mentions (key: 'chan:' + the channel); actions: its buttons' labels; life: ms on screen, 0 a
 // question that waits for the user; full: the whole message, lines kept; sample: the guide's example card; reply.noAnswer:
 // "AI marks…" found it waits for nothing (the grey mark, 4 s)
-export type ToastView = { title: string; message: string; hint?: string; tone?: 'accent' | 'error'; full?: boolean; sample?: boolean;
+export type ToastView = { title: string; message: string; hint?: string; tone?: 'accent' | 'error'; full?: boolean; sample?: boolean; auto?: boolean;
   reply?: { n: string; variants: string[]; ai: boolean; quick: string[]; msgs: Msg[]; brief: boolean; agent: boolean; marks: string[]; noAnswer?: boolean };
   stack?: { key: string; msgs: Msg[] }; actions: string[]; icon: string; life: number; closeLabel: string };
