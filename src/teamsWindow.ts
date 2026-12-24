@@ -256,6 +256,24 @@ function drawn(page: Electron.WebContents) {
     state: document.readyState, vis: document.visibilityState })`).then((d: { bar: boolean; rail: boolean; loading: boolean; text: number; state: string; vis: string }) => {
     if (!d.bar || !d.rail || d.loading || d.text < 50) log(`page shown: Teams not drawn 3 s on: bar ${d.bar}, rail ${d.rail}, loading ${d.loading}, text ${d.text}, ${d.state}, ${d.vis}`);
   }, e => log('page shown: not readable 3 s on:', errorText(e)));
+  // and whether its picture is black (2026-12-22: the window black till a restart, with Teams drawn in it and its frame in
+  // time): then a repaint asked for, and looked at again 1 s on, whether that brought it back. Said only when not drawn.
+  void picture(page).then(async seen => {
+    if (seen === 'drawn') return;
+    page.invalidate();
+    await new Promise(r => setTimeout(r, 1000));
+    log(`page shown: its picture ${seen} 3 s on; after a repaint ${page.isDestroyed() ? 'gone' : await picture(page)}`);
+  }, e => log('page shown: no picture 3 s on:', errorText(e)));
+}
+// the page's picture: not given in 3 s (a page Chromium draws no frames for: one off the screen never answers), empty, black
+// (8×8 of it, every part darker than 9 of 255; Teams' dark theme is ~30), or drawn
+async function picture(page: Electron.WebContents) {
+  const img = await Promise.race([page.capturePage(), new Promise<null>(r => setTimeout(() => r(null), 3000))]);
+  if (!img) return 'not given in 3 s';
+  if (img.isEmpty()) return 'empty';
+  const px = img.resize({ width: 8, height: 8, quality: 'good' }).toBitmap();
+  for (let i = 0; i < px.length; i += 4) if (Math.max(px[i], px[i + 1], px[i + 2]) > 8) return 'drawn';
+  return 'black';
 }
 // Work in a chat the app opens itself (sending, a reaction, reading; undefined: in several): the chat open before comes back
 // after it, the window hidden or not (hidden, Teams leaves new messages there unread: pageHidden), and the launch's "on watch"
