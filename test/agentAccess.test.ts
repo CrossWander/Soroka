@@ -37,8 +37,14 @@ test('replyBack: a channel post\'s hand-off names draft_reply with the post\'s k
     const s = replyBack({ conv: '19:pos@thread.tacv2', mid: '1766000000000' });
     expect(s, l).toContain('draft_reply');
     expect(s, l).toContain('post:19:pos@thread.tacv2/1766000000000');
-    expect(replyBack(), l).toBe(t('agent.mcp'));
+    expect(replyBack(), l).toContain(t('agent.mcp'));
+    for (const how of [s, replyBack()]) expect(how, l).toContain(t('agent.mcpTone'));
+    // the request goes in a link where the agent is an editor's: Windows takes about 2048 characters, a Cyrillic letter is 6
+    const file = `C:\\Users\\${'u'.repeat(20)}\\AppData\\Local\\Temp\\Soroka-handoff\\20261224-150021-${'ж'.repeat(40)}\\chat.md`;
+    for (const how of [s, replyBack()]) expect(encodeURIComponent(`${t('agent.prompt', { file })} ${how}`).length, l).toBeLessThan(1990);
   }
+  setLang('uk'); // the user, 2026-12-24: «ответы должны быть на украинском и человечно»
+  expect(t('agent.mcpTone')).toContain('українською');
   setLang('en');
 });
 

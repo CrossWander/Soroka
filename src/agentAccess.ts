@@ -64,4 +64,4 @@ export const tellsAgent = (agentId: string, on: boolean, results: Record<string,
 };
 // How the reply comes back: into the chat (chat.md names it), or into a channel post's thread by the post's key, which
 // Soroka makes from Teams' ids: no colleague's words in it (channelPost.ts, 2026-12-17)
-export const replyBack = (post?: { conv: string; mid: string }) => (post ? t('agent.mcpPost', { key: postKey(post.conv, post.mid) }) : t('agent.mcp'));
+export const replyBack = (post?: { conv: string; mid: string }) => `${post ? t('agent.mcpPost', { key: postKey(post.conv, post.mid) }) : t('agent.mcp')} ${t('agent.mcpTone')}`;
