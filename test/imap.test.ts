@@ -249,6 +249,24 @@ test('Gmail: the Primary tab, the letter\'s own page, dots and + in the address'
   expect([other.page, box().page, other.meetings, other.links]).toEqual(['https://mail.example.test/', '', undefined, undefined]);
 });
 
+// 2026-12-24: a letter opened by its link stayed unread in Gmail itself. That one alone is marked, by the user's click
+test('Gmail: the letter the user opened is marked read there, no other; the Inbox is only looked at again after', async () => {
+  const s = imapServer('imap.gmail.com', { gmail: true, user: GMAIL.user, mails: [letter(10, { thread: '18' }), letter(11, { thread: '19' })] }), b = box(GMAIL);
+  const ids = (await b.letters(AFTER))!.value!.map(l => l.id);
+  s.seen.length = 0;
+  expect(await b.opened!(ids[0]!)).toEqual({ value: true, why: 'OK', signIn: 'taken' });
+  expect(s.mails.map(m => m.flags)).toEqual([undefined, '\\Seen']);
+  expect(s.seen.filter(l => !/^L(IST|SUB) /.test(l)).map(l => l.replace(/\(.*/, '').trim())).toEqual(['SELECT INBOX', 'UID STORE 11 +FLAGS', 'EXAMINE INBOX']);
+  expect((await b.letters(AFTER))!.value!.map(l => l.unread)).toEqual([false, true]);
+  s.validity = 8; // the numbers are other letters' now
+  s.seen.length = 0;
+  expect((await b.opened!(ids[1]!))!.value).toBe(null);
+  expect(s.seen.some(l => l.includes('STORE'))).toBe(false);
+  s.validity = 7; s.no = 'STORE';
+  expect(await b.opened!(ids[1]!)).toEqual({ value: null, why: expect.any(String), signIn: 'taken' });
+  expect(s.seen.at(-1)).toContain('EXAMINE');
+  expect(box().opened).toBe(undefined); // another mail's click opens the mailbox, not the letter
+});
 test('nothing of the login or the server\'s words in the log or in why', async () => {
   const s = imapServer('imap.example.test', { mails: [letter(10)] }), whys: unknown[] = [];
   const console_ = (['log', 'warn', 'error', 'info'] as const).map(k => vi.spyOn(console, k).mockImplementation(() => {}));

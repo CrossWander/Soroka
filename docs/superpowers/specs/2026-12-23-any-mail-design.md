@@ -29,7 +29,7 @@ Teams' own calendar already.
    questions: the Inbox's counts, the letters since a time, the meetings between two times (with their join links), the address of
    the mailbox's page. Today's Exchange code moves behind it as the first answer; nothing changes for the user.
 2. **IMAP** is the second answer for letters. TLS only (port 993), the certificate checked. The Inbox is opened read-only
-   (`EXAMINE`, `BODY.PEEK`): Soroka marks nothing as read. Counts by `STATUS` once a minute, the week's letters only when they
+   (`EXAMINE`, `BODY.PEEK`): Soroka marks nothing as read but a Gmail letter the user opened from it (their yes, 2026-12-24: Gmail's site does not mark one opened by its link). Counts by `STATUS` once a minute, the week's letters only when they
    changed, as now. «To me» means the user's address is in «To».
 3. **An iCal link** is the second answer for meetings. The file is asked for every 10 minutes and worked out again only when
    it changed, in a worker thread; repeating meetings are worked out here. Cancelled ones (`STATUS:CANCELLED`) and those the user declined are

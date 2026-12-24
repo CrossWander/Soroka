@@ -18,6 +18,7 @@ export type Mailbox = {
   page: string; // where the whole mailbox opens, '' nowhere
   counts(): Promise<Answer<string>>; // differs once the Inbox changed: '3/1204'
   letters(after: Date): Promise<Answer<Letter[]>>; // the newest first
+  opened?(id: string): Promise<Answer<true>>; // the letter the user opened on the mail's site, marked read: where the site does not by its link
   // a mailbox without a calendar has neither. meetings: repeating ones as each of their times; links: the join links not known yet,
   // by the meeting's id; '' none
   meetings?(from: Date, to: Date): Promise<Answer<MailMeeting[]>>;

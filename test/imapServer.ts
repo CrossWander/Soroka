@@ -56,6 +56,7 @@ export function standIn() {
 function serve(s: ReturnType<typeof make>, end: Duplex) {
   const say = (line: string) => { if (!s.silent && !end.destroyed) end.write(Buffer.from(`${line}\r\n`, 'latin1')); };
   let got = '', signing = ''; // signing: the tag of a sign-in whose name and password come on the next line
+  let writable = false; // the Inbox opened by SELECT, not only looked at
   end.on('error', () => {});
   end.on('data', d => { got += d.toString('latin1'); let i: number; while ((i = got.indexOf('\r\n')) >= 0) { const line = got.slice(0, i); got = got.slice(i + 2); one(line); } });
   say('* OK ready');
@@ -70,9 +71,14 @@ function serve(s: ReturnType<typeof make>, end: Duplex) {
     if (cmd === 'CAPABILITY') { say(`* CAPABILITY IMAP4rev1 ID UNSELECT AUTH=PLAIN${s.gmail ? ' X-GM-EXT-1' : ''}`); return ok(); }
     if (cmd === 'AUTHENTICATE') { signing = tag!; return say('+ '); }
     if (cmd === 'STATUS') { say(`* STATUS INBOX (UNSEEN ${s.unseen} MESSAGES ${s.mails.length} UIDNEXT 5000)`); return ok(); }
-    if (cmd === 'EXAMINE') { say(`* ${s.mails.length} EXISTS\r\n* OK [UIDVALIDITY ${s.validity}] x\r\n* OK [UIDNEXT 5000] x\r\n* FLAGS (\\Seen)`); return ok('[READ-ONLY] done'); }
+    if (cmd === 'EXAMINE' || cmd === 'SELECT') { writable = cmd === 'SELECT'; say(`* ${s.mails.length} EXISTS\r\n* OK [UIDVALIDITY ${s.validity}] x\r\n* OK [UIDNEXT 5000] x\r\n* FLAGS (\\Seen)`); return ok(writable ? '[READ-WRITE] done' : '[READ-ONLY] done'); }
     if (cmd === 'SEARCH') { say(`* SEARCH ${s.mails.filter(m => !/ TO /.test(line) || (m.to ?? s.user).toLowerCase().includes(s.user.toLowerCase())).map(m => m.uid).join(' ')}`); return ok(); }
     if (cmd === 'FETCH') { fetch(line); return ok(); }
+    if (cmd === 'STORE') {
+      if (!writable) return say(`${tag} NO [CANNOT] only looked at`);
+      for (const m of s.mails) if (String(m.uid) === line.split(' ')[3]) m.flags = '\\Seen';
+      return ok();
+    }
     if (cmd === 'LOGOUT') { say('* BYE'); ok(); return void end.end(); }
     ok();
   }

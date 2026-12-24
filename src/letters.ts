@@ -1,7 +1,8 @@
 // The letters to the user of the last 7 days, of every mailbox (accounts.ts): the list behind ✉ (notices.ts) has them as the
 // mailbox does, read or not, and a new one gets one short card (the user, 2026-12-23: «только не долго светились», «только где я в
-// «Кому»», the list «по типу как Gmail»). A click opens the letter on the mail's site. Read by nobody but the user: nothing marks a
-// letter, logs its words or gives them to the AI. On the disk: who, the subject and the link, encrypted; the first words in memory only.
+// «Кому»», the list «по типу как Gmail»). A click opens the letter on the mail's site. Read by nobody but the user: nothing
+// logs a letter's words or gives them to the AI, nor marks one as read but the one opened here (letterOpened). On the disk: who,
+// the subject and the link, encrypted; the first words in memory only.
 import { powerMonitor, shell } from 'electron';
 import { log, errorText, readJson, writeJson, settings } from './base';
 import { t } from './i18n';
@@ -89,12 +90,15 @@ export function lookNow() {
     void look(a, of).catch(e => a.say(errorText(e))).finally(() => { of.asking = false; });
   }
 }
-// A letter opened on the mail's site by a click here: read in the list and in the count at once; whether the site marked it is
-// seen soon. One with no page of its own opened the mailbox alone: it stays as it is
+// A letter opened on the mail's site by a click here: read in the list and in the count at once. The site marks it itself, Gmail's
+// does not and is told; how it is there is seen soon. One with no page of its own opened the mailbox alone: it stays as it is
 export function letterOpened(key: string) {
   for (const a of accounts()) {
     const list = states.get(a)?.box?.letters, l = list?.find(x => keyOf(x) === key);
-    if (l?.link && l.unread) { l.unread = false; put(a, list!); }
+    if (!l?.link || !l.unread) continue;
+    l.unread = false;
+    put(a, list!);
+    if (a.kind === 'gmail') void a.ask(m => m.opened!(l.id)).then(r => a.say(`the letter opened: ${r?.value ? 'marked read' : `not marked read (${r?.why ?? 'no answer'})`}`), e => a.say(errorText(e)));
   }
   setTimeout(lookNow, 10_000);
 }

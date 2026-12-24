@@ -1,5 +1,6 @@
 // Any mail with IMAP as a kind of mailbox (mailbox.ts): its letters alone, no calendar. The protocol is imapflow's; TLS only. The
-// Inbox is only looked at (EXAMINE, BODY.PEEK): nothing here marks a letter as read, moves or deletes one. Apart from Electron.
+// Inbox is only looked at (EXAMINE, BODY.PEEK): nothing here moves or deletes a letter, nor marks one as read but the one the user
+// opened from Soroka, in Gmail (opened). Apart from Electron.
 import tls from 'node:tls';
 import type { FetchMessageObject, FetchQueryObject, ImapFlow, MessageStructureObject } from 'imapflow';
 import { decode, oneLine, type Answer, type Letter, type Login, type Mailbox } from './mailbox';
@@ -145,6 +146,13 @@ export function imap(login: Login, say: (line: string) => void): Mailbox {
       return s && s.unseen !== undefined && s.messages !== undefined ? `${s.unseen}/${s.messages}/${s.uidNext}` : null;
     }),
     letters: after => question(60_000, c => letters(c, +after)),
+    // Gmail does not mark a letter opened by its link (2026-12-24): that one is marked here (the user: «делай отметку прочитанным в самом Gmail»)
+    ...(gmail ? { opened: (id: string) => question(15_000, async c => {
+      const [, of, uid] = id.split(':');
+      try { // the numbers may be other letters' by now
+        return String((await c.mailboxOpen('INBOX')).uidValidity) === of && await c.messageFlagsAdd(uid!, ['\\Seen'], { uid: true }) || null;
+      } finally { if (c.usable) await c.mailboxOpen('INBOX', { readOnly: true }); }
+    }) } : {}),
     async check() { try { return await box.counts(); } finally { close(); } },
     close() { closed = true; close(); },
   };
