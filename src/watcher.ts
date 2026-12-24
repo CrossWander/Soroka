@@ -307,7 +307,7 @@ async function callTick() {
 // page untouched. Read on screen it switches the page to Activity for a moment: only when its button shows a number or every
 // 10 minutes, never under the user's hands. Not in quiet hours either way, nor over a full-screen app when only calls may come there
 // (what comes meanwhile is announced after them).
-// The first read only remembers what is there.
+// The first read only remembers what is there; an item read already, on any device, brings no card (2026-12-24).
 const ANNOUNCED = ['iconsMention', 'everyoneMentionIcon', 'tagIcon']; // @you, @everyone, @a tag of yours
 let activityAt = 0;
 // per channel: the mentions in its last card, the latest's Activity id, and the post they are all on (none: posts differ or unknown)
@@ -325,6 +325,7 @@ async function checkActivity(dataOnly = false) {
   for (const a of items.reverse()) { // oldest first
     if (state.activitySeen.includes(a.id)) continue;
     state.activitySeen.unshift(a.id);
+    if (a.read) continue; // before byToast: it would take the toast of its author's next post
     // the chat filters of the settings apply; who did it ("Ім'я згадав вас") counts as the author
     const like = { title: a.where, preview: `${a.title}: ${a.text}`, type: 'group' } as teams.Chat, told = byToast(a);
     if (first || !listed(like) || !(told || ANNOUNCED.includes(a.kind) || keywordHit(like))) continue;
@@ -394,14 +395,16 @@ async function afterToast(x: teams.TeamsToast, came = Date.now()) {
   const i = toasted.indexOf(told);
   if (i < 0) return;
   toasted.splice(i, 1);
-  if (quiet() || screenBusy(true)) heldToasts.splice(0, heldToasts.push({ x, at: came }) - 20); else toastCard(x, came); // a noisy night: its last 20
+  if (quiet() || screenBusy(true)) heldToasts.splice(0, heldToasts.push({ x, at: came }) - 20); else await toastCard(x, came); // a noisy night: its last 20
 }
 // Toasted in the quiet hours or over a full-screen app: their cards once those end (remind). The Activity read then announces
-// mentions, not posts (2026-12-16: a post toasted at night was lost).
+// mentions, not posts (2026-12-16: a post toasted at night was lost). None for a channel read since, on any device (2026-12-24:
+// a lunch's posts, read and answered at once, came one by one at its end).
 const heldToasts: { x: teams.TeamsToast; at: number }[] = [];
-function toastCard(x: teams.TeamsToast, came: number) {
+async function toastCard(x: teams.TeamsToast, came: number) {
   const channel = channelOf(x.id);
   if (readsChannel(channel)) return;
+  if (channel && await store.readSince(channel, came, postOf(x.id)?.mid)) return log('activity: a toast of a channel read since, no card');
   log('activity: from Teams\' toast');
   ding(false); // a channel's: whose, its text does not say for sure
   const title = x.lines[0] ?? x.title, message = x.lines.slice(1).join('\n');

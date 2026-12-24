@@ -8,7 +8,7 @@ import type { StoreChat, StoreMessage, StoreActivity, StoreCallEvent, StoreCall 
 
 export type StoreState = 'unknown' | 'ok' | 'off';
 let st: StoreState = 'unknown', why = '';
-let last: { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string> } | null = null;
+let last: { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number> } | null = null;
 
 export const state = () => st;
 export const reason = () => why;
@@ -119,6 +119,17 @@ export const postThread = (conv: string, mid: string, total: number, open: () =>
 export async function place(conv: string) {
   if (!last?.places[conv]) await call(conversations);
   return last?.places[conv] ?? '';
+}
+
+// Was a channel's post that came then read since, on any device (the phone, a browser: Teams keeps one mark for all): the
+// channel's mark, or the post's own Activity item (opened from there, the rest of the channel stays unread). 5 s more: a
+// toast is seen a little after its post came. No local data: false
+export async function readSince(conv: string, at: number, post?: string) {
+  const c = await call(conversations);
+  if (!c) return false;
+  if ((c.reads[conv] ?? 0) >= at - 5000) return true;
+  const items = await call(async () => await teams.storeRun({ op: 'activity', suffix: c.suffix, max: 20 }) as StoreActivity[]);
+  return !!post && !!items?.some(a => a.read && a.thread === conv && a.root === post && a.at >= at - 5000);
 }
 
 // the latest Activity items; where: a chat's title, or "Team · Channel"

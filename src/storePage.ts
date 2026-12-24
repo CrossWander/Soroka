@@ -21,7 +21,8 @@ export type StoreMessage = { id: string; at: number; author: string; from: strin
 // a reaction on a message: its kind (like, heart… or an emoji's code), who put it by their id, when
 export type StoreReaction = { key: string; from: string; at: number };
 // root: the reply chain the source message is in — in a channel, the post's id (its thread); '' when not found
-export type StoreActivity = { id: string; type: string; subtype: string; at: number; thread: string; author: string; text: string; root?: string };
+// read: Teams' own mark, the same on every device: read here, on the phone or in a browser
+export type StoreActivity = { id: string; type: string; subtype: string; at: number; thread: string; author: string; text: string; read: boolean; root?: string };
 export type StoreArg =
   | { op: 'conversations'; manager?: string }
   | { op: 'messages'; suffix: string; id: string; since: number; max: number; rich?: boolean }
@@ -33,7 +34,8 @@ export type StoreArg =
 export type StoreCallEvent = { at: number; ended: boolean };
 // a call in Teams' call history (its Calls view): at is Teams' ISO time; from, to: people's ids; thread: a group call's chat
 export type StoreCall = { id: string; at: string; state: string; direction: string; kind: string; from: string; to: string; name: string; thread: string };
-export type StoreResult = { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string> } | { msgs: StoreMessage[]; oldest: number | null }
+// reads: when each channel was read last, on any device
+export type StoreResult = { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number> } | { msgs: StoreMessage[]; oldest: number | null }
   | StoreActivity[] | StoreCallEvent[] | StoreCall[];
 
 export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
@@ -137,13 +139,15 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
     });
     // where an Activity item in a channel happened, as the feed writes it: "Team · Channel". A channel (Topic) names its team
     // by teamId, the team's own record (Space, also its General channel) carries the team's name.
-    const byId = new Map(best.convs.map(c => [c.id, c]));
-    const places = Object.fromEntries(best.convs.filter(c => c.type === 'Topic' || c.type === 'Space').map(c => {
+    const byId = new Map(best.convs.map(c => [c.id, c])), channels = best.convs.filter(c => c.type === 'Topic' || c.type === 'Space');
+    const places = Object.fromEntries(channels.map(c => {
       const tp = c.threadProperties ?? {}, team = String((c.type === 'Space' ? tp : byId.get(c.teamId)?.threadProperties)?.spaceThreadTopic ?? '');
       const channel = String(tp.topic || tp.topicThreadTopic || '');
       return [c.id, team && channel ? `${team} · ${channel}` : team || channel];
     }));
-    return { suffix: best.suffix, me, chats, places };
+    // consumptionhorizon: "<the last read message's time>;<when it was read>;<its client id>" (seen 2026-12-24)
+    const reads = Object.fromEntries(channels.map(c => [c.id, Number(String(c.properties?.consumptionhorizon ?? '').split(';')[1]) || 0]));
+    return { suffix: best.suffix, me, chats, places, reads };
   }
 
   // a chain's messages as the readers take them: no system ones, no deleted, none empty (a file or a card alone kept with
@@ -210,7 +214,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
         }
       }
       out.push({ id: String(a.activityId), type: String(a.activityType ?? ''), subtype: String(a.activitySubtype ?? ''), at: Number(a.timestamp) || 0,
-        thread: String(a.sourceThreadId ?? ''), author, text: body, ...(root ? { root } : {}) });
+        thread: String(a.sourceThreadId ?? ''), author, text: body, read: !!a.isRead, ...(root ? { root } : {}) });
     }
     return out;
   }

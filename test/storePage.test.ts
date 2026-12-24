@@ -134,3 +134,17 @@ test('storePage activity: an item\'s reply chain comes with it; a message not fo
   const got = await storePage({ op: 'activity', suffix: 's', max: 5 }) as { id: string; root?: string; text: string }[];
   expect(got.map(a => [a.id, a.root, a.text])).toEqual([['a2', undefined, ''], ['a1', '1766', 'глянь']]);
 });
+
+// Read in Teams anywhere — here, on the phone, in a browser (2026-12-24: read at 12:19, the cards came at 13:00): the item's own
+// mark, and when a channel was read last
+test('storePage: what Teams keeps as read — an Activity item\'s mark, when a channel was read last', async () => {
+  const feed = (id: string, isRead?: boolean) => ({ activityId: id, activityType: 'mention', activitySubtype: 'person', timestamp: 1, sourceThreadId: '', sourceMessageId: '', ...(isRead === undefined ? {} : { isRead }) });
+  const conv = (id: string, type: string, more: object = {}) => ({ id, type, lastMessageTimeUtc: 2000, lastMessage: { id: '2000', fromUserId: 'me' }, threadProperties: { spaceThreadTopic: 'Команда', topic: 'Загальний' }, ...more });
+  Object.assign(globalThis, { IDBKeyRange: { bound: () => null }, indexedDB: fakeIdb({
+    'Teams:activity-manager:s': { 'feed-items': [feed('a1', true), feed('a2', false), feed('a3')] },
+    'Teams:conversation-manager:s': { conversations: [conv('48:notes', 'StreamOfNotes'), conv('19:c@thread.tacv2', 'Space', { properties: { consumptionhorizon: '1900;1950;77' } }), conv('19:d@thread.tacv2', 'Topic')] },
+  }) });
+  const items = await storePage({ op: 'activity', suffix: 's', max: 5 }) as { id: string; read: boolean }[];
+  expect(items.map(a => [a.id, a.read])).toEqual([['a1', true], ['a2', false], ['a3', false]]);
+  expect((await storePage({ op: 'conversations' }) as { reads: unknown }).reads).toEqual({ '19:c@thread.tacv2': 1950, '19:d@thread.tacv2': 0 });
+});

@@ -444,8 +444,8 @@ export async function setLanguage(locale: string) {
 // ---------- Activity: mentions in channels ----------
 // kind: the icon Teams gives the item — iconsMention (you), everyoneMentionIcon, tagIcon, followChannelIcon (a new post)…
 // title: who did what, in Teams' words; where: the channel or chat; thread: its id, from Teams' local data only.
-// post: in a channel, the post the item is on (its thread), from Teams' local data only
-export type Activity = { id: string; kind: string; title: string; text: string; where: string; thread?: string; post?: string };
+// post: in a channel, the post the item is on (its thread), from Teams' local data only; read: read already, on any device, from there too
+export type Activity = { id: string; kind: string; title: string; text: string; where: string; thread?: string; post?: string; read?: boolean };
 // A number on the Activity button: something new there. ponytail: its badge was never seen unread; the caller also reads on a timer
 export const activityBadge = (): Promise<boolean> => run(s => {
   const b = document.querySelector(s) as HTMLElement | null;

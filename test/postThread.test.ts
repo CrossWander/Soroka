@@ -3,20 +3,21 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { StoreMessage } from '../src/storePage';
 
-const h = vi.hoisted(() => ({ reads: [] as StoreMessage[][], ops: [] as string[] }));
+const h = vi.hoisted(() => ({ reads: [] as StoreMessage[][], ops: [] as string[], channelRead: 0, items: [] as object[] }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String }));
 vi.mock('../src/teams', () => ({ storeRun: async (arg: { op: string }) => {
   h.ops.push(arg.op);
-  if (arg.op === 'conversations') return { suffix: 's', me: 'me', chats: [], places: { '19:ch@thread.tacv2': 'Команда · Загальний' } };
+  if (arg.op === 'conversations') return { suffix: 's', me: 'me', chats: [], places: { '19:ch@thread.tacv2': 'Команда · Загальний' }, reads: { '19:ch@thread.tacv2': h.channelRead } };
+  if (arg.op === 'activity') return h.items;
   return { msgs: (h.reads.length > 1 ? h.reads.shift() : h.reads[0]) ?? [], oldest: null };
 } }));
-const { postThread, place, reset } = await import('../src/store');
+const { postThread, place, readSince, reset } = await import('../src/store');
 
 const msg = (id: string, text: string, subject?: string): StoreMessage => ({ id, at: Number(id), author: 'Олена Приклад', from: 'a', mine: false, text, images: [], ...(subject ? { subject } : {}) });
 const root = msg('1000', 'Сервіс не відповідає', 'Тема поста');
 const replies = (n: number) => Array.from({ length: n }, (_, i) => msg(String(1001 + i), `відповідь ${i + 1}`));
 const opener = () => { const calls = { open: 0, close: 0 }; return { calls, open: async () => { calls.open++; return async () => { calls.close++; }; } }; };
-afterEach(() => { vi.useRealTimers(); h.reads = []; h.ops = []; });
+afterEach(() => { vi.useRealTimers(); h.reads = []; h.ops = []; h.items = []; h.channelRead = 0; });
 
 test('every reply already there: one read, the thread is not opened; the subject heads the post', async () => {
   h.reads = [[root, ...replies(2)]];
@@ -67,4 +68,21 @@ test('no chain of the post: none at once, the thread not opened', async () => {
   const o = opener();
   expect(await postThread('19:ch@thread.tacv2', '1000', 3, o.open)).toEqual([]);
   expect(o.calls).toEqual({ open: 0, close: 0 });
+});
+
+// Teams keeps one read mark for every device: the channel's, or the post's alone in Activity (its thread opened from there,
+// the rest of the channel unread)
+test('readSince: the channel read after the post came, or the post\'s own Activity item read; another post\'s or an older one says nothing', async () => {
+  const CH = '19:ch@thread.tacv2', came = 1_000_000, item = (over: object) => ({ id: 'a', thread: CH, root: '1000', at: came - 2000, read: true, ...over });
+  const read = () => readSince(CH, came, '1000');
+  expect(await read()).toBe(false);
+  h.channelRead = came - 60_000;
+  expect(await read()).toBe(false);
+  h.channelRead = came + 60_000;
+  expect(await read()).toBe(true);
+  h.channelRead = 0;
+  for (const [over, want] of [[{}, true], [{ read: false }, false], [{ root: '2000' }, false], [{ thread: '19:x@thread.tacv2' }, false], [{ at: came - 60_000 }, false]] as const) {
+    h.items = [item(over)];
+    expect(await read(), JSON.stringify(over)).toBe(want);
+  }
 });
