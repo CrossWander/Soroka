@@ -181,7 +181,7 @@ export async function askAi(req: Request, key: ModelKey, signal?: AbortSignal, a
       const kind = (e as { ai?: string }).ai;
       if (kind === 'limit') limited[ai.providerOf(model)] = Date.now() + 15 * 60_000; else aiFailed(e); // signed out: no longer ready
       const next = modelFor(key, auto);
-      if (!kind || !next || tried.has(next)) throw e;
+      if (!kind || !next || tried.has(next) || key === 'triageModel') throw e; // the mark: on its own model only (watcher.ts)
       if (kind === 'limit') toast({ title: t('toast.aiLimit', { name: name(model) }), message: t('toast.aiLimitText', { name: name(next) }) });
     }
   }

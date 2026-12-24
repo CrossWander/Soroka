@@ -734,6 +734,7 @@ const S: Record<string, [string, string, string]> = {
   'set.diagNote': ['Teams оновився, і може не працювати: {list}. Надішліть автору звіт (посилання внизу; без змісту чатів).', 'Teams has updated, and this may not work: {list}. Send the author the report (link at the bottom; no chat contents).', 'Teams обновился, и может не работать: {list}. Отправьте автору отчёт (ссылка внизу; без содержимого чатов).'],
   'set.diagCopy': ['звіт для автора', 'report for the author', 'отчёт для автора'],
   'set.diagCopied': ['Звіт скопійовано — без змісту чатів, можна надіслати автору', 'Report copied — no chat contents, ready to send to the author', 'Отчёт скопирован — без содержимого чатов, можно отправить автору'],
+  'err.aiLong': ['відповідь завелика, зупинено', 'the answer is too long, stopped', 'ответ слишком длинный, остановлен'],
   'err.aiTimeout': ['немає відповіді за {s} с', 'no answer in {s} s', 'нет ответа за {s} с'],
   'err.jiraUrl': ['Адреса Jira має починатися з https://', 'The Jira address must start with https://', 'Адрес Jira должен начинаться с https://'],
   'err.badSetting': ['Неприпустиме значення налаштування ({key})', 'Not a valid value for this setting ({key})', 'Недопустимое значение настройки ({key})'],

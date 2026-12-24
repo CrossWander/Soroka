@@ -30,12 +30,13 @@ const API_VARS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !API_VARS.includes(k.toUpperCase())));
 
 // One run of a program, its output as text; a failure carries what it printed (output, stdout). Past its time or stopped,
-// its whole process tree goes: a .cmd runs under cmd.exe, and killing cmd.exe alone left the program itself running.
+// its whole process tree goes: a .cmd runs under cmd.exe, and killing cmd.exe alone left the program itself running. So too past
+// maxBuffer (characters), which Node's own limit does not do.
 type ExecOptions = { input?: string; timeout: number; signal?: AbortSignal; cwd?: string; shell?: boolean; maxBuffer?: number; env: NodeJS.ProcessEnv };
 export function execText(file: string, args: string[], o: ExecOptions) {
   return new Promise<{ out: string; errOut: string }>((ok, no) => {
     let why = '';
-    const p = execFile(file, args, { cwd: o.cwd ?? os.tmpdir(), maxBuffer: o.maxBuffer ?? 1 << 23, windowsHide: true, shell: o.shell, env: o.env }, (err, out, errOut) => {
+    const p = execFile(file, args, { cwd: o.cwd ?? os.tmpdir(), maxBuffer: Infinity, windowsHide: true, shell: o.shell, env: o.env }, (err, out, errOut) => {
       clearTimeout(timer); o.signal?.removeEventListener('abort', abort);
       if (why) return no(Object.assign(new Error(why), { output: why, stdout: '' })); // cut short: half an answer is no answer
       if (err) return no(Object.assign(err, { output: `${out}\n${errOut}`, stdout: out }));
@@ -49,6 +50,8 @@ export function execText(file: string, args: string[], o: ExecOptions) {
     };
     const timer = setTimeout(() => stop(t('err.aiTimeout', { s: Math.round(o.timeout / 1000) })), o.timeout);
     const abort = () => stop(t('err.stopped'));
+    let size = 0;
+    for (const s of [p.stdout, p.stderr]) s?.on('data', (d: string) => { if ((size += d.length) > (o.maxBuffer ?? 1 << 23)) stop(t('err.aiLong')); });
     if (o.signal?.aborted) abort(); else o.signal?.addEventListener('abort', abort, { once: true });
     p.stdin?.on('error', () => {}); // a program that exits before reading its input
     p.stdin?.end(o.input ?? '');

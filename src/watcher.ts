@@ -31,13 +31,13 @@ const sortable = (n: string) => {
   return settings.triage && d.from !== 'ai' && aiReady() && modelFor('triageModel', true) === settings.triageModel && sorting < 3 && !d.urgent && !carded(n) && !skipDraft(d);
 };
 async function triage(n: string) {
-  const d = state.drafts[n], last = d.last, at = Date.now(), card = d.msgs?.at(-1);
+  const d = state.drafts[n], last = d.last, at = Date.now(), card = d.msgs?.at(-1), late = AbortSignal.timeout(60_000);
   sorting++;
   try {
     const local = !d.context?.length && card && store.state() === 'ok' ? (await store.history({ id: d.chatId }, 6))?.msgs : undefined;
     const lines = d.context?.length ? d.context.slice(-6) : local && card && sameNewest(local, card) ? forAi(local).map(line) : [d.last];
-    const kind = verdict(await askAi(triageRequest(d.title, lines), 'triageModel', AbortSignal.timeout(60_000), true)
-      .catch(e => { log('triage:', errorText(e)); return ''; }));
+    const kind = verdict(await askAi(triageRequest(d.title, lines), 'triageModel', late, true)
+      .catch(e => { log('triage:', late.aborted ? 'no answer in 60 s' : errorText(e)); return ''; }));
     if (!kind || !settle(d, last, kind, new Date().toDateString(), settings.triage)) return;
     log(`triage: ${kind} in ${Math.round((Date.now() - at) / 1000)} s`);
     if (!d.triage!.answer) markCard(n);
