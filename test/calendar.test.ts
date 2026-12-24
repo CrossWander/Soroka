@@ -247,6 +247,8 @@ test('one not read: its days are not, the word is why, the other\'s meetings are
 test('a mailbox without a calendar: never asked for one, the days are the other\'s', async () => {
   gives(meeting('W'));
   h.more = { id: 2, calendar: false, answer: () => { throw new Error('asked'); } };
-  expect(brief(await read())).toMatchObject({ read: [START], failed: '', meetings: [{ id: 'W' }] });
+  const got = await read();
+  expect(brief(got)).toMatchObject({ read: [START], failed: '', meetings: [{ id: 'W' }] });
+  expect(got.meetings[0]).not.toHaveProperty('box'); // the only calendar: nothing to tell apart
   expect(h.logs).toEqual(['mail (exchange): the calendar read, 1 meetings']);
 });

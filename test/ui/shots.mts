@@ -19,6 +19,8 @@ export interface Spec {
   states: Record<string, { query?: Record<string, string>; over?: Record<string, unknown>; act?: string }>;
 }
 
+const WORK = { id: 7, kind: 'exchange', name: 'Робоча', url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', server: '', page: true, calendar: true, bad: false };
+const GMAIL = { ...WORK, id: 8, kind: 'gmail', name: 'Gmail', url: '', user: 'olena.pryklad@gmail.example', host: '', calendar: false };
 const PANEL = `!!document.querySelector('[role="tablist"]')`;
 const PAGES: Record<string, Spec> = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
@@ -27,10 +29,10 @@ const PAGES: Record<string, Spec> = {
       accessOff: { query: { at: 'ai' }, over: { answers: { 'access:state': { claude: null, codex: null } } } },
       accessOn: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: '' } } } },
       accessError: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: 'config.toml is locked' } } } },
-      // the work mail's login (rows/MailLogin.vue): connected, refused since; none is the section's own state
-      mailOk: { query: { at: 'mail' }, over: { mail: [{ url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', bad: false }] } },
-      mailEdit: { query: { at: 'mail' }, over: { mail: [{ url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', bad: false }] }, act: `document.getElementById('mailEdit').click()` },
-      mailBad: { query: { at: 'mail' }, over: { mail: [{ url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', bad: true }] } } } },
+      // the mailboxes (rows/MailLogin.vue): one, two, one more being added, one changed, one refused; none is the section's own state
+      mailOne: { query: { at: 'mail' }, over: { mail: [WORK] } }, mailTwo: { query: { at: 'mail' }, over: { mail: [WORK, GMAIL] } }, mailBad: { query: { at: 'mail' }, over: { mail: [WORK, { ...GMAIL, bad: true }] } },
+      mailAdd: { query: { at: 'mail' }, over: { mail: [WORK] }, act: `document.querySelector('.madd').click()` },
+      mailEdit: { query: { at: 'mail' }, over: { mail: [WORK, GMAIL], fail: ['mail:loginSet'] }, act: `document.querySelector('.mbox button').click(); setTimeout(() => { const p = document.getElementById('mailPassword'); p.value = 'x'; p.dispatchEvent(new Event('input')); document.getElementById('mailSave').click(); }, 100); setTimeout(() => { document.querySelector('.mform [role=alert]').textContent = ${JSON.stringify(stub.T('set.mailRefused'))}; }, 400)` } } },
   drafts: { widths: [360], height: 1100, ready: PANEL, states: {
     list: {}, ask: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, ask: { project: 'soroka', question: 'Коли реліз?', at: 1 }, from: 'ai', kind: 'request', last: '', note: 'Агент з soroka питає · Олена Приклад', text: 'Олено, коли плануєте реліз 2.4? Мені треба знати, чи встигаю з міграцією.' } : d)) } }, marked: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, triage: { day: 'Fri Dec 04 2026', answer: false } } : d)) } },empty: { over: { drafts: [] }, query: { magpie } }, dot: { over: { badge: { red: 0, dot: true } } },
     framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` }, aiOff: { over: { status: { aiOff: true, quick: ['Дякую!', 'Гляну пізніше'] } } } } },

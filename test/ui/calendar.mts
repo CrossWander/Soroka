@@ -93,6 +93,12 @@ return {
     await pick(5);
     check('before: a past day\'s meetings are not pale', same(await js(`[...document.querySelectorAll('.meet')].map(e => e.matches('.past'))`), [false]));
   },
+  async several() { // two calendars in one month: whose a meeting is, after its place
+    const D = today.getDate(), on = (h: number, over: object) => meeting(at(0, D, 0, h), at(0, D, 0, h + 1), over);
+    await open([on(1, { box: 'Робоча' }), on(2, { place: '', box: 'Gmail' }), on(3, {})]);
+    const got = await js(`[...document.querySelectorAll('.meet')].map(e => e.querySelector('.mt i')?.textContent.split(${JSON.stringify(` · ${T('cal.on')}`)})[0] ?? null)`);
+    check('several: whose a meeting is, after its place', same(got, ['Кімната 5 · Робоча', 'Gmail', 'Кімната 5']), JSON.stringify(got));
+  },
   async unread() { // «no meetings» is said only of a month that was read
     const words = () => js(`[document.querySelector('.none').textContent || null, document.querySelector('.foot span').textContent]`);
     const said = async (over: Over, meetings: object[] = []) => { await open(meetings, over); return words(); };

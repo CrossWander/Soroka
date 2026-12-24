@@ -111,8 +111,8 @@ const inSettings = (e: { sender: unknown }) => e.sender === settingsView?.webCon
 
 handle('mail:login', () => own().map(a => ({ id: a.id, kind: a.kind, name: nameOf(a), user: a.login.user, url: a.login.url, host: a.kind === 'exchange' ? new URL(a.login.url).hostname : a.login.server ?? '',
   server: a.login.server ?? '', page: !!a.page, calendar: a.calendar, bad: a.bad() })));
-// The whole mailbox in the browser: a letter's own page there has no way to it (Exchange 2016, 2026-12-23). No id: the first one
-handle('mail:open', (_e, id) => { const a = own().find(x => id === undefined || x.id === id); if (a?.page) void shell.openExternal(a.page); });
+// The whole mailbox in the browser: a letter's own page there has no way to it (Exchange 2016, 2026-12-23)
+handle('mail:open', (_e, id) => { const a = own().find(x => x.id === id); if (a?.page) void shell.openExternal(a.page); });
 // Saves a login the mail takes, tried first; id: the mailbox it is in place of
 handle('mail:loginSet', async (e, value, id) => {
   if (!inSettings(e)) return;

@@ -4,11 +4,13 @@
 // too: what is over, what goes on, where Join is.
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { dayAfter, monthDays, onDay, SOON, type Meeting, type Month } from '../../src/shared/calendar';
+import type { MailBox } from '../../src/shared/mail';
 import { invoke } from '../shared/bridge';
 import { dayLabel, dayOf, hm } from '../shared/day';
 import { locale, plural, t } from '../shared/i18n';
+import Foot from './Foot.vue';
 
-const props = defineProps<{ read: number }>(); // grows as the app has read a month
+const props = defineProps<{ read: number; boxes: MailBox[] }>(); // read: grows as the app has read a month; boxes: the ones with a calendar
 const now = ref(Date.now());
 const today = computed(() => new Date(now.value).setHours(0, 0, 0, 0));
 const picked = ref(today.value);
@@ -94,12 +96,12 @@ const foot = computed(() => {
       <p class="none" role="status">{{ note }}</p>
       <div v-for="m in list" :key="m.id" :class="['meet', { past: m.past, on: m.on }]">
         <span class="tm"><template v-if="!m.from">{{ t('cal.allDay') }}</template><template v-else><b>{{ m.from }}</b> <i>{{ m.to }}</i></template></span>
-        <span class="mt"><b>{{ m.title }}</b><i v-if="m.place || m.on">{{ [m.place, m.on && t('cal.on')].filter(Boolean).join(' · ') }}</i></span>
+        <span class="mt"><b>{{ m.title }}</b><i v-if="m.place || m.box || m.on">{{ [m.place, m.box, m.on && t('cal.on')].filter(Boolean).join(' · ') }}</i></span>
         <button v-if="m.soon" class="join" @click="invoke('calendar:join', m.id)">{{ t('mail.join') }}</button>
       </div>
     </div>
   </div>
-  <footer class="foot"><span>{{ foot }}</span><button @click="invoke('mail:open')">{{ t('mail.openBox') }}</button></footer>
+  <Foot :text="foot" :boxes="boxes" />
 </template>
 
 <style>

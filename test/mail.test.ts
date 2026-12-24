@@ -679,11 +679,11 @@ test('the list: a meeting by its name, time, place and link, the same line for b
 test('the whole mailbox opens at its address; no login: nothing', async () => {
   await save('');
   h.opened = [];
-  await h.handlers['mail:open']({});
+  await h.handlers['mail:open']({}, 1);
   expect(h.opened).toEqual([]);
   h.answer = async r => { await r.login(HOST); r.respond(200, OK); };
   await save(LOGIN);
-  await h.handlers['mail:open']({});
+  await h.handlers['mail:open']({}, h.handlers['mail:login']()[0].id);
   expect(h.opened).toEqual([LOGIN.url]);
 });
 

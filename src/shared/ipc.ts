@@ -40,7 +40,7 @@ export interface Invoke {
   'mail:login': () => MailBox[];
   'mail:loginSet': (value: MailForm, id?: number) => unknown;
   'mail:remove': (id: number) => unknown;
-  'mail:open': (id?: number) => unknown; // the whole mailbox, in the browser; none given: the first one
+  'mail:open': (id: number) => unknown; // the whole mailbox, in the browser
   'style:learn': () => string;
   'ai:login': (id: string) => unknown;
   'ai:install': (id: string) => unknown;

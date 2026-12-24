@@ -61,7 +61,7 @@ function monthOf(a: Account, key: string, days: number[]) {
   }
   const week = mailWeek(a.id), newer = !k.at || week.at > k.at;
   const meetings = newer ? [...week.meetings.filter(m => goesOn(m) && within(m, days[0]!, end)), ...k.meetings.filter(m => !within(m, week.from, week.until))] : k.meetings;
-  return { meetings, box: a.name(), read: days.map(d => (newer && d >= week.from && d < week.until ? week.at : k.at)), failed: k.failed, reading: s.going?.key === key || s.next?.key === key };
+  return { meetings, whose: a.name(), read: days.map(d => (newer && d >= week.from && d < week.until ? week.at : k.at)), failed: k.failed, reading: s.going?.key === key || s.next?.key === key };
 }
 handle('calendar:get', (_e, year, month): Month => {
   const days = monthDays(year, month), each = accounts().filter(a => a.calendar).map(a => monthOf(a, `${year}-${month}`, days));
@@ -69,7 +69,7 @@ handle('calendar:get', (_e, year, month): Month => {
   const links = new Map(mailMeetings().map(m => [m.id, m.link]));
   return { read: days.map((_, i) => Math.min(...each.map(m => m.read[i]!))), // a day is read once every mailbox's is
     failed: (['refused', 'away'] as const).find(why => each.some(m => m.failed === why)) ?? '', reading: each.some(m => m.reading),
-    meetings: each.flatMap(({ meetings, box }) => meetings.map(m => ({ id: m.id, title: m.subject || t('mail.meeting'), place: placeOf(m), ...(box ? { box } : {}),
+    meetings: each.flatMap(({ meetings, whose }) => meetings.map(m => ({ id: m.id, title: m.subject || t('mail.meeting'), place: placeOf(m), ...(each.length > 1 ? { box: whose } : {}),
       start: m.start, end: m.end, allDay: m.allDay, join: !!links.get(m.id) && !inMeeting(m.subject) }))).sort((a, b) => +b.allDay - +a.allDay || a.start - b.start) };
 });
 let last = { id: '', at: 0 }; // a double click opens once

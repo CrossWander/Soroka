@@ -569,18 +569,24 @@ const S: Record<string, [string, string, string]> = {
   'set.jiraTokenNoUrl': ['Спочатку вкажіть адресу Jira', 'Set the Jira address first', 'Сначала укажите адрес Jira'],
   'set.jiraTokenNoCrypt': ['Windows не може зашифрувати токен — не збережено', 'Windows cannot encrypt the token, so it was not saved', 'Windows не может зашифровать токен — не сохранён'],
   'set.jiraTokenAway': ['Jira не відповіла ({status}) — не збережено', 'Jira did not answer ({status}), so it was not saved', 'Jira не ответила ({status}) — не сохранён'],
-  // the work mail's calendar (src/mail.ts, web/settings/rows/MailLogin.vue)
-  'set.mailLogin': ['Вхід у пошту', 'Mail sign-in', 'Вход в почту'],
-  'set.mailNote': ['Зустрічі з календаря робочої пошти: картка за 15 хв і на початку. Логін і пароль зберігаються зашифрованими Windows. Лише Exchange на сервері компанії; Gmail і Microsoft 365 не підтримуються.',
-    'Meetings from the work mail\'s calendar: a card 15 min before and at the start. The login and password are kept encrypted by Windows. Only Exchange on the company\'s own server; Gmail and Microsoft 365 are not supported.',
-    'Встречи из календаря рабочей почты: карточка за 15 мин и в начале. Логин и пароль хранятся зашифрованными Windows. Только Exchange на сервере компании; Gmail и Microsoft 365 не поддерживаются.'],
+  // the mailboxes connected (src/accounts.ts, web/settings/rows/MailLogin.vue, MailForm.vue)
+  'set.mailLogin': ['Пошта', 'Mail', 'Почта'],
+  'set.mailNote': ['Можна підключити кілька. Логін і пароль зберігаються зашифрованими Windows.',
+    'Several can be connected. The login and password are kept encrypted by Windows.',
+    'Можно подключить несколько. Логин и пароль хранятся зашифрованными Windows.'],
+  'set.mailHasAll': ['Листи, календар і нагадування', 'Letters, the calendar and reminders', 'Письма, календарь и напоминания'],
+  'set.mailHasLetters': ['Листи', 'Letters', 'Письма'],
+  'set.mailAdd': ['Додати пошту', 'Add a mailbox', 'Добавить почту'],
+  'set.mailExchange': ['Поки що лише Exchange, пошта на сервері компанії: листи, календар і нагадування про зустрічі за 15 хв і на початку.',
+    'For now only Exchange, the mail on a company\'s own server: letters, the calendar and reminders of meetings 15 min before and at the start.',
+    'Пока только Exchange, почта на сервере компании: письма, календарь и напоминания о встречах за 15 мин и в начале.'],
   'set.mailUrl': ['адреса пошти, як у браузері', 'the mail\'s address, as in the browser', 'адрес почты, как в браузере'],
   'set.mailUser': ['логін', 'login', 'логин'],
   'set.mailPassword': ['пароль', 'password', 'пароль'],
   'set.mailSave': ['Зберегти', 'Save', 'Сохранить'],
   'set.mailEdit': ['Змінити', 'Change', 'Изменить'],
   'set.mailDelete': ['Видалити', 'Remove', 'Удалить'],
-  'set.mailOk': ['Підключено: {user} · {host}', 'Connected: {user} · {host}', 'Подключено: {user} · {host}'],
+  'set.mailCancel': ['Скасувати', 'Cancel', 'Отмена'],
   'set.mailRefused': ['Логін або пароль не підходять', 'The login or password is not accepted', 'Логин или пароль не подходят'],
   'set.mailAway': ['Пошта не відповідає — увімкнений VPN?', 'The mail does not answer: is the VPN on?', 'Почта не отвечает — включён VPN?'],
   'set.mailNoCrypt': ['Windows не може зашифрувати пароль — не збережено', 'Windows cannot encrypt the password, so it was not saved', 'Windows не может зашифровать пароль — не сохранён'],
@@ -594,6 +600,7 @@ const S: Record<string, [string, string, string]> = {
   'mail.work': ['Робоча', 'Work', 'Рабочая'], // an Exchange mailbox, when there are several
   'mail.box': ['Пошта', 'Mail', 'Почта'], // a letter's card: the whole mailbox, not the letter
   'mail.openBox': ['Відкрити пошту', 'Open the mail', 'Открыть почту'],
+  'mail.openIn': ['Відкрити:', 'Open:', 'Открыть:'], // the foot of the list, before the mailboxes' names
   'mail.letters': ['Нових листів: {n}', 'New letters: {n}', 'Новых писем: {n}'],
   'mail.lettersMore': ['…ще {n}', '…{n} more', '…ещё {n}'],
   'mail.refused': ['Пошта не приймає пароль — оновіть його в налаштуваннях', 'The mail does not take the password: update it in the settings', 'Почта не принимает пароль — обновите его в настройках'],

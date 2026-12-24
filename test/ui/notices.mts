@@ -9,6 +9,7 @@ const line = (over: object = {}) => ({ id: `i${++n}`, kind: 'letter', title: 'О
 const LONG = `<b>Дуже</b> 🎉 ${'довга тема листа '.repeat(20)}`;
 const LINES = [line({ id: 'L', kind: 'letter', title: LONG, text: LONG, words: LONG, at: day(0, 0, 5), unread: true }), line({ id: 'M', kind: 'meeting', title: 'Звіт за тиждень', text: '16:00–16:30 · Кімната 5', words: undefined, at: day(0, 0, 4), opens: false }),
   line({ id: 'C', title: 'Іван Петренко', text: '', words: '', at: day(1, 14, 25) }), line({ id: 'O', at: day(5, 9, 7) })];
+const box = (id: number, name: string, over: object = {}) => ({ id, kind: 'exchange', name, user: name, url: 'https://mail.example.test/', host: 'mail.example.test', server: '', page: true, calendar: true, bad: false, ...over }), WORK = box(7, 'Робоча'), GMAIL = box(8, 'Gmail', { kind: 'gmail', calendar: false });
 const lines = () => js(`[...document.querySelectorAll('.line')].map(e => ({ tag: e.tagName, title: e.querySelector('.who').textContent, text: e.querySelector('.what')?.textContent ?? null, words: e.querySelector('.words')?.textContent ?? null, time: e.querySelector('time').textContent,
   icon: !!e.querySelector('.av'), tall: Math.round(e.getBoundingClientRect().height), markup: !!e.querySelector('b'), focus: e.tabIndex }))`);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -17,7 +18,7 @@ const stub = (k: string, v: unknown) => js(`__stub.set(${JSON.stringify(k)}, ${J
 return {
   async days() { // three days' headings, each line under its own, the page's own words
     await size(360, 600);
-    await load(undefined, { notices: LINES });
+    await load(undefined, { notices: LINES, mail: [WORK] });
     const got = await js(`[...document.querySelectorAll('.day, .line')].map(e => e.matches('.day') ? '# ' + e.textContent : e.querySelector('time').textContent)`);
     const date = new Date(day(5, 9)).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' });
     check('days: «Сьогодні», «Вчора», a date, the lines under theirs with their time',
@@ -65,15 +66,45 @@ return {
     check('avatar: the sender\'s first letters, a meeting\'s calendar, left of the text', same(got, [['ОП', false, 34, true, 'true'], ['НО', false, 34, true, 'true'], ['', false, 34, true, 'true'], ['', true, 34, true, null]]), JSON.stringify(got));
   },
   async mail() { // the whole mailbox by a link in the foot, with nothing in the list too
-    await load(undefined, { notices: LINES });
+    await load(undefined, { notices: LINES, mail: [WORK] });
     const foot = () => js(`document.querySelector('.foot').textContent`), full = await foot();
     await click(T('mail.openBox'));
     const got = await called('mail:open');
-    await load(undefined, { notices: [] });
+    await load(undefined, { notices: [], mail: [WORK] });
     check('mail: «Відкрити пошту» in the foot opens it, over an empty list too', same([full, got, await foot(), await js(`document.querySelector('.empty').textContent`)],
-      [T('notices.days') + T('mail.openBox'), [[]], T('notices.days') + T('mail.openBox'), T('notices.empty')]), JSON.stringify([full, got, await foot()]));
+      [T('notices.days') + T('mail.openBox'), [[7]], T('notices.days') + T('mail.openBox'), T('notices.empty')]), JSON.stringify([full, got, await foot()]));
     await js(`document.querySelector('.px').click(); 0`);
     check('close: ✕ closes the panel', (await called('panel:close')).length === 1);
+  },
+  async several() { // whose each line is, before its time; the foot opens each by its name
+    const whose = [line({ id: 'W', box: 'Робоча', at: day(0, 0, 5), unread: true }), line({ id: 'G', box: 'Gmail', at: day(0, 0, 4) }), line({ id: 'X', title: LONG, box: 'EXAMPLE\\дуже.довгий.логін.користувача', at: day(0, 0, 3) })];
+    const look = () => js(`[[...document.querySelectorAll('.line .when')].map(e => e.textContent), document.querySelector('.foot span').textContent, [...document.querySelectorAll('.foot button')].map(b => b.textContent), [...document.querySelectorAll('.ptab')].map(e => e.firstChild.textContent)]`);
+    await load(undefined, { notices: whose, mail: [WORK, GMAIL] });
+    const two = await look(), label = await js(`document.querySelector('.line').getAttribute('aria-label')`);
+    check('several: each line with its mailbox and time, the foot with a link to each', same(two, [['Робоча · 00:05', 'Gmail · 00:04', 'EXAMPLE\\дуже.довгий.логін.користувача · 00:03'], T('mail.openIn'), ['Робоча', 'Gmail'], [T('notices.head'), T('cal.tab')]])
+      && label.includes('Робоча, 00:05'), JSON.stringify([two, label]));
+    const wide = await js(`(() => { const e = document.querySelectorAll('.line')[2], r = s => e.querySelector(s).getBoundingClientRect(); return [document.documentElement.scrollWidth, r('.who').width > 90, r('time').right <= e.getBoundingClientRect().right, r('time').width > 25]; })()`);
+    check('several: a long mailbox\'s name leaves room for who and never covers the time', same(wide, [360, true, true, true]), JSON.stringify(wide));
+    await js(`document.querySelectorAll('.foot button')[1].click(); 0`);
+    check('several: a link opens its own mailbox', same(await called('mail:open'), [[8]]), JSON.stringify(await called('mail:open')));
+    // one of them has no page; the calendar's foot has the ones with a calendar
+    await load(undefined, { notices: whose, mail: [WORK, { ...GMAIL, page: false }] });
+    const one = await look();
+    await click(T('cal.tab'));
+    await sleep(80);
+    const cal = await js(`[...document.querySelectorAll('.foot button')].map(b => b.textContent)`);
+    await load(undefined, { notices: whose, mail: [{ ...GMAIL, page: false }] });
+    const bare = await look();
+    check('several: a mailbox without a page has no link; none with a calendar: no tab for it', same([one[1], one[2], cal, bare.slice(1)], [T('mail.openIn'), ['Робоча'], [T('mail.openBox')], [T('notices.days'), [], [T('notices.head')]]]), JSON.stringify([one, cal, bare]));
+    // the one with the calendar removed while it is on screen
+    await load(undefined, { notices: whose, mail: [WORK, GMAIL] });
+    await click(T('cal.tab'));
+    await sleep(80);
+    await stub('mail', [GMAIL]);
+    await emit('notices');
+    await sleep(150);
+    const gone = await js(`[document.querySelectorAll('.grid').length, document.querySelectorAll('.line').length, document.querySelectorAll('.ptab').length]`);
+    check('several: the calendar\'s mailbox removed: back to the letters', same(gone, [0, 3, 1]), JSON.stringify(gone));
   },
   async tabs() { // the letters and the calendar, one at a time; ✕ closes from both
     await load(undefined, { notices: LINES });

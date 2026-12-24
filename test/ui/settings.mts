@@ -188,27 +188,71 @@ return {
     const none = [await js(pwd), !(await shown(T('set.jiraTokenDelete'))), !(await shown(T('set.jiraTokenOther')))];
     check('token: works / another address / refused / none', [...ok, ...other, ...bad, ...none].every(Boolean), JSON.stringify({ ok, other, bad, none }));
   },
-  async mail() { // the work mail's login (rows/MailLogin.vue): saved and working, none, refused since
-    const fields = `['mailUrl', 'mailUser', 'mailPassword', 'mailSave'].map(id => document.getElementById(id).checkVisibility())`;
-    const login = { id: 7, kind: 'exchange', name: 'Робоча', url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', server: '', page: true, calendar: true };
-    const typed = `['mailUrl', 'mailUser', 'mailPassword'].map(id => document.getElementById(id).value)`;
-    const del = `document.getElementById('mailDelete').checkVisibility()`; // «Видалити» is the Jira token's too
-    await load('mail', { mail: [{ ...login, bad: false }] });
-    const ok = [await shown(T('set.mailOk', login)), (await js(fields)).every((v: boolean) => !v), await js(del)];
-    // «Змінити»: the fields with the address and the login saved, the password to type; the login kept till a new one works
-    await js(`document.getElementById('mailEdit').click()`);
-    await sleep(50);
-    const edit = [(await js(fields)).every(Boolean), JSON.stringify(await js(typed)) === JSON.stringify([login.url, login.user, '']), !(await js(`document.getElementById('mailEdit').checkVisibility()`))];
-    await load('mail', { mail: [] });
-    const none = [(await js(fields)).every(Boolean), !(await js(del)), !(await shown(T('set.mailRejected')))];
-    await load('mail', { mail: [{ ...login, bad: true }] });
-    const bad = [await shown(T('set.mailRejected')), (await js(fields)).every(Boolean), await js(del), JSON.stringify(await js(typed)) === JSON.stringify([login.url, login.user, ''])];
-    await load('mail', { mail: [{ ...login, bad: true }], fail: ['mail:loginSet'] }); // no VPN: what was typed stays
-    await js(`(p => { p.value = 'x'; p.dispatchEvent(new Event('input')); document.getElementById('mailSave').click(); })(document.getElementById('mailPassword'))`);
-    await sleep(700);
-    const failed = [JSON.stringify(await js(typed)) === JSON.stringify([login.url, login.user, 'x'])];
+  async mail() { // the mailboxes connected (rows/MailLogin.vue) and the fields of one (rows/MailForm.vue)
+    const WORK = { id: 7, kind: 'exchange', name: 'Робоча', url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', server: '', page: true, calendar: true, bad: false };
+    const GMAIL = { ...WORK, id: 8, kind: 'gmail', name: 'Gmail', url: '', user: 'olena@gmail.example', host: '', calendar: false };
+    const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+    // each mailbox: what it is called, its note, its dot, whether the note is a warning, its buttons
+    const lines = () => js(`[...document.querySelectorAll('.mbox')].map(e => [e.querySelector('.who > span').textContent, e.querySelector('.note').textContent, e.querySelector('.dot').classList[1], e.querySelector('.note').matches('.warn'), [...e.querySelectorAll('button')].map(b => b.textContent)])`);
+    // the form: under which mailbox (-1 none of them), its fields, its buttons, its error; null: none
+    const form = () => js(`(f => f && ({ after: [...document.querySelectorAll('.mbox')].indexOf(f.previousElementSibling), fields: ['mailUrl', 'mailUser', 'mailPassword'].map(id => document.getElementById(id).value), buttons: [...f.querySelectorAll('button')].map(b => b.textContent), error: f.querySelector('[role=alert]')?.textContent ?? '' }))(document.querySelector('.mform'))`);
+    const press = async (label: string, i = 0) => { await js(`[...document.querySelectorAll('.mbox button, .mform button, .madd')].filter(b => b.textContent.trim() === ${JSON.stringify(label)})[${i}].click()`); await sleep(80); };
+    const add = () => js(`!!document.querySelector('.madd')`);
+    const [EDIT, DEL, SAVE, CANCEL] = [T('set.mailEdit'), T('set.mailDelete'), T('set.mailSave'), T('set.mailCancel')], work = ['Робоча · mail.example.test', T('set.mailHasAll'), 'ok', false, [EDIT, DEL]];
+    const sent = async (channel: string) => (await calls()).filter(c => c[0] === channel).map(c => c.slice(1));
+
+    await load('mail', { mail: [WORK, GMAIL] });
+    const two = [await lines(), await form(), await add()];
+    check('mail: each mailbox on a line with what it gives, to change or remove; one more can be added',
+      same(two, [[work, ['olena@gmail.example · Gmail', T('set.mailHasLetters'), 'ok', false, [EDIT, DEL]]], null, true]), JSON.stringify(two));
     check('mail: the letters\' switch, on', await js(`document.querySelector('section[data-sec="mail"] [name="mailLetters"]')?.checked === true`));
-    check('mail: connected / to be changed / none / refused since / a save that failed', [...ok, ...edit, ...none, ...bad, ...failed].every(Boolean), JSON.stringify({ ok, edit, none, bad, failed }));
+    await press(DEL, 1);
+    await sleep(500);
+    check('mail: «Видалити» removes that one', same(await sent('mail:remove'), [[8]]), JSON.stringify(await sent('mail:remove')));
+
+    // added: the form under the list, the ones there stay; given up, nothing is sent
+    await load('mail', { mail: [WORK] });
+    await press(`+ ${T('set.mailAdd')}`);
+    const open = [await lines(), await form(), await add(), await js(`document.activeElement.id`)];
+    await press(CANCEL);
+    const shut = [(await lines()).length, await form(), await add(), (await sent('mail:loginSet')).length];
+    check('mail: «Додати пошту» opens the empty fields under the list, «Скасувати» closes them', same([open, shut], [[[work], { after: 0, fields: ['', '', ''], buttons: [SAVE, CANCEL], error: '' }, false, 'mailUrl'], [1, null, true, 0]]), JSON.stringify([open, shut]));
+    await press(`+ ${T('set.mailAdd')}`);
+    for (const [id, text] of [['mailUrl', ' https://home.example.test/ '], ['mailUser', 'two']]) await typeIn(`#${id}`, text!);
+    await press(SAVE);
+    const early = (await sent('mail:loginSet')).length; // no password yet
+    await typeIn('#mailPassword', 'x');
+    await js(`__stub.set('mail', ${JSON.stringify([WORK, { ...WORK, id: 9, name: 'two', host: 'home.example.test' }])})`);
+    await key('Return');
+    await sleep(500);
+    const saved = [early, await sent('mail:loginSet'), await form(), (await lines()).length, await shown(T('set.saved'))];
+    check('mail: saved with Enter once every field is filled; then it is in the list, the fields gone', same(saved, [0, [[{ kind: 'exchange', url: 'https://home.example.test/', user: 'two', password: 'x', server: '' }, null]], null, 2, true])
+      || same(saved, [0, [[{ kind: 'exchange', url: 'https://home.example.test/', user: 'two', password: 'x', server: '' }]], null, 2, true]), JSON.stringify(saved));
+
+    // changed: the fields under its own line with what was saved, the password to type
+    await load('mail', { mail: [WORK, { ...WORK, id: 9, name: 'two', user: 'two', host: 'home.example.test', url: 'https://home.example.test/', bad: true }], fail: ['mail:loginSet'] });
+    const bad = await lines();
+    await press(EDIT);
+    const first = await form();
+    await press(EDIT); // the other one's, now the only button of the name
+    const second = await form();
+    check('mail: refused: its line says so, the other is as it was; «Змінити» opens the fields under its own line, the password to type',
+      same([bad, first, second], [[work, ['two · home.example.test', T('set.mailRejected'), 'warn', true, [EDIT, DEL]]], { after: 0, fields: [WORK.url, WORK.user, ''], buttons: [SAVE, CANCEL], error: '' }, { after: 1, fields: ['https://home.example.test/', 'two', ''], buttons: [SAVE, CANCEL], error: '' }]), JSON.stringify([bad, first, second]));
+    await typeIn('#mailPassword', 'x');
+    await press(SAVE);
+    await sleep(400);
+    const failed = [await form(), (await sent('mail:loginSet'))[0]?.[1], await js(`document.querySelector('.mform [role=alert]').matches('.warn')`)];
+    check('mail: a save that failed: why, beside the fields, what was typed kept', same(failed, [{ after: 1, fields: ['https://home.example.test/', 'two', 'x'], buttons: [SAVE, CANCEL], error: 'stub: failed' }, 9, true]), JSON.stringify(failed));
+
+    await load('mail', { mail: [] });
+    const none = [await lines(), await form(), await add()];
+    check('mail: none connected: the fields at once, nothing to go back to', same(none, [[], { after: -1, fields: ['', '', ''], buttons: [SAVE], error: '' }, false]), JSON.stringify(none));
+    await size(600, 1000);
+    await load('mail', { mail: [{ ...WORK, id: 6, host: `${'довга-адреса.'.repeat(9)}test` }, WORK] });
+    await press(EDIT, 1);
+    const narrow = await js(`[document.documentElement.scrollWidth, (t => Math.max(...t) - Math.min(...t) < 10)([...document.querySelectorAll('#mailUser, .mform button')].map(e => e.getBoundingClientRect().top)), [...document.querySelectorAll('.mbox button, .mform input, .mform button')].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && e.checkVisibility(); })]`);
+    await size(1000, 1000);
+    check('mail: a narrow window, a long address: nothing sticks out, the buttons beside the fields', same(narrow, [600, true, true]), JSON.stringify(narrow));
   },
   async note() {
     await load('ai');

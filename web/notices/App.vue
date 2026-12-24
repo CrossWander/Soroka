@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The mail's list (src/notices.ts) in Gmail's way: the letters and meetings of the last 7 days, newest first under their day; a
 // letter not read yet is bold, as in the mailbox. A click opens the letter or the meeting. The app sends the lines without their
-// links and gets an id back. Its second tab is the mail's calendar (Calendar.vue).
+// links and gets an id back. Its second tab is the mail's calendar (Calendar.vue), while a mailbox with one is connected.
 import { computed, ref } from 'vue';
+import type { MailBox } from '../../src/shared/mail';
 import type { Notice } from '../../src/shared/notices';
 import { initials, colour } from '../shared/avatar';
 import { invoke, on } from '../shared/bridge';
@@ -10,27 +11,30 @@ import { dayLabel, dayOf, hm } from '../shared/day';
 import { t } from '../shared/i18n';
 import PanelHead from '../shared/PanelHead.vue';
 import Calendar from './Calendar.vue';
+import Foot from './Foot.vue';
 
 const tab = ref<'notices' | 'calendar'>('notices');
 const read = ref(0); // the app has read a month: the calendar asks again
 on('calendar', () => { read.value++; });
 const magpie = new URLSearchParams(location.search).get('magpie');
-const list = ref<Notice[]>();
-const load = async () => { list.value = await invoke('notices:get'); };
+const list = ref<Notice[]>(), boxes = ref<MailBox[]>([]);
+const load = async () => { [list.value, boxes.value] = await Promise.all([invoke('notices:get'), invoke('mail:login')]); };
 on('notices', what => { if (what === 'open') tab.value = 'notices'; void load(); }); // ✉ always brings the letters
 void load();
+const calendar = computed(() => !boxes.value.length || boxes.value.some(b => b.calendar)); // none known: its own words say why
+const view = computed(() => (calendar.value ? tab.value : 'notices'));
 const days = computed(() => {
   const by: Notice[][] = [];
   for (const n of list.value ?? []) { if (by.length && dayOf(by.at(-1)![0]!.at) === dayOf(n.at)) by.at(-1)!.push(n); else by.push([n]); }
   return by;
 });
 const unread = computed(() => (list.value ?? []).filter(n => n.unread).length);
-const label = (n: Notice) => (n.unread ? `${t('notices.unread')}: ${[n.title, n.text, hm(n.at)].filter(Boolean).join(', ')}` : undefined);
+const label = (n: Notice) => (n.unread ? `${t('notices.unread')}: ${[n.title, n.text, n.box, hm(n.at)].filter(Boolean).join(', ')}` : undefined);
 </script>
 
 <template>
-  <PanelHead :tab="tab" :unread="unread" @tab="tab = $event" />
-  <Calendar v-if="tab === 'calendar'" :read="read" />
+  <PanelHead :tab="view" :unread="unread" :calendar="calendar" @tab="tab = $event" />
+  <Calendar v-if="view === 'calendar'" :read="read" :boxes="boxes.filter(b => b.calendar)" />
   <template v-else>
   <div class="scroll">
     <p v-if="list && !list.length" class="empty"><img v-if="magpie" class="magpie" :src="magpie" alt="">{{ t('notices.empty') }}</p>
@@ -39,13 +43,13 @@ const label = (n: Notice) => (n.unread ? `${t('notices.unread')}: ${[n.title, n.
       <component :is="n.opens ? 'button' : 'div'" v-for="n in day" :key="n.id" :class="['line', { unread: n.unread }]" :aria-label="label(n)" @click="n.opens && invoke('notices:open', n.id)">
         <span v-if="n.kind === 'letter'" class="av" :style="colour(n.title)" aria-hidden="true">{{ initials(n.title) }}</span>
         <span v-else class="av cal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg></span>
-        <span class="row"><span class="who">{{ n.title }}</span><time>{{ hm(n.at) }}</time></span>
+        <span class="row"><span class="who">{{ n.title }}</span><span class="when"><span v-if="n.box">{{ n.box }}</span><time>{{ n.box ? ' · ' : '' }}{{ hm(n.at) }}</time></span></span>
         <span v-if="n.text" class="what">{{ n.text }}</span>
         <span v-if="n.words" class="what words">{{ n.words }}</span>
       </component>
     </section>
   </div>
-  <footer class="foot"><span>{{ t('notices.days') }}</span><button @click="invoke('mail:open')">{{ t('mail.openBox') }}</button></footer>
+  <Foot :text="t(boxes.length > 1 && boxes.some(b => b.page) ? 'mail.openIn' : 'notices.days')" :boxes="boxes" />
   </template>
 </template>
 
@@ -63,14 +67,12 @@ button.line:hover { background: var(--chip); }
 .av.cal { background: var(--chip); color: var(--accent); }
 .av svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.row time { flex: none; font-size: 12px; }
+.when { flex: none; max-width: 55%; display: flex; font-size: 12px; } /* whose, when there are several mailboxes, and the time, always whole */
+.when span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.when time { flex: none; white-space: pre; }
 .who, .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what { display: block; font-size: 13px; }
 .line.unread .who { color: var(--fg); font-weight: 700; } /* in the mailbox itself */
 .line.unread .what:not(.words) { color: var(--fg); font-weight: 600; }
-.line.unread time { color: var(--accent); font-weight: 600; }
-.foot { flex: none; display: flex; gap: 16px; border-top: 1px solid var(--line); padding: 8px 14px; color: var(--muted); font-size: 12px; }
-.foot span { flex: 1; }
-.foot button { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
-.foot button:hover { text-decoration: underline; }
+.line.unread .when { color: var(--accent); font-weight: 600; }
 </style>

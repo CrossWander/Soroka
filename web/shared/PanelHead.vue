@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // The panel's head: its two tabs and ✕. The answers' panel: "Replies" with its mark (src/badge.ts: red with the count of cards
 // waiting on the user's click, a dot for a result they asked for) and the summary, a page each: the other tab asks the app for
-// its page. The mail's: the letters, with the unread ones counted in red, and the calendar, both on one page (event tab).
+// its page. The mail's: the letters, with the unread ones counted in red, and the calendar (when there is one), both on one page
+// (event tab).
 import { ref } from 'vue';
 import { invoke, on } from './bridge';
 import { t, plural } from './i18n';
 import type { Badge } from '../../src/shared/drafts';
 
-const props = defineProps<{ tab: 'drafts' | 'summary' | 'notices' | 'calendar'; unread?: number }>();
+const props = defineProps<{ tab: 'drafts' | 'summary' | 'notices' | 'calendar'; unread?: number; calendar?: boolean }>();
 const emit = defineEmits<{ tab: [tab: 'notices' | 'calendar'] }>();
 const mail = props.tab === 'notices' || props.tab === 'calendar';
 const mark = ref<Badge>({ red: 0, dot: false });
@@ -20,7 +21,7 @@ const go = (tab: 'drafts' | 'summary') => { if (tab !== props.tab) void invoke('
   <header class="ptabs" role="tablist">
     <template v-if="mail">
       <button class="ptab" role="tab" :aria-selected="tab === 'notices'" :aria-label="unread ? `${t('notices.head')}, ${plural(unread, 'unread')}` : undefined" @click="emit('tab', 'notices')">{{ t('notices.head') }}<span v-if="unread" class="pbadge">{{ unread > 99 ? '99+' : unread }}</span></button>
-      <button class="ptab" role="tab" :aria-selected="tab === 'calendar'" @click="emit('tab', 'calendar')">{{ t('cal.tab') }}</button>
+      <button v-if="calendar" class="ptab" role="tab" :aria-selected="tab === 'calendar'" @click="emit('tab', 'calendar')">{{ t('cal.tab') }}</button>
     </template>
     <template v-else>
       <button class="ptab" role="tab" :aria-selected="tab === 'drafts'" @click="go('drafts')">{{ t('drafts.head') }}<span :class="mark.red ? 'pbadge' : 'pbadge dot'" :hidden="!mark.red && !mark.dot">{{ mark.red ? (mark.red > 9 ? '9+' : mark.red) : '' }}</span></button>
