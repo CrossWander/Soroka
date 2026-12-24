@@ -53,6 +53,7 @@ Var pid
     ; Soroka out of Windows' apps for Teams links (linkHandler.ts registerLinks); the user's own pick of it goes with the app
     DeleteRegKey HKCU "Software\Classes\Soroka.TeamsLink"
     DeleteRegKey HKCU "Software\Soroka\Capabilities"
+    DeleteRegKey /ifempty HKCU "Software\Soroka"
     DeleteRegValue HKCU "Software\RegisteredApplications" "Soroka"
   ${endIf}
 !macroend

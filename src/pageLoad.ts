@@ -112,13 +112,13 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
     await load();
     let opened = false, reloads = 0;
     for (let end = Date.now() + 90_000; !(await teams.ready(2000));) {
-      const url = teamsPage.getURL(), late = Date.now() > end, own = TEAMS_PAGE.test(url) || !/^https?:/.test(url);
+      const at = teamsPage.getURL(), late = Date.now() > end, own = TEAMS_PAGE.test(at) || !/^https?:/.test(at);
       if (own && (reloadNow || late)) {
         if (reloadNow) reloadNow = false; else { reloads++; stuck = true; }
         log(`teams did not load: loading again (${reloads}${offline() ? ', offline' : ''})`); await load(); end = Date.now() + (reloads >= 3 ? 5 * 60_000 : 90_000); continue;
       }
       if (!own) reloadNow = false; // F5 on a sign-in page: no reload right after the sign-in
-      if (status === 'login' || !(/^https:\/\/login\./.test(url) || late)) continue;
+      if (status === 'login' || !(/^https:\/\/login\./.test(at) || late)) continue;
       status = 'login'; refreshTray();
       if (quickUp()) closeQuick('sign-in'); // a call's load under the quick view: the sign-in page in sight
       // shown already (the first run shows the window at once): the sign-in page is in sight, no "session ended" card over it

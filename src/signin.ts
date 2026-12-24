@@ -3,6 +3,7 @@ import { BrowserWindow, session } from 'electron';
 import { log, errorText, handle, built, serial } from './base';
 import { teamsPage, windowInUse } from './teamsWindow';
 import { calling } from './pageLoad';
+import { TEAMS_URL } from './teams';
 import { refreshTray } from './tray';
 import { cardWindow, corner, placeRing } from './toast';
 import { PLAIN } from './session';
@@ -16,6 +17,8 @@ import { PLAIN } from './session';
 // Back on the account page and staying there (the page itself goes to the sign-in first, when one is due) the user is
 // signed in: the window hides at once, closes after the check and the chats reload, so Teams signs in quietly again. A call's page is left as it is:
 // reloading it would drop the call.
+// Teams' start, not the page's own address again: that may be a Teams link's, opened a second time. Aborted: it redirects
+const loadTeams = () => { teamsPage.loadURL(TEAMS_URL).catch(() => {}); };
 let banner = false; // Teams' banner "sign in again" is up (onSignIn)
 export let signInAsked = false; // and the user is told so: Microsoft wants them
 export let signInWin: BrowserWindow | null = null, signInCard: BrowserWindow | null = null;
@@ -56,7 +59,7 @@ async function quietly() {
     if (!banner) return;
     if (signInWin || windowInUse() || await calling()) return ask();
     over(); // the page loaded anew tells it afresh
-    teamsPage.reload();
+    loadTeams();
   });
 }
 // The account page opened unseen in Teams' session: staying there 8 s, the user is signed in; on a sign-in page 10 s, that
@@ -123,7 +126,7 @@ export function signIn(check = false) {
       settled = true;
       win.close();
       if (!asked && !banner) return;
-      teamsPage.reload(); // the banner up and Microsoft not asking: Teams' page gets in once it starts afresh
+      loadTeams(); // the banner up and Microsoft not asking: Teams' page gets in once it starts afresh
       if (signInCard) showSignInCard('done');
     };
     done = setTimeout(settle, 8000);
