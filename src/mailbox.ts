@@ -1,6 +1,6 @@
 // What Soroka asks of the user's mail, whatever kind it is: the letters, the calendar and the reminders know a mailbox by these
 // questions alone (through accounts.ts ask). A kind of mail is a file that answers them, or one side of them: exchange.ts both,
-// imap.ts the letters. Apart from Electron.
+// imap.ts the letters, icalLink.ts the calendar. Apart from Electron.
 import type { MailKind } from './shared/mail';
 
 // A meeting as read: start, end epoch ms; response: EWS' MyResponseType (Accept, Decline, Organizer…); link: the join link, ''
@@ -10,8 +10,9 @@ export type MailMeeting = { id: string; changeKey: string; subject: string; star
 // toMe: the user is named in «To» themselves — not in «Cc», nor by a group's address; link: the letter's own page, '' when it has none
 export type Letter = { id: string; from: string; subject: string; text: string; at: number; link: string; toMe: boolean; unread: boolean };
 
-// url: Exchange's page; server: another mail's; since: when this mailbox was first saved, its id
-export type Login = { kind: MailKind; url: string; user: string; password: string; server?: string; since: number };
+// url: Exchange's page; password: '' for a calendar alone; server: another mail's; ical: the calendar's secret link; since: when this
+// mailbox was first saved, its id
+export type Login = { kind: MailKind; url: string; user: string; password: string; server?: string; ical?: string; since: number };
 // null: no answer at all. value: null when the answer had none; why: the server's own state, for the log, never a secret;
 // signIn: what became of the login, where the answer tells
 export type Answer<T> = { value: T | null; why: string; signIn?: 'taken' | 'refused' } | null;

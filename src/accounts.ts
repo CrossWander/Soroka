@@ -1,6 +1,6 @@
 // The user's mailboxes: each one's login, kept encrypted, and the questions to its letters and its calendar. Several at once (the
-// user, 2026-12-23): none waits for another, stops with it or gets its answer. What a mailbox is asked: mailbox.ts; how Exchange
-// answers: exchange.ts; who asks: mail.ts (the week, the reminders), calendar.ts, letters.ts.
+// user, 2026-12-23): none waits for another, stops with it or gets its answer. What a mailbox is asked: mailbox.ts; how it
+// answers: exchange.ts, imap.ts, icalLink.ts; who asks: mail.ts (the week, the reminders), calendar.ts, letters.ts.
 import { powerMonitor, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
 import { file, log, handle } from './base';
@@ -10,16 +10,18 @@ import { toast } from './toast';
 import { quiet, screenBusy } from './filters';
 import { ewsUrl } from './ews';
 import { exchange } from './exchange';
+import { icalLink } from './icalLink';
 import { imap, imapHost } from './imap';
 import type { Answer, Calendar, Letters, Login } from './mailbox';
+import type { Month } from './shared/calendar';
 import type { MailKind } from './shared/mail';
 
 // What is asked of one side of a mailbox, one question at a time: neither side waits for the other or stops with it
 export type Line<B> = {
   ask<T>(question: (box: B) => Promise<Answer<T>>): Promise<Answer<T>>;
   refused(): boolean; // no request goes now, as the password was refused
-  bad(): boolean; // nor will one till a login is saved again
-  away: number; // since when it does not answer, 0 it does
+  bad(): boolean; // nor will one till a login is saved again; a calendar's link: it has opened nothing for an hour, and is tried on
+  away: number; // since when it does not answer, 0 it does; a link: since when it gives no meetings
   backAt: number; // since when it is worth asking again: it answers after it did not, or has a new login
 };
 // A mailbox as the rest of the app knows it. A login saved again makes a new one in its place, with the same id when only the
@@ -30,7 +32,7 @@ export type Account = {
   name(): string; // whose a line is: '' while this is the only mailbox
   say(line: string): void; // to the log: which mailbox by its kind and number, never its address
   letters: Line<Letters> | null; // null: it has none
-  calendar: Line<Calendar> | null; // Exchange has one login for both: the same line twice
+  calendar: Line<Calendar> | null; // by a link of its own; Exchange has one login for both: the same line twice
   close(): void; // it is gone, or another took its place
 };
 type Own = Account & { login: Login };
@@ -58,25 +60,31 @@ export const lost = () => { own(); return unreadable; }; // it is, but Windows d
 const label = (l: Login) => (l.kind === 'gmail' ? 'Gmail' : l.kind === 'imap' ? l.user.split('@').at(-1)! : t('mail.work'));
 const nameOf = (a: Own) => (own().filter(x => label(x.login) === label(a.login)).length > 1 ? a.login.user : label(a.login));
 
-const AGAIN = 10 * 60_000;
-function line<B>(box: B, a: () => Account): Line<B> {
+const AGAIN = 10 * 60_000, GONE = 60 * 60_000;
+function line<B>(box: B, a: () => Account, link = false): Line<B> {
   // the saved password refused twice, 10 minutes apart (the first may be the server's own trouble): no request till a login is
   // saved again, as repeated refusals could lock the account. ponytail: in memory, so a restart sends it once more
+  // A link that opens nothing locks nothing: it is tried on (icalLink.ts), and called dead only after an hour, as the server may be ailing
   let bad = false, refusedAt = 0; // refusedAt: the first refusal, till the login is taken
   const paused = () => Date.now() - refusedAt < AGAIN;
   let turn: Promise<unknown> = Promise.resolve();
   const l: Line<B> = { backAt: 0, away: 0,
     bad: () => bad,
-    refused: () => bad || paused(),
+    refused: () => !link && (bad || paused()),
     // One question at a time, so a refused password goes once. null: no answer, refused (said here), or the login changed meanwhile
     ask(question) {
       const r = turn.then(async () => {
-        if (bad || paused() || !alive(a())) return null; // one that waited its turn is not sent with another login
+        if (l.refused() || !alive(a())) return null; // one that waited its turn is not sent with another login
         const r = await question(box);
         if (!alive(a())) return null;
-        l.away = r ? 0 : l.away || Date.now();
-        if (r?.signIn === 'taken') refusedAt = 0;
+        l.away = (link ? r?.value : r) ? 0 : l.away || Date.now();
+        if (r?.signIn === 'taken') { refusedAt = 0; bad = false; }
         if (r?.signIn !== 'refused') return r;
+        if (link) {
+          refusedAt ||= Date.now();
+          if (!bad && Date.now() - refusedAt >= GONE) { bad = true; a().say('the calendar\'s link has opened nothing for an hour'); tell('mail.linkGone', a()); }
+          return r;
+        }
         if (!refusedAt) { refusedAt = Date.now(); a().say('sign-in refused, once more in 10 minutes'); return null; }
         bad = true;
         a().say('sign-in refused');
@@ -92,7 +100,8 @@ const lettersOf = (login: Login, say: (line: string) => void): Letters => (login
 function account(login: Login): Own {
   const work = login.kind === 'exchange' ? exchange(login) : null, box = work ?? imap(login, line => a.say(line)), both = work && line(work, () => a);
   const a: Own = { login, id: login.since, kind: login.kind, page: box.page,
-    letters: both ?? (login.password ? line(box, () => a) : null), calendar: both,
+    letters: both ?? (login.password ? line(box, () => a) : null),
+    calendar: both ?? (login.ical ? line(icalLink(login, line => a.say(line)), () => a, true) : null),
     name: () => (own().length > 1 ? nameOf(a) : ''),
     say(line) {
       const alike = own().filter(x => x.kind === a.kind), n = alike.indexOf(a);
@@ -102,18 +111,19 @@ function account(login: Login): Own {
   return a;
 }
 // Why a calendar gives no meetings, as a text's key
-export type CalendarWord = 'mail.refused' | 'mail.notRead';
-export const calendarWord = (a: Account): CalendarWord => (a.calendar?.refused() ? 'mail.refused' : 'mail.notRead');
+export const byLink = (a: Account) => a.calendar !== null && a.calendar as unknown !== a.letters;
+export const calendarWord = (a: Account): Exclude<Month['failed'], ''> =>
+  (byLink(a) ? (a.calendar!.bad() ? 'mail.linkGone' : 'mail.linkNotRead') : a.calendar?.refused() ? 'mail.refused' : 'mail.notRead');
 
-// The password refused, or no meetings read for today: said once a day for each mailbox, while the user is there to see it —
+// The password refused, the calendar's link dead, or no meetings read for today: said once a day for each mailbox, while the user is there to see it —
 // nothing new reminds of a meeting then. a: none when the logins themselves cannot be read
 const told = new Map<string, string>();
-export function tell(key: CalendarWord, a?: Account) {
+export function tell(key: Exclude<Month['failed'], ''>, a?: Account) {
   const id = `${a?.id ?? 0} ${key}`, day = new Date().toDateString();
   if (told.get(id) === day || quiet() || screenBusy() || powerMonitor.getSystemIdleState(60) !== 'active') return;
   told.set(id, day);
   toast({ title: t(key), message: a?.name() ?? '', tone: 'error', long: true,
-    actions: key === 'mail.refused' ? [{ label: t('mail.toSettings'), run: () => showSettings('settings', 'mail') }] : undefined });
+    actions: key === 'mail.refused' || key === 'mail.linkGone' ? [{ label: t('mail.toSettings'), run: () => showSettings('settings', 'mail') }] : undefined });
 }
 
 // ---------- the settings ----------

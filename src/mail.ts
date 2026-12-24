@@ -5,7 +5,7 @@ import { file, log, errorText, readJson, writeJson } from './base';
 import { t } from './i18n';
 import { toPanel } from './panel';
 import { toast, ding } from './toast';
-import { accounts, alive, calendarWord, lost, onChange, tell, type Account } from './accounts';
+import { accounts, alive, byLink, calendarWord, lost, onChange, tell, type Account } from './accounts';
 import { linkIn, meetingChat, type MailMeeting } from './mailbox';
 import { mailMeetingCard, inMeeting, callStart, ring } from './calls';
 import { due, isShown, placeOf, span, type Shown } from './meetingsDue';
@@ -51,7 +51,7 @@ function stateOf(a: Account) {
 
 export async function readMail(a: Account) {
   const s = stateOf(a);
-  if (a.calendar && !a.calendar.bad()) await (s.reading ??= read(a, a.calendar, s).finally(() => { s.reading = null; }));
+  if (a.calendar) await (s.reading ??= read(a, a.calendar, s).finally(() => { s.reading = null; }));
 }
 async function read(a: Account, calendar: NonNullable<Account['calendar']>, s: State) {
   const from = new Date(), to = new Date(), say = (line: string) => { if (line !== s.said) a.say(s.said = line); };
@@ -136,6 +136,7 @@ export function startMail() {
     }
     for (const a of accounts()) {
       if (a.letters?.bad()) tell('mail.refused', a);
+      if (byLink(a) && a.calendar!.bad()) tell('mail.linkGone', a);
       if (Date.now() - stateOf(a).readAt >= 10 * 60_000) void readMail(a).catch(failed);
     }
   };

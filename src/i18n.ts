@@ -634,6 +634,8 @@ const S: Record<string, [string, string, string]> = {
   'mail.lettersMore': ['…ще {n}', '…{n} more', '…ещё {n}'],
   'mail.refused': ['Пошта не приймає пароль — оновіть його в налаштуваннях', 'The mail does not take the password: update it in the settings', 'Почта не принимает пароль — обновите его в настройках'],
   'mail.notRead': ['Зустрічі з пошти не прочитано — увімкнений VPN?', 'The mail\'s meetings were not read: is the VPN on?', 'Встречи из почты не прочитаны — включён VPN?'],
+  'mail.linkGone': ['Адреса календаря більше не діє — збережіть нову в налаштуваннях', 'The calendar\'s address no longer works: save a new one in the settings', 'Адрес календаря больше не действует — сохраните новый в настройках'],
+  'mail.linkNotRead': ['Календар не відповідає — зустрічі не прочитано', 'The calendar does not answer: its meetings were not read', 'Календарь не отвечает — встречи не прочитаны'],
   'mail.toSettings': ['Налаштування', 'Settings', 'Настройки'],
   'mail.soon': ['через {n} хв', 'in {n} min', 'через {n} мин'],
   'mail.now': ['Зараз', 'Now', 'Сейчас'],

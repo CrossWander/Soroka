@@ -9,7 +9,7 @@ import { afterAll, expect, test, vi } from 'vitest';
 type Info = { isProxy: boolean; host: string; scheme?: string };
 const h = vi.hoisted(() => ({ reqs: [] as any[], answer: (_r: any): unknown => undefined, crypt: true, logs: [] as string[],
   handlers: {} as Record<string, (...a: any[]) => any>, dir: '', sender: {}, toasts: [] as any[], dings: [] as boolean[], shown: [] as unknown[][], idle: 'active',
-  started: [] as any[], ringUp: false, ring: null as object | null, inMeeting: '', callStart: 0, session: [] as string[], stuck: false, list: [] as any[], opened: [] as string[], pages: [] as string[] }));
+  link: (() => null) as () => unknown, started: [] as any[], ringUp: false, ring: null as object | null, inMeeting: '', callStart: 0, session: [] as string[], stuck: false, list: [] as any[], opened: [] as string[], pages: [] as string[] }));
 vi.mock('electron', () => {
   class Req {
     headers: Record<string, string> = {}; body = ''; on_: Record<string, (...a: any[]) => void> = {}; aborted = false; logins: unknown[][] = [];
@@ -38,7 +38,8 @@ vi.mock('../src/panel', () => ({ settingsView: { webContents: h.sender }, settin
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding: (important: boolean) => { h.dings.push(important); } }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
 vi.mock('../src/notices', () => ({ keep: (n: unknown) => { h.list.push(n); }, dropNotices: () => { h.list.push(fs.existsSync(path.join(h.dir, 'mail-login.bin')) ? 'logins changed' : 'no mail'); } })); // its list
-// one of these mailboxes has letters alone, and nobody here asks for them
+// one of these mailboxes has letters over IMAP, and nobody here asks for them; a calendar by a link beside them where the test gives one
+vi.mock('../src/icalLink', () => ({ linkUrl: String, icalLink: () => ({ meetings: async () => h.link() }) }));
 vi.mock('../src/imap', () => ({ imapHost: () => 'imap.example.test', imap: () => ({ page: '', check: async () => ({ value: '0/0', why: 'OK' }), counts: () => { throw new Error('asked'); } }) }));
 vi.mock('../src/calls', () => ({ mailMeetingCard: (m: unknown) => { if (!h.ringUp) h.started.push(m); return !h.ringUp; }, inMeeting: (s: string) => !!s && s === h.inMeeting,
   callStart: () => h.callStart, get ring() { return h.ring; } }));
@@ -797,5 +798,28 @@ test('the same meeting in both calendars: one card before it, one at its start',
   expect(h.toasts.map(o => o.title).sort()).toEqual(['Інша', 'Звіт']);
   await vi.advanceTimersByTimeAsync(15 * 60_000);
   expect(h.started.map(o => o.title).sort()).toEqual(['Інша', 'Звіт']);
+  await without();
+});
+test('a calendar by a link that answers 404: what was read goes on reminding, no word of it for an hour, then a card a day', async () => {
+  vi.useFakeTimers({ now: at(8, 0) });
+  fs.writeFileSync(path.join(h.dir, 'mail-login.bin'), `enc:${JSON.stringify([{ ...LETTERS, ical: 'https://calendar.example.test/a.ics', since: 3 }])}`);
+  const start = at(9, 30).getTime(), of = { changeKey: '', subject: 'Звіт', start, end: start + 30 * 60_000, place: '', cancelled: false, response: '', allDay: false };
+  h.link = () => ({ value: [{ ...of, id: 'A', link: '' }, { ...of, id: 'B', subject: 'Інша', link: TEAMS }], why: 'OK', signIn: 'taken' });
+  Object.assign(h, { toasts: [], started: [], idle: 'active' });
+  h.logs.length = 0;
+  vi.resetModules();
+  const m = await opened();
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect([m.mailMeetings().map(x => x.link), h.logs]).toEqual([['', TEAMS], ['mail: 2 meetings, 1 with a link']]);
+  h.link = () => ({ value: null, why: '404', signIn: 'refused' });
+  await vi.advanceTimersByTimeAsync(60 * 60_000);
+  expect([h.toasts, h.logs.at(-1)]).toEqual([[], 'mail: calendar not read (404)']);
+  await vi.advanceTimersByTimeAsync(21 * 60_000);
+  const titles = () => h.toasts.map(o => o.title);
+  expect(titles().sort()).toEqual(['mail.linkGone', 'Інша', 'Звіт']);
+  await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+  expect(titles().filter(x => x === 'mail.linkGone')).toHaveLength(2);
+  h.link = () => null;
   await without();
 });

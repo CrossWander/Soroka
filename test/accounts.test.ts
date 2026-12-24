@@ -9,7 +9,8 @@ import { serverOf } from '../src/shared/mail';
 
 type Req = { host: string; partition: string; logins: unknown[][]; body: string; respond: (status: number, text?: string) => void; fail: () => void };
 const h = vi.hoisted(() => ({ dir: '', reqs: [] as any[], servers: {} as Record<string, (r: any) => unknown>, logs: [] as string[], toasts: [] as any[], opened: [] as string[], changes: [] as number[][],
-  handlers: {} as Record<string, (...a: any[]) => any>, sender: {}, broken: false }));
+  handlers: {} as Record<string, (...a: any[]) => any>, sender: {}, broken: false,
+  link: (() => null) as (...days: Date[]) => unknown, links: [] as string[] }));
 vi.mock('electron', () => ({
   net: { request: (o: { url: string; partition: string }) => {
     const on: Record<string, (...a: any[]) => void> = {}, host = new URL(o.url).hostname;
@@ -28,6 +29,8 @@ vi.mock('../src/base', () => ({ file: (n: string) => path.join(h.dir, n), log: (
 vi.mock('../src/i18n', () => ({ t: (k: string, p?: { host?: string }) => (p?.host ? `${k} ${p.host}` : k) }));
 vi.mock('../src/panel', () => ({ settingsView: { webContents: h.sender }, settingsPage: 'settings', showSettings() {}, toPanel() {} }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, ding() {} }));
+// a calendar by its link: whatever the test says; the file itself: test/icalLink.test.ts
+vi.mock('../src/icalLink', async real => ({ linkUrl: (await real<typeof import('../src/icalLink')>()).linkUrl, icalLink: (l: { ical: string }) => ({ meetings: async (...days: Date[]) => { h.links.push(l.ical); return h.link(...days); } }) }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
 h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-accounts-test-'));
 afterAll(() => fs.rmSync(h.dir, { recursive: true, force: true }));
@@ -44,7 +47,7 @@ async function two() { const m = await load(); await save(WORK); vi.setSystemTim
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   for (const f of fs.readdirSync(h.dir)) fs.rmSync(path.join(h.dir, f));
-  Object.assign(h, { reqs: [], servers: { 'work.example.test': works, 'home.example.test': works }, logs: [], toasts: [], opened: [], changes: [], broken: false });
+  Object.assign(h, { reqs: [], servers: { 'work.example.test': works, 'home.example.test': works }, logs: [], toasts: [], opened: [], changes: [], broken: false, links: [], link: () => ({ value: [], why: 'OK', signIn: 'taken' }) });
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -277,4 +280,56 @@ test('only the settings page saves or removes; the log has neither the login, th
   await h.handlers['mail:remove']!({ sender: {} }, home.id);
   expect(m.accounts().length).toBe(2);
   expect(h.logs.join()).not.toMatch(/EXAMPLE|two|P1|P2|example\.test/);
+});
+
+// ---------- a calendar by its link ----------
+const ICAL = 'https://calendar.example.test/private-0123/basic.ics', ME = 'olena@gmail.com';
+const linked = async (o: object = {}) => { // as saved by the settings: letters over IMAP and a calendar by a link
+  fs.writeFileSync(BIN, `enc:${JSON.stringify([{ kind: 'gmail', url: '', user: ME, password: 'app-word', ical: ICAL, since: 1, ...o }])}`);
+  const m = await load();
+  return { m, a: m.accounts()[0]! };
+};
+const meets = (a: { calendar: { ask: (q: (c: any) => any) => Promise<any> } | null }) => a.calendar!.ask(c => c.meetings(new Date(), new Date()));
+
+test('a refused password does not stop the calendar; a dead link does not stop the letters; neither waits for the other', async () => {
+  const { m, a } = await linked();
+  expect([a.letters!.bad(), a.calendar!.refused(), m.byLink(a)]).toEqual([false, false, true]);
+  const no = async () => ({ value: null, why: 'AUTH', signIn: 'refused' as const });
+  await a.letters!.ask(no);
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  await a.letters!.ask(no);
+  expect([a.letters!.bad(), (await meets(a))!.value]).toEqual([true, []]);
+  expect(a.letters!.bad()).toBe(true); // the calendar taken says nothing of the password
+  const { a: b } = await linked();
+  h.link = () => new Promise(() => {});
+  void meets(b);
+  expect((await b.letters!.ask(async () => ({ value: '1', why: 'OK' })))!.value).toBe('1');
+});
+
+test('a link is called dead after an hour of refusals, not before, and tried on; its card once a day', async () => {
+  const { m, a } = await linked(), dead = { value: null, why: '404', signIn: 'refused' };
+  h.link = () => dead;
+  for (let min = 0; min < 60; min += 10) {
+    expect([await meets(a), a.calendar!.bad(), m.calendarWord(a)]).toEqual([dead, false, 'mail.linkNotRead']);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+  }
+  expect(h.toasts).toEqual([]);
+  await meets(a);
+  expect([a.calendar!.bad(), a.calendar!.refused(), m.calendarWord(a), h.toasts.map(o => [o.title, o.actions?.length])]).toEqual([true, false, 'mail.linkGone', [['mail.linkGone', 1]]]);
+  await meets(a);
+  expect([h.toasts.length, h.links.length, h.logs]).toEqual([1, 8, ['mail: the calendar\'s link has opened nothing for an hour']]);
+  h.link = () => ({ value: null, why: '503' }); // trouble of its own: the hour goes on, nothing is taken back
+  await meets(a);
+  expect(a.calendar!.bad()).toBe(true);
+  h.link = () => ({ value: [], why: 'OK', signIn: 'taken' });
+  await meets(a);
+  expect([a.calendar!.bad(), a.calendar!.away]).toEqual([false, 0]);
+  h.link = () => dead;
+  await meets(a);
+  expect(a.calendar!.bad()).toBe(false); // another hour
+});
+
+test('a calendar alone: no letters, nothing asked of the mail\'s server; its page still opens', async () => {
+  const { a } = await linked({ password: '' });
+  expect([a.letters, (await meets(a))!.value, a.page]).toEqual([null, [], 'https://mail.google.com/mail/u/?authuser=olena%40gmail.com']);
 });

@@ -68,7 +68,7 @@ handle('calendar:get', (_e, year, month): Month => {
   if (!each.length) return { meetings: [], read: days.map(() => 0), reading: false, failed: lost() ? 'mail.refused' : 'mail.notRead' };
   const links = new Map(mailMeetings().map(m => [m.id, m.link]));
   return { read: days.map((_, i) => Math.min(...each.map(m => m.read[i]!))), // a day is read once every mailbox's is
-    failed: (['mail.refused', 'mail.notRead'] as const).find(why => each.some(m => m.failed === why)) ?? '', reading: each.some(m => m.reading),
+    failed: (['mail.refused', 'mail.linkGone', 'mail.notRead', 'mail.linkNotRead'] as const).find(why => each.some(m => m.failed === why)) ?? '', reading: each.some(m => m.reading),
     meetings: each.flatMap(({ meetings, whose }) => meetings.map(m => ({ id: m.id, title: m.subject || t('mail.meeting'), place: placeOf(m), ...(each.length > 1 ? { box: whose } : {}),
       start: m.start, end: m.end, allDay: m.allDay, join: !!links.get(m.id) && !inMeeting(m.subject) }))).sort((a, b) => +b.allDay - +a.allDay || a.start - b.start) };
 });
