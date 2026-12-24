@@ -249,13 +249,36 @@ export function netLine(prev: NetSnap | undefined, cur: NetSnap, ms: number): st
   const video = rated.filter(s => s.kind === 'video' && s.kbps > 0).sort((a, b) => b.kbps - a.kbps).map(s => `${s.w}×${s.h}@${s.fps} ${s.kbps}`);
   return `in ${sum('video') + sum('audio')} kbit/s: video ${sum('video')}${video.length ? ` (${video.join(', ')})` : ''}, audio ${sum('audio')}; ${cur.pcs} connection${cur.pcs === 1 ? '' : 's'}`;
 }
-// A shared screen on Teams' stage hidden by a style, with Teams' zoom buttons for it, and back (calls.ts shareClick): whether that lowers what comes in is
-// for the log to tell (callIn). true: a shared screen is on the stage.
-export const hideShare = (page: WebContents, hide: boolean): Promise<boolean> => runOn(page, ([hide, stage]) => {
+// A shared screen on Teams' stage hidden by a style, with Teams' zoom buttons for it, and back (calls.ts hideShare). The style
+// alone left it coming in (2026-12-24: 70 to 250 kbit/s through 3 minutes hidden), so its stream stops too, Teams' own way: a
+// tile's stream has a controller, in a state hook of a component over the tile, which at each updateVideoStreams starts or
+// stops it by its shouldStartStream; one that says no unsubscribes, as for a tile off the stage. A share begun while hidden:
+// within a second. What it answers is for the log; that nothing comes in, the log's "call net" tells (callIn).
+export const hideShare = (page: WebContents, hide: boolean): Promise<string> => runOn(page, ([hide, stage]) => {
+  type Stream = { isMounted: boolean; props?: { streamType?: string }; shouldStartStream?: () => boolean; updateVideoStreams(): void };
+  const w = window as any, off: Set<Stream> = (w.__tbShareOff ??= new Set());
+  const stream = (tile: Element): Stream | undefined => {
+    const key = Object.keys(tile).find(k => k.startsWith('__reactFiber$'));
+    for (let f = key ? (tile as any)[key] : null, i = 0; f && i < 15; f = f.return, i++)
+      for (let h = f.memoizedState, n = 0; h && n < 200; h = h.next, n++) {
+        const c = h.memoizedState;
+        if (typeof c?.updateVideoStreams === 'function' && typeof c.shouldStartStream === 'function' && c.props?.streamType === 'ScreenSharing') return c;
+      }
+  };
+  const stop = () => {
+    for (const c of [...document.querySelectorAll(stage)].map(stream)) if (c && !off.has(c)) { off.add(c); c.shouldStartStream = () => false; c.updateVideoStreams(); }
+  };
+  clearInterval(w.__tbShareTimer);
+  let turned = 0;
+  if (hide) { stop(); turned = off.size; w.__tbShareTimer = setInterval(stop, 1000); }
+  else {
+    for (const c of off) { delete c.shouldStartStream; if (c.isMounted) { c.updateVideoStreams(); turned++; } } // a tile gone: not started again
+    off.clear();
+  }
   const style = document.getElementById('tb-share-hide');
   if (!hide) style?.remove();
   else if (!style) document.head.append(Object.assign(document.createElement('style'), { id: 'tb-share-hide', textContent: `${stage},[data-tid="screen-share-zoom-controls"]{display:none!important}` }));
-  return !!document.querySelector(stage);
+  return !document.querySelector(stage) ? 'none on the stage' : `one on the stage, its stream ${turned ? (hide ? 'stopped' : 'started') : 'not found: the picture only'}`;
 }, [hide, SHARE_STAGE]);
 // Teams' banner «You're in the meeting on another device. Join on this one?» in the main window's Teams during a call in the
 // call window (2026-12-17): to Teams' server the two pages are two devices. Its Join would join a second time or move the

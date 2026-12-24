@@ -62,7 +62,7 @@ vi.mock('../src/teamsCalls', () => ({
   pageArea: async () => '', leftByHangup: () => false, leftToSettings: () => false,
   watchPeers: async () => {}, callIn: async () => ({ pcs: 1, share: h.share, streams: [] }), netLine: (prev: unknown) => (prev ? 'in 10 kbit/s' : null),
   
-  hideShare: async (_p: unknown, hide: boolean) => (h.hidden.push(hide), h.share),
+  hideShare: async (_p: unknown, hide: boolean) => (h.hidden.push(hide), h.share ? 'one on the stage' : 'none on the stage'),
   setIncomingVideo: async () => h.incoming, dropTransferBanner: async () => false, netDropped: () => false, callNetBad: async () => h.netBad, handsOff: () => true,
   callView: async () => ({ mic: true, video: false, hand: false, count: 2, speaker: '', people: [], probe: '' }), callPress: async () => true,
   ringClick: async () => { h.pressed?.(); }, joinById: async () => false, joinMeeting: async () => false, earlyWindow: () => false,

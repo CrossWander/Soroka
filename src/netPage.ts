@@ -75,8 +75,8 @@ export const incomingVideo = async (want: 'off' | 'on'): Promise<'off' | 'on' | 
   }
 };
 
-// What the call brings in, for the log (calls.ts popOutCall): to learn whether hiding a shared screen (teamsCalls.hideShare)
-// lowers it on a weak network, before Soroka does that by itself (2026-12-18). Teams' own connections, caught on the methods
+// What the call brings in, for the log (calls.ts popOutCall): whether a shared screen hidden (teamsCalls.hideShare)
+// still comes in, before Soroka hides one by itself on a weak network (2026-12-18). Teams' own connections, caught on the methods
 // of RTCPeerConnection's prototype, whatever reference to the class Teams keeps: its stats polls (getStats) find one made
 // before the install. Kept in window.__tbPcs; a closed one is dropped at the next read.
 export const peerWatch = (): void => {

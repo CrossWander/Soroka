@@ -259,16 +259,16 @@ export async function othersVideo(off: boolean, why: string, auto = false) {
 // the plaque over the call in its window (teamsCalls.othersPlaque): its click, through the page's binding (pageLoad.ts watch);
 // 'share': its second button's
 export const othersClick = (what: string) => { if (callWin) void (what === 'share' ? hideShare(!shareHidden, 'the call window') : othersVideo(!othersOff, 'the call window')); };
-// A shared screen on Teams' stage hidden and back (teamsCalls.hideShare), to learn from the log whether that lowers what the
-// call brings in (popOutCall's "call net"). Each call starts with it shown, and its page goes back to the chats so.
+// A shared screen on Teams' stage hidden and back, its stream not brought in meanwhile (teamsCalls.hideShare; the log's
+// "call net" tells). Each call starts with it shown, and its page goes back to the chats so.
 let shareHidden = false;
 async function hideShare(hide: boolean, why: string) {
   const page = callPage;
   if (!page) return;
-  const on = await teamsCalls.hideShare(page, hide).catch(e => (log('call: shared screen:', errorText(e)), null));
-  if (on === null || callPage !== page) return;
+  const r = await teamsCalls.hideShare(page, hide).catch(e => (log('call: shared screen:', errorText(e)), null));
+  if (r === null || callPage !== page) return;
   shareHidden = hide;
-  log(`call: shared screen ${hide ? 'hidden' : 'shown'} (${why}): ${on ? 'one on the stage' : 'none on the stage'}`);
+  log(`call: shared screen ${hide ? 'hidden' : 'shown'} (${why}): ${r}`);
   plaque?.();
 }
 let plaque: (() => void) | null = null; // shows it as othersOff is now; set by popOutCall while its page is in the call window

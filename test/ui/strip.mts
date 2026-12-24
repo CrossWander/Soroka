@@ -8,7 +8,7 @@ import { run, lit } from './lib.mts';
 type Teams = { attach(contents: { getURL(): string; executeJavaScript(code: string): Promise<unknown>; debugger: object }): void };
 type TeamsUi = { watchUi(icon: string, ...on: (() => void)[]): Promise<void>; showUi(ui: { chips: object; bar: object; post: { label: string; tip: string } | null }): Promise<void> };
 type Page = { isDestroyed(): boolean; executeJavaScript(code: string): Promise<unknown> };
-type TeamsCalls = { othersPlaque(page: Page, p: object | null): Promise<void>; hideShare(page: Page, hide: boolean): Promise<boolean>; callIn(page: Page): Promise<{ share: boolean }> };
+type TeamsCalls = { othersPlaque(page: Page, p: object | null): Promise<void>; hideShare(page: Page, hide: boolean): Promise<string>; callIn(page: Page): Promise<{ share: boolean }> };
 const require = createRequire(import.meta.url);
 // The stage of a call as Teams' code builds it (2026-12-23, its parts seen in a live call's log): a tile a stream, a shared
 // screen's marked ScreenSharing, a camera's Video, its data-tid the person's name; the zoom buttons come with a shared screen
@@ -16,6 +16,14 @@ const tile = (type: string, kind: string) => `<div data-cid="calling-participant
   <div data-tid="video-stream"><div data-tid="calling-stream" data-type="${kind}"><video id="${kind}" style="width: 200px; height: 100px"></video></div></div></div>`;
 const STAGE = (share: boolean) => `<div data-tid="stage-layout"><div data-tid="Stage-wrapper"><div data-tid="only-videos-wrapper"><div>${share ? tile('ScreenSharing', 'screen-sharing') : ''}${tile('Video', 'video')}</div></div>
   ${share ? '<div data-tid="screen-share-zoom-controls">+ −</div>' : ''}</div></div><button id="hangup-button">Вийти</button>`;
+// A tile's stream as Teams keeps it (its code, 2026-12-24): a controller in a state hook of a component over the tile, which
+// starts or stops the stream by its own shouldStartStream at every updateVideoStreams; one of a tile gone is not mounted
+const STREAMS = `window.streams = []; window.stream = tile => {
+  class Stream { isMounted = true; on = true; turns = 0; props = { streamType: tile.dataset.streamType }; shouldStartStream() { return true; }
+    updateVideoStreams() { const on = this.shouldStartStream('main'); if (on !== this.on) this.turns++; this.on = on; } }
+  const c = new Stream(); streams.push(c);
+  tile.__reactFiber$x = { memoizedState: null, return: { memoizedState: { memoizedState: 1, next: { memoizedState: c, next: null } }, return: null } };
+}; document.querySelectorAll('[data-cid="calling-participant-stream"]').forEach(stream); 0`;
 // Teams' header as far as Soroka's buttons go (src/teamsUi.ts watchUi): its start slot, Teams' «···» in a box of its own
 const HEADER = `<div data-tid="title-bar" style="display: flex; align-items: center; height: 48px; background: #0a0a0a; color: #fff">
   <div data-tid="titlebar-start-slot"></div><span style="flex: 1"></span><div><button id="more-options-header">···</button></div></div>`;
@@ -116,9 +124,24 @@ return {
     await stage(false);
     got.push(await seen(), await calls.hideShare(page, true), await seen());
     await calls.othersPlaque(page, null);
+    const pic = 'one on the stage, its stream not found: the picture only';
     check('share: a shared screen hidden with its zoom buttons and back, the camera stays; no share, no button',
-      JSON.stringify(got) === JSON.stringify([[true, true, true, true, true], true, true, [false, true, false, true, true], true, true, [true, true, true, true, true],
-        [false, true, false, true, false], false, [false, true, false, true, false]]), JSON.stringify(got));
+      JSON.stringify(got) === JSON.stringify([[true, true, true, true, true], true, pic, [false, true, false, true, true], true, pic, [true, true, true, true, true],
+        [false, true, false, true, false], 'none on the stage', [false, true, false, true, false]]), JSON.stringify(got));
+    // 2026-12-24: hidden by the style alone it went on coming in, 70 to 250 kbit/s for the 3 minutes. Its stream stops with it and
+    // starts again after, so does one begun meanwhile; the cameras' go on; one whose tile is gone is not started again
+    await stage(true);
+    await js(STREAMS);
+    const on = () => js('streams.map(s => [s.on, s.turns])');
+    const net = [await calls.hideShare(page, true), await on()];
+    await js(`(t => { const b = t.cloneNode(true); t.replaceWith(b); streams[0].isMounted = false; stream(b); })(document.querySelector('[data-stream-type="ScreenSharing"]')); 0`);
+    await sleep(1300);
+    net.push(await on(), await calls.hideShare(page, false), await on());
+    await sleep(1300);
+    net.push(await on());
+    check('share: hidden, its stream is stopped, and one begun meanwhile; shown, started again; the camera\'s goes on',
+      JSON.stringify(net) === JSON.stringify(['one on the stage, its stream stopped', [[false, 1], [true, 0]], [[false, 1], [true, 0], [false, 1]],
+        'one on the stage, its stream started', [[false, 1], [true, 0], [true, 2]], [[false, 1], [true, 0], [true, 2]]]), JSON.stringify(net));
   },
   async posts() { // «↗ Агент» under a channel's post, and in its thread view (its "open the replies", or the post opened from
     // Activity; 2026-12-21, «открыл пост из действий и пусто»): only on the post, not its replies; a click hands its channel, id
