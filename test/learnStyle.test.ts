@@ -3,11 +3,11 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 type M = { id: string; at: number; author: string; from: string; mine: boolean; text: string; images: string[] };
-const h = vi.hoisted(() => ({ msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], read: [] as string[] }));
+const h = vi.hoisted(() => ({ msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], read: [] as string[], logs: [] as string[] }));
 vi.mock('electron', () => ({ clipboard: {}, shell: {} }));
 vi.mock('../src/ai', () => ({ SEALED: ['claude'], providerOf: (m: string) => m.split(':')[0], models: async () => ({}), detect: async () => [{ id: 'claude', name: 'Claude', ready: true }],
   ask: async (system: string, prompt: string) => { h.asked.push({ system, prompt }); return '- коротко'; } }));
-vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, serial: (fn: () => unknown) => fn(),
+vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, saveState() {}, serial: (fn: () => unknown) => fn(),
   settings: { aiOff: false, takenText: '💪 Беру, відпишу', draftModel: 'claude:x', summaryModel: 'claude:x', triageModel: 'claude:x' }, state: { models: { 'claude:x': 'ok' }, toolsOk: [] } }));
 vi.mock('../src/teams', async orig => ({ plain: (await orig<typeof import('../src/teams')>()).plain, storeRun: async (a: { op: string; id: string }) => (a.op === 'conversations'
   ? { suffix: 's', me: 'me', chats: [], places: { ch1: 'Команда · Загальний', ch2: 'Команда · Кадри' }, reads: {} } : { msgs: h.msgs[a.id] ?? [], oldest: null }) }));
@@ -24,13 +24,14 @@ await store.place('ch1'); // the local data answers
 
 const m = (at: number, text: string, mine = true): M => ({ id: String(at), at, author: 'x', from: 'x', mine, text, images: [] });
 const some = (n: number, from: number, what: string) => Array.from({ length: n }, (_, i) => m(from + i, `${what} ${i}`));
-beforeEach(() => { h.asked = []; h.read = []; h.msgs = {}; });
+beforeEach(() => { h.asked = []; h.logs = []; h.read = []; h.msgs = {}; });
 
 test('at work: the user\'s own messages in channels, not a colleague\'s, an AI\'s, the «taken» mark or a channel on «Не в ШІ»', async () => {
-  h.msgs = { ch1: [...some(20, 100, 'дивіться чек'), m(200, 'чуже', false), m(201, '🤖 від агента'), m(202, t('post.taken')), m(203, 'Беру, відпишу')], ch2: some(5, 300, 'секрет'), c1: some(9, 10, 'гы') };
+  h.msgs = { ch1: [...some(20, 100, 'дивіться чек'), m(200, 'чуже', false), m(201, '🤖 від агента'), m(202, t('post.taken')), m(203, 'Беру, відпишу'), { ...m(204, 'Перевірив логи'), ai: true }], ch2: some(5, 300, 'секрет'), c1: some(9, 10, 'гы') };
   expect(await learnStyle(true)).toBe('- коротко');
   expect(h.asked[0].prompt.split('\n')).toEqual(some(20, 100, 'дивіться чек').map(x => x.text));
   expect(h.asked[0].system).toMatch(/colleagues at work.*Leave out jokes, swearing/s);
+  expect(h.logs).toEqual(['style: 20 of the user\'s own messages, 2 by an AI left out']); // numbers only
   expect(h.read).toEqual([]);
 });
 test('at work, few in channels: the chats first, the channels\' last', async () => {

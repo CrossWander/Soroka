@@ -125,6 +125,22 @@ test('storePage: a message\'s reactions, as an array or as JSON; none without', 
 
 // An Activity item names the message; in a channel the chain it is in is the post's thread (2026-12-17: ↗ on a channel's card
 // handed the text alone, not the post)
+// Soroka types its 🤖 as Teams' own emoji, kept as a picture: the text came without it, and what an AI wrote was taken for the
+// user's own words when their style was learnt (seen 2026-12-24 in the self-chat)
+test('storePage: a message that begins with Teams\' own 🤖 is an AI\'s; its text as before', async () => {
+  const robot = '<img itemscope="" itemtype="http://schema.skype.com/Emoji" itemid="smilerobot" src="https://statics.example/emoticons/smilerobot/default/20_f.png" title="Robot" alt="🤖">';
+  const read = async (content: string) => {
+    Object.assign(globalThis, { IDBKeyRange: { bound: () => null }, indexedDB: fakeIdb({ 'Teams:replychain-manager:s': { 'replychains-2': [
+      { messageMap: { a: { id: '1000', originalArrivalTime: 1000, messageType: 'RichText/Html', imDisplayName: 'Я', isSentByCurrentUser: true, content } } }] } }) });
+    const { msgs } = await storePage({ op: 'messages', suffix: 's', id: 'c1', since: 0, max: 10 }) as { msgs: StoreMessage[] };
+    return [msgs[0].text, msgs[0].ai];
+  };
+  for (const mark of [robot, `<span title="Robot" type="(smilerobot)" class="animated-emoticon-20-smilerobot">${robot}</span>`, '<emoji id="smilerobot" alt="🤖" title="Robot"></emoji>'])
+    expect(await read(`<div><p>${mark}&nbsp;Перевірив, усе гаразд</p></div>`), mark).toEqual(['Перевірив, усе гаразд', true]);
+  expect(await read(`<p>Це писав ${robot}, не я</p>`)).toEqual(['Це писав , не я', undefined]);
+  expect(await read(`<p>${robot.replaceAll('smilerobot', 'smile').replace('🤖', '🙂')} Дякую</p>`)).toEqual(['Дякую', undefined]);
+  expect(await read(`<blockquote itemtype="http://schema.skype.com/Reply"><strong>Я</strong><p itemprop="preview">${robot} Перевірив</p></blockquote><p>Дякую</p>`)).toEqual(['Дякую', undefined]);
+});
 test('storePage activity: an item\'s reply chain comes with it; a message not found brings none', async () => {
   const feed = (id: string, mid: string) => ({ activityId: id, activityType: 'follow', activitySubtype: 'channelNewMessage', timestamp: Number(mid), sourceThreadId: '19:c@thread.tacv2', sourceMessageId: mid });
   Object.assign(globalThis, { IDBKeyRange: { bound: () => null }, indexedDB: fakeIdb({

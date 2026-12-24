@@ -67,6 +67,7 @@ test('toMessages: reactions named by the people\'s messages, unknown ones unname
   const all = [s('1', '8:orgid:a', 'Олена Приклад', false), s('2', '8:orgid:me', 'Вы', true, [{ key: 'like', from: '8:orgid:a', at: 5 }, { key: 'heart', from: '8:orgid:z', at: 6 }])];
   expect(toMessages(all.slice(1), all)[0].reactions).toEqual([{ key: 'like', who: 'Олена Приклад', at: 5 }, { key: 'heart', who: '', at: 6 }]);
   expect('reactions' in toMessages(all.slice(0, 1), all)[0]).toBe(false);
+  expect(toMessages([{ ...all[0], ai: true }, all[0]]).map(m => m.ai)).toEqual([true, undefined]); // an AI's: the mark comes along
 });
 
 // The user's own reaction on their message is no colleague's answer to it (asks.ts reads reactions as answers)

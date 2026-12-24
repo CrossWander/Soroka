@@ -12,9 +12,9 @@ export type Chat = { id: string; title: string; preview: string; time: string; t
   lastId?: string; lastAt?: number; lastMine?: boolean; lastAuthor?: string; lastKind?: string; lastText?: string }; // last*: from Teams' local data only
 // replyTo, quote: a quoted reply's author and text, kept out of the message's own text
 // images: the srcs of the message's pictures (not its emoji), for imageData
-// reactions: from Teams' local data only (store.ts history), who by name ('' unknown)
+// reactions, ai (an AI wrote it: storePage.ts): from Teams' local data only (store.ts history); who by name ('' unknown)
 export type Message = { id: string; author: string; mine: boolean; text: string; replyTo?: string; quote?: string; images?: string[];
-  reactions?: { key: string; who: string; at: number }[] };
+  reactions?: { key: string; who: string; at: number }[]; ai?: true };
 export type ChatRef = Pick<Chat, 'id' | 'title'>;
 
 export const fail = (status: number, message: string) => Object.assign(new Error(message), { status });

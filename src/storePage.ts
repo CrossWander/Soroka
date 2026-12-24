@@ -15,9 +15,9 @@ export type StoreChat = {
 export type StoreMeeting = { startTime?: string; endTime?: string; isCancelled?: boolean; eventType?: string; endDate?: string; patternType?: string; interval?: number; days?: string[] };
 // links: the message's own <a href> (http(s)) with their words; files: its attachments, name and https address — both only
 // with rich (the nest): every other reader keeps today's messages, and nothing new runs for them
-// subject: a channel post's own, when it has one
+// subject: a channel post's own, when it has one; ai: it begins with Teams' own 🤖, Soroka's mark on what an AI wrote
 export type StoreMessage = { id: string; at: number; author: string; from: string; mine: boolean; text: string; replyTo?: string; quote?: string; images: string[];
-  links?: { url: string; text: string }[]; files?: { name: string; url: string }[]; subject?: string; reactions?: StoreReaction[] };
+  links?: { url: string; text: string }[]; files?: { name: string; url: string }[]; subject?: string; reactions?: StoreReaction[]; ai?: true };
 // a reaction on a message: its kind (like, heart… or an emoji's code), who put it by their id, when
 export type StoreReaction = { key: string; from: string; at: number };
 // root: the reply chain the source message is in — in a channel, the post's id (its thread); '' when not found
@@ -106,6 +106,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
     } catch { return []; }
   };
   const SYSTEM = /^(ThreadActivity|Event)\//;
+  const ROBOT = /^(?:\s|&nbsp;|<[^>]*>)*?<[^>]*(?:smilerobot|🤖)/i; // Teams keeps it as a picture: only tags before it, no text
 
   if (arg.op === 'conversations') {
     const manager = arg.manager ?? 'conversation-manager';
@@ -164,7 +165,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
         const rest = html.replace(QUOTE, ''), subject = String(m.properties?.subject ?? ''), reactions = reacted(m);
         return { id: String(m.id), at: Number(m.originalArrivalTime) || Number(m.id), author: String(m.imDisplayName ?? ''), from: String(m.creator ?? ''),
           mine: !!m.isSentByCurrentUser, text: text(rest), ...quote, images: pictures(rest), ...(rich ? { links: anchors(rest), files: attached(m) } : {}),
-          ...(subject ? { subject } : {}), ...(reactions.length ? { reactions } : {}) };
+          ...(subject ? { subject } : {}), ...(reactions.length ? { reactions } : {}), ...(ROBOT.test(rest) ? { ai: true as const } : {}) };
       })
       .filter(m => m.id) // a file or a card alone has no text: kept, as the screen keeps it (the user's own one counts as theirs)
       .sort((a, b) => a.at - b.at);

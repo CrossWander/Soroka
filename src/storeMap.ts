@@ -66,7 +66,7 @@ export const toMessages = (msgs: StoreMessage[], all: StoreMessage[] = msgs): Me
     const reactions = (m.reactions ?? []).filter(r => !me.has(r.from));
     return { id: m.id, author: m.author, mine: m.mine, text: m.text,
       ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), ...(m.images.length ? { images: m.images } : {}),
-      ...(reactions.length ? { reactions: reactions.map(r => ({ key: r.key, who: names.get(r.from) ?? '', at: r.at })) } : {}) };
+      ...(reactions.length ? { reactions: reactions.map(r => ({ key: r.key, who: names.get(r.from) ?? '', at: r.at })) } : {}), ...(m.ai ? { ai: true as const } : {}) };
   });
 };
 

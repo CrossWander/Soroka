@@ -221,7 +221,13 @@ export async function checkModels(ids = aiInfo.filter(i => i.ready).map(i => i.i
 // chats' where those are few. The chats alone gave banter, slang and swearing (2026-12-24).
 export async function learnStyle(work = false) {
   // the user's own words: not what an AI wrote for them, nor the «taken» mark under a post
-  const own = (msgs: { mine: boolean; text: string }[]) => msgs.filter(m => m.mine && m.text && !m.text.startsWith('🤖') && !isMark(m)).map(m => m.text);
+  let byAi = 0;
+  const own = (msgs: { mine: boolean; text: string; ai?: true }[]) => msgs.filter(m => {
+    if (!m.mine || !m.text || isMark(m)) return false;
+    const ai = m.ai || m.text.startsWith('🤖');
+    if (ai) byAi++;
+    return !ai;
+  }).map(m => m.text);
   const channels = work ? own((await store.ownInChannels() ?? []).filter(m => !aiSkipped(m.title))) : [];
   const held = store.state() !== 'ok';
   const load = async () => {
@@ -231,6 +237,7 @@ export async function learnStyle(work = false) {
     return texts;
   };
   const mine = channels.length >= 20 ? channels : [...(held ? await inChat(undefined, load) : await load()), ...channels];
+  log(`style: ${mine.length} of the user's own messages, ${byAi} by an AI left out`);
   if (mine.length < 5) throw new Error(t('err.fewMessages'));
   return askAi({ system: (work ? 'From the author\'s messages, describe how they answer colleagues at work, for another model that will write such answers on their behalf: '
       + 'length, how they begin, formal or informal address, how they explain a cause and what to do, typical turns. Leave out jokes, swearing, slang and smileys, '

@@ -80,10 +80,10 @@ export const latest = (id: string, n: number) => call(async () => {
 // The user's own messages in the channels Teams keeps here, each with its channel's name as the cards give it, oldest first
 // (aiuse.ts learnStyle); null: no local data
 export const ownInChannels = () => call(async () => {
-  const { suffix, places } = last ?? await conversations(), own: { title: string; at: number; mine: boolean; text: string }[] = [];
+  const { suffix, places } = last ?? await conversations(), own: { title: string; at: number; mine: boolean; text: string; ai?: true }[] = [];
   for (const [id, title] of Object.entries<string>(places)) {
     const { msgs } = await teams.storeRun({ op: 'messages', suffix, id, since: 0, max: 2000 }) as { msgs: StoreMessage[] };
-    own.push(...msgs.filter(m => m.mine).map(m => ({ title, at: m.at, mine: true, text: m.text })));
+    own.push(...msgs.filter(m => m.mine).map(m => ({ title, at: m.at, mine: true, text: m.text, ...(m.ai ? { ai: m.ai } : {}) })));
   }
   return own.sort((a, b) => a.at - b.at);
 });
