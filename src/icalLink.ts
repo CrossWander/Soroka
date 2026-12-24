@@ -8,7 +8,7 @@ import { Worker } from 'node:worker_threads';
 import type { Job, meetingsIn } from './ical';
 import type { Answer, Calendar, Login, MailMeeting } from './mailbox';
 
-const MOST = 20 * 1024 * 1024, WAIT = 15_000, WORK = 30_000, FRESH = 55_000, AGAIN = 10 * 60_000;
+const MOST = 20 * 1024 * 1024, WAIT = 15_000, WORK = 30_000, FRESH = 55_000, AGAIN = 10 * 60_000, BIG = 2 * 1024 * 1024; // BIG: some 1500 meetings
 const GONE = new Set(['401', '403', '404', '410', 'page']); // the link opens no calendar
 
 // The link as typed; throws at one that is none
@@ -75,6 +75,7 @@ export function icalLink(login: Login, say: (line: string) => void): Calendar {
     return 'have it';
   }
   return {
+    big: () => file.length > BIG,
     async meetings(from, to) {
       const r = await fresh();
       if (r !== 'have it') return r;

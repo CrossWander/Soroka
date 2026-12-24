@@ -18,6 +18,20 @@ export const isShown = (shown: readonly Shown[], what: Shown['what'], m: MailMee
 // Neither cancelled nor declined: the user wants to see nothing of those (2026-12-23)
 export const goesOn = (m: MailMeeting) => !m.cancelled && !CANCELLED.test(m.subject) && m.response !== 'Decline';
 
+// What became of the meetings between two reads, in numbers alone, for the log: '' nothing. from: the first day of the new read;
+// until: the end of the one before
+export function changes(before: MailMeeting[], now: MailMeeting[], from: number, until: number) {
+  const was = new Map(before.map(m => [m.id, m])), is = new Set(now.map(m => m.id)), n = { new: 0, moved: 0, 'called off': 0, changed: 0, gone: before.filter(m => !is.has(m.id) && m.end > from).length };
+  for (const m of now) {
+    const b = was.get(m.id);
+    if (!b) { if (m.start < until) n.new++; }
+    else if (goesOn(b) && !goesOn(m)) n['called off']++; // cancelled or declined
+    else if (b.start !== m.start || b.end !== m.end) n.moved++;
+    else if (b.subject !== m.subject || b.place !== m.place || goesOn(b) !== goesOn(m)) n.changed++;
+  }
+  return Object.entries(n).filter(([, k]) => k).map(([what, k]) => `${k} ${what}`).join(', ');
+}
+
 // soon: from 15 minutes before the start; start: for its first 10 minutes, while it goes on
 export function due(meetings: MailMeeting[], now: number, shown: readonly Shown[]) {
   const on = meetings.filter(m => goesOn(m) && !m.allDay && m.end > now);

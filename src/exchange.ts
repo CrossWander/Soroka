@@ -64,7 +64,7 @@ export function exchange(login: Login) {
     }
     return r && { value: null, why, ...(r.status === 401 ? { signIn: 'refused' } : {}) };
   }
-  const box: Letters & Required<Calendar> = {
+  const box: Letters & Required<Omit<Calendar, 'big'>> = {
     page: login.url,
     counts: () => answer(inboxRequest, xml => parseInbox(xml) || null),
     letters: after => answer(lettersRequest(after), xml => parseLetters(xml)?.map(l => ({ ...l, link: letterUrl(l.link, login.url) })) ?? null),

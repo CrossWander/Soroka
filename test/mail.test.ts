@@ -7,7 +7,7 @@ import path from 'node:path';
 import { afterAll, expect, test, vi } from 'vitest';
 
 type Info = { isProxy: boolean; host: string; scheme?: string };
-const h = vi.hoisted(() => ({ reqs: [] as any[], answer: (_r: any): unknown => undefined, crypt: true, logs: [] as string[],
+const h = vi.hoisted(() => ({ links: 0, big: false, reqs: [] as any[], answer: (_r: any): unknown => undefined, crypt: true, logs: [] as string[],
   handlers: {} as Record<string, (...a: any[]) => any>, dir: '', sender: {}, toasts: [] as any[], dings: [] as boolean[], shown: [] as unknown[][], idle: 'active',
   link: (() => null) as () => unknown, started: [] as any[], ringUp: false, ring: null as object | null, inMeeting: '', callStart: 0, session: [] as string[], stuck: false, list: [] as any[], opened: [] as string[], pages: [] as string[] }));
 vi.mock('electron', () => {
@@ -39,7 +39,7 @@ vi.mock('../src/toast', () => ({ toast: (o: unknown) => { h.toasts.push(o); }, d
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
 vi.mock('../src/notices', () => ({ keep: (n: unknown) => { h.list.push(n); }, dropNotices: () => { h.list.push(fs.existsSync(path.join(h.dir, 'mail-login.bin')) ? 'logins changed' : 'no mail'); } })); // its list
 // one of these mailboxes has letters over IMAP, and nobody here asks for them; a calendar by a link beside them where the test gives one
-vi.mock('../src/icalLink', () => ({ linkUrl: String, icalLink: () => ({ meetings: async () => h.link() }) }));
+vi.mock('../src/icalLink', () => ({ linkUrl: String, icalLink: () => ({ meetings: async () => { h.links++; return h.link(); }, big: () => h.big }) }));
 vi.mock('../src/imap', () => ({ imapHost: () => 'imap.example.test', imap: () => ({ page: '', check: async () => ({ value: '0/0', why: 'OK' }), counts: () => { throw new Error('asked'); } }) }));
 vi.mock('../src/calls', () => ({ mailMeetingCard: (m: unknown) => { if (!h.ringUp) h.started.push(m); return !h.ringUp; }, inMeeting: (s: string) => !!s && s === h.inMeeting,
   callStart: () => h.callStart, get ring() { return h.ring; } }));
@@ -198,7 +198,7 @@ test('kept over a restart: there before any read', async () => {
   expect(again.mailMeetings().map(m => m.id)).toEqual(['D']);
 });
 
-test('read at the start, then 10 minutes after one that worked, a minute after one that did not (the VPN came up)', async () => {
+test('read at the start, then every 2 minutes, a minute after one that did not work (the VPN came up)', async () => {
   vi.resetModules();
   const m = await opened();
   vi.useFakeTimers({ now: new Date(2026, 11, 23, 10, 0) });
@@ -210,10 +210,12 @@ test('read at the start, then 10 minutes after one that worked, a minute after o
   mailHas([{ id: 'D' }], { D: TEAMS });
   await vi.advanceTimersByTimeAsync(60_000);
   expect(count()).toBe(2);
-  await vi.advanceTimersByTimeAsync(9 * 60_000);
+  await vi.advanceTimersByTimeAsync(60_000);
   expect(count()).toBe(2);
   await vi.advanceTimersByTimeAsync(60_000);
   expect(count()).toBe(3);
+  await vi.advanceTimersByTimeAsync(20 * 60_000);
+  expect(count()).toBe(13);
   vi.useRealTimers();
 });
 
@@ -267,7 +269,7 @@ test('one refusal alone: nothing sent for 10 minutes, then once more; taken, all
   mailHas([{ id: 'R' }], {});
   await vi.advanceTimersByTimeAsync(60_000);
   expect([m.mailBad(), m.mailMeetings().map(x => x.id)]).toEqual([false, ['R']]);
-  expect(h.logs.filter(l => l !== 'mail: a meeting soon, its card')).toEqual(['mail: sign-in refused, once more in 10 minutes', 'mail: not reachable', 'mail: 1 meetings, 0 with a link']);
+  expect(h.logs.filter(l => l !== 'mail: a meeting soon, its card')).toEqual(['mail: sign-in refused, once more in 10 minutes', 'mail: not reachable', 'mail: meetings changed: 1 new, 1 gone', 'mail: 1 meetings, 0 with a link']);
   h.answer = no; // another day's refusal has a second try of its own
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   expect(m.mailBad()).toBe(false);
@@ -448,7 +450,7 @@ test('the meeting the user is in already: neither card, nor after they leave it 
   expect([h.toasts, h.started]).toEqual([[], []]);
   vi.useRealTimers();
 });
-// The calendar is read every 10 minutes: one cancelled between two reads must not remind (the user's «главное», 2026-12-23)
+// The calendar is read every 2 minutes: one cancelled between two reads must not remind (the user's «главное», 2026-12-23)
 test('cancelled since the last read: read again before a card, no card; with no VPN, or an answer that cannot be read, the kept ones still remind', async () => {
   const m = await startedAt(at(9, 40));
   const A = { id: 'A', subject: 'Звіт', start: at(10, 0).toISOString(), end: at(10, 30).toISOString() };
@@ -753,7 +755,7 @@ test('a meeting of either reminds; a mailbox that does not answer holds nobody e
   expect([h.toasts.map(o => o.title), h.list.map(l => l.of)]).toEqual([['Своя, інша', 'Робоча'], [m.accounts()[1]!.id, m.accounts()[0]!.id]]);
   await without();
 });
-test('a meeting near: its own mailbox alone is read again before the card', async () => {
+test('a meeting near: its own mailbox alone is read again before the card, one cancelled a minute ago gets none', async () => {
   const m = await two(at(9, 40));
   each(has([{ id: 'W', ...times(at(10, 0)) }]), has([{ id: 'H', ...times(at(12, 0)) }]));
   m.startMail();
@@ -761,6 +763,11 @@ test('a meeting near: its own mailbox alone is read again before the card', asyn
   const n = h.reqs.length;
   await vi.advanceTimersByTimeAsync(60_000);
   expect([h.toasts.length, h.reqs.slice(n).map(r => new URL(r.opts.url).hostname)]).toEqual([1, ['mail.example.test']]);
+  await vi.advanceTimersByTimeAsync(13 * 60_000 + 59_000);
+  h.started = [];
+  each(has([{ id: 'W', ...times(at(10, 0)), cancelled: true }]), has([]));
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(h.started).toEqual([]);
   await without();
 });
 test('refused, both: a card for each with its name, once a day; the meetings not read: which mailbox', async () => {
@@ -787,7 +794,7 @@ test('a mailbox without a calendar: never asked for one, nor said to have its me
   expect(m.accounts().map(a => !!a.calendar)).toEqual([true, false]);
   m.startMail();
   await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
-  expect([h.toasts, h.reqs.length - n, h.logs]).toEqual([[], 13, ['mail (exchange): 0 meetings, 0 with a link']]);
+  expect([h.toasts, h.reqs.length - n, h.logs]).toEqual([[], 61, ['mail (exchange): 0 meetings, 0 with a link']]);
   await without();
 });
 test('the same meeting in both calendars: one card before it, one at its start', async () => {
@@ -873,4 +880,30 @@ test('the kept meetings are encrypted; the open file of the version before is ta
   expect([await again(), files()]).toEqual([['before'], ['mail-meetings.bin']]);
   await without();
   expect(files()).toEqual([]);
+});
+test('a calendar by a link: every 2 minutes, a big one every 10, as its whole file comes each time; what changed goes to the log in numbers', async () => {
+  vi.useFakeTimers({ now: at(8, 0) });
+  const one = (id: string, o: object = {}) => ({ id, changeKey: '', subject: 'Таємна', start: at(14, 0).getTime(), end: at(14, 30).getTime(), place: '', cancelled: false, response: '', allDay: false, link: '', ...o });
+  const gives = (...list: object[]) => { h.link = () => ({ value: list, why: 'OK', signIn: 'taken' }); };
+  fs.writeFileSync(path.join(h.dir, 'mail-login.bin'), `enc:${JSON.stringify([{ ...LETTERS, since: 3, ical: 'https://calendar.example.test/a.ics' }])}`);
+  gives(one('A'), one('B'));
+  Object.assign(h, { idle: 'active', links: 0, big: false });
+  h.logs.length = 0;
+  vi.resetModules();
+  const m = await opened();
+  m.startMail();
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect([h.links, h.logs]).toEqual([6, ['mail: 2 meetings, 0 with a link']]); // the first read is no change
+  gives(one('A', { start: at(15, 0).getTime(), end: at(15, 30).getTime() }), one('C'));
+  await vi.advanceTimersByTimeAsync(4 * 60_000);
+  gives(one('A', { response: 'Decline' }), one('C'));
+  await vi.advanceTimersByTimeAsync(4 * 60_000);
+  expect(h.logs.slice(1)).toEqual(['mail: meetings changed: 1 new, 1 moved, 1 gone', 'mail: meetings changed: 1 called off']);
+  h.big = true;
+  await vi.advanceTimersByTimeAsync(2 * 60_000);
+  h.links = 0;
+  await vi.advanceTimersByTimeAsync(30 * 60_000);
+  expect(h.links).toBe(3);
+  h.big = false; h.link = () => null;
+  await without();
 });

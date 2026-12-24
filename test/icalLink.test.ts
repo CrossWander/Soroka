@@ -142,3 +142,14 @@ test('the meetings that could not be read are counted in the log, once', async (
   await b.meetings(day(24), day(26));
   expect(h.logs).toEqual(['meetings of the calendar\'s file not readable: 1']);
 });
+
+test('a big file says so, for whoever paces the questions', async () => {
+  const b = box();
+  expect(b.big!()).toBe(false);
+  await b.meetings(day(24), day(25));
+  expect(b.big!()).toBe(false);
+  later(MIN);
+  gives(file('1', 'Звіт', `DESCRIPTION:${'x'.repeat(2 << 20)}\r\n`));
+  await b.meetings(day(24), day(25));
+  expect(b.big!()).toBe(true);
+});

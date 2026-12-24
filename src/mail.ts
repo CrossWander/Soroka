@@ -8,13 +8,13 @@ import { toast, ding } from './toast';
 import { accounts, alive, byLink, calendarWord, lost, onChange, tell, type Account } from './accounts';
 import { linkIn, meetingChat, type MailMeeting } from './mailbox';
 import { mailMeetingCard, inMeeting, callStart, ring } from './calls';
-import { due, isShown, placeOf, same, span, type Shown } from './meetingsDue';
+import { changes, due, isShown, placeOf, same, span, type Shown } from './meetingsDue';
 import { SOON } from './shared/calendar';
 import { keep, dropNotices } from './notices';
 import { readSealed, writeSealed } from './sealed';
 
 // ---------- the calendar: the meetings of today and the week after ----------
-// Read every 10 minutes and kept in a file, encrypted as the login: they remind with the VPN off too, on Monday from Friday's read. A read that
+// Read every 2 minutes, as one may be made just before it starts (the user, 2026-12-24), and kept in a file, encrypted as the login: they remind with the VPN off too, on Monday from Friday's read. A read that
 // failed changes nothing and is tried again in a minute: nothing tells that the VPN came up.
 const KEPT = file('mail-meetings.bin'), OPEN = 'mail-meetings.json'; // OPEN: the version before kept them for anyone to read; taken over once
 type Week = { meetings: MailMeeting[]; until: number; at: number }; // until: the end of what was read; at: when it was
@@ -43,13 +43,14 @@ export const mailWeek = (id: number) => {
   return { meetings, at, from: d.setDate(d.getDate() - 8), until };
 };
 
-// awayAt: since when reads fail; readAt: the last read that worked; reading: the one going on; said: its line in the log, said
+const OFTEN = 115_000, SELDOM = 10 * 60_000; // SELDOM: a big calendar by a link
+// awayAt: since when reads fail; readAt: the last read that worked; every: how long it is good for; reading: the one going on; said: its line in the log, said
 // when it changes. By the account itself: a login saved again begins anew, the next tick reads with it
-type State = { awayAt: number; readAt: number; reading: Promise<void> | null; said: string };
+type State = { awayAt: number; readAt: number; every: number; reading: Promise<void> | null; said: string };
 const states = new WeakMap<Account, State>();
 function stateOf(a: Account) {
   let s = states.get(a);
-  if (!s) states.set(a, s = { awayAt: 0, readAt: 0, reading: null, said: '' });
+  if (!s) states.set(a, s = { awayAt: 0, readAt: 0, every: OFTEN, reading: null, said: '' });
   return s;
 }
 
@@ -61,7 +62,7 @@ async function read(a: Account, calendar: NonNullable<Account['calendar']>, s: S
   const from = new Date(), to = new Date(), say = (line: string) => { if (line !== s.said) a.say(s.said = line); };
   from.setHours(0, 0, 0, 0);
   to.setHours(8 * 24, 0, 0, 0); // by the clock
-  const r = await calendar.ask(box => box.meetings(from, to)), list = r?.value;
+  const r = await calendar.ask(async box => { const got = await box.meetings(from, to); s.every = box.big?.() ? SELDOM : OFTEN; return got; }), list = r?.value;
   if (!alive(a)) return;
   if (calendar.refused()) { s.said = ''; return; } // said by itself
   const week = kept().get(a.id);
@@ -70,7 +71,8 @@ async function read(a: Account, calendar: NonNullable<Account['calendar']>, s: S
     if (Date.now() > (week?.until ?? 0) && Date.now() - s.awayAt >= 10 * 60_000) tell(calendarWord(a), a); // nothing kept for today: said, not silence
     return say(r ? `calendar not read (${r.why})` : 'not reachable');
   }
-  const wasAway = s.awayAt > 0;
+  const wasAway = s.awayAt > 0, news = week ? changes(week.meetings, list, +from, week.until) : '';
+  if (news) a.say(`meetings changed: ${news}`);
   s.awayAt = 0;
   // where a link takes a question of its own (Exchange has it in the body) it is asked for once; again when the meeting changed (its change key)
   const known = new Map(week?.meetings.map(m => [`${m.id}|${m.changeKey}`, m.link]));
@@ -108,7 +110,7 @@ async function remind(id: number) {
   const ahead = due(meetings(), Date.now(), shown);
   if (!ahead.soon.length && !ahead.start.length) return;
   // one cancelled since the last read must not remind: read again first; with no VPN what was kept does, up to 45 s later
-  if (a && Date.now() - stateOf(a).readAt > 60_000) await readMail(a);
+  if (a && Date.now() - stateOf(a).readAt > 25_000) await readMail(a);
   const now = Date.now(), { soon, start } = due(meetings(), now, shown);
   for (const m of start) {
     if (isShown(shown, 'start', m)) continue; // twice in one calendar
@@ -143,7 +145,7 @@ export function startMail() {
     for (const a of accounts()) {
       if (a.letters?.bad()) tell('mail.refused', a);
       if (byLink(a) && a.calendar!.bad()) tell('mail.linkGone', a);
-      if (Date.now() - stateOf(a).readAt >= 10 * 60_000) void readMail(a).catch(failed);
+      if (Date.now() - stateOf(a).readAt >= stateOf(a).every) void readMail(a).catch(failed);
     }
   };
   const look = () => { for (const id of kept().keys()) void remind(id).catch(failed); };

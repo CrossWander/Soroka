@@ -1,6 +1,6 @@
 // The mail's calendar behind ✉ (web/notices/Calendar.vue), of all the mailboxes that have one: a month at a time, read when it is
 // looked at and kept in memory. The page gets the meetings without their links and gives back an id alone. The reminders have a
-// read of their own, every 10 minutes (mail.ts mailWeek): its days, the week ahead, are taken from there when it is the newer one,
+// read of their own, every 2 minutes (mail.ts mailWeek): its days, the week ahead, are taken from there when it is the newer one,
 // or the only one. The log has counts, never a subject.
 import { accounts, alive, calendarWord, lost, type Account } from './accounts';
 import { handle, log, errorText } from './base';
@@ -14,13 +14,13 @@ import { panelTab, toPanel } from './panel';
 import { dayAfter, monthDays, within, type Month } from './shared/calendar';
 import { windowInUse } from './teamsWindow';
 
-const FRESH = 55_000; // read again, and tried again, once a minute while it is looked at: a meeting just made is looked for here (the page asks every 30 s and when it is opened)
+const FRESH = 55_000, SELDOM = 10 * 60_000 - 5_000; // SELDOM: a big calendar by a link; read again, and tried again, once a minute while it is looked at: a meeting just made is looked for here (the page asks every 30 s and when it is opened)
 type Kept = { meetings: MailMeeting[]; at: number; tried: number; failed: Month['failed'] };
 type Want = { key: string; days: number[] };
 // Of one mailbox, by the account itself: another one's months are never found. ponytail: every month looked at stays till Soroka
 // quits, some 30 KB each. One read at a time, then the month last looked at: with no VPN each takes 15 s, and the mailbox's letters and reminders wait
 // their turn behind them (accounts.ts ask)
-type State = { months: Map<string, Kept>; going: Want | null; next: Want | null; said: string };
+type State = { months: Map<string, Kept>; going: Want | null; next: Want | null; every: number; said: string }; // every: how long a month read is good for
 const states = new WeakMap<Account, State>();
 
 async function read(a: Account, s: State, { key, days }: Want) {
@@ -28,7 +28,7 @@ async function read(a: Account, s: State, { key, days }: Want) {
   let why = 'no answer';
   k.tried = Date.now();
   try {
-    const r = await a.calendar!.ask(m => m.meetings(new Date(days[0]!), new Date(dayAfter(days.at(-1)!))));
+    const r = await a.calendar!.ask(async m => { const got = await m.meetings(new Date(days[0]!), new Date(dayAfter(days.at(-1)!))); s.every = m.big?.() ? SELDOM : FRESH; return got; });
     if (!alive(a)) return;
     if (r?.value) {
       Object.assign(k, { meetings: r.value.filter(goesOn), at: Date.now(), failed: '' });
@@ -50,12 +50,12 @@ async function reads(a: Account, s: State) {
 
 // One mailbox's month as it is known now; asks for it when it is time
 function monthOf(a: Account, key: string, days: number[]) {
-  const s: State = states.get(a) ?? { months: new Map(), going: null, next: null, said: '' }, now = Date.now(), end = dayAfter(days.at(-1)!);
+  const s: State = states.get(a) ?? { months: new Map(), going: null, next: null, every: FRESH, said: '' }, now = Date.now(), end = dayAfter(days.at(-1)!);
   states.set(a, s);
   const k = s.months.get(key) ?? { meetings: [], at: 0, tried: 0, failed: '' as const };
   s.months.set(key, k);
   // only while somebody can see it: the page lives on under another tab and in the tray
-  if (now - k.at >= FRESH && (now - k.tried >= FRESH || k.tried <= a.calendar!.backAt) && s.going?.key !== key && panelTab === 'notices' && windowInUse()) {
+  if (now - k.at >= s.every && (now - k.tried >= FRESH || k.tried <= a.calendar!.backAt) && s.going?.key !== key && panelTab === 'notices' && windowInUse()) {
     s.next = { key, days };
     if (!s.going) void reads(a, s);
   }

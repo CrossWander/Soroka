@@ -26,6 +26,7 @@ export type Letters = {
 };
 export type Calendar = {
   meetings(from: Date, to: Date): Promise<Answer<MailMeeting[]>>; // repeating ones as each of their times
+  big?(): boolean; // its whole file comes with each question, and it is a large one: to be asked seldom
   links?(of: MailMeeting[]): Promise<Answer<Map<string, string>>>; // the join links not known yet, by the meeting's id; '' none
 };
 

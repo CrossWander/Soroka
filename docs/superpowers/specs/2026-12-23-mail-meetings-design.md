@@ -46,7 +46,7 @@ Success: with the mail site closed, a short card comes 15 minutes before a meeti
    - no answer → «Пошта не відповідає — увімкнений VPN?», nothing saved.
    Any field can be changed later (saving checks again); «Видалити» removes them. The password is never shown back, never
    in settings.json, never in the log, never sent anywhere but the saved address.
-2. **Reading.** Every 10 minutes while Soroka runs, and once the network is back: the meetings from today 00:00 to the end
+2. **Reading.** Every 2 minutes while Soroka runs (10 at first; the user, 2026-12-24: «опрос редкий»), and once the network is back: the meetings from today 00:00 to the end
    of tomorrow, local time (EWS `FindItem` with a `CalendarView` on the calendar folder: recurring meetings come expanded).
    For a meeting whose join link is not known yet, its body is read once (`GetItem`) to find it. Kept per meeting: its id,
    subject, start, end, location, whether it is cancelled, the user's answer (accepted, declined…), all-day or not, the
@@ -98,7 +98,7 @@ Success: with the mail site closed, a short card comes 15 minutes before a meeti
 
 ## My calls (to check)
 
-- Every 10 minutes; today and tomorrow.
+- Every 10 minutes (2 since 2026-12-24); today and tomorrow.
 - 15 minutes (the user said 10–15), not the meeting's own reminder setting; a meeting the user organizes is reminded too.
 - Soroka started less than 15 minutes before a meeting → the short card at once, «через N хв»; started during it → the
   start card at once, if it is not more than 10 minutes in.

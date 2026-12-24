@@ -25,7 +25,7 @@ test('a meeting is on each of its days and no other', () => {
 });
 
 // ---------- the months ----------
-const h = vi.hoisted(() => ({ asked: [] as string[], answer: (() => null) as () => unknown, week: [] as any[], weekAt: 0, back: 0, tab: 'notices', seen: true, site: null as { url: string; savedAt: number } | null, bad: false, more: null as any, inIt: '',
+const h = vi.hoisted(() => ({ big: false, asked: [] as string[], answer: (() => null) as () => unknown, week: [] as any[], weekAt: 0, back: 0, tab: 'notices', seen: true, site: null as { url: string; savedAt: number } | null, bad: false, more: null as any, inIt: '',
   logs: [] as string[], events: [] as string[], opened: [] as string[], handlers: {} as Record<string, (...a: any[]) => any> }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, handle: (c: string, fn: (...a: any[]) => any) => { h.handlers[c] = fn; } }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
@@ -38,7 +38,7 @@ vi.mock('../src/mail', () => ({ mailMeetings: () => h.week,
   mailWeek: (id: number) => ({ meetings: id === h.site?.savedAt ? h.week : [], at: id === h.site?.savedAt ? h.weekAt : 0, from: new Date(2026, 11, 23).getTime(), until: new Date(2026, 11, 31).getTime() }) }));
 // one mailbox, `site`; in the tests at the end `more` beside it
 vi.mock('../src/accounts', () => {
-  const made = (id: number, o: object, answer: () => unknown, tag = '', name = '') => ({ id, letters: null, name: () => name, say: (line: string) => { h.logs.push(`mail${tag}: ${line}`); }, calendar: { ask: (question: (box: object) => unknown) => question({ meetings: async (from: Date, to: Date) => {
+  const made = (id: number, o: object, answer: () => unknown, tag = '', name = '') => ({ id, letters: null, name: () => name, say: (line: string) => { h.logs.push(`mail${tag}: ${line}`); }, calendar: { ask: (question: (box: object) => unknown) => question({ big: () => h.big, meetings: async (from: Date, to: Date) => {
     if (!tag.includes('gmail')) h.asked.push(`${from.toDateString()} – ${to.toDateString()}`);
     const r = await answer() as { status: number; text: string } | null;
     return r && { value: r.status === 200 ? JSON.parse(r.text) : null, why: String(r.status) };
@@ -65,7 +65,7 @@ const read = async (...a: [number, number] | []) => { get(...a); await wait(0); 
 const ids = (m: Month) => m.meetings.map(x => x.id);
 beforeEach(async () => {
   vi.useFakeTimers({ now: START });
-  Object.assign(h, { asked: [], answer: () => null, week: [], weekAt: 0, back: 0, tab: 'notices', seen: true, site: { url: 'https://mail.example.test/owa/', savedAt: 1 }, bad: false, more: null, inIt: '', logs: [], events: [], opened: [], handlers: {} });
+  Object.assign(h, { big: false, asked: [], answer: () => null, week: [], weekAt: 0, back: 0, tab: 'notices', seen: true, site: { url: 'https://mail.example.test/owa/', savedAt: 1 }, bad: false, more: null, inIt: '', logs: [], events: [], opened: [], handlers: {} });
   vi.resetModules();
   await import('../src/calendar');
 });
@@ -90,6 +90,15 @@ test('read again once it is a minute old, not before: a meeting just made is loo
   expect([get().reading, h.asked.length]).toEqual([false, 1]);
   await wait(1_000);
   expect([get().reading, ids(get()), h.asked.length]).toEqual([true, ['A'], 2]);
+});
+test('a calendar whose whole big file comes each time: every 10 minutes', async () => {
+  h.big = true;
+  gives(meeting('A'));
+  await read();
+  await wait(9 * MIN);
+  expect([get().reading, h.asked.length]).toEqual([false, 1]);
+  await wait(MIN);
+  expect([get().reading, h.asked.length]).toEqual([true, 2]);
 });
 test('flipped through ten months with no answer: the first and the last are asked for, no more', async () => {
   h.answer = slow(null);

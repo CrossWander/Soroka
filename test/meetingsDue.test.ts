@@ -2,7 +2,7 @@
 // first 10 minutes; each once per meeting and start.
 process.env.TZ = 'Europe/Kyiv'; // before any Date: the times are shown in local time
 import { expect, test } from 'vitest';
-import { due, span, type Shown } from '../src/meetingsDue';
+import { changes, due, span, type Shown } from '../src/meetingsDue';
 import type { MailMeeting } from '../src/mailbox';
 
 const MIN = 60_000, T = Date.parse('2026-12-23T08:00:00Z');
@@ -42,3 +42,18 @@ test('any other answer reminds: the user\'s own, not answered, maybe', () => {
 });
 
 test('span: the local time, from and to', () => expect(span(meeting())).toBe('10:00–10:30'));
+
+test('what became of the meetings since the last read, in numbers alone; the days that came and went with the week are no change', () => {
+  const DAY = 24 * 60 * MIN, from = T - 8 * 60 * MIN, until = from + 8 * DAY, now = (...list: MailMeeting[]) => changes([meeting(), meeting({ id: 'B' }), meeting({ id: 'C' })], list, from, until);
+  const [A, B, C] = [meeting(), meeting({ id: 'B' }), meeting({ id: 'C' })];
+  expect([now(A, B, C), now(C, B, A), now(A, B, { ...C, changeKey: 'K2', link: 'https://meet.google.com/abc', response: 'Tentative' })]).toEqual(['', '', '']);
+  expect([now(A, B), now(A, B, C, meeting({ id: 'D' }))]).toEqual(['1 gone', '1 new']);
+  expect([{ start: T + MIN }, { end: T + 45 * MIN }].map(o => now(A, B, { ...C, ...o }))).toEqual(['1 moved', '1 moved']);
+  expect([{ cancelled: true }, { response: 'Decline' }, { subject: 'Скасовано: Звіт', start: T + MIN }].map(o => now(A, B, { ...C, ...o }))).toEqual(['1 called off', '1 called off', '1 called off']);
+  expect([{ subject: 'Інша' }, { place: 'Кімната 5' }].map(o => now(A, B, { ...C, ...o }))).toEqual(['1 changed', '1 changed']);
+  expect(changes([{ ...A, cancelled: true }], [A], from, until)).toBe('1 changed'); // on again
+  expect(changes([{ ...A, cancelled: true }], [{ ...A, cancelled: true }], from, until)).toBe(''); // said once
+  expect(now({ ...A, start: T + MIN }, { ...B, start: T + MIN }, meeting({ id: 'D' }))).toBe('1 new, 2 moved, 1 gone');
+  // a day later: yesterday's are not gone, the new last day's are not new
+  expect(changes([A, meeting({ id: 'E', start: T + DAY, end: T + DAY + MIN })], [meeting({ id: 'E', start: T + DAY, end: T + DAY + MIN }), meeting({ id: 'F', start: until, end: until + MIN })], from + DAY, until)).toBe('');
+});
