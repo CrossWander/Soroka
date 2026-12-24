@@ -12,7 +12,8 @@ const GUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g
 const PATTERNS: Record<keyof Marks, RegExp[]> = {
   ray: [GUID, /\bray[-_ ]?id\s*[:=]?\s*([\w-]{8,})/gi], // the value after "ray-id" when it is no GUID
   stack: [/\b\w*Exception\b|\bat [\w.<>`]+(?=\()/g], // .NET: "…Exception", "at Ns.Type.Method("
-  jira: [/\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b/g],
+  // \b knows no Cyrillic: a receipt "ЧYUB1-0021" gave a key; and a key's number has no zeros in front (2026-12-24)
+  jira: [/(?<![\p{L}\p{N}_])[A-Z][A-Z0-9]{1,9}-[1-9]\d{0,5}(?![\p{L}\p{N}_])/gu],
   code: [/\b[\w.-]+\.(?:cs|ts|js|proto|sql|xaml|json)\b/g],
 };
 // what looks like an issue key or a file and is not: UTF-8, SHA-256, RFC-7231…; Node.js, Vue.js…
