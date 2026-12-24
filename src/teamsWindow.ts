@@ -79,7 +79,7 @@ export function newTeamsPage() {
   layout();
   onBar(null); // no Teams header in it yet: one the old page had stays up otherwise (a call took it), over the quick view too
   const main = () => page === teamsPage; // the page gone to a call window keeps these handlers: they must not act for it
-  page.on('before-input-event', (e, i) => { if (main()) { if (i.type === 'keyDown') touchedAt = Date.now(); hotkey(e, i); } });
+  page.on('before-input-event', (e, i) => { if (main()) { if (i.type === 'keyDown') typedAt = touchedAt = Date.now(); hotkey(e, i); } });
   page.on('before-mouse-event', (_e, m) => {
     if (main() && m.type === 'mouseDown' && !teams.ownPress()) {
       touchedAt = Date.now();
@@ -132,7 +132,7 @@ let leftChat: teams.LeftOff | undefined, opening: (() => Promise<unknown>) | und
 // The user's last click or key in the Teams page, and when they last brought the window back: a chat they picked or a text
 // they started since then stays, Soroka's way back waits in the queue and comes too late for it.
 export let touchedAt = 0, wheelAt = 0; // wheelAt: a scroll in the page, for the network's catch-up (pageLoad.ts catchUp)
-let cameAt = 0;
+let cameAt = 0, typedAt = 0; // typedAt: the last key alone (inChat)
 // the user's last press in the main window's Teams, on screen: a call started there comes out of it (calls.ts pressedButton)
 export let pressAt: { x: number; y: number; at: number } | null = null;
 // One click on the tray icon: the Teams window, as in the Teams app. During a call, while its Teams is away or loading,
@@ -284,6 +284,8 @@ export const inChat = async <T>(chatId: string | undefined, fn: (before?: string
   if (status === 'login') throw new Error(t('teams.login'));
   if (teamsStuck()) throw new Error(t('teams.stuck'));
   await chatsBack(); // a card sent during a call
+  // not under the user's typing: the chat changes in their sight, and the rest of their words would go to it
+  for (const end = Date.now() + 20_000; windowInUse() && Date.now() - typedAt < 2_000 && Date.now() < end;) await new Promise(r => setTimeout(r, 250));
   return serial(async () => {
     const since = Date.now(); // a click or a key of the user's after it: their pick stays, nothing comes back over it
     const before = await teams.currentChatId().catch(() => undefined);

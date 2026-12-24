@@ -114,6 +114,36 @@ test("the user's own pick during Soroka's work stays", async () => {
   expect(h.opened).toEqual([]);
 });
 
+// An agent's note opened «(вы)» under the user's typing: the rest of their words went there (the final review's remark of
+// 2026-12-13). Work in a chat waits till the keys rest 2 s, 20 s at most; a window not in sight holds nothing.
+test('work in a chat waits while the user types in the window', async () => {
+  vi.useFakeTimers({ now: Date.now() - 60_000 }); // its keys are past for the tests after it
+  const key = () => h.page['before-input-event']({}, { type: 'keyDown' }), work = () => tw.inChat('c', async () => { h.done.push('sent'); });
+  h.visible = true;
+  key();
+  void work();
+  await vi.advanceTimersByTimeAsync(1_500);
+  key();
+  await vi.advanceTimersByTimeAsync(1_500);
+  expect(h.done).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.done).toEqual(['sent']);
+  const typing = setInterval(key, 500);
+  key();
+  void work();
+  await vi.advanceTimersByTimeAsync(18_000);
+  expect(h.done.length).toBe(1);
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(h.done.length).toBe(2);
+  clearInterval(typing);
+  key();
+  h.visible = false;
+  void work();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.done.length).toBe(3);
+  vi.useRealTimers();
+});
+
 // The user's chat found by search, past the ~25 the list draws: opened again as Teams' notifications open one
 test("a chat past the drawn list comes back after Soroka's work in another", async () => {
   h.current = 'old';
