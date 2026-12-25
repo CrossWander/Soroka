@@ -5,9 +5,10 @@ import type { StoreMessage } from './storePage';
 import type { NestItem } from './shared/drafts';
 import { TEAMS_PAGE } from './teams';
 import { t } from './i18n';
+import { unmarked } from './cite';
 
 export type Part = { id: string; title: string; msgs: Message[]; direct?: boolean; preview?: string }; // preview: an unread chat left unopened
-type Opts = { me: string; when: (id: string) => string; several: boolean }; // me: the user's name as Teams shows it
+type Opts = { me: string; when: (id: string) => string; several: boolean; mark?: (m: Message) => string }; // me: the user's name as Teams shows it; mark: the message's number, for its link (cite.ts cited)
 
 // JS \b knows ASCII letters only: Cyrillic words start where no letter or digit stands before them
 const START = '(?<![\\p{L}\\p{N}])';
@@ -32,7 +33,7 @@ const cut = (text: string, at = 0, size = 160) => {
   const from = Math.max(0, Math.min(at - 40, text.length - size));
   return `${from ? '…' : ''}${text.slice(from, from + size).trim()}…`;
 };
-const item = (m: Message, o: Opts, at = 0) => `• ${m.mine ? t('dg.me') : m.author}${m.replyTo ? ` ↩ ${m.replyTo}` : ''} ${o.when(m.id)}: ${cut(m.text, at)}`;
+const item = (m: Message, o: Opts, at = 0) => `• ${m.mine ? t('dg.me') : m.author}${m.replyTo ? ` ↩ ${m.replyTo}` : ''} ${o.when(m.id)}: ${unmarked(cut(m.text, at))}${o.mark?.(m) ?? ''}`;
 
 // What waits for the user: in a personal chat everything after their last message; in a group, since then, a reply to
 // them, their name, or a question that is not a reply to someone else
@@ -67,12 +68,12 @@ export function text(parts: Part[], o: Opts) {
   const out = o.several
     // several chats: per chat what waits for the user, dates and issue keys, a few lines each
     ? parts.filter(p => p.msgs.length || p.preview).flatMap(p => {
-      if (!p.msgs.length) return [p.title, `• ${cut(p.preview ?? '')}`, ''];
+      if (!p.msgs.length) return [unmarked(p.title), `• ${unmarked(cut(p.preview ?? ''))}`, ''];
       const keys = [...new Set(p.msgs.map(m => m.text).join('\n').match(JIRA) ?? [])].slice(0, 6).join(' · ');
       // a message can be both: told once, as waiting — a long one's two cuts (its start, around its date) differ (2026-12-16)
       const wait = waiting(p, o, named).slice(-3);
       const lines = [...wait.map(m => item(m, o)), ...dues(p.msgs.filter(m => !wait.includes(m)), o).slice(-2)];
-      return [`${p.title} · ${t('dg.count', { n: p.msgs.length })}`, ...new Set(lines),
+      return [`${unmarked(p.title)} · ${t('dg.count', { n: p.msgs.length })}`, ...new Set(lines),
         ...(keys ? [`• ${keys}`] : []), ''];
     })
     : parts.flatMap(p => {

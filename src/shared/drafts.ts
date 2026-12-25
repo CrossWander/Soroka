@@ -45,10 +45,13 @@ export type Asked = { project: string; question: string; at: number; sent?: numb
 export type Answer = { id: string; who: string; text: string; hidden?: boolean; reaction?: string };
 
 // marks: for one chat, what its messages carry for a look into code ("Look into it in the agent" stands out then);
-// resume: the Claude Code session a code question ran, which «Продовжити в Claude» opens
-export type Summary = { text: string; count: number; from: string; marks?: string[]; resume?: string };
+// resume: the Claude Code session a code question ran, which «Продовжити в Claude» opens; refs: the messages its points come from
+export type Summary = { text: string; count: number; from: string; marks?: string[]; resume?: string; refs?: Ref[] };
+// A message a point of a summary comes from (src/cite.ts). at: where in the text its link stands, after the point's full stop; chat, mid:
+// the message in Teams, its id being its time (ms); who: its author, '' the user, none where the line names them itself (without AI)
+export type Ref = { at: number; chat: string; mid: string; who?: string };
 // The questions asked about a chat in Soroka, and the AI's answers
-export type Talk = { q: string; a: string };
+export type Talk = { q: string; a: string; refs?: Ref[] };
 
 // A card as the panel gets it (drafts:get): with its number, without the transcript, which stays in the main process
 export type Card = Omit<Draft, 'context'> & { n: string };

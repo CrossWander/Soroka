@@ -1,6 +1,8 @@
-// The messages as an AI gets them, for the summaries, the reply variants, the cards and the sorting. No Electron here: the tests load it.
+// The messages as an AI gets them, for the summaries, the reply variants, the cards and the sorting; and the numbers of the messages in
+// its answer, taken back as links to them. No Electron here: the tests load it.
 import { randomBytes } from 'node:crypto';
 import type { Message } from './teams';
+import type { Ref } from './shared/drafts';
 
 // A random mark round the texts of others, as chat.md's (handoff.ts): none of them can close the block and go on as the request
 export const fenced = (text: string) => { const code = randomBytes(8).toString('hex'); return `<<< ${code}\n${text}\n>>> ${code}`; };
@@ -8,3 +10,70 @@ export const FENCED = 'The messages stand between the lines "<<< CODE" and ">>> 
 export const chatLine = (title: string) => `Chat: ${title.replace(/\s+/g, ' ')}`; // others name the chats: it stands inside the mark too
 export const indented = (text: string) => text.replace(/\r?\n/g, '\n  '); // a message's further lines: none poses as the next message
 export const line = (m: Message) => indented(`${m.mine ? 'Me' : m.author || 'Other'}${m.replyTo ? ` (replying to ${m.replyTo}: "${m.quote}")` : ''}: ${m.text}`); // stored in drafts' context: transcripts from before 0.4.2 say «Я»
+
+// The summary's rules for its text (HOW), for the days (DAYS, with transcript's times) and for the numbers (CITE, with its numbers)
+export const HOW = 'Say the thing itself, not that someone wrote, mentioned or shared it; name who said it for a decision, a promise or a task. '
+  + 'Leave out greetings, thanks and bare agreement ("+1", "ok"). Give a decision with its reason; when no reason was given, say so, and never supply one. '
+  + 'Open questions: who asks and whom they wait for, the oldest first. Keep the names of people, products and programs and the issue keys as they are written; all the other words in the one language asked for. ';
+export const DAYS = 'Every message has its time under its day: "tomorrow" or "on Friday" counts from the day of its own message, so write the date. ';
+export const CITE = 'Every message has its number, as [m12]. End each point, or each statement of an answer, with the numbers of the messages it comes from, '
+  + 'one to three, as [m12] or [m12][m15]; only numbers the messages have. ';
+
+const dayOf = (at: Date) => at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const timeOf = (at: Date) => at.toTimeString().slice(0, 5);
+export const today = (now = new Date()) => `Today is ${dayOf(now)}, ${timeOf(now)}.`;
+export const unmarked = (text: string) => text.replace(/\[(m\d+)\]/gi, '($1)'); // a message's own words: no number of ours
+
+export type Source = Omit<Ref, 'at'>;
+// The chats for a summary or a question, a block each: every message with its time under its day and, with cite, its number —
+// [m<n>] is sources[n - 1], through all the chats. A chat with no messages is an unread one, left unopened: its preview, no number.
+export function transcript(parts: { id: string; title: string; msgs: Message[]; preview?: string }[], cite: boolean): { text: string; sources: Source[] } {
+  const sources: Source[] = [];
+  const blocks = parts.map(p => {
+    const out = [unmarked(chatLine(p.title))];
+    if (!p.msgs.length) return `${out[0]} (unread; only its last message)\n${indented(unmarked(p.preview ?? ''))}`;
+    let day = '';
+    for (const m of p.msgs) {
+      const at = new Date(Number(m.id)); // ids are epoch ms (teams.Message)
+      if (at.toDateString() !== day) { day = at.toDateString(); out.push(`— ${dayOf(at)} —`); }
+      const n = cite ? `[m${sources.push({ chat: p.id, mid: m.id, who: m.mine ? '' : m.author || undefined })}] ` : '';
+      out.push(`${n}${timeOf(at)} ${unmarked(line(m))}`);
+    }
+    return out.join('\n');
+  });
+  return { text: fenced(blocks.join('\n\n')), sources };
+}
+
+// The numbers as an AI writes them: [m12], [m12, m13], [m12–m14] (both ends), several in a row with commas between, in brackets;
+// alone on a line, they are the line above's
+const SEP = '[ \\t]*[,;]?[ \\t]*', ONE = '\\[m\\d+(?:[ \\t]*[,;–-][ \\t]*m?\\d+)*\\]', RUN = `${ONE}(?:${SEP}${ONE})*`, ANY = `(?:\\(${RUN}\\)|${RUN})`;
+const NUMBERS = new RegExp(`(?:\\n[ \\t]*(?=${ANY}[ \\t]*(?:\\n|$))|[ \\t]*)${ANY}`, 'gi');
+// An answer without its numbers, and the messages they name: after the full stop that follows, or at the line's end when they stand before
+// its words. A line is a point: three links at most, a message once. unknown: the numbers no message has, dropped.
+export function cited(answer: string, sources: Source[]): { text: string; refs: Ref[]; unknown: number } {
+  const found: (Ref & { line: number; before: boolean })[] = [];
+  let text = '', from = 0, unknown = 0;
+  const pass = (what: RegExp) => { const s = what.exec(answer.slice(from))?.[0] ?? ''; from += s.length; return s; };
+  for (const run of answer.matchAll(NUMBERS)) {
+    text += answer.slice(from, run.index);
+    from = run.index + run[0].length;
+    text += pass(/^[.,;:!?)»]+/);
+    const line = text.lastIndexOf('\n') + 1, before = /^[\s•*–—-]*$/.test(text.slice(line));
+    pass(text.length === line ? /^[ \t]+/ : /^[ \t]+(?=\n|$)/); // no space left at a line's start or end
+    for (const n of run[0].match(/\d+/g)!) {
+      const s = sources[Number(n) - 1], here = found.filter(r => r.line === line);
+      if (!s) unknown++;
+      else if (here.length < 3 && !here.some(r => r.chat === s.chat && r.mid === s.mid)) found.push({ ...s, at: text.length, line, before });
+    }
+  }
+  text += answer.slice(from);
+  const end = (line: number) => { const i = text.indexOf('\n', line); return i < 0 ? text.length : i; };
+  return { text, refs: found.map(({ line, before, ...r }) => (before ? { ...r, at: end(line) } : r)).sort((a, b) => a.at - b.at), unknown };
+}
+// For the log: the points of an answer (its "• " lines; none, its lines) and how many have a link
+export function linked(text: string, refs: Ref[]) {
+  let at = 0;
+  const lines = text.split('\n').map(l => { const from = at; at += l.length + 1; return { l, link: refs.some(r => r.at >= from && r.at < at) }; }).filter(x => x.l.trim());
+  const bullets = lines.filter(x => x.l.startsWith('•')), points = bullets.length ? bullets : lines;
+  return { points: points.length, linked: points.filter(x => x.link).length };
+}

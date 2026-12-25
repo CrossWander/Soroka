@@ -7,7 +7,7 @@ import { byQuestion, marksOf, type Talk } from './handoff';
 import { log, errorText, settings, state, saveState, serial, type Summary } from './base';
 import { aiSkipped, skippedAuthor, authorOf, forAi, notToAi, quiet, screenBusy } from './filters';
 import { askAi, aiReady, when, type Request } from './aiuse';
-import { fenced, FENCED, chatLine, indented, line } from './cite';
+import { FENCED, HOW, DAYS, CITE, today, transcript, cited, linked, type Source } from './cite';
 import { toast } from './toast';
 import { jiraBrief } from './jira';
 import { showTeams, teamsWin, inChat, readHistory } from './teamsWindow';
@@ -51,7 +51,7 @@ export async function windowSummary(page: Electron.WebContents, chatId: string, 
     log(`${what} ${title}: ${r.count} ${chatId.length === 1 ? 'chats' : 'messages'}`);
     if (unseen()) toast({ title: t(ask.question ? 'toast.answerReady' : 'toast.summaryReady', { title }), message: r.text.replace(/\s+/g, ' ').slice(0, 160),
       tone: 'accent', long: true, click: () => (ask.question // an answer opens with the talk it belongs to, a follow-up goes with it
-        ? showSummary(chatId, undefined, { period, history: [...(ask.history ?? []), { q: ask.question, a: r.text }], resume: r.resume }, title) : showSummary(chatId, r, undefined, title)) });
+        ? showSummary(chatId, undefined, { period, history: [...(ask.history ?? []), { q: ask.question, a: r.text, refs: r.refs }], resume: r.resume }, title) : showSummary(chatId, r, undefined, title)) });
     return r;
   } catch (e) {
     log(`${what} ${title}:`, run.signal.aborted ? 'stopped' : errorText(e));
@@ -63,18 +63,20 @@ export async function windowSummary(page: Electron.WebContents, chatId: string, 
 // The last n messages, those newer than `since`, or those after the user's own last message; at most 500.
 // plain: for the summary without AI, so the "Not to AI" chats are read too; not when a Claude session asks (session):
 // it is AI too. local: never the screen, no chat opened — the morning card, which nobody asked for
-type Range = { n?: number; since?: number; afterMine?: boolean; signal?: AbortSignal; plain?: boolean; session?: boolean; gap?: number; local?: boolean }; // gap: "by question" (handoff.byQuestion)
-type Found = Request & { count: number; from: string; parts: digest.Part[] }; // parts: the messages read, for the summary without AI
+// cite: the messages get numbers for the AI to name, sources what each stands for (cite.ts); only for an answer that comes back here
+type Range = { n?: number; since?: number; afterMine?: boolean; signal?: AbortSignal; plain?: boolean; session?: boolean; gap?: number; local?: boolean; cite?: boolean }; // gap: "by question" (handoff.byQuestion)
+type Found = Request & { count: number; from: string; parts: digest.Part[]; sources: Source[] }; // parts: the messages read, for the summary without AI
 // «Запитати»: the user's own question about the chats instead of a summary, answered from the transcripts only.
-// history: this talk's earlier questions and answers, so a follow-up ("and who does it?") is understood.
-export const asked = (question: string, prompt: string, history: Talk[] = []): Request => ({
+// history: this talk's earlier questions and answers, so a follow-up ("and who does it?") is understood; more: rules for messages with
+// times or numbers (a card's have none).
+export const asked = (question: string, prompt: string, history: Talk[] = [], more = ''): Request => ({
   system: 'You answer the user\'s question about their work chats; "Me" in the transcripts is the user. '
     + `Use only the transcripts; when they do not have the answer, say so. Write in ${i18n.current().name}, briefly. `
-    + `No Markdown: no asterisks, hashes or backticks. ${FENCED}`,
+    + `${more}No Markdown: no asterisks, hashes or backticks. ${FENCED}`,
   prompt: `${prompt}${history.length ? `\n\nEarlier in this conversation:\n${history.map(x => `Q: ${x.q}\nA: ${x.a}`).join('\n')}` : ''}\n\nQuestion: ${question}`,
 });
 // Reads the chat (read on screen, Teams marks it read) and builds the request; undefined when the period has no messages.
-async function summaryRequest(chatId: string, title: string, { n = 500, signal, plain: open, session, gap, ...period }: Range, question?: string, history?: Talk[]): Promise<Found | undefined> {
+async function summaryRequest(chatId: string, title: string, { n = 500, signal, plain: open, session, gap, cite, ...period }: Range, question?: string, history?: Talk[]): Promise<Found | undefined> {
   const plain = open && !session;
   if (!plain) notToAi(title);
   const { msgs: all, cacheFrom } = await working(t('busy.reading', { title }), () => readHistory({ id: chatId, title }, Math.min(n, 500), { ...period, signal, veil: t('veil.reading', { title }) })
@@ -84,23 +86,23 @@ async function summaryRequest(chatId: string, title: string, { n = 500, signal, 
   if (signal?.aborted) throw new Error(t('err.stopped'));
   if (read.length && !msgs.length) throw new Error(t('sum.allSkipped')); // not "no messages": there were
   if (!msgs.length) return undefined;
-  const found = { count: msgs.length, from: cacheFrom ? t('sum.cacheFrom', { when: when(String(cacheFrom)) }) : when(msgs[0].id), parts: [{ id: chatId, title, msgs }] };
-  const prompt = `Messages: ${msgs.length}, from ${when(msgs[0].id)} to ${when(msgs.at(-1)!.id)}\n${fenced([chatLine(title), ...msgs.map(line)].join('\n'))}`
+  const { text, sources } = transcript([{ id: chatId, title, msgs }], !!cite), rules = DAYS + (cite ? CITE : '');
+  const found = { count: msgs.length, sources, from: cacheFrom ? t('sum.cacheFrom', { when: when(String(cacheFrom)) }) : when(msgs[0].id), parts: [{ id: chatId, title, msgs }] };
+  const prompt = `${today()} Messages: ${msgs.length}, from ${when(msgs[0].id)} to ${when(msgs.at(-1)!.id)}\n${text}`
     + (plain ? '' : await jiraBrief(msgs.map(m => m.text)));
-  if (question) return { ...found, ...asked(question, prompt, history) };
+  if (question) return { ...found, ...asked(question, prompt, history, rules) };
   const sections = ['sum.main', 'sum.decided', 'sum.onMe', 'sum.open'].map(k => `"${t(k)}"`).join(', ');
   return { ...found, prompt,
     system: 'You summarize a work conversation for the user; "Me" in the transcript is the user. '
       + `Write in ${i18n.current().name}, briefly: at most 10 points for the whole summary, one or two lines each. `
       + `Sections ${sections}: the section name on its own line, points start with "• "; skip empty sections. `
-      + 'No Markdown: no asterisks, hashes or backticks. '
-      + `Name who said what when it matters. ${FENCED}` };
+      + `No Markdown: no asterisks, hashes or backticks. ${HOW}${rules}${FENCED}` };
 }
 
 // Several chats in one request, a block each, headed by its name (chatLine). Read on screen, Teams marks the chats it reads as read;
 // with keepUnread, unread ones go in by their chat-list preview only and stay unread.
 type Picked = Pick<teams.Chat, 'id' | 'title'> & Partial<Pick<teams.Chat, 'unread' | 'preview' | 'type'>>;
-async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain: open, session, gap, local, ...period }: Range & { keepUnread?: boolean }, question?: string, history?: Talk[]): Promise<Found | undefined> {
+async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain: open, session, gap, local, cite, ...period }: Range & { keepUnread?: boolean }, question?: string, history?: Talk[]): Promise<Found | undefined> {
   const plain = open && !session;
   if (!plain) list = list.filter(c => !aiSkipped(c.title));
   // read on screen, the page is held for all the chats and the user's chat comes back after; from Teams' local data nothing opens
@@ -125,47 +127,54 @@ async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain
   const parts = held ? await inChat(undefined, load) : await load();
   if (signal?.aborted) throw new Error(t('err.stopped'));
   if (!parts.length) return undefined;
-  const prompt = fenced(parts.map(p => (p.msgs.length ? [chatLine(p.title), ...p.msgs.map(line)].join('\n') : `${chatLine(p.title)} (unread; only its last message)\n${indented(p.preview ?? '')}`)).join('\n\n'))
+  const { text, sources } = transcript(parts, !!cite), rules = DAYS + (cite ? CITE : ''), found = { count: parts.length, from: '', parts, sources };
+  const prompt = `${today()}\n${text}`
     + (plain ? '' : await jiraBrief(parts.flatMap(p => (p.msgs.length ? p.msgs.map(m => m.text) : [p.preview ?? '']))));
-  if (question) return { count: parts.length, from: '', parts, ...asked(question, prompt, history) };
-  return { count: parts.length, from: '', parts, prompt,
+  if (question) return { ...found, ...asked(question, prompt, history, rules) };
+  return { ...found, prompt,
     system: 'You summarize several of the user\'s work chats; "Me" in the transcripts is the user. '
       + `Write in ${i18n.current().name}. For each chat worth a mention: its name on its own line, then 1–4 points starting with "• "; `
       + `skip chats with nothing of substance. End with the section "${t('sum.onMe')}": what others expect from the user across all chats; `
-      + `skip it when there is nothing. No Markdown: no asterisks, hashes or backticks. ${FENCED}` };
+      + `skip it when there is nothing. No Markdown: no asterisks, hashes or backticks. ${HOW}${rules}${FENCED}` };
 }
 
 // What the summary window asks about: '*' every chat with a message today, '!' the unread chats
 // ("what did I miss"), '+' the chats the user picked, otherwise one chat.
 // plain: the summary without AI; local: never the screen (the morning card's, Range)
-// history: the talk so far in the summary tab, for a follow-up question; code: Claude Code answers with the project's code
-type Ask = { chats?: Picked[]; question?: string; plain?: boolean; session?: boolean; local?: boolean; history?: Talk[]; code?: boolean };
+// history: the talk so far in the summary tab, for a follow-up question; code: Claude Code answers with the project's code; cite: Range's
+type Ask = { chats?: Picked[]; question?: string; plain?: boolean; session?: boolean; local?: boolean; history?: Talk[]; code?: boolean; cite?: boolean };
 export const NONE: Record<string, string> = { '*': 'sum.noneToday', '!': 'sum.noneMissed' };
-export async function windowRequest(chatId: string, title: string, period: string, { chats = [], question, plain, session, local, history }: Ask, signal?: AbortSignal) {
+export async function windowRequest(chatId: string, title: string, period: string, { chats = [], question, plain, session, local, history, cite }: Ask, signal?: AbortSignal) {
   const all = (await serial(store.readChats)).filter(c => c.type !== 'self');
   // today's chats show a clock time ("16:33"), older ones a date; ponytail: 15 chats, raise for busier days
-  if (chatId === '*') return chatsRequest(all.filter(c => /^\d{1,2}:\d{2}/.test(c.time)).slice(0, 15), { since: new Date().setHours(0, 0, 0, 0), signal, plain, session, keepUnread: true }, question, history);
-  if (chatId === '!') return chatsRequest(all.filter(c => c.unread).slice(0, 10), { n: 100, afterMine: true, signal, plain, session, local }, question, history);
+  if (chatId === '*') return chatsRequest(all.filter(c => /^\d{1,2}:\d{2}/.test(c.time)).slice(0, 15), { since: new Date().setHours(0, 0, 0, 0), signal, plain, session, cite, keepUnread: true }, question, history);
+  if (chatId === '!') return chatsRequest(all.filter(c => c.unread).slice(0, 10), { n: 100, afterMine: true, signal, plain, session, cite, local }, question, history);
   // the chats and their names as Teams has them, not as the page said: "Not to AI" goes by the real name
   const real = (id: string) => all.find(c => c.id === id);
-  if (chatId === '+') return chatsRequest(chats.slice(0, 10).map((c): Picked => real(c.id) ?? c), { ...range(period), signal, plain, session }, question, history);
-  return summaryRequest(chatId, real(chatId)?.title ?? title, { ...range(period), signal, plain, session }, question, history);
+  if (chatId === '+') return chatsRequest(chats.slice(0, 10).map((c): Picked => real(c.id) ?? c), { ...range(period), signal, plain, session, cite }, question, history);
+  return summaryRequest(chatId, real(chatId)?.title ?? title, { ...range(period), signal, plain, session, cite }, question, history);
 }
 export const windowAnswer = (chatId: string, title: string, period: string, ask: Ask, signal?: AbortSignal): Promise<Summary> =>
   working(ask.code ? t('summary.askingCode', { title }) : ask.plain ? t('summary.reading', { title }) : chatId === '*' ? t('busy.digest') : t('busy.summary', { title }), async () => {
     if (settings.aiOff && !ask.plain) throw Object.assign(new Error(t('toast.aiOff')), { status: 403 }); // before reading: reading marks chats read
     if (ask.code && ask.question && chatId.length > 1) return codeAnswer(chatId, title, period, ask.question, ask.history ?? [], signal);
-    const req = await windowRequest(chatId, title, period, ask, signal);
+    const req = await windowRequest(chatId, title, period, { ...ask, cite: !ask.plain && !ask.session }, signal); // an agent (session) gets the text alone
     if (!req) return { text: t(NONE[chatId] ?? 'sum.none'), count: 0, from: '' };
     const marks = chatId.length > 1 ? marksOf(req.parts.flatMap(p => p.msgs)) : undefined;
-    if (ask.plain) return { text: await plainSummary(req.parts, chatId.length === 1), count: req.count, from: req.from, marks };
-    return { text: await askAi(req, 'summaryModel', signal), count: req.count, from: req.from, marks };
+    if (ask.plain) return { ...await plainSummary(req.parts, chatId.length === 1), count: req.count, from: req.from, marks };
+    const { text, refs, unknown } = cited(await askAi(req, 'summaryModel', signal), req.sources), n = linked(text, refs);
+    if (!ask.session) log(`summary sources: ${n.points} points, ${n.linked} with a link, ${unknown} unknown numbers`);
+    return { text, refs, count: req.count, from: req.from, marks };
   });
-// The summary without AI (digest.ts): the user's name, from the self-chat's title, finds their mentions.
+// The summary without AI (digest.ts): the user's name, from the self-chat's title, finds their mentions. A line has its message's link, with no
+// author: it names them.
 async function plainSummary(parts: digest.Part[], several: boolean) {
   const chats = await serial(store.readChats);
   for (const p of parts) p.direct = chats.find(c => c.id === p.id)?.type === 'direct';
-  return digest.text(parts, { me: chats.find(c => c.type === 'self')?.title ?? '', when, several });
+  const chatOf = new Map(parts.flatMap(p => p.msgs.map(m => [m, p.id] as const))), sources: Source[] = [];
+  const { text, refs } = cited(digest.text(parts, { me: chats.find(c => c.type === 'self')?.title ?? '', when, several,
+    mark: m => ` [m${sources.push({ chat: chatOf.get(m)!, mid: m.id })}]` }), sources);
+  return { text, refs };
 }
 // The window sends what the user picked: strings only, at most 10 chats. Without AI the summary is always the plain one.
 // The talk: the last 10 questions and answers at most, strings only.
