@@ -30,12 +30,12 @@ the text only, so it has nothing to point at, and «tomorrow» in a week's chat 
 ### What the AI gets
 
 ```
-Today is Thu 25 Dec 2026, 22:40. Messages: 42, from 19.12, 09:00 to 25.12, 15:10
+Today is Fri, 25 Dec 2026, 22:40. Messages: 42, from 19.12, 09:00 to 25.12, 15:10
 <<< 5f0c9a1e77b2d430
 Chat: Команда каси
-— Wed 24 Dec 2026 —
+— Thu, 24 Dec 2026 —
 [m31] 16:20 Ірина Зразок: Ліміт без чека лишаємо
-— Thu 25 Dec 2026 —
+— Fri, 25 Dec 2026 —
 [m32] 09:12 Олена Приклад (replying to Марко Тест: "…"): Каса 3 знову без повернень,
   на терміналі «немає зв’язку»
 >>> 5f0c9a1e77b2d430
