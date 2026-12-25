@@ -10,7 +10,7 @@ import { agentPrompt, byQuestion, sinceAgent, cleanHandoffs, findMarks, markName
 import * as agents from './agents';
 import { applyAccess, replyBack, tellsAgent } from './agentAccess';
 import { accessFound, runAccess } from './accessRun';
-import { launch } from './mcp';
+import { launch, watchCommand } from './mcp';
 import { t } from './i18n';
 import * as i18n from './i18n';
 import { log, errorText, handle, logged, state, saveState, serial, settings, type Msg, type Summary } from './base';
@@ -79,8 +79,8 @@ async function projectFolder() {
 // The chat handed over (toAgent, codeAnswer): "Not to AI", the project folder, then the chat of the period written to chat.md
 // of a folder of its own. local (a code question): read from Teams' local data while it is there — no chat opened, none marked
 // read, its pictures «[picture]» in the text; else on screen with its pictures, as «↗» always reads. signal: «Stop», before the
-// reading and during it. reply: the agent may answer in the chat, so it is told how.
-async function handOff(src: AgentSource, { local = false, signal, reply = false }: { local?: boolean; signal?: AbortSignal; reply?: boolean } = {}) {
+// reading and during it. reply: the agent may answer in the chat, so it is told how. watch: how it follows the post (following).
+async function handOff(src: AgentSource, { local = false, signal, reply = false, watch = '' }: { local?: boolean; signal?: AbortSignal; reply?: boolean; watch?: string } = {}) {
   notToAi(src.title);
   const dir = await projectFolder();
   if (signal?.aborted) throw new Error(t('err.stopped'));
@@ -133,16 +133,20 @@ async function handOff(src: AgentSource, { local = false, signal, reply = false 
   // the user's own words to the agent in a file of their own: outside chat.md, whose words are colleagues', and the request in a
   // link holds about 2048 characters, a Cyrillic letter 6 of them (2026-12-24)
   const task = [...(question ? [`${t('agent.taskAsk')}\n${question}`] : []), ...(reply ? [t('agent.taskReply')] : []),
-    ...(reply && settings.workStyle ? [`${t('agent.taskStyle')}\n${settings.workStyle}`] : [])].join('\n\n');
+    ...(reply && settings.workStyle ? [`${t('agent.taskStyle')}\n${settings.workStyle}`] : []), ...(watch ? [watch] : [])].join('\n\n');
   const folder = writeHandoff(src.title, [{ name: 'chat.md', data: md }, ...(task ? [{ name: 'task.md', data: `${task}\n` }] : []), ...pictures]);
   return { dir, folder, file: path.join(folder, 'chat.md'), pictures: pictures.map(p => path.join(folder, p.name)), count: lines.length, marks, task: !!task };
 }
+// The colleagues write on under a post while the agent works on it. Claude Code runs the command that ends with what is new (mcpStdio.ts
+// watchPost) in the background and wakes then; another agent has nothing that wakes it and reads the post again between its steps
+const following = (agentId: string, { conv, mid }: teamsUi.PostRef) => (agentId.startsWith('claude-')
+  ? t('agent.taskWatch', { command: `${watchCommand(launch(app))} "${postKey(conv, mid)}"` }) : t('agent.taskLook', { key: postKey(conv, mid) }));
 export async function toAgent(src: AgentSource): Promise<string> {
   if (settings.aiOff) throw new Error(t('toast.aiOff'));
   const agent = pickAgent();
   if (!agent) throw new Error(t('err.noAgent'));
   const reply = tellsAgent(agent.id, !!settings.agentAccess, accessState(), 'chatId' in src || 'post' in src);
-  const h = await handOff(src, { reply });
+  const h = await handOff(src, { reply, watch: reply && 'post' in src ? following(agent.id, src.post) : '' });
   try {
     // t() empties a placeholder it is not given: it goes through as it is, for agentPrompt to fill and clean
     // with «Доступ агентів» on, an agent that has Soroka's MCP server is told how the reply comes back into the chat; no title

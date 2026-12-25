@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 type M = { id: string; author: string; mine: boolean; text: string };
 const h = vi.hoisted(() => ({ thread: null as M[] | null, did: [] as unknown[][], launch: null as Error | null, send: null as Error | null,
-  files: [] as { name: string; data: string }[], prompt: '', access: false, settings: { projectDir: '.', agent: 'a', workStyle: '', takenText: '' } }));
+  files: [] as { name: string; data: string }[], prompt: '', access: false, agent: 'a', settings: { projectDir: '.', agent: 'a', workStyle: '', takenText: '' } }));
 vi.mock('electron', () => ({ app: { isPackaged: true }, dialog: {} }));
 vi.mock('../src/base', () => ({ log() {}, errorText: (e: Error) => e.message, handle() {}, logged: (_n: string, f: unknown) => f, saveState() {}, serial: (f: () => unknown) => f(),
   state: {}, settings: h.settings }));
@@ -14,7 +14,7 @@ vi.mock('../src/teams', () => ({ postPictures: async () => [], imageData: async 
 vi.mock('../src/teamsSend', () => ({ replyInThread: async (p: { conv: string; mid: string }, text: string) => { if (h.send) throw h.send; h.did.push(['reply', p.conv, p.mid, text]); } }));
 vi.mock('../src/filters', () => ({ notToAi() {}, forAi: (m: unknown) => m, skippedAuthor: () => false }));
 vi.mock('../src/toast', () => ({ toast: (o: { title: string; message: string; actions?: unknown }) => { h.did.push(['toast', o.title, o.message, ...(o.actions ? ['asks'] : [])]); }, keepCard() {} }));
-vi.mock('../src/agents', () => ({ detectAgents: () => [{ id: 'a', name: 'Claude' }], launch: async (_id: string, _dir: string, prompt: string) => { if (h.launch) throw h.launch; h.prompt = prompt; h.did.push(['launch']); } }));
+vi.mock('../src/agents', () => ({ detectAgents: () => [{ id: h.agent, name: 'Claude' }], launch: async (_id: string, _dir: string, prompt: string) => { if (h.launch) throw h.launch; h.prompt = prompt; h.did.push(['launch']); } }));
 vi.mock('../src/handoff', () => ({ cleanHandoffs() {}, findMarks: () => ({}), markNames: () => [], renderChat: () => 'the chat', sinceAgent: () => ({}),
   writeHandoff: (_t: string, files: { name: string; data: string }[]) => { h.files = files; return 'no-such-folder'; }, agentPrompt: (...a: unknown[]) => a.join(' ') }));
 vi.mock('../src/agentAccess', () => ({ applyAccess: async () => ({}), replyBack: () => 'draft_reply', tellsAgent: () => h.access }));
@@ -27,7 +27,7 @@ const { postToAgent, toAgent } = await import('../src/agentuse');
 const { maySend, sinceFor } = await import('../src/later');
 
 const CONV = '19:c@thread.tacv2', ref = { conv: CONV, mid: '1000', total: 0 }, post: M = { id: '1000', author: 'Олена', mine: false, text: 'Ціна 0 грн' };
-beforeEach(() => { h.thread = [post]; h.did = []; h.launch = h.send = null; h.access = false; h.settings.workStyle = h.settings.takenText = ''; });
+beforeEach(() => { h.thread = [post]; h.did = []; h.launch = h.send = null; h.access = false; h.agent = 'a'; h.settings.workStyle = h.settings.takenText = ''; });
 
 test('a post nobody took: handed over, then the mark into its thread, no question asked', async () => {
   await postToAgent(ref);
@@ -78,11 +78,26 @@ test('a question to the agent goes whole into task.md next to the chat, not into
 test('an agent that can answer gets how to, and the way the user answers at work, in task.md', async () => {
   h.access = true;
   await postToAgent(ref);
-  expect(h.files[1]).toEqual({ name: 'task.md', data: 'agent.taskReply\n' });
+  expect(h.files[1]).toEqual({ name: 'task.md', data: expect.stringMatching(/^agent\.taskReply\n/) });
   h.settings.workStyle = '- Починає з причини';
   await toAgent({ chatId: 'c1', title: 'Олена', period: 'q', question: 'Чому?' });
   expect(h.files[1].data).toBe('agent.taskAsk\nЧому?\n\nagent.taskReply\n\nagent.taskStyle\n- Починає з причини\n');
   expect(h.prompt).toMatch(/agent\.promptTask.*draft_reply/);
+});
+// 2026-12-25: «смотреть что происходит в посте, какие комментарии оставляются и сообщать сразу в чате пока работаешь»
+test('an agent with Soroka\'s tools follows the post it was given: Claude Code by a command, another by reading it again; a chat it does not', async () => {
+  h.access = true;
+  await postToAgent(ref);
+  expect(h.files[1].data).toBe(`agent.taskReply\n\nagent.taskLook post:${CONV}/1000\n`);
+  for (h.agent of ['claude-vscode', 'claude-terminal']) {
+    await postToAgent(ref);
+    expect(h.files[1].data).toMatch(/^agent\.taskReply\n\nagent\.taskWatch "[^"\\]*node[^"\\]*" --mcp --watch-post "post:19:c@thread\.tacv2\/1000"\n$/); // quotes and forward slashes: Bash runs it
+  }
+  await toAgent({ chatId: 'c1', title: 'Олена', period: 'q' });
+  expect(h.files[1].data).toBe('agent.taskReply\n');
+  h.access = false;
+  await postToAgent(ref);
+  expect(h.files.map(f => f.name)).toEqual(['chat.md']);
 });
 test('the reply may go by itself (told «надішли») only where the hand-off went through', async () => {
   h.launch = new Error('no editor');
