@@ -5,8 +5,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { answersText, answersTool, askTool, channelTool, chatsTool, draftTool, gifsTool, mcpReply, noteTool, notifyTool, postTool, projectName, readTool, sendGifTool, summaryTool, waitAnswer } from './mcp';
+import { answersText, answersTool, askTool, channelTool, chatsTool, draftTool, gifsTool, launch, mcpReply, newsText, noteTool, notifyTool, postTool, projectName, readTool, sendGifTool, summaryTool, waitAnswer, watchCommand } from './mcp';
 import type { DraftAnswer } from './mcp';
+import type { PostAnswer } from './channelRead';
 import type { Question } from './askAnswers';
 
 // Each line answered on its own, as soon as its answer is ready: a question waiting up to 50 s for a colleague holds no other
@@ -53,7 +54,7 @@ export async function forward(urlPath: string, body: unknown, { token, port, fet
   const text = await res.text();
   if (res.headers.get('x-sig') !== sign(nonce, String(res.status), crypto.createHash('sha256').update(text).digest('hex'))) throw new Error('the answer was not signed by Soroka');
   const answer = JSON.parse(text);
-  if (!res.ok) throw new Error(String(answer.error ?? res.status));
+  if (!res.ok) throw Object.assign(new Error(String(answer.error ?? res.status)), { status: res.status });
   return answer;
 }
 
@@ -61,7 +62,36 @@ export async function forward(urlPath: string, body: unknown, { token, port, fet
 // usually its project's dev server.
 export const mcpPort = (env: NodeJS.ProcessEnv) => Number(env.SOROKA_PORT) || 8765;
 
-export function serve() {
+// `Soroka.exe --mcp --watch-post "post:…"`: looks for news under a channel post and ends with it, for an agent to run in the background —
+// Claude Code wakes when such a command ends, at work or waiting. Asked of the running Soroka every 15 s, 4 hours at most.
+const LOOK = 15_000;
+export async function watch(get: () => Promise<PostAnswer>, sleep: (ms: number) => Promise<void>) {
+  let lost = 0; // looks failed one after another; counted, not timed: the computer may sleep in between
+  for (let n = 0; n <= 4 * 3_600_000 / LOOK; n++) {
+    if (n) await sleep(LOOK);
+    try {
+      const { channel, total, messages } = await get();
+      lost = 0;
+      if (!messages.length) continue;
+      await sleep(20_000); // people write in several short ones
+      const more = await get().catch(() => ({ total: 0, messages: [] }));
+      return newsText(channel, total + more.total, [...messages, ...more.messages]);
+    } catch (e) {
+      const { message, status } = e as Error & { status?: number };
+      if (status && status < 500) return `Soroka refused: ${message}. The watch is over.`;
+      if (++lost > 10 * 60_000 / LOOK) return `Could not look for 10 minutes (${message}). The watch is over: run the same command again once Soroka works.`;
+    }
+  }
+  return 'Nothing new under the post in 4 hours. The watch is over: run the same command again if the post still matters.';
+}
+export function watchPost(key: string) {
+  const { app, port, token } = connect();
+  void watch(async () => forward(`/post-news?${new URLSearchParams({ post: key, via: 'mcp' })}`, undefined, { token: token(), port }),
+    ms => new Promise(r => setTimeout(r, ms))).then(text => fs.writeSync(1, `${text}\n`)).finally(() => app.exit(0));
+}
+
+// What the server and the watch have in common: this process beside the running Soroka, and what signs its calls
+function connect() {
   const { app } = require('electron') as typeof import('electron'); // here, not at the top: vitest loads this file without Electron
   app.disableHardwareAcceleration();
   // stderr like stdout: fd 2 directly; a failed log is dropped, and nothing thrown reaches Electron's error dialog
@@ -76,6 +106,11 @@ export function serve() {
     if (!fs.existsSync(tokenFile)) throw new Error('Soroka has never run on this computer');
     return fs.readFileSync(tokenFile, 'utf8').trim();
   };
+  return { app, log, port, token };
+}
+
+export function serve() {
+  const { app, log, port, token } = connect();
   // ?via=mcp: Soroka refuses it while «Доступ агентів» is off (agentAccess.ts agentRefused); tb.mts's /draft goes on.
   const write = (o: unknown) => fs.writeSync(1, `${JSON.stringify(o)}\n`);
   // project: the name its notes and questions are signed with (projectName): the client's roots, asked once it is initialized
@@ -116,7 +151,7 @@ export function serve() {
     readTool((chat, n) => get('/messages', { chat, n: String(n) })),
     summaryTool((chat, n) => get('/summary', { chat, n: String(n) })),
     channelTool(({ channel = '', query = '', days = '', n }) => get('/posts', { channel, query, days: String(days), n: String(n) })),
-    postTool((post, n) => get('/post', { post, n: String(n) })),
+    postTool((post, n) => get('/post', { post, n: String(n) }), watchCommand(launch(app))),
     notifyTool(async (title, message) => { await call('/notify', { title, message }); log('notify'); }),
     gifsTool((query, n) => call('/gif-search', { query, n })),
     sendGifTool(async (chat, query, src, text) => { await call('/send-gif', { chat, query, src, text }); log('gif sent'); }),

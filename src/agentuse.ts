@@ -10,6 +10,7 @@ import { agentPrompt, byQuestion, sinceAgent, cleanHandoffs, findMarks, markName
 import * as agents from './agents';
 import { applyAccess, replyBack, tellsAgent } from './agentAccess';
 import { accessFound, runAccess } from './accessRun';
+import { launch } from './mcp';
 import { t } from './i18n';
 import * as i18n from './i18n';
 import { log, errorText, handle, logged, state, saveState, serial, settings, type Msg, type Summary } from './base';
@@ -37,10 +38,9 @@ handle('agents:list', () => agents.detectAgents());
 // else why not; it waits for a run going on.
 let access: Promise<Record<string, string | null>> = Promise.resolve({});
 let accessNow: Record<string, string | null> = {}; // the last result, for the hand-off (tellsAgent)
-const launch = () => (app.isPackaged ? [process.execPath, '--mcp'] : [process.execPath, app.getAppPath(), '--mcp']); // from source: Electron and the app's folder
 const accessState = () => ({ ...Object.fromEntries(accessFound().map(a => [a, null])), ...accessNow });
 export function accessChanged(on: boolean) {
-  access = access.then(() => applyAccess(on, { found: accessFound(), launch: launch(), run: runAccess }))
+  access = access.then(() => applyAccess(on, { found: accessFound(), launch: launch(app), run: runAccess }))
     .then(r => { accessNow = r; log(`agent access ${on ? 'on' : 'off'}: ${Object.entries(r).map(([a, e]) => `${a} ${e || 'ok'}`).join(', ') || 'no program'}`); return r; })
     .catch(e => { log('agent access:', errorText(e)); return accessNow; }); // the next switch still runs
 }

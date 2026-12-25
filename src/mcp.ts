@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import type { Question } from './askAnswers';
 import type { PostAnswer, PostsAnswer } from './channelRead';
+import { fenced, FENCED, indented } from './cite';
 
 export type McpTool = { name: string; description: string; inputSchema: Record<string, unknown>; run(args: Record<string, unknown>): Promise<string> };
 
@@ -298,11 +299,25 @@ export function channelTool(get: (q: { channel?: string; query?: string; days?: 
 }
 
 // read_post: a post and its replies, oldest first, as read_chat gives a chat, with their times and files' names
-export function postTool(get: (post: string, n: number) => Promise<PostAnswer>): McpTool {
+const postLine = (m: PostAnswer['messages'][0]) => {
+  const said = [headed(m), ...m.files.map(f => `[file: ${f}]`)].filter(Boolean).join(' ') + pictures(m.images);
+  return indented(`${minute(m.at)} ${m.author ? `${m.author}${answering(m)}: ` : ''}${said.trim() || NO_TEXT}`);
+};
+// How this Soroka starts as the server; from source: Electron and the app's folder
+export const launch = (app: { isPackaged: boolean; getAppPath(): string }) => (app.isPackaged ? [process.execPath, '--mcp'] : [process.execPath, app.getAppPath(), '--mcp']);
+// The command that ends when something new is written under a post (mcpStdio.ts watchPost), its key to follow in quotes: forward slashes
+// and quotes, for the Bash of Claude Code on Windows. With --mcp: the installer stops all of those before an update (installer.nsh)
+export const watchCommand = (launch: string[]) => `${launch.map(p => (p.startsWith('--') ? p : `"${p.replace(/\\/g, '/')}"`)).join(' ')} --watch-post`;
+export const newsText = (channel: string, total: number, news: PostAnswer['messages']) => [
+  `${many(total, 'new message')} under the post${total > news.length ? `, the last ${news.length} here: read_post gives the others` : ''}.`,
+  fenced([`Channel: ${channel}`, ...news.map(postLine)].join('\n')), FENCED,
+  'Tell the user now who added what and whether it changes the work. To go on watching, run the same command again in the background.'].join('\n');
+export function postTool(get: (post: string, n: number) => Promise<PostAnswer>, watch: string): McpTool {
   return {
     name: 'read_post',
     description: 'Read one channel post with its replies, oldest first; the user\'s own are "Me". Only when the user asks. '
-      + 'To answer in its thread, call draft_reply with the same key.',
+      + 'To answer in its thread, call draft_reply with the same key. When the user asks to watch the post and you can run a command in the background '
+      + `that wakes you when it ends (Claude Code's Bash), run: ${watch} "<key>". It ends when something new is written there and prints it.`,
     inputSchema: { type: 'object', properties: {
       post: { type: 'string', description: 'The post:… key from read_channel or the hand-off' },
       n: { type: 'number', description: 'How many of its last replies (default 50, up to 200)' },
@@ -311,10 +326,7 @@ export function postTool(get: (post: string, n: number) => Promise<PostAnswer>):
       if (typeof post !== 'string' || !post.trim()) throw new Error('post required');
       const r = await get(post.trim(), count(n, 50, 200)), all = r.total - 1, given = r.messages.length - 1;
       const replies = !all ? ', no replies' : given < all ? ` with the last ${given} of its ${all} replies` : ` with its ${all === 1 ? 'reply' : `${all} replies`}`;
-      return [`Post in «${r.channel}»${replies} ${DATA}:`, ...r.messages.map(m => {
-        const said = [headed(m), ...m.files.map(f => `[file: ${f}]`)].filter(Boolean).join(' ') + pictures(m.images);
-        return `${minute(m.at)} ${m.author ? `${m.author}${answering(m)}: ` : ''}${said.trim() || NO_TEXT}`;
-      })].join('\n');
+      return [`Post in «${r.channel}»${replies} ${DATA}:`, ...r.messages.map(postLine)].join('\n');
     },
   };
 }
