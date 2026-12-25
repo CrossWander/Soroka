@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { answersText, answersTool, askTool, chatsTool, draftTool, gifsTool, mcpReply, noteTool, notifyTool, projectName, readTool, sendGifTool, summaryTool, waitAnswer } from './mcp';
+import { answersText, answersTool, askTool, channelTool, chatsTool, draftTool, gifsTool, mcpReply, noteTool, notifyTool, postTool, projectName, readTool, sendGifTool, summaryTool, waitAnswer } from './mcp';
 import type { DraftAnswer } from './mcp';
 import type { Question } from './askAnswers';
 
@@ -115,6 +115,8 @@ export function serve() {
     chatsTool(unread => get(unread ? '/unread' : '/chats')),
     readTool((chat, n) => get('/messages', { chat, n: String(n) })),
     summaryTool((chat, n) => get('/summary', { chat, n: String(n) })),
+    channelTool(({ channel = '', query = '', days = '', n }) => get('/posts', { channel, query, days: String(days), n: String(n) })),
+    postTool((post, n) => get('/post', { post, n: String(n) })),
     notifyTool(async (title, message) => { await call('/notify', { title, message }); log('notify'); }),
     gifsTool((query, n) => call('/gif-search', { query, n })),
     sendGifTool(async (chat, query, src, text) => { await call('/send-gif', { chat, query, src, text }); log('gif sent'); }),

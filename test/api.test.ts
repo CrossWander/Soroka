@@ -6,13 +6,15 @@ import { afterAll, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
   drafts: [] as any[], sent: [] as string[], given: [] as string[], looked: [] as unknown[][], newer: [] as unknown[],
-  may: false, go: true, confirm: [] as unknown[][], during: null as null | (() => void), sendErr: null as Error | null }));
+  channels: [] as unknown[], refuse: null as Error | null, may: false, go: true, confirm: [] as unknown[][], during: null as null | (() => void), sendErr: null as Error | null }));
 vi.mock('../src/base', () => ({ TOKEN: 'k', log: () => {}, errorText: (e: Error) => e.message, serial: (f: () => unknown) => f(),
   settings: { agentAccess: true, aiOff: false }, saveState() {}, state: { calls: [], drafts: {}, get autoSend() { return h.autoSend; }, set autoSend(v) { h.autoSend = v; } } }));
 vi.mock('../src/teams', () => ({ findChat: (_p: string, chats: unknown[]) => chats[0] }));
 vi.mock('../src/teamsSend', () => ({}));
 vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: '', type: h.type }],
   place: async (conv: string) => (conv === '19:pos@thread.tacv2' ? 'POS 2.0 · General' : '') }));
+vi.mock('../src/channelRead', () => ({ readChannels: async (o: unknown) => { h.channels.push(o); if (h.refuse) throw h.refuse; return { channels: [], skipped: 0 }; },
+  readPost: async (...a: unknown[]) => { h.channels.push(a); return { channel: 'Команда · Загальний', total: 1, messages: [] }; } }));
 vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: (who: string) => who === 'Прихований', authorOf: () => '', skipDraft: () => false,
   wanted: () => true, notToAi: () => {}, forAi: (m: unknown) => m }));
 vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.push(id); }, readHistory: vi.fn(), openInTeams() {} }));
@@ -160,4 +162,27 @@ test('POST /draft with send: news before it or during the countdown goes to the 
   expect(await answer()).toEqual({ draft: '7', why: 'hidden', later: news });
   expect([h.sent, h.given, h.drafts[0].later.length]).toEqual([[], [], 3]);
   h.newer = []; h.may = false;
+});
+
+// An agent reads the channels (channelRead.ts): the two routes hand its parameters on and its refusals back
+test('GET /posts and /post: the parameters, an empty one is none; an error with its status; nothing with the access off', async () => {
+  const get = (path: string) => new Promise<any>(r => request('GET', path).on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r({ status: res.statusCode, ...JSON.parse(b) })); }));
+  const q = encodeURIComponent, key = 'post:19:ch@thread.tacv2/1000';
+  expect(await get(`/posts?channel=${q('Загальний')}&query=${q('каса 3')}&days=2&n=5&via=mcp`)).toEqual({ status: 200, channels: [], skipped: 0 });
+  await get('/posts?channel=&query=&days=&via=mcp');
+  await get('/posts?days=-1&n=900&via=mcp');
+  expect(await get(`/post?post=${q(key)}&n=900&via=mcp`)).toMatchObject({ status: 200, channel: 'Команда · Загальний' });
+  await get(`/post?post=${q(key)}&via=mcp`);
+  expect(h.channels).toEqual([{ channel: 'Загальний', query: 'каса 3', days: 2, n: 5 }, { channel: undefined, query: undefined, days: undefined, n: 20 },
+    { channel: undefined, query: undefined, days: undefined, n: 50 }, [key, 200], [key, 50]]);
+  h.channels.length = 0;
+  expect(await get('/post?via=mcp')).toMatchObject({ status: 400 });
+  h.refuse = Object.assign(new Error('ambiguous'), { status: 409 });
+  expect(await get('/posts?via=mcp')).toEqual({ status: 409, error: 'ambiguous' });
+  h.refuse = null;
+  const { settings } = await import('../src/base');
+  settings.agentAccess = false;
+  h.channels.length = 0;
+  expect([(await get('/posts?via=mcp')).status, (await get(`/post?post=${q(key)}&via=mcp`)).status, h.channels]).toEqual([403, 403, []]);
+  settings.agentAccess = true;
 });

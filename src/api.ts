@@ -20,6 +20,7 @@ import { hideAnswers } from './askAnswers';
 import { allowedFor, takeSlot, revoke } from './autoSend';
 import type { DraftAnswer } from './mcp';
 import { fromPostKey, postKey } from './channelPost';
+import { readChannels, readPost } from './channelRead';
 import { given, sinceFor, maySend, newer } from './later';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
@@ -158,6 +159,14 @@ export function startApi() {
         const r = await windowAnswer(c.id, c.title, `n${Number(url.searchParams.get('n') ?? 100)}`, { plain: url.searchParams.has('plain'), session: true }, gone.signal); // plain: no tokens
         given(c.id);
         return json(res, 200, { chat: c.title, summary: r.text, count: r.count });
+      }
+      // the channels for an agent (channelRead.ts): posts by a channel, words and days, or the channels alone; one post with its replies
+      if (route === 'GET /posts' || route === 'GET /post') {
+        const q = (name: string) => url.searchParams.get(name) || undefined, most = (dflt: number, max: number) => Math.min(max, Math.max(1, Math.floor(Number(q('n'))) || dflt));
+        if (route === 'GET /posts') return json(res, 200, await readChannels({ channel: q('channel'), query: q('query'),
+          days: Number(q('days')) >= 1 ? Math.floor(Number(q('days'))) : undefined, n: most(20, 50) }));
+        need(q('post'), 'post');
+        return json(res, 200, await readPost(q('post')!, most(50, 200)));
       }
       if (route === 'POST /send') { // goes out once the user confirms it in the app's card (confirmSend)
         const { chat, text } = await body(req);
