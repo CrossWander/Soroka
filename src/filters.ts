@@ -17,7 +17,7 @@ export const aiSkipped = (title: string) => list(settings.aiSkip).some(name => t
 export const skippedAuthor = (who: string) => !!who.trim() && (aiSkipped(who) || list(settings.aiSkip).some(name => name.split(/\s+/).includes(who.trim().toLowerCase())));
 export const notToAi = (title: string) => { if (aiSkipped(title)) throw Object.assign(new Error(t('err.aiSkip', { title })), { status: 403 }); };
 // their quote in someone else's reply goes too
-export const forAi = (msgs: teams.Message[]) => msgs.filter(m => m.mine || !skippedAuthor(m.author))
+export const forAi = <M extends Pick<teams.Message, 'mine' | 'author' | 'replyTo' | 'quote'>>(msgs: M[]) => msgs.filter(m => m.mine || !skippedAuthor(m.author))
   .map(m => (m.replyTo && skippedAuthor(m.replyTo) ? { ...m, replyTo: undefined, quote: undefined } : m));
 export const hhmm = (at = Date.now()) => new Date(at).toTimeString().slice(0, 5);
 // Quiet hours may cross midnight (22:00–08:00); "Do not disturb" in Teams counts too when the setting says so, and the hour

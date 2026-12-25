@@ -29,13 +29,17 @@ export type StoreArg =
   | { op: 'activity'; suffix: string; max: number }
   | { op: 'calls'; suffix: string; id: string; since: number }
   | { op: 'callHistory'; suffix: string }
-  | { op: 'thread'; suffix: string; id: string; root: string }; // a channel post (root: its id) and its replies
+  | { op: 'thread'; suffix: string; id: string; root: string; rich?: boolean } // a channel post (root: its id) and its replies
+  | { op: 'threads'; suffix: string; id: string; since: number }; // a channel's posts with their replies, those with a message since then
+// a channel post (root: its id, its time in ms) with its replies, oldest first; the post itself may be missing (deleted)
+export type StoreThread = { root: string; msgs: StoreMessage[] };
 // a call in a chat as Teams writes it there: started (someone joined) or ended; no one's name leaves the page
 export type StoreCallEvent = { at: number; ended: boolean };
 // a call in Teams' call history (its Calls view): at is Teams' ISO time; from, to: people's ids; thread: a group call's chat
 export type StoreCall = { id: string; at: string; state: string; direction: string; kind: string; from: string; to: string; name: string; thread: string };
 // reads: when each channel was read last, on any device
-export type StoreResult = { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number> } | { msgs: StoreMessage[]; oldest: number | null }
+// threads: oldest is the first message kept of the whole channel
+export type StoreResult = { threads: StoreThread[]; oldest: number | null } | { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number> } | { msgs: StoreMessage[]; oldest: number | null }
   | StoreActivity[] | StoreCallEvent[] | StoreCall[];
 
 export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
@@ -176,7 +180,14 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
   if (arg.op === 'thread') { // the post's own record only: the key, and the fields checked as well
     const chains = await read<any>(dbOf('replychain-manager', arg.suffix), 'replychains-2', undefined, IDBKeyRange.only([arg.id, arg.root]));
     const all = chains.filter(ch => ch.conversationId === arg.id && String(ch.replyChainId) === arg.root).flatMap(ch => Object.values(ch.messageMap ?? {}) as any[]);
-    return { msgs: toStore(all), oldest: null };
+    return { msgs: toStore(all, arg.rich), oldest: null };
+  }
+
+  if (arg.op === 'threads') { // the whole channel, for its oldest: only the threads asked for leave the page
+    const chains = await read<any>(dbOf('replychain-manager', arg.suffix), 'replychains-2', 'latestDeliveryTimeByConversationId',
+      IDBKeyRange.bound([arg.id, 0], [arg.id, Infinity]));
+    const threads = chains.map((ch): StoreThread => ({ root: String(ch.replyChainId), msgs: toStore(Object.values(ch.messageMap ?? {}), true) })).filter(t => t.msgs.length);
+    return { threads: threads.filter(t => t.msgs.at(-1)!.at >= arg.since), oldest: threads.length ? Math.min(...threads.map(t => t.msgs[0].at)) : null };
   }
 
   if (arg.op === 'messages' || arg.op === 'calls') {

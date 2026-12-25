@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { storePage, type StoreChat, type StoreMessage } from '../src/storePage';
+import { storePage, type StoreChat, type StoreMessage, type StoreThread } from '../src/storePage';
 
 // Teams' IndexedDB as storePage reads it: databases by name, stores of records, getAll (through an index too), read only
 const fakeIdb = (dbs: Record<string, Record<string, unknown[]>>) => ({
@@ -163,4 +163,31 @@ test('storePage: what Teams keeps as read — an Activity item\'s mark, when a c
   const items = await storePage({ op: 'activity', suffix: 's', max: 5 }) as { id: string; read: boolean }[];
   expect(items.map(a => [a.id, a.read])).toEqual([['a1', true], ['a2', false], ['a3', false]]);
   expect((await storePage({ op: 'conversations' }) as { reads: unknown }).reads).toEqual({ '19:c@thread.tacv2': 1950, '19:d@thread.tacv2': 0 });
+});
+
+// A channel's posts with their replies (2026-12-25, an agent reads the channels): which thread a message is from, a post answered
+// since then whole, an older one out; the post itself may be deleted and its replies there
+const CH = '19:ch@thread.tacv2';
+const said = (id: string, more: object = {}) => ({ id, originalArrivalTime: Number(id), messageType: 'RichText/Html', imDisplayName: 'Олена Приклад', creator: '8:orgid:a', content: `<p>${id}</p>`, ...more });
+const inChannel = (...chains: object[]) => Object.assign(globalThis, { IDBKeyRange: { only: () => null, bound: () => null }, indexedDB: fakeIdb({ 'Teams:replychain-manager:s': { 'replychains-2': chains } }) });
+const post = (root: string, ...msgs: { id: string }[]) => ({ conversationId: CH, replyChainId: root, messageMap: Object.fromEntries(msgs.map(m => [m.id, m])) });
+test('storePage threads: each post with its replies, those with a message since then; the oldest kept of the whole channel', async () => {
+  inChannel(post('1000', said('5000'), said('1000', { properties: { subject: 'Тема' } })), post('2000', said('2000')),
+    post('3000', said('3000', { deletionInfo: { at: 1 } }), said('6000')), post('7000', said('7000', { messageType: 'ThreadActivity/AddMember' })));
+  const r = await storePage({ op: 'threads', suffix: 's', id: CH, since: 4000 }) as { threads: StoreThread[]; oldest: number | null };
+  expect(r.threads.map(t => [t.root, t.msgs.map(m => m.id)])).toEqual([['1000', ['1000', '5000']], ['3000', ['6000']]]);
+  expect(r.threads[0].msgs[0].subject).toBe('Тема');
+  expect(r.oldest).toBe(1000);
+  inChannel();
+  expect(await storePage({ op: 'threads', suffix: 's', id: CH, since: 0 })).toEqual({ threads: [], oldest: null });
+});
+test('storePage threads and a rich thread: a file sent alone is kept with its name; a thread not rich drops it, as before', async () => {
+  const file = said('1001', { content: '', properties: { files: JSON.stringify([{ fileName: 'Plan.docx', objectUrl: 'https://example.test/Plan.docx' }]) } });
+  inChannel(post('1000', said('1000'), file));
+  const files = [{ name: 'Plan.docx', url: 'https://example.test/Plan.docx' }];
+  const all = await storePage({ op: 'threads', suffix: 's', id: CH, since: 0 }) as { threads: StoreThread[] };
+  expect(all.threads[0].msgs.map(m => m.files)).toEqual([[], files]);
+  const one = async (rich?: boolean) => (await storePage({ op: 'thread', suffix: 's', id: CH, root: '1000', ...(rich ? { rich } : {}) }) as { msgs: StoreMessage[] }).msgs;
+  expect((await one(true)).map(m => m.files)).toEqual([[], files]);
+  expect((await one()).map(m => [m.id, m.files])).toEqual([['1000', undefined]]);
 });

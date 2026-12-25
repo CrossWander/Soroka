@@ -1,0 +1,95 @@
+// An agent reads the user's channels (mcp.ts read_channel and read_post, api.ts GET /posts and /post): the posts of a channel or
+// of all, by words and days, and one thread whole. From Teams' local data only: nothing opened, nothing marked read, the
+// screen never read instead. «Не в ШІ»: a channel on the list gives its name alone, and a person's messages are out before
+// anything is searched, counted or timed. Reading gives no leave to send (later.ts handed).
+import { log } from './base';
+import { aiSkipped, forAi, notToAi } from './filters';
+import { t } from './i18n';
+import * as store from './store';
+import { fail } from './teams';
+import { fromPostKey, postKey } from './channelPost';
+import { given } from './later';
+import type { StoreMessage } from './storePage';
+
+// post: the key read_post and draft_reply take (channelPost.ts); author: 'Me' for the user's own; author and text '' when the post itself is
+// deleted or a hidden person's; at, lastAt: ms
+export type PostRow = { post: string; channel: string; at: number; author: string; subject?: string; text: string; replies: number; lastAt: number };
+// oldest: since when Teams keeps the channel here; hidden: on «Не в ШІ»
+export type ChannelRow = { title: string; posts: number; lastAt?: number; oldest?: number; hidden?: true };
+// posts: none when only the channels were asked for; total: all found, of which posts are the newest; skipped: channels not read
+export type PostsAnswer = { channels: ChannelRow[]; posts?: PostRow[]; total?: number; skipped: number };
+// messages: the post first, always, then its last replies; total: how many there are with the post
+export type PostAnswer = { channel: string; total: number; messages: { at: number; author: string; text: string; subject?: string; replyTo?: string; quote?: string; images: number; files: string[] }[] };
+
+const noData = () => fail(503, t('err.postNoData'));
+// The channels as the user has them, those without a name left out: «Не в ШІ» goes by it
+async function names() {
+  const all = await store.channels();
+  if (!all) throw noData();
+  return Object.fromEntries(Object.entries(all).filter(([, name]) => name));
+}
+// A channel by a part of its name: the one named exactly so, else the only one that has it; several: said, none picked
+function find(part: string, all: Record<string, string>) {
+  const p = part.trim().toLocaleLowerCase(), list = Object.entries(all), low = (name: string) => name.toLocaleLowerCase();
+  const exact = list.filter(([, name]) => low(name) === p), hits = exact.length ? exact : list.filter(([, name]) => low(name).includes(p));
+  const said = (of: [string, string][]) => of.slice(0, 30).map(([, name]) => name).join(' | ') + (of.length > 30 ? ` | … ${of.length - 30} more` : '');
+  if (!hits.length) throw fail(404, `no channel matches "${part}"; the channels: ${said(list)}`);
+  if (!exact.length && hits.length > 1) throw fail(409, `ambiguous "${part}": ${said(hits)}`);
+  return hits.map(([id]) => id);
+}
+// The midnight that many days begin with, today included (setDate: a day the clocks change on has 23 or 25 hours)
+function sinceDays(days: number, now: number) {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - (days - 1));
+  return d.getTime();
+}
+const who = (m: StoreMessage) => (m.mine ? 'Me' : m.author); // Teams lends an own message the author of the one before it
+const files = (m: StoreMessage) => (m.files ?? []).map(f => f.name);
+
+function row(channel: string, conv: string, root: string, msgs: StoreMessage[]): PostRow {
+  const post = msgs.find(m => m.id === root), text = post ? post.text || files(post).map(f => `[file: ${f}]`).join(' ') : '';
+  return { post: postKey(conv, root), channel, at: Number(root), author: post ? who(post) : '', ...(post?.subject ? { subject: post.subject } : {}),
+    text: text.length > 200 ? `${text.slice(0, 200)}…` : text, replies: msgs.length - (post ? 1 : 0), lastAt: msgs.at(-1)!.at };
+}
+
+// days: 7, but with words everything kept here; n: at most that many posts. Neither channel nor words: the channels alone.
+export async function readChannels({ channel, query, days, n }: { channel?: string; query?: string; days?: number; n: number }, now = Date.now()): Promise<PostsAnswer> {
+  const all = await names(), words = (query ?? '').toLocaleLowerCase().split(/\s+/).filter(Boolean), from = Date.now();
+  const ids = channel?.trim() ? find(channel, all) : Object.keys(all).filter(id => !aiSkipped(all[id]));
+  for (const id of ids) notToAi(all[id]);
+  const since = days || !words.length ? sinceDays(days || 7, now) : 0, got = await store.channelThreads(ids, since);
+  if (!got) throw noData();
+  let seen = 0;
+  const has = (msgs: StoreMessage[]) => { // each word somewhere in the thread
+    const said = msgs.flatMap(m => [m.subject ?? '', m.text, ...files(m)]).join('\n').toLocaleLowerCase();
+    return words.every(w => said.includes(w));
+  };
+  const read = Object.entries(got.read).map(([id, { threads, oldest }]) => {
+    const kept = threads.map(th => ({ root: th.root, msgs: forAi(th.msgs) })).filter(th => th.msgs.length && th.msgs.at(-1)!.at >= since);
+    seen += kept.length;
+    const posts = kept.filter(th => has(th.msgs)).map(th => row(all[id], id, th.root, th.msgs)).sort((a, b) => b.lastAt - a.lastAt);
+    return { posts, channel: { title: all[id], posts: posts.length, ...(posts.length ? { lastAt: posts[0].lastAt } : {}), ...(oldest ? { oldest } : {}) } satisfies ChannelRow };
+  }).sort((a, b) => (b.channel.lastAt ?? 0) - (a.channel.lastAt ?? 0));
+  const posts = read.flatMap(r => r.posts).sort((a, b) => b.lastAt - a.lastAt), channels: ChannelRow[] = read.map(r => r.channel);
+  log(`channels read: ${read.length}, ${seen} posts, ${posts.length} found, ${Date.now() - from} ms${got.skipped ? `, ${got.skipped} not read` : ''}`);
+  if (channel?.trim() || words.length) return { channels, posts: posts.slice(0, n), total: posts.length, skipped: got.skipped };
+  return { channels: [...channels, ...Object.values(all).filter(aiSkipped).map(title => ({ title, posts: 0, hidden: true as const }))], skipped: got.skipped };
+}
+
+// A post by its key with its last n replies; what is written there after this is news to the agent's reply (later.ts)
+export async function readPost(key: string, n: number): Promise<PostAnswer> {
+  const ref = fromPostKey(key), channel = ref && (await names())[ref.conv], at = Date.now();
+  if (!ref || !channel) throw fail(404, 'no channel post matches');
+  notToAi(channel);
+  const got = await store.thread(ref.conv, ref.mid);
+  if (!got) throw noData();
+  const msgs = forAi(got), replies = msgs.filter(m => m.id !== ref.mid);
+  if (!msgs.length) throw fail(404, 'nothing of this post to read on this computer');
+  // a deleted post, or a hidden person's: an empty one in its place
+  const post = msgs.find(m => m.id === ref.mid) ?? { id: ref.mid, at: Number(ref.mid), author: '', from: '', mine: false, text: '', images: [] };
+  given(postKey(ref.conv, ref.mid), at);
+  log(`post read: ${replies.length + 1} messages`);
+  return { channel, total: replies.length + 1, messages: [post, ...replies.slice(-n)].map((m: StoreMessage) => ({ at: m.at, author: who(m), text: m.text,
+    ...(m.subject ? { subject: m.subject } : {}), ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), images: m.images.length, files: files(m) })) };
+}

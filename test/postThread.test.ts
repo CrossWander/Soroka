@@ -3,21 +3,24 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { StoreMessage } from '../src/storePage';
 
-const h = vi.hoisted(() => ({ reads: [] as StoreMessage[][], ops: [] as string[], channelRead: 0, items: [] as object[] }));
+const h = vi.hoisted(() => ({ reads: [] as StoreMessage[][], ops: [] as string[], channelRead: 0, items: [] as object[],
+  threads: {} as Record<string, () => unknown>, noConv: false }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String }));
-vi.mock('../src/teams', () => ({ storeRun: async (arg: { op: string }) => {
+vi.mock('../src/teams', () => ({ storeRun: async (arg: { op: string; id: string }) => {
   h.ops.push(arg.op);
+  if (arg.op === 'conversations' && h.noConv) throw new Error('no conversations');
+  if (arg.op === 'threads') return h.threads[arg.id]();
   if (arg.op === 'conversations') return { suffix: 's', me: 'me', chats: [], places: { '19:ch@thread.tacv2': 'Команда · Загальний' }, reads: { '19:ch@thread.tacv2': h.channelRead } };
   if (arg.op === 'activity') return h.items;
   return { msgs: (h.reads.length > 1 ? h.reads.shift() : h.reads[0]) ?? [], oldest: null };
 } }));
-const { postThread, place, readSince, reset } = await import('../src/store');
+const { postThread, place, readSince, reset, channels, channelThreads, thread, state } = await import('../src/store');
 
 const msg = (id: string, text: string, subject?: string): StoreMessage => ({ id, at: Number(id), author: 'Олена Приклад', from: 'a', mine: false, text, images: [], ...(subject ? { subject } : {}) });
 const root = msg('1000', 'Сервіс не відповідає', 'Тема поста');
 const replies = (n: number) => Array.from({ length: n }, (_, i) => msg(String(1001 + i), `відповідь ${i + 1}`));
 const opener = () => { const calls = { open: 0, close: 0 }; return { calls, open: async () => { calls.open++; return async () => { calls.close++; }; } }; };
-afterEach(() => { vi.useRealTimers(); h.reads = []; h.ops = []; h.items = []; h.channelRead = 0; });
+afterEach(() => { vi.useRealTimers(); h.reads = []; h.ops = []; h.items = []; h.channelRead = 0; h.threads = {}; h.noConv = false; });
 
 test('every reply already there: one read, the thread is not opened; the subject heads the post', async () => {
   h.reads = [[root, ...replies(2)]];
@@ -85,4 +88,35 @@ test('readSince: the channel read after the post came, or the post\'s own Activi
     h.items = [item(over)];
     expect(await read(), JSON.stringify(over)).toBe(want);
   }
+});
+
+// An agent reads the channels (channelRead.ts): every channel read on its own. A failure inside store's call() would send every
+// other reader back to the screen, so one channel's is only counted
+const kept = { threads: [{ root: '1000', msgs: [root] }], oldest: 1000 };
+test('channelThreads: a channel that cannot be read is counted, the others come, the store stays on', async () => {
+  reset();
+  h.threads = { a: () => kept, b: () => { throw new Error('the Teams page did not answer in 30 s (a script)'); }, c: () => kept };
+  expect(await channelThreads(['a', 'b', 'c'], 0)).toEqual({ read: { a: kept, c: kept }, skipped: 1 });
+  expect(state()).toBe('ok');
+  expect(await channelThreads(['b'], 0)).toBeNull(); // none of them: nothing to tell the agent from
+  expect(state()).toBe('ok');
+  expect(await channelThreads([], 0)).toEqual({ read: {}, skipped: 0 });
+});
+test('channelThreads: the channels not reached in 20 s are counted too: the agent\'s call is cut at 60', async () => {
+  vi.useFakeTimers();
+  h.threads = { a: () => kept, slow: () => new Promise((_, no) => setTimeout(() => no(new Error('30 s')), 30_000)), c: () => kept, d: () => kept };
+  const done = channelThreads(['a', 'slow', 'c', 'd'], 0);
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(await done).toEqual({ read: { a: kept }, skipped: 3 });
+});
+test('channels and thread: the names read afresh, a thread as Teams keeps it; no local data: null', async () => {
+  reset();
+  expect(await channels()).toEqual({ '19:ch@thread.tacv2': 'Команда · Загальний' });
+  await channels();
+  expect(h.ops).toEqual(['conversations', 'conversations']);
+  h.reads = [[root, ...replies(1)]];
+  expect((await thread('19:ch@thread.tacv2', '1000'))!.map(m => [m.id, m.subject])).toEqual([['1000', 'Тема поста'], ['1001', undefined]]);
+  reset(); h.noConv = true;
+  expect([await channels(), await thread('19:ch@thread.tacv2', '1000'), await channelThreads(['a'], 0)]).toEqual([null, null, null]);
+  reset();
 });
