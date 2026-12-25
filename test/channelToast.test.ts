@@ -3,9 +3,9 @@
 // (the call's and the chats') show it; none for the channel the user reads in the active window.
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ toasts: [] as any[], handed: [] as any[], posted: [] as any[], aiOff: false, sight: '', items: [] as any[], n: 0, quiet: false, read: 0,
+const h = vi.hoisted(() => ({ logs: [] as string[], toasts: [] as any[], handed: [] as any[], posted: [] as any[], aiOff: false, sight: '', items: [] as any[], n: 0, quiet: false, read: 0,
   filters: { muteFrom: '', onlyFrom: '', keywords: '' } }));
-vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, file: (n: string) => n, waiting: () => [],
+vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, saveState() {}, file: (n: string) => n, waiting: () => [],
   settings: { activity: true, get aiOff() { return h.aiOff; }, get muteFrom() { return h.filters.muteFrom; }, get onlyFrom() { return h.filters.onlyFrom; },
     get keywords() { return h.filters.keywords; } }, state: { activitySeen: [] as string[], asked: {} } }));
 vi.mock('../src/storeMap', () => ({ lastIsMine: () => false }));
@@ -112,6 +112,7 @@ test('a mention in Activity: its card names the channel', async () => {
   vi.useFakeTimers();
   await settle(fromTeamsToast(teamsToast({ id: '', title: 'Олена Приклад' })));
   expect(h.toasts.map(x => x.channel)).toEqual([CHANNEL]);
+  expect(h.logs).toContain('activity: iconsMention in a channel'); // not which
 });
 
 test('a mention in the channel open in the active window: no card', async () => {

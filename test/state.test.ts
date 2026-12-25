@@ -128,3 +128,9 @@ test('what is old goes at the start: a run cut short, a card handled over a week
   await ready();
   expect([Object.keys(state.drafts), 'busy' in state.drafts['1']!, state.calls.map(c => c.title), Object.keys(state.seen).length, 'c309' in state.seen]).toEqual([['1', '3'], false, ['Планерка'], 300, true]);
 });
+test('a run that failed leaves why in the log, without a name the user sees in it', async () => {
+  const { logged: run } = await start(), named = Object.assign(new Error('«Олена Приклад» у списку «Не в ШІ»'), { plain: 'a chat on the list' });
+  await expect(run('agent', () => { throw named; })()).rejects.toThrow('Олена');
+  await expect(run('agent', () => { throw new Error('no agent'); })()).rejects.toThrow('no agent');
+  expect(fs.readFileSync(at('soroka.log'), 'utf8').split('\n').map(l => l.slice(25))).toEqual(['agent: a chat on the list', 'agent: no agent', '']);
+});

@@ -15,7 +15,8 @@ const hasName = (text: string, names: string) => list(names).some(n => new RegEx
 export const aiSkipped = (title: string) => list(settings.aiSkip).some(name => title.toLowerCase().includes(name));
 // An author as Teams shows them: a group's preview often has the first name only, so one word of a listed name counts.
 export const skippedAuthor = (who: string) => !!who.trim() && (aiSkipped(who) || list(settings.aiSkip).some(name => name.split(/\s+/).includes(who.trim().toLowerCase())));
-export const notToAi = (title: string) => { if (aiSkipped(title)) throw Object.assign(new Error(t('err.aiSkip', { title })), { status: 403 }); };
+export const keptFromAi = (title: string) => Object.assign(new Error(t('err.aiSkip', { title })), { status: 403, plain: 'a chat on the «Не в ШІ» list' });
+export const notToAi = (title: string) => { if (aiSkipped(title)) throw keptFromAi(title); };
 // their quote in someone else's reply goes too
 export const forAi = <M extends Pick<teams.Message, 'mine' | 'author' | 'replyTo' | 'quote'>>(msgs: M[]) => msgs.filter(m => m.mine || !skippedAuthor(m.author))
   .map(m => (m.replyTo && skippedAuthor(m.replyTo) ? { ...m, replyTo: undefined, quote: undefined } : m));

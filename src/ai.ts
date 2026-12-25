@@ -41,7 +41,8 @@ let work = os.tmpdir();
 export const setup = (dir: string) => {
   work = path.join(dir, 'ai');
   fs.mkdirSync(work, { recursive: true });
-  for (const f of fs.readdirSync(work)) if (/^prompt-.*\.txt$/.test(f)) fs.rmSync(path.join(work, f), { force: true }); // left by a run the app's exit cut short
+  // system texts left by a run the app's exit cut short; old versions wrote them into dir itself
+  for (const d of [work, dir]) for (const f of fs.readdirSync(d)) if (/^prompt-.*\.txt$/.test(f)) fs.rmSync(path.join(d, f), { force: true });
 };
 
 // npm installs a .cmd that starts a script with node: run that script directly, so no argument passes through cmd.exe,

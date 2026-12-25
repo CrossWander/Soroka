@@ -223,7 +223,7 @@ export async function codeAnswer(chatId: string, title: string, period: string, 
     const { text, session } = await claude.askCode(CODE(), agentPrompt(t('agent.promptTask', { file: '{file}' }), h.file),
       model, h.dir, h.folder, signal);
     if (session) sessions.set(session, h.dir);
-    return { text, count: h.count, from: '', resume: session || undefined }; // windowSummary logs it: "code question <chat>: N messages"
+    return { text, count: h.count, from: '', resume: session || undefined }; // windowSummary logs it: "code question: N messages"
   } catch (e) { fs.rmSync(h.folder, { recursive: true, force: true }); throw e; }
 }
 handle('summary:resume', logged('resume', (_e, session: string) => {

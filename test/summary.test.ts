@@ -4,7 +4,7 @@ import type { Message } from '../src/teams';
 
 const h = vi.hoisted(() => ({ msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
 vi.mock('electron', () => ({ powerMonitor: {} }));
-vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, saveState() {}, serial: (fn: () => unknown) => fn(),
+vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, serial: (fn: () => unknown) => fn(),
   settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { summaries: {} } }));
 vi.mock('../src/aiuse', () => ({ aiReady: () => true, when: () => '25.12, 14:32', askAi: async (req: { system: string; prompt: string }) => { h.asked.push(req); return h.answer; } }));
 vi.mock('../src/teamsWindow', () => ({ showTeams() {}, teamsWin: { isFocused: () => false }, inChat: (_id: unknown, fn: () => unknown) => fn(),
@@ -20,7 +20,7 @@ vi.mock('../src/agentuse', () => ({ codeAnswer: async () => ({}) }));
 vi.useFakeTimers({ toFake: ['setInterval'] }); // the morning card's timer
 const { windowAnswer, windowRequest, windowSummary, askFrom, asked } = await import('../src/summary');
 const { FENCED, HOW, DAYS, CITE } = await import('../src/cite');
-const { state } = await import('../src/base');
+const { state, settings } = await import('../src/base');
 
 const at = (day: number, hour: number, minute: number) => String(new Date(2026, 11, day, hour, minute).getTime());
 const m = (id: string, author: string, text: string): Message => ({ id, author, mine: !author, text });
@@ -112,4 +112,13 @@ test('a summary that ended unseen: kept with its links, its toast without number
   expect(h.toasts.map(x => x.message)).toEqual(['• Каса стоїть', '• Каса стоїть']);
   h.toasts[1].click();
   expect(h.opened[0].history).toEqual([{ q: 'Що з касою?', a: '• Каса стоїть', refs: [{ ...OLENA, at: 13 }] }]);
+});
+test('the log names no chat: how many messages, or why there is nothing', async () => {
+  const page = { id: 2, isDestroyed: () => false } as never;
+  await windowSummary(page, 'c1', 'Команда', 'd7', {});
+  await windowSummary(page, 'c1', 'Команда', 'd7', { question: 'Що з касою?' });
+  settings.aiSkip = 'Марко Тест';
+  await expect(windowSummary(page, 'c2', 'Марко Тест', 'd7', {})).rejects.toThrow('Марко Тест'); // the user sees whose
+  settings.aiSkip = 'Петро Тест';
+  expect(h.logs.filter(l => !l.startsWith('summary sources'))).toEqual(['summary: 2 messages', 'question: 2 messages', 'summary: a chat on the «Не в ШІ» list']);
 });

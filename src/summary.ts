@@ -4,7 +4,7 @@ import * as digest from './digest';
 import { t } from './i18n';
 import * as i18n from './i18n';
 import { byQuestion, marksOf, type Talk } from './handoff';
-import { log, errorText, settings, state, saveState, serial, type Summary } from './base';
+import { log, errorText, forLog, settings, state, saveState, serial, type Summary } from './base';
 import { aiSkipped, skippedAuthor, authorOf, forAi, notToAi, quiet, screenBusy } from './filters';
 import { askAi, aiReady, when, type Request } from './aiuse';
 import { FENCED, HOW, DAYS, CITE, today, transcript, cited, linked, type Source } from './cite';
@@ -48,13 +48,13 @@ export async function windowSummary(page: Electron.WebContents, chatId: string, 
   try {
     const r = await windowAnswer(chatId, title, period, ask, run.signal);
     if (!ask.question && chatId !== '+') remember(chatId, r); // an answer, or a pick of chats, is not "the last summary" of anything
-    log(`${what} ${title}: ${r.count} ${chatId.length === 1 ? 'chats' : 'messages'}`);
+    log(`${what}: ${r.count} ${chatId.length === 1 ? 'chats' : 'messages'}`);
     if (unseen()) toast({ title: t(ask.question ? 'toast.answerReady' : 'toast.summaryReady', { title }), message: r.text.replace(/\s+/g, ' ').slice(0, 160),
       tone: 'accent', long: true, click: () => (ask.question // an answer opens with the talk it belongs to, a follow-up goes with it
         ? showSummary(chatId, undefined, { period, history: [...(ask.history ?? []), { q: ask.question, a: r.text, refs: r.refs }], resume: r.resume }, title) : showSummary(chatId, r, undefined, title)) });
     return r;
   } catch (e) {
-    log(`${what} ${title}:`, run.signal.aborted ? 'stopped' : errorText(e));
+    log(`${what}:`, run.signal.aborted ? 'stopped' : forLog(e));
     if (unseen() && !run.signal.aborted) toast({ title: t('toast.summaryFailed', { title }), message: errorText(e), tone: 'error', long: true });
     throw e;
   } finally { if (summaryRuns.get(id) === run) summaryRuns.delete(id); }

@@ -2,7 +2,7 @@
 // the Teams page and their actions, by click or hotkey.
 import { nativeTheme } from 'electron';
 import * as teamsUi from './teamsUi';
-import { log, errorText, handle, settings } from './base';
+import { log, forLog, handle, settings } from './base';
 import { t } from './i18n';
 import { aiReady, explainAi } from './aiuse';
 import { pickAgent } from './agentuse';
@@ -99,7 +99,7 @@ const running = new Set<teamsUi.UiAct>(); // the buttons' actions going on: a se
 function once(name: teamsUi.UiAct, fn: () => Promise<unknown>) {
   if (running.has(name)) return;
   running.add(name); pushPage();
-  void fn().catch(e => log(`${name}:`, errorText(e))).finally(() => { running.delete(name); pushPage(); });
+  void fn().catch(e => log(`${name}:`, forLog(e))).finally(() => { running.delete(name); pushPage(); });
 }
 const pageUi = (): teamsUi.PageUi => ({ chips: { suggest: t('strip.suggest'), improve: t('strip.improve'), summary: t('strip.summary'),
   tips: { suggest: t('strip.suggestTip'), improve: t('strip.improveTip'), summary: t('strip.summaryTip') }, empty: t('strip.improveEmpty'),

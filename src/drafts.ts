@@ -4,9 +4,9 @@ import * as teams from './teams';
 import * as teamsSend from './teamsSend';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { built, log, errorText, handle, logged, state, saveState, pending, serial, settings, preload, APP_ICON, type Draft, type Msg } from './base';
+import { built, log, errorText, forLog, handle, logged, state, saveState, pending, serial, settings, preload, APP_ICON, type Draft, type Msg } from './base';
 import * as store from './store';
-import { skippedAuthor, notToAi, forAi } from './filters';
+import { skippedAuthor, notToAi, keptFromAi, forAi } from './filters';
 import { replyCard } from './askAnswers';
 import { jiraBrief } from './jira';
 import { toast, toastDraft, keepCard } from './toast';
@@ -104,7 +104,7 @@ export function suggest(n: string, { hint = '', auto = false } = {}): Promise<vo
         d.variants = made;
         if (!d.text || hint) { d.text = made[0] ?? ''; d.kept = false; } // the user's own text stays, unless they asked anew
       });
-    } catch (e) { d.error = errorText(e); log('suggest:', d.error); }
+    } catch (e) { d.error = errorText(e); log('suggest:', forLog(e)); }
     finally {
       d.busy = false; suggesting.delete(n);
       if (!auto) d.ready = Date.now(); // the user asked (✨, "Improve", "Nudge"); drafts mode's own runs are auto
@@ -280,7 +280,7 @@ handle('draft:brief', logged('brief', async (_e, n: string) => {
 // A card's messages for the AI ("Brief", "Ask"): the words of people kept from the AI stay out.
 function cardChat(d: Draft, msgs: Msg[]) {
   const told = msgs.filter(m => !m.who || !skippedAuthor(m.who));
-  if (!told.length) throw new Error(t('err.aiSkip', { title: msgs[0]?.who ?? d.title }));
+  if (!told.length) throw keptFromAi(msgs[0]?.who ?? d.title);
   return fenced([chatLine(d.title), ...told.map(m => indented(`${m.who ?? d.title}: ${m.text}`))].join('\n'));
 }
 // "Ask" in a card: the user's question about its messages, answered in the card; the whole texts first, where Teams cut them

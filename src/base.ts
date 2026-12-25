@@ -48,13 +48,14 @@ export const writeJson = (name: string, value: unknown) => {
   try { fs.renameSync(tmp, file(name)); } catch { fs.writeFileSync(file(name), fs.readFileSync(tmp)); fs.rmSync(tmp, { force: true }); } // held open by another program
 };
 export const errorText = (e: unknown) => (e as Error).message;
+export const forLog = (e: unknown) => (e as { plain?: string }).plain ?? errorText(e); // plain: the same without the chat's name (filters.ts keptFromAi)
 // The app's own pages only (ownPage): a web page in one of its windows never reaches these, wherever it navigated.
 // Typed by the channel contract (shared/ipc.ts): a channel the pages cannot call, or a handler of the wrong shape, breaks the build.
 export const handle = <C extends Channel>(channel: C, fn: (e: Electron.IpcMainInvokeEvent, ...a: Parameters<Invoke[C]>) => ReturnType<Invoke[C]> | Promise<Awaited<ReturnType<Invoke[C]>>>) =>
   ipcMain.handle(channel, (e, ...a) => { if (!ownPage(e.senderFrame?.url)) throw new Error('not allowed'); return fn(e, ...(a as Parameters<Invoke[C]>)); }); // typed as the contract says; what a page sends is not checked here
-// What fails also goes to soroka.log (chat names and errors, never message texts): a run that failed unseen can be traced.
+// What fails also goes to soroka.log (no chat names, no texts): a run that failed unseen can be traced.
 export const logged = <A extends unknown[], T>(what: string, fn: (...a: A) => T | Promise<T>) => async (...a: A) => {
-  try { return await fn(...a); } catch (e) { log(`${what}:`, errorText(e)); throw e; }
+  try { return await fn(...a); } catch (e) { log(`${what}:`, forLog(e)); throw e; }
 };
 
 // ---------- settings & state ----------

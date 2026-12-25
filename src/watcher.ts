@@ -332,7 +332,7 @@ async function checkActivity(dataOnly = false) {
     if (first || !listed(like) || !(told || ANNOUNCED.includes(a.kind) || keywordHit(like))) continue;
     if (chatTitles.has(a.where)) continue; // a mention in a chat: its own card came from the chat list already
     if (readsChannel(a.thread)) { log('activity: in the channel in sight, no card'); continue; }
-    log(`activity: ${a.kind} in ${a.where}`);
+    log(`activity: ${a.kind} in a channel`);
     ding(a.kind === 'iconsMention'); // the user mentioned; everyone or a group of theirs: not important
     // One card per channel: a mention while its card is up or waits its turn goes into it; the card opens the latest one
     const key = `chan:${a.where}`, msg: Msg = { who: a.title, text: a.text, time: hhmm(), me: ANNOUNCED.includes(a.kind) };
