@@ -216,6 +216,17 @@ test("the card's chat keeps its way to the message", async () => {
   expect(h.at).toEqual([[{ id: 'C', title: 'C' }, 'm9']]);
 });
 
+// A summary's link (summary:open): the chat at the message itself, during a call once Teams' page is back
+test.each([['1766664120000', '1766664120000'], ['x', undefined]])("a summary's link to %s opens the chat there", async (mid, at) => {
+  inCall();
+  tw.openAtMessage('C', mid);
+  expect(opened()).toEqual(['C']);
+  tw.openWhenLoaded('C');
+  h.status = 'ready';
+  await h.queue; await h.queue;
+  expect(h.at).toEqual([[{ id: 'C', title: 'C' }, at]]);
+});
+
 // Review Focus 3: hidden while Teams loads and opened again before it is ready, then Teams ready
 test('Teams opens the chat the view shows, then the view goes', async () => {
   inCall();

@@ -77,6 +77,7 @@ export interface Invoke {
   'summary:run': (chatId: string, title: string, period: string, ask: SummaryAsk) => Summary;
   'summary:stop': () => unknown;
   'summary:last': (chatId: string) => (Summary & { at: number }) | undefined;
+  'summary:open': (chatId: string, mid: string) => unknown; // a point's link: the chat at the message it comes from
   'summary:handoff': (chatId: string, title: string, period: string, ask: SummaryAsk) => unknown;
   'summary:agent': (chatId: string, title: string, period: string, ask: SummaryAsk) => string;
   'summary:nest': () => NestItem[] | null; // the nest (summary.ts nest): null without Teams' local data

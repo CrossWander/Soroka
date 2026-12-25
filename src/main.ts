@@ -27,7 +27,7 @@ import { startNetwork } from './network';
 import { refreshTray, startTray } from './tray';
 import { panelPages, panelLeft, settingsView, badgeNow, showDrafts, showSettings } from './panel';
 import { status, connect, watchNetwork, checkTeams, report, teamsCheck } from './pageLoad';
-import { teamsPage, createTeamsWindow, applyOfficeMenu, showTeams } from './teamsWindow';
+import { teamsPage, createTeamsWindow, applyOfficeMenu, showTeams, openAtMessage } from './teamsWindow';
 import { callKeys } from './calls';
 import './update';
 import './guide';
@@ -135,6 +135,7 @@ handle('models:get', () => models());
 handle('models:check', logged('models', async () => { await refreshAi(); return checkModels(); }));
 handle('summary:stop', e => summaryRuns.get(e.sender.id)?.abort());
 handle('summary:last', (_e, chatId: string) => state.summaries[String(chatId)]);
+handle('summary:open', (_e, chatId: string, mid: string) => { log('summary: a point\'s message opened'); openAtMessage(String(chatId), String(mid)); });
 handle('summary:nest', () => nest());
 
 // ---------- start ----------

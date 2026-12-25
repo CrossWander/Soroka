@@ -7,8 +7,9 @@ import { invoke, errorText } from '../shared/bridge';
 import { t, plural, locale } from '../shared/i18n';
 import PanelHead from '../shared/PanelHead.vue';
 import Nest from './Nest.vue';
+import Cited from './Cited.vue';
 import { preset } from './preset';
-import type { ChatItem, Summary, SummaryAsk, Talk } from '../../src/shared/drafts';
+import type { ChatItem, Ref, Summary, SummaryAsk, Talk } from '../../src/shared/drafts';
 
 const props = defineProps<{ jiraUrl: string; summaryBackground: boolean }>();
 const magpie = new URLSearchParams(location.search).get('magpie') ?? undefined; // the empty screen's picture, from main
@@ -26,7 +27,7 @@ const running = ref(false), mine = ref<'go' | 'plain' | null>(null);
 const spin = computed(() => running.value || handoffBusy.value || agentBusy.value || replyBusy.value);
 // talk: the questions asked about this chat and period, and the answers; a follow-up goes with them. Another chat, another
 // period or a summary starts it over.
-const talk = ref<Talk[]>([]), talkShown = ref(false), outText = ref(''), outEl = ref<HTMLElement>();
+const talk = ref<Talk[]>([]), talkShown = ref(false), outText = ref(''), outRefs = ref<Ref[]>(), outEl = ref<HTMLElement>();
 const status = ref(t('summary.hint')), statusError = ref(false), jiraText = ref(''), copyShown = ref(false), agentHot = ref(false);
 const ready = ref(true), aiOff = ref(false), agentsFound = ref(false), agentBusy = ref(false), handoffBusy = ref(false);
 const question = ref(''), copyLabel = ref(t('summary.copy'));
@@ -43,7 +44,7 @@ const say = (text: string, error = false) => { status.value = text; statusError.
 // a side run leaves a summary's status be (2026-12-16); its error is said once the summary is done
 let heldError = '';
 const aside = (text: string, error = false) => { if (!running.value) say(text, error); else if (error) heldError = text; };
-const setOut = (text: string, nothing = false) => { outText.value = text; talkShown.value = false; calm.value = nothing; };
+const setOut = (text: string, nothing = false, refs?: Ref[]) => { outText.value = text; outRefs.value = refs; talkShown.value = false; calm.value = nothing; };
 const showTalk = () => { talkShown.value = true; calm.value = false; void nextTick(() => { if (outEl.value) outEl.value.scrollTop = outEl.value.scrollHeight; }); };
 // Issue keys in the summary open in Jira (only when its address is set)
 const jiraKeys = computed(() => (props.jiraUrl ? [...new Set(jiraText.value.match(/\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b/g) ?? [])] : []));
@@ -102,7 +103,7 @@ function apply() {
   return true;
 }
 function show(r: Summary, c: Choice, asked?: string) {
-  if (asked) { talk.value.push({ q: asked, a: r.text }); showTalk(); resume.value = r.resume ?? ''; } else setOut(r.text, (c.id === '*' || c.id === '!') && !r.count);
+  if (asked) { talk.value.push({ q: asked, a: r.text, refs: r.refs }); showTalk(); resume.value = r.resume ?? ''; } else setOut(r.text, (c.id === '*' || c.id === '!') && !r.count, r.refs);
   jiraText.value = r.text;
   say(asked ? t('summary.answer', { title: c.title })
     : c.id === '*' ? t('summary.digestDone', { n: r.count || '' }).replace(/:\s*$/, '')
@@ -209,7 +210,7 @@ async function copy() {
     </div>
     <div class="row" :hidden="!ready"><input id="question" maxlength="500" :placeholder="t('summary.askPh')" v-model="question" @keydown.enter="ask"><label id="codeBox" :hidden="!codeShown" :title="t('summary.codeTip')"><input type="checkbox" id="code" v-model="code" :disabled="running">{{ t('summary.code') }}</label><button id="ask" :disabled="askDisabled" @click="ask">{{ t('summary.ask') }}</button></div>
     <div class="statusline"><span class="spin" id="spin" :hidden="!spin"></span><span id="status" :class="{ error: statusError }">{{ status }}</span></div>
-    <div id="out" ref="outEl" :class="{ calm }"><template v-if="talkShown"><template v-for="(x, i) in talk" :key="i"><div class="q">{{ x.q }}</div><div class="a">{{ x.a }}</div></template></template><template v-else><img v-if="calm && magpie" class="magpie" :src="magpie" alt=""><b v-if="calm">{{ t('teams.pickTitle') }}</b>{{ outText }}</template></div>
+    <div id="out" ref="outEl" :class="{ calm }"><template v-if="talkShown"><template v-for="(x, i) in talk" :key="i"><div class="q">{{ x.q }}</div><div class="a"><Cited :text="x.a" :refs="x.refs" /></div></template></template><template v-else><img v-if="calm && magpie" class="magpie" :src="magpie" alt=""><b v-if="calm">{{ t('teams.pickTitle') }}</b><Cited :text="outText" :refs="outRefs" /></template></div>
     <div class="row" id="jira"><button v-for="k in jiraKeys" :key="k" class="chip" @click="invoke('open:jira', k)">{{ k }} ↗</button></div>
     <div class="row"><button id="copy" :hidden="!copyShown" @click="copy">{{ copyLabel }}</button><button id="resume" :hidden="!resume" :title="t('summary.resumeTip')" @click="carryOn">{{ t('summary.resume') }}</button><button id="reply" :hidden="!replyShown" :disabled="running || replyBusy" :title="t('summary.replyTip')" @click="reply">{{ t('summary.reply') }}</button></div>
     </template>
@@ -240,6 +241,9 @@ button:disabled { opacity: .5; }
 /* the talk: the user's question on the right, the AI's answer under it */
 #out .q { justify-self: end; margin: 8px 0 4px auto; width: fit-content; max-width: 85%; background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 10px 10px 3px 10px; padding: 4px 10px; }
 #out .q:first-child { margin-top: 0; }
+/* a point's message (Cited.vue): who wrote it and when; not in what the user selects and copies */
+.src { font-size: 12px; line-height: 1.35; padding: 0 6px; margin-left: 4px; border: 0; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); cursor: pointer; white-space: nowrap; user-select: none; }
+.src:hover, .src:focus-visible { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--fg); }
 .chip { font-size: 12px; padding: 2px 8px; cursor: pointer; }
 #jira:empty { display: none; }
 #agent.hot { border-color: var(--accent); color: var(--accent); } /* the messages carry ray-ids, stack traces, issue keys, file names */

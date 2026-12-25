@@ -28,6 +28,21 @@ const mailForm = (kind: string, fields: Record<string, string> = {}, refused = '
   for (const [id, text] of Object.entries(${JSON.stringify(fields)})) { const f = document.getElementById(id); f.value = text; f.dispatchEvent(new Event('input')); await wait(20); }
   if (${JSON.stringify(refused)}) { document.getElementById('mailSave').click(); await wait(200); document.querySelector('.mform [role=alert]').textContent = ${JSON.stringify(refused)}; } document.activeElement.blur(); })()`;
 const PANEL = `!!document.querySelector('[role="tablist"]')`;
+// a summary's lines, each with its messages: [who, the day (0 today), the time]
+type Line = [string, ...[string | undefined, number, string][]];
+const sourced = (lines: Line[]) => {
+  let text = '';
+  const refs = lines.flatMap(([line, ...from], i) => {
+    text += `${i ? '\n' : ''}${line}`;
+    return from.map(([who, day, time]) => ({ at: text.length, chat: 'c1', who, mid: String(day ? new Date(`2026-12-${String(day).padStart(2, '0')}T${time}`).getTime() : new Date(`${new Date().toDateString()} ${time}`).getTime()) }));
+  });
+  return { text, refs, count: 42, from: '01.12, 09:00' };
+};
+const SOURCED: Line[] = [['Головне'], ['• Каса 3 не проводить повернення: пропадає зв’язок із терміналом.', ['Олена Приклад', 0, '09:12']], ['• Поки що повертають через касу 1.', ['Зразок Іван Петрович', 0, '09:40']], [''],
+  ['Вирішили'], ['• Оновлення ставимо в п’ятницю після 21:00, щоб не зупиняти продажі.', ['Ірина Взірець', 0, '11:05'], ['Марко Тест', 0, '11:07']], ['• Ліміт повернень без чека лишаємо; причину не назвали.', ['Ірина Взірець', 3, '16:20']], [''],
+  ['Чекають від мене'], ['• Перевірити DEMO-12; я обіцяв глянути ввечері.', ['Найдовшеім’ядоперевірки Приклад', 0, '14:32'], ['', 0, '14:50']]];
+const ANSWER: Line[] = [['Оновлення ставлять у п’ятницю після 21:00.', ['Ірина Взірець', 0, '11:05']], [''], ['Марко вже переніс його в календарі.', ['Марко Тест', 3, '11:07']]];
+const PLAIN: Line[] = [['Чекають від мене'], ['• Олена Приклад 25.12, 14:32: Глянеш DEMO-12 до п’ятниці?', [undefined, 0, '14:32']], ['• Марко Тест 25.12, 15:10: А магазини хто попередить?', [undefined, 0, '15:10']]];
 const PAGES: Record<string, Spec> = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
     states: { ...Object.fromEntries(['general', 'status', 'notify', 'calls', 'mail', 'replies', 'summary', 'ai', 'teams'].map(at => [at, { query: { at } }])),
@@ -60,6 +75,9 @@ const PAGES: Record<string, Spec> = {
   summary: { widths: [360], height: 900, ready: PANEL, states: {
     idle: {}, several: { act: `(s => { s.value = '+'; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))` },
     result: { over: { preset: { chatId: 'c1', result: fixture.summary } } },
+    // the points with their messages (Cited.vue): a long name, two at a point, another day; an answer; without AI
+    sources: { over: { preset: { chatId: 'c1', result: sourced(SOURCED) } } }, sourcesPlain: { over: { preset: { chatId: 'c1', result: sourced(PLAIN) } } },
+    sourcesTalk: { over: { preset: { chatId: 'c1', period: 'q', history: [{ q: 'Коли ставлять оновлення?', a: sourced(ANSWER).text, refs: sourced(ANSWER).refs }] } } },
     talk: { over: { preset: { chatId: 'c1', period: 'q', history: [{ q: 'Що чекають від мене?', a: fixture.answer }] } } },
     calm: { over: { preset: { chatId: '!', result: { text: stub.T('sum.noneMissed'), count: 0, from: '' } } }, query: { magpie } },
     noAi: { over: { status: { ready: false } } }, framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` },

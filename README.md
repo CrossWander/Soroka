@@ -39,6 +39,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 
 **Summaries**
 - A summary of one chat for a chosen period, of several chats at once, or «What I missed». You can also ask a question about a chat instead.
+- Each point has a link to the message it comes from: a press opens the chat there.
 - With «look at the code» ticked, Claude Code answers your question from the chat and your project's code, only reading; «Carry on in Claude» opens that session in a terminal.
 - «Reply in the chat» under an answer about one chat turns it into three reply variants in «Replies».
 - «Agents' access to Soroka» (Settings → AI, off by default) adds Soroka to Claude Code, Codex, Gemini CLI and VS Code as an MCP server (`Soroka.exe --mcp`). Ask the agent about a channel, and it finds a post by a word or reads its whole thread: from Teams' local data, with nothing opened and nothing marked read. What is on «Not to AI» it does not get. In a chat handed over with «↗», ask the agent to put the reply into the chat: it comes into «Replies» as a card and goes out when you send it. Tell it to send, and Soroka shows the reply for 10 seconds with «Cancel» and sends it itself; if something new came in the chat meanwhile, it does not, and the agent gets that instead. The agent can also ask a colleague in an existing chat — a card sent on your click, and the answer comes back to the agent — and write a note into your «(you)» chat at once.

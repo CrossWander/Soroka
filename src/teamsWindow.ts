@@ -205,6 +205,12 @@ export const openInTeams = (chatId: string, m?: Msg) => {
   openingChat = chatId;
   showTeams();
 };
+// A summary's link (summary:open): the chat at that very message, its id known
+export const openAtMessage = (chatId: string, mid: string) => {
+  opening = () => teams.openAt({ id: chatId, title: chatId }, /^\d+$/.test(mid) ? mid : undefined);
+  openingChat = chatId;
+  showTeams();
+};
 export const openActivity = (id: string) => { opening = () => teams.openActivity(id); openingChat = undefined; showTeamsPlain(); };
 // a channel post's thread (a card for a post's thread: channelPost.ts)
 export const openPostInTeams = (conv: string, mid: string) => { opening = () => teams.openPost(conv, mid); openingChat = undefined; showTeamsPlain(); };

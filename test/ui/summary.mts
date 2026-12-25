@@ -14,6 +14,10 @@ const PIC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.
 // the picture on screen and loaded: a picture the page's CSP blocks is there, with no size
 const loaded = (sel: string) => `(i => !!i && i.checkVisibility() && i.complete && i.naturalWidth > 0)(document.querySelector(${JSON.stringify(sel)}))`;
 const ask = `input[placeholder="${T('summary.askPh')}"]`;
+// a summary with its points' messages: one of today, one of the user's own of another day
+const at = (d: Date) => String(d.getTime()), TODAY = new Date().toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
+const SOURCED = { text: 'Головне\n• Каса стоїть.\n• Гляну ввечері', count: 2, from: '03.12', refs: [
+  { at: 22, chat: 'c1', mid: at(new Date(new Date().setHours(14, 32, 0, 0))), who: 'Приклад Олена Іванівна' }, { at: 38, chat: 'c1', mid: at(new Date(2026, 11, 3, 16, 20)), who: '' }] };
 
 return {
   async calm() {
@@ -130,6 +134,38 @@ return {
     await sleep(1200);
     const [args] = await called('summary:run');
     check('question: asked, it shows with its answer', await has('Що чекають від мене?') && await has(fixture.answer) && args?.[3]?.question === 'Що чекають від мене?', JSON.stringify(args));
+  },
+  async sources() { // the points' links to their messages: who and when, the whole name in the tip; a press opens the message, the result stays
+    await load(undefined, { preset: { chatId: 'c1', result: SOURCED } });
+    const buttons = await js(`[...document.querySelectorAll('#out button')].map(b => [b.textContent, b.title, b.getAttribute('aria-label')])`);
+    const tips = [T('summary.openAt', { who: 'Приклад Олена Іванівна', when: `${TODAY.split(' ')[0]}, 14:32` }), T('summary.openAt', { who: T('dg.me'), when: '03.12, 16:20' })];
+    await js(`Object.defineProperty(navigator.clipboard, 'writeText', { value: async s => { window.__copied = s; } }); 0`);
+    await click(T('summary.copy'));
+    await click('↗ Олена, 14:32');
+    await sleep(100);
+    const opened = await called('summary:open'), shown = await js(`document.getElementById('out').textContent`);
+    check('sources: a point\'s links say who and when, the tip the whole name', JSON.stringify(buttons) === JSON.stringify([['↗ Олена, 14:32', tips[0], tips[0]], ['↗ я, 03.12 16:20', tips[1], tips[1]]]), JSON.stringify(buttons));
+    check('sources: a press opens the message in its chat, the result stays', JSON.stringify(opened) === JSON.stringify([['c1', String(SOURCED.refs[0].mid)]]) && shown.includes('Каса стоїть.↗ Олена'), JSON.stringify([opened, shown]));
+    check('sources: «Copy» gives the text alone', (await js('window.__copied')) === SOURCED.text, JSON.stringify(await js('window.__copied')));
+  },
+  async sourcesTalk() { // an answer's links, one opened from a toast or asked here; the next question takes the words alone
+    await load(undefined, { summary: { ...fixture.summary, refs: [{ ...SOURCED.refs[0], at: fixture.answer.length }] }, preset: { chatId: 'c1', period: 'd7', history: [{ q: 'А?', a: 'Каса стоїть.', refs: [SOURCED.refs[0]] }] } });
+    const before = await js(`document.querySelectorAll('#out .a button').length`);
+    await typeIn(ask, 'Що чекають?');
+    await click(T('summary.ask'));
+    await sleep(1200);
+    const [args] = await called('summary:run'), after = await js(`document.querySelectorAll('#out .a button').length`);
+    check('sourcesTalk: every answer keeps its links, the talk goes on without them', before === 1 && after === 2 && JSON.stringify(args?.[3]?.history) === JSON.stringify([{ q: 'А?', a: 'Каса стоїть.' }]),
+      JSON.stringify([before, after, args?.[3]?.history]));
+  },
+  async sourcesPlain() { // without AI the line names the author and the time: an arrow, the tip the time alone
+    await load(undefined, { preset: { chatId: 'c1', result: { ...SOURCED, refs: SOURCED.refs.map(({ who, ...r }) => r) } } });
+    const buttons = await js(`[...document.querySelectorAll('#out button')].map(b => [b.textContent, b.title])`);
+    check('sourcesPlain: an arrow alone, with its time in the tip', JSON.stringify(buttons) === JSON.stringify([['↗', T('summary.openAtTime', { when: `${TODAY.split(' ')[0]}, 14:32` })], ['↗', T('summary.openAtTime', { when: '03.12, 16:20' })]]), JSON.stringify(buttons));
+  },
+  async sourcesNone() { // a summary kept by 0.37.0
+    await load(undefined, { preset: { chatId: 'c1', result: { text: SOURCED.text, count: 2, from: '' } } });
+    check('sourcesNone: a summary without links is its text', (await js(`document.getElementById('out').textContent`)) === SOURCED.text && !(await js(`document.querySelectorAll('#out button').length`)));
   },
   async preset() {
     await load(undefined, { preset: { chatId: 'c3' } });

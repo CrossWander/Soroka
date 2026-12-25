@@ -312,6 +312,8 @@ const S: Record<string, [string, string, string]> = {
   'summary.handoff': ['Відкрити в чаті ШІ', 'Open in AI chat', 'Открыть в чате ИИ'],
   'summary.handoffTip': ['Скопіювати запит із перепискою й відкрити сайт вашого ШІ (claude.ai, chatgpt.com…) — працює без програм ШІ', 'Copy the request with the transcript and open your AI’s site (claude.ai, chatgpt.com…) — works without an AI program', 'Скопировать запрос с перепиской и открыть сайт вашего ИИ (claude.ai, chatgpt.com…) — работает без программ ИИ'],
   'summary.handoffDone': ['Запит скопійовано — вставте його в чат ШІ (Ctrl+V)', 'Request copied — paste it into the AI chat (Ctrl+V)', 'Запрос скопирован — вставьте его в чат ИИ (Ctrl+V)'],
+  'summary.openAt': ['{who}, {when} — відкрити в чаті', '{who}, {when} — open in the chat', '{who}, {when} — открыть в чате'],
+  'summary.openAtTime': ['{when} — відкрити в чаті', '{when} — open in the chat', '{when} — открыть в чате'], // the line names the author
   'summary.go': ['Зробити підсумок', 'Summarize', 'Сделать выжимку'],
   'summary.stop': ['Зупинити', 'Stop', 'Остановить'],
   'summary.hint': ['Виберіть чат і період. Чат відкриється в Teams і стане прочитаним; довга історія підвантажується до хвилини.', 'Pick a chat and a period. The chat opens in Teams and becomes read; a long history takes up to a minute to load.', 'Выберите чат и период. Чат откроется в Teams и станет прочитанным; длинная история подгружается до минуты.'],
