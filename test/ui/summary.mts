@@ -157,6 +157,11 @@ return {
     const [args] = await called('summary:run'), after = await js(`document.querySelectorAll('#out .a button').length`);
     check('sourcesTalk: every answer keeps its links, the talk goes on without them', before === 1 && after === 2 && JSON.stringify(args?.[3]?.history) === JSON.stringify([{ q: 'А?', a: 'Каса стоїть.' }]),
       JSON.stringify([before, after, args?.[3]?.history]));
+    // the toast of the last answer brings the talk back from the app, the earlier answers without their links there
+    await emit('summary:preset', { chatId: 'c1', period: 'd7', history: [{ q: 'А?', a: 'Каса' }, { q: 'Що чекають?', a: fixture.answer, refs: [{ ...SOURCED.refs[0], at: 3 }] }] });
+    await sleep(100);
+    const back = await js(`[...document.querySelectorAll('#out .a')].map(a => [a.querySelectorAll('button').length, a.textContent.startsWith('Каса стоїть.')])`);
+    check('sourcesTalk: opened from its toast, the talk keeps the links and the whole text of the earlier answers', JSON.stringify(back) === JSON.stringify([[1, true], [1, false]]), JSON.stringify(back));
   },
   async sourcesPlain() { // without AI the line names the author and the time: an arrow, the tip the time alone
     await load(undefined, { preset: { chatId: 'c1', result: { ...SOURCED, refs: SOURCED.refs.map(({ who, ...r }) => r) } } });

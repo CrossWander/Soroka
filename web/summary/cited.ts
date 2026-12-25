@@ -2,10 +2,10 @@
 import type { Ref } from '../../src/shared/drafts';
 
 // The given name: many companies write people as «Прізвище Ім'я По батькові», so it is the word before the patronymic, and the first
-// word where there is none. ponytail: Cyrillic patronymics; «Приклад Олена» without one gives the surname, the tip has the whole name.
+// word where there is none; of «Прізвище, Ім'я», what follows the comma. ponytail: Cyrillic patronymics; «Приклад Олена» without one gives the surname, the tip has the whole name.
 const PATRONYMIC = /(ович|евич|івна|ївна|овна|евна|ична|ілліч|ильич|лукич|кузьмич)$/i;
 export function shortName(who: string) {
-  const words = who.split(/\s+/).filter(Boolean), at = words.findLastIndex(w => PATRONYMIC.test(w));
+  const words = who.replace(/^\S+,\s+(?=\S)/, '').split(/\s+/).filter(Boolean), at = words.findLastIndex(w => PATRONYMIC.test(w));
   const name = words[at > 0 ? at - 1 : 0] ?? who;
   return name.length > 14 ? `${name.slice(0, 13)}…` : name;
 }

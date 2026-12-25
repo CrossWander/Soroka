@@ -37,7 +37,7 @@ Chat: Марко Тест
 [m4] 09:12 Me: Гляну
 
 Chat: Іван Зразок (unread; only its last message)
-глянь (m1)
+  глянь (m1)
   Me: так`);
   expect(text).toMatch(/^<<< ([0-9a-f]{16})\n[\s\S]*\n>>> \1$/);
   expect(sources).toEqual([{ chat: 'c1', mid: at(24, 16, 20), who: 'Ірина Зразок' }, { chat: 'c1', mid: at(25, 9, 12), who: 'Олена Приклад' },
@@ -62,7 +62,7 @@ test.each<[string, string, [number, number][], number?]>([
   ['• Каса 3 стоїть [m1].', '• Каса 3 стоїть.', [[16, 1]]],
   ['• Так [m1, m2]\n• Ні ([m3])', '• Так\n• Ні', [[5, 1], [5, 2], [10, 3]]],
   ['• Так [m1], [m2] \n• Ні ([m1], [m3]).', '• Так\n• Ні.', [[5, 1], [5, 2], [11, 1], [11, 3]]],
-  ['• Так [M1][m1] і [m9][m0]', '• Так і', [[5, 1]], 2],
+  ['• Так [M1][m1] і [m9][m0]', '• Так', [[5, 1]], 2],
   ['• 👍 Так [m1][m2][m3][m4]', '• 👍 Так', [[8, 1], [8, 2], [8, 3]]], // three a point at most
   ['• Так [m1][m4]', '• Так', [[5, 1], [5, 4]]], // the same id in two chats: two messages
   ['• Так [m1–m3]', '• Так', [[5, 1], [5, 3]]], // from one to another: both ends
@@ -71,10 +71,20 @@ test.each<[string, string, [number, number][], number?]>([
   ['• [m1] Каса [m2] стоїть', '• Каса стоїть', [[6, 2], [13, 1]]], // in the order they stand
   ['• Так\n  [m1] [m2]\n• Ні\n([m3])', '• Так\n• Ні', [[5, 1], [5, 2], [10, 3]]], // on a line of their own: the point above
   ['• Каса [m1] стоїть (див. [m2])', '• Каса стоїть (див.)', [[6, 1], [20, 2]]],
+  ['• Так [m1 m2]', '• Так', [[5, 1], [5, 2]]], ['• Так [m1 та m2]', '• Так', [[5, 1], [5, 2]]], ['• Так [m1/m2]', '• Так', [[5, 1], [5, 2]]], ['• Так [m1—m3]', '• Так', [[5, 1], [5, 3]]],
+  ['• Так [ m1 ]', '• Так', [[5, 1]]], ['• Так\u00a0[м1].', '• Так.', [[6, 1]]], // a hard space, a Cyrillic «м»
+  ['• Так [m1] та [m2].', '• Так.', [[6, 1], [6, 2]]], ['• Так [m1]–[m3].', '• Так.', [[6, 1], [6, 3]]], ['• Так [m1] та Ні [m2]', '• Так та Ні', [[5, 1], [11, 2]]], // no joining word left alone
+  ['• [m1]: Каса', '• Каса', [[6, 1]]], ['[m1] — Каса', 'Каса', [[4, 1]]], ['1. [m1] Каса стоїть', '1. Каса стоїть', [[14, 1]]],
+  ['• Так [m1: 14:32]', '• Так [m1: 14:32]', [], 1], // not understood: left, and counted for the log
   ['• Рядок [12] без м, [mm1], [m]', '• Рядок [12] без м, [mm1], [m]', []],
   ['', '', []],
 ])('cited: %j', (answer, text, refs, unknown = 0) => {
   expect(cited(answer, SOURCES)).toEqual({ text, refs: refs.map(([at, n]) => ({ ...SOURCES[n - 1], at })), unknown });
+});
+test.each(['[m1]', '[M1, M2]', '[M3-14]', '[m1–m3]', '[ m1 ]', '[m1 та m2]', '[м1]'])('a message\'s own %s is no number of ours', own => {
+  const { text, sources } = transcript([{ id: 'c1', title: `Каса ${own}`, msgs: [m(at(25, 9, 12), 'Олена Приклад', `Беремо ${own}?`)] }], true);
+  expect(text).toContain(`Беремо (${own.slice(1, -1)})?`);
+  expect(cited(`• Беремо (${own.slice(1, -1)})? [m1]`, sources).text).toBe(`• Беремо (${own.slice(1, -1)})?`);
 });
 test('linked: how many points, and how many of them have a link; an answer without points by its lines', () => {
   const count = (answer: string) => { const { text, refs } = cited(answer, SOURCES); return linked(text, refs); };

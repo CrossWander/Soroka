@@ -22,7 +22,10 @@ export const CITE = 'Every message has its number, as [m12]. End each point, or 
 const dayOf = (at: Date) => at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const timeOf = (at: Date) => at.toTimeString().slice(0, 5);
 export const today = (now = new Date()) => `Today is ${dayOf(now)}, ${timeOf(now)}.`;
-export const unmarked = (text: string) => text.replace(/\[(m\d+)\]/gi, '($1)'); // a message's own words: no number of ours
+// A number as the AIs write it: [m12], [m12, m13], [m12–m14] (both ends), [m12 та m13], «м» of either alphabet
+const AND = '(?:та|і|й|и|and)', SPACE = '[ \\t\\u00a0]*', ONE = `\\[${SPACE}[mм]\\d(?:[mм]?\\d|[ \\t\\u00a0,;/–—-]|${AND})*\\]`;
+const OWN = new RegExp(ONE, 'gi');
+export const unmarked = (text: string) => text.replace(OWN, s => `(${s.slice(1, -1)})`); // a message's own words: no number of ours
 
 export type Source = Omit<Ref, 'at'>;
 // The chats for a summary or a question, a block each: every message with its time under its day and, with cite, its number —
@@ -31,7 +34,7 @@ export function transcript(parts: { id: string; title: string; msgs: Message[]; 
   const sources: Source[] = [];
   const blocks = parts.map(p => {
     const out = [unmarked(chatLine(p.title))];
-    if (!p.msgs.length) return `${out[0]} (unread; only its last message)\n${indented(unmarked(p.preview ?? ''))}`;
+    if (!p.msgs.length) return `${out[0]} (unread; only its last message)\n  ${indented(unmarked(p.preview ?? ''))}`;
     let day = '';
     for (const m of p.msgs) {
       const at = new Date(Number(m.id)); // ids are epoch ms (teams.Message)
@@ -44,12 +47,12 @@ export function transcript(parts: { id: string; title: string; msgs: Message[]; 
   return { text: fenced(blocks.join('\n\n')), sources };
 }
 
-// The numbers as an AI writes them: [m12], [m12, m13], [m12–m14] (both ends), several in a row with commas between, in brackets;
-// alone on a line, they are the line above's
-const SEP = '[ \\t]*[,;]?[ \\t]*', ONE = '\\[m\\d+(?:[ \\t]*[,;–-][ \\t]*m?\\d+)*\\]', RUN = `${ONE}(?:${SEP}${ONE})*`, ANY = `(?:\\(${RUN}\\)|${RUN})`;
-const NUMBERS = new RegExp(`(?:\\n[ \\t]*(?=${ANY}[ \\t]*(?:\\n|$))|[ \\t]*)${ANY}`, 'gi');
+// The numbers in an answer: several in a row, with commas, dashes or «та» between, in brackets; alone on a line, they are the line above's
+const RUN = `${ONE}(?:${SPACE}(?:[,;/–—-]|${AND})?${SPACE}${ONE})*`, ANY = `(?:\\(${RUN}\\)|${RUN})`;
+const NUMBERS = new RegExp(`(?:\\n[ \\t]*(?=${ANY}[ \\t]*(?:\\n|$))|${SPACE})${ANY}`, 'gi');
 // An answer without its numbers, and the messages they name: after the full stop that follows, or at the line's end when they stand before
-// its words. A line is a point: three links at most, a message once. unknown: the numbers no message has, dropped.
+// its words. A line is a point: three links at most, a message once. unknown: the numbers no message has, dropped, and what looks
+// like one and is not understood, left in the text.
 export function cited(answer: string, sources: Source[]): { text: string; refs: Ref[]; unknown: number } {
   const found: (Ref & { line: number; before: boolean })[] = [];
   let text = '', from = 0, unknown = 0;
@@ -57,8 +60,8 @@ export function cited(answer: string, sources: Source[]): { text: string; refs: 
   for (const run of answer.matchAll(NUMBERS)) {
     text += answer.slice(from, run.index);
     from = run.index + run[0].length;
-    text += pass(/^[.,;:!?)»]+/);
-    const line = text.lastIndexOf('\n') + 1, before = /^[\s•*–—-]*$/.test(text.slice(line));
+    const line = text.lastIndexOf('\n') + 1, before = /^(?:[\s•*–—-]*|\d+[.)])$/.test(text.slice(line));
+    if (before) pass(/^[ \t]*[.,;:–—-]+(?=\s)/); else text += pass(/^[.,;:!?)»]+/); // «[m1]: Каса»: no colon left before the words
     pass(text.length === line ? /^[ \t]+/ : /^[ \t]+(?=\n|$)/); // no space left at a line's start or end
     for (const n of run[0].match(/\d+/g)!) {
       const s = sources[Number(n) - 1], here = found.filter(r => r.line === line);
@@ -67,6 +70,7 @@ export function cited(answer: string, sources: Source[]): { text: string; refs: 
     }
   }
   text += answer.slice(from);
+  unknown += text.match(/\[\s*[mм]\d/gi)?.length ?? 0;
   const end = (line: number) => { const i = text.indexOf('\n', line); return i < 0 ? text.length : i; };
   return { text, refs: found.map(({ line, before, ...r }) => (before ? { ...r, at: end(line) } : r)).sort((a, b) => a.at - b.at), unknown };
 }

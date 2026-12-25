@@ -95,7 +95,8 @@ function apply() {
   if (p.chatId && !chats.value.some(c => c.id === p.chatId)) chats.value.push({ id: p.chatId, title: p.title || p.chatId });
   if (p.chatId) chat.value = p.chatId;
   if (p.period) period.value = p.period; // by question, not remembered as the user's choice
-  talk.value = p.history ?? [];
+  // the talk as the app gives it back has the last answer's links alone, and long answers cut: the page's own are whole
+  talk.value = (p.history ?? []).map(x => (x.refs ? x : talk.value.find(o => o.q === x.q && o.a.startsWith(x.a)) ?? x));
   resume.value = p.resume ?? '';
   if (p.result) show(p.result, chats.value.find(c => c.id === p.chatId) ?? DIGEST);
   else if (talk.value.length) { showTalk(); say(t('summary.talkHead')); copyShown.value = true; }

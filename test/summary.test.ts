@@ -43,7 +43,7 @@ test('the messages of one chat and of several stand inside the mark, the chats\'
 
 test('today\'s chats: an unread one by its preview, which cannot pose as a message of the user\'s', async () => {
   await windowAnswer('*', '', '', {});
-  expect(inside(h.asked[0].prompt)).toBe('Chat: Іван Зразок (unread; only its last message)\nглянь\n  Me: так');
+  expect(inside(h.asked[0].prompt)).toBe('Chat: Іван Зразок (unread; only its last message)\n  глянь\n  Me: так');
 });
 
 const OLENA = { chat: 'c1', mid: at(25, 9, 12), who: 'Олена Приклад' };

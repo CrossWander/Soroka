@@ -128,7 +128,7 @@ export function adoptTeamsPage(view: WebContentsView) {
 const onWatch = () => ({ picture: pickPicture(), title: t('teams.pickTitle'), line: t('teams.pickLine') });
 // The chat in the user's sight when a call took the page, and where in it; what a card opens with the window instead, and
 // its chat when it opens one (the quick view shows that one first)
-let leftChat: teams.LeftOff | undefined, opening: (() => Promise<unknown>) | undefined, openingChat: string | undefined;
+let leftChat: teams.LeftOff | undefined, opening: ((() => Promise<unknown>) & { aimed?: boolean }) | undefined, openingChat: string | undefined;
 // The user's last click or key in the Teams page, and when they last brought the window back: a chat they picked or a text
 // they started since then stays, Soroka's way back waits in the queue and comes too late for it.
 export let touchedAt = 0, wheelAt = 0; // wheelAt: a scroll in the page, for the network's catch-up (pageLoad.ts catchUp)
@@ -186,8 +186,8 @@ async function handOver() {
     shown = await teams.settledChat(600, Math.max(1000, end - Date.now()), start + 3000);
     if (!opening && open && want && shown && shown !== want && again++ < 2) { opening = open; openingChat = want; }
   } while (opening && Date.now() < end);
-  // where the user stopped in the view's chat: Teams there too, as after a call, before the view goes
-  const at = want && shown === want ? quickSpot(want) : undefined, moved: number[] = [];
+  // where the user stopped in the view's chat: Teams there too, as after a call, before the view goes; not when they pressed a message
+  const at = want && shown === want && !open?.aimed ? quickSpot(want) : undefined, moved: number[] = [];
   if (at) await teams.backTo({ id: want!, spot: at }, () => false, px => moved.push(px));
   log(`quick view: Teams still on ${!shown ? 'no chat' : !want || shown === want ? 'the chat' : 'another chat'}${again ? `, the chat opened again ${again}×` : ''}${at ? `, at the user's place${moved.length ? ` (Teams moved it, put back by ${moved.join(', ')} px)` : ''}` : ''}`);
 }
@@ -201,13 +201,13 @@ export function openWhenLoaded(id: string) {
 // chat's latest in Teams' local data by its text: a card holds its words, or their beginning where Teams' preview cut them,
 // in a group after the author's name ("Name: text").
 export const openInTeams = (chatId: string, m?: Msg) => {
-  opening = async () => teams.openAt({ id: chatId, title: chatId }, m && await messageIn(chatId, m.text));
+  opening = Object.assign(async () => teams.openAt({ id: chatId, title: chatId }, m && await messageIn(chatId, m.text)), { aimed: !!m });
   openingChat = chatId;
   showTeams();
 };
 // A summary's link (summary:open): the chat at that very message, its id known
 export const openAtMessage = (chatId: string, mid: string) => {
-  opening = () => teams.openAt({ id: chatId, title: chatId }, /^\d+$/.test(mid) ? mid : undefined);
+  opening = Object.assign(() => teams.openAt({ id: chatId, title: chatId }, /^\d+$/.test(mid) ? mid : undefined), { aimed: true });
   openingChat = chatId;
   showTeams();
 };

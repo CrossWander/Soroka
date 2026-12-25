@@ -22,6 +22,12 @@ test('several chats without AI: a long message that waits for the user and names
   expect(lines).toHaveLength(1);
 });
 
+// The links go under the numbers' reading too (summary.ts cited): an address of a message that ends as our number stays whole
+test('without AI: an address with [m1] in it gets no link to a message', () => {
+  const p = { id: 'c', title: 'Іван Зразок', direct: true, msgs: [{ id: '1', author: 'Іван Зразок', mine: false, text: 'див. https://wiki.example.test/a[m1]' }] };
+  expect(text([p], { me: 'Олена Приклад', when: () => '05.12, 10:00', several: false })).not.toContain('[m1]');
+});
+
 const due = { at: '09:00', now: new Date(2026, 11, 7, 9, 1), done: '', retryAt: 0, storeOk: true, pageAge: 5 * 60_000, free: () => true };
 test('morningDue: from the time set, once a day; not before it, not when off', () => {
   expect(morningDue(due)).toBe(true);

@@ -227,6 +227,16 @@ test.each([['1766664120000', '1766664120000'], ['x', undefined]])("a summary's l
   expect(h.at).toEqual([[{ id: 'C', title: 'C' }, at]]);
 });
 
+// the message pressed, not the place the user had scrolled that chat to in the view before (the review, 2026-12-25)
+test.each([['a link', () => tw.openAtMessage('C', '1766664120000'), '1766664120000'], ['a card', () => tw.openInTeams('C', { text: 'Глянь макет', time: '' }), 'm9']])('%s pressed during a call wins over a scroll in the view', async (_, press, mid) => {
+  inCall();
+  h.spot = { chat: 'C', mid: 'm5', at: 30 }; h.settled.push('C');
+  press();
+  h.up = true; h.status = 'ready';
+  await h.queue; await h.queue;
+  expect([h.at, h.backs]).toEqual([[[{ id: 'C', title: 'C' }, mid]], []]);
+});
+
 // Review Focus 3: hidden while Teams loads and opened again before it is ready, then Teams ready
 test('Teams opens the chat the view shows, then the view goes', async () => {
   inCall();

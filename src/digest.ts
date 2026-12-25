@@ -50,7 +50,7 @@ function links(msgs: Message[]) {
     [...keys].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(' · '),
     ...[...new Set(all.match(LINK) ?? [])].slice(-5).map(l => cut(l, 0, 90)),
     ...[...new Set((all.match(FILE) ?? []).map(f => f.trim()))].slice(-5),
-  ].filter(Boolean).map(x => `• ${x}`);
+  ].filter(Boolean).map(x => `• ${unmarked(x)}`);
 }
 // a date with a year and a time is a pasted quote's header ("Name 06.11.2026 9:10"), not a deadline
 const STAMP = /\d{1,2}\.\d{1,2}\.\d{4},? \d{1,2}:\d{2}/g;
