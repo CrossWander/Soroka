@@ -8,7 +8,7 @@ import { t } from './i18n';
 import * as store from './store';
 import { fail } from './teams';
 import { fromPostKey, postKey } from './channelPost';
-import { firstGiven, readBy } from './later';
+import { firstGiven, isMark, readBy, sinceFor } from './later';
 import type { StoreMessage } from './storePage';
 
 // post: the key read_post and draft_reply take (channelPost.ts); author: 'Me' for the user's own; author and text '' when the post itself is
@@ -84,19 +84,45 @@ export async function readChannels({ channel, query, days, n }: { channel?: stri
   return { channels: [...channels, ...Object.values(all).filter(aiSkipped).map(title => ({ title, posts: 0, hidden: true as const }))], skipped };
 }
 
-// A post by its key with its last n replies; what is written there after this is news to the agent's reply (later.ts)
-export async function readPost(key: string, n: number): Promise<PostAnswer> {
-  const ref = fromPostKey(key), channel = ref && (await names())[ref.conv], at = Date.now();
+// A post by its key: where it is, in a channel of the user's that is not on «Не в ШІ»
+async function postAt(key: string) {
+  const ref = fromPostKey(key), channel = ref && (await names())[ref.conv];
   if (!ref || !channel) throw fail(404, 'no channel post matches');
   notToAi(channel);
+  return { ...ref, channel, key: postKey(ref.conv, ref.mid) };
+}
+const told = (m: StoreMessage) => ({ at: m.at, author: who(m), text: m.text, ...(m.subject ? { subject: m.subject } : {}),
+  ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), images: m.images.length, files: files(m) });
+
+// The post with its last n replies; what is written there after this is news to the agent's reply (later.ts)
+export async function readPost(key: string, n: number): Promise<PostAnswer> {
+  const at = Date.now(), ref = await postAt(key);
   const got = await store.thread(ref.conv, ref.mid);
   if (!got) throw noData();
   const msgs = forAi(got), replies = msgs.filter(m => m.id !== ref.mid);
   if (!msgs.length) throw fail(404, 'nothing of this post to read on this computer');
   // a deleted post, or a hidden person's: an empty one in its place
   const post = msgs.find(m => m.id === ref.mid) ?? { id: ref.mid, at: Number(ref.mid), author: '', from: '', mine: false, text: '', images: [] };
-  await readBy(postKey(ref.conv, ref.mid), { chatId: ref.conv, post: ref.mid }, at);
+  await readBy(ref.key, { chatId: ref.conv, post: ref.mid }, at);
   log(`post read: ${replies.length + 1} messages`);
-  return { channel, total: replies.length + 1, messages: [post, ...replies.slice(-n)].map((m: StoreMessage) => ({ at: m.at, author: who(m), text: m.text,
-    ...(m.subject ? { subject: m.subject } : {}), ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), images: m.images.length, files: files(m) })) };
+  return { channel: ref.channel, total: replies.length + 1, messages: [post, ...replies.slice(-n)].map(told) };
+}
+
+// What came there since an agent got it, for one that watches the post (mcpStdio.ts watchPost asks every 15 s): the user's own replies too, not
+// the «taken» mark nor an agent's (🤖). Told once: after that it is no news to the agent's reply either. ponytail: one mark a post, not one
+// an agent, so of two agents on it the first to ask gets it
+const watched = new Map<string, number>(); // the post → the last look, for the log
+export async function postNews(key: string): Promise<PostAnswer> {
+  const at = Date.now(), ref = await postAt(key);
+  if (at - (watched.get(ref.key) ?? 0) > 60_000) log('post watched');
+  watched.set(ref.key, at);
+  firstGiven(ref.key, at);
+  const since = sinceFor(ref.key), got = await store.thread(ref.conv, ref.mid);
+  if (!got) throw noData();
+  const news = forAi(got).filter(m => m.at > since && m.id !== ref.mid && !m.ai && !isMark(m));
+  if (news.length) {
+    await readBy(ref.key, { chatId: ref.conv, post: ref.mid }, news.at(-1)!.at); // by the messages' own clock: one on its way at this look comes with the next
+    log(`post news: ${news.length} messages`);
+  }
+  return { channel: ref.channel, total: news.length, messages: news.slice(-20).map(told) };
 }

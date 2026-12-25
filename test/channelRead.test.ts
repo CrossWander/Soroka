@@ -5,10 +5,11 @@ import type { StoreMessage, StoreThread } from '../src/storePage';
 
 const h = vi.hoisted(() => { process.env.TZ = 'Europe/Kyiv'; return { // the clocks change there: a machine on UTC would test nothing
   names: {} as Record<string, string> | null, threads: {} as Record<string, unknown[]>, ends: [] as { at: number; author: string; mine: boolean }[], skipped: [] as string[], none: false,
-  asked: [] as [string[], number][], logs: [] as string[], read: [] as unknown[][], first: [] as string[] }; });
+  asked: [] as [string[], number][], logs: [] as string[], read: [] as unknown[][], first: [] as string[], gave: undefined as number | undefined }; });
 vi.mock('electron', () => ({}));
 vi.mock('../src/base', () => ({ settings: { aiSkip: 'Кадри, Марко Тест' }, state: {}, errorText: String, log: (...a: unknown[]) => { h.logs.push(a.join(' ')); } }));
-vi.mock('../src/later', () => ({ readBy: async (...a: unknown[]) => { h.read.push(a); }, firstGiven: (key: string) => { h.first.push(key); } }));
+vi.mock('../src/later', () => ({ readBy: async (...a: unknown[]) => { h.read.push(a); }, firstGiven: (key: string, at: number) => { h.first.push(key); h.gave ??= at; },
+  sinceFor: () => h.gave ?? Date.now(), isMark: (m: { mine: boolean; text: string }) => m.mine && m.text === 'Взяв у роботу' }));
 vi.mock('../src/store', () => ({ channels: async () => h.names,
   // as the page gives them: the threads with a message since then
   channelThreads: async (ids: string[], since: number) => {
@@ -16,7 +17,7 @@ vi.mock('../src/store', () => ({ channels: async () => h.names,
     return h.none ? null : { read: Object.fromEntries(ids.filter(id => !h.skipped.includes(id)).map(id => [id, { threads: ((h.threads[id] ?? []) as StoreThread[]).filter(x => x.msgs.at(-1)!.at >= since), ends: h.ends }])), skipped: h.skipped };
   },
   thread: async (conv: string, mid: string) => (h.none ? null : ((h.threads[conv] ?? []) as StoreThread[]).find(x => x.root === mid)?.msgs ?? []) }));
-const { readChannels, readPost } = await import('../src/channelRead');
+const { readChannels, readPost, postNews } = await import('../src/channelRead');
 const { t } = await import('../src/i18n');
 
 const MAIN = '19:main@thread.tacv2', OLD = '19:old@thread.tacv2', OTHER = '19:other@thread.tacv2', HR = '19:hr@thread.tacv2';
@@ -27,7 +28,7 @@ const HIDDEN = { author: 'Марко Тест', from: 'b' };
 beforeEach(() => {
   h.names = { [MAIN]: 'Команда · Загальний', [OLD]: 'Команда · Загальний архів', [OTHER]: 'Інша · Загальний', [HR]: 'Команда · Кадри', '19:x@thread.tacv2': '' };
   h.threads = {}; h.ends = [{ at: 1000, author: 'Олена Приклад', mine: false }, { at: 2000, author: 'Олена Приклад', mine: false }]; h.skipped = []; h.none = false;
-  h.asked = []; h.logs = []; h.read = []; h.first = [];
+  h.asked = []; h.logs = []; h.read = []; h.first = []; h.gave = undefined;
 });
 
 test('by name: in any case, a name given whole before a longer one; several or none: the names, nothing read; on «Не в ШІ»: refused', async () => {
@@ -148,4 +149,42 @@ test('words: the author\'s name is one of them, «me» the user\'s own; a hidden
   h.threads = { [MAIN]: [th(m(100, 'повернення')), th(m(200, 'повернення', { mine: true })), th(m(300, 'повернення', HIDDEN))] };
   const find = async (query: string) => (await readChannels({ query, n: 20 }, now)).posts!.map(p => p.at);
   expect([await find('олена повер'), await find('me повер'), await find('марко')]).toEqual([[100], [200], []]);
+});
+
+// An agent watches the post it was given (`Soroka.exe --watch-post`): what came there since it got it
+test('postNews: the replies after the agent got the post, the user\'s own too; not the mark, not an agent\'s, not a hidden person\'s', async () => {
+  const key = `post:${MAIN}/1000`;
+  h.gave = 1002;
+  h.threads = { [MAIN]: [th(m(1000, 'Каса 3 стоїть'), m(1002, 'вже читане'), m(1003, 'Взяв у роботу', { mine: true }), m(1004, 'лише на ній', { files: [{ name: 'log.txt', url: 'https://example.test/l' }] }),
+    m(1005, 'і на касі 5', { mine: true }), m(1006, 'Перевірив: зв’язок', { mine: true, ai: true }), m(1007, 'тс', HIDDEN))] };
+  expect(await postNews(key)).toEqual({ channel: 'Команда · Загальний', total: 2, messages: [
+    { at: 1004, author: 'Олена Приклад', text: 'лише на ній', images: 0, files: ['log.txt'] }, { at: 1005, author: 'Me', text: 'і на касі 5', images: 0, files: [] }] });
+  expect(h.read).toEqual([[key, { chatId: MAIN, post: '1000' }, 1005]]); // told up to there: no news to the agent's reply any more
+  expect(h.logs).toEqual(['post watched', 'post news: 2 messages']);
+});
+test('postNews: nothing new, or a hidden person\'s alone: nothing is counted as told; the newest 20 of many', async () => {
+  const key = `post:${MAIN}/1000`;
+  h.gave = 1002;
+  h.threads = { [MAIN]: [th(m(1000, 'a'), m(1002, 'b'), m(1007, 'тс', HIDDEN))] };
+  expect(await postNews(key)).toEqual({ channel: 'Команда · Загальний', total: 0, messages: [] });
+  expect(h.read).toEqual([]);
+  h.threads = { [MAIN]: [th(m(1000, 'a'), ...Array.from({ length: 25 }, (_, i) => m(1010 + i, `${i}`)))] };
+  const r = await postNews(key);
+  expect([r.total, r.messages.length, r.messages[0]!.text, r.messages.at(-1)!.text]).toEqual([25, 20, '5', '24']);
+  expect(h.logs.filter(l => l === 'post watched').length).toBeLessThan(2); // each 15 s: said once
+});
+test('postNews: a post no agent got since Soroka started counts from the first look, none of its old replies told', async () => {
+  const key = `post:${MAIN}/3000`, soon = Date.now() + 60_000;
+  h.threads = { [MAIN]: [th(m(3000, 'a'), m(3001, 'старе'))] };
+  expect((await postNews(key)).total).toBe(0);
+  expect(h.first).toEqual([key]);
+  h.threads = { [MAIN]: [th(m(3000, 'a'), m(3001, 'старе'), m(soon, 'нове'))] };
+  expect((await postNews(key)).messages.map(x => x.text)).toEqual(['нове']);
+});
+test('postNews: refused as read_post is', async () => {
+  h.threads = { [HR]: [th(m(1000, 'кадри'))] };
+  await expect(postNews('post:"x"')).rejects.toMatchObject({ status: 404 });
+  await expect(postNews(`post:${HR}/1000`)).rejects.toMatchObject({ status: 403 });
+  h.none = true;
+  await expect(postNews(`post:${MAIN}/1000`)).rejects.toMatchObject({ status: 503 });
 });

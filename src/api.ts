@@ -20,7 +20,7 @@ import { hideAnswers } from './askAnswers';
 import { allowedFor, takeSlot, revoke } from './autoSend';
 import type { DraftAnswer } from './mcp';
 import { fromPostKey, postKey } from './channelPost';
-import { readChannels, readPost } from './channelRead';
+import { postNews, readChannels, readPost } from './channelRead';
 import { given, readBy, sinceFor, maySend, newer } from './later';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
@@ -121,6 +121,11 @@ export function startApi() {
         const { q, project } = await body(req);
         need(typeof project === 'string' && project, 'project');
         return json(res, 200, { questions: await asks.answers(q === undefined || q === '' ? undefined : String(q), project) });
+      }
+      if (route === 'GET /post-news') { // asked for hours (mcpStdio.ts watchPost): never loads the chats during a call, the news comes after it
+        const post = url.searchParams.get('post');
+        need(post, 'post');
+        return json(res, 200, status === 'ready' ? await postNews(post!) : { channel: '', total: 0, messages: [] });
       }
       await chatsBack().catch(() => {}); // during a call the chats load for the session
       if (status !== 'ready') return json(res, 503, { error: `teams is not ready: ${status}` });

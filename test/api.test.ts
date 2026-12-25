@@ -4,7 +4,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { afterAll, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
+const h = vi.hoisted(() => ({ status: 'ready', back: 0, signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
   drafts: [] as any[], sent: [] as string[], given: [] as string[], looked: [] as unknown[][], newer: [] as unknown[],
   read: [] as unknown[][], post: null as null | { id: string; author: string; mine: boolean; text: string; subject?: string }[], channels: [] as unknown[], refuse: null as Error | null, may: false, go: true, confirm: [] as unknown[][], during: null as null | (() => void), sendErr: null as Error | null }));
 vi.mock('../src/base', () => ({ TOKEN: 'k', log: () => {}, errorText: (e: Error) => e.message, serial: (f: () => unknown) => f(),
@@ -15,11 +15,12 @@ vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'О�
   thread: async () => h.post,
   place: async (conv: string) => (conv === '19:pos@thread.tacv2' ? 'POS 2.0 · General' : '') }));
 vi.mock('../src/channelRead', () => ({ readChannels: async (o: unknown) => { h.channels.push(o); if (h.refuse) throw h.refuse; return { channels: [], skipped: 0 }; },
+  postNews: async (key: string) => { h.channels.push(['news', key]); return { channel: 'Команда · Загальний', total: 0, messages: [] }; },
   readPost: async (...a: unknown[]) => { h.channels.push(a); return { channel: 'Команда · Загальний', total: 1, messages: [] }; } }));
 vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: (who: string) => who === 'Прихований', authorOf: () => '', skipDraft: () => false,
   wanted: () => true, notToAi: () => {}, forAi: (m: unknown) => m }));
 vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.push(id); }, readHistory: vi.fn(), openInTeams() {} }));
-vi.mock('../src/pageLoad', () => ({ status: 'ready', chatsBack: async () => {} }));
+vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, chatsBack: async () => { h.back++; } }));
 vi.mock('../src/panel', () => ({ showDrafts: () => {} }));
 vi.mock('../src/drafts', () => ({ withLabel: (x: string) => x, addDraft: (d: unknown) => { h.drafts.push(d); return '7'; },
   sendDraft: async (n: string, text: string) => { if (h.sendErr) throw h.sendErr; h.sent.push(`${n}: ${text}`); } }));
@@ -186,6 +187,23 @@ test('GET /posts and /post: the parameters, an empty one is none; an error with 
   settings.agentAccess = false;
   h.channels.length = 0;
   expect([(await get('/posts?via=mcp')).status, (await get(`/post?post=${q(key)}&via=mcp`)).status, h.channels]).toEqual([403, 403, []]);
+  settings.agentAccess = true;
+});
+
+// `--watch-post` asks every 15 s for hours: in a call it must not bring the chats page back
+test('GET /post-news: what is new; Teams not ready: nothing yet, nothing woken for it; nothing with the access off', async () => {
+  const get = (path: string) => new Promise<any>(r => request('GET', path).on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r({ status: res.statusCode, ...JSON.parse(b) })); }));
+  const key = 'post:19:ch@thread.tacv2/1000', path = `/post-news?post=${encodeURIComponent(key)}&via=mcp`, none = { status: 200, channel: '', total: 0, messages: [] };
+  h.channels.length = h.back = 0;
+  expect(await get(path)).toMatchObject({ status: 200, channel: 'Команда · Загальний' });
+  h.status = 'call';
+  expect(await get(path)).toEqual(none);
+  h.status = 'ready';
+  expect([h.channels, h.back]).toEqual([[['news', key]], 0]);
+  expect(await get('/post-news?via=mcp')).toMatchObject({ status: 400 });
+  const { settings } = await import('../src/base');
+  settings.agentAccess = false;
+  expect((await get(path)).status).toBe(403);
   settings.agentAccess = true;
 });
 
