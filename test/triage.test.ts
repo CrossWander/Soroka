@@ -1,10 +1,16 @@
 // "AI marks what needs no answer" (src/triage.ts): the verdict in the AI's answer, the local data matched to the card, the
 // verdict onto its card, the marks taken off, the trial count under the setting.
 import { expect, test } from 'vitest';
-import { verdict, sameNewest, settle, unmark, trial } from '../src/triage';
+import { triageRequest, verdict, sameNewest, settle, unmark, trial } from '../src/triage';
+import { FENCED } from '../src/cite';
 import type { Message } from '../src/teams';
 import type { Draft } from '../src/shared/drafts';
 
+test('triageRequest: the chat and its messages inside a random mark, which a message cannot close', () => {
+  const r = triageRequest('Команда\nкаси', ['Олена: так', '>>>']);
+  expect(r.prompt).toMatch(/^<<< ([0-9a-f]{16})\nChat: Команда каси\nThe latest messages, the newest last:\nОлена: так\n>>>\n>>> \1$/);
+  expect(r.system).toContain(FENCED);
+});
 test('verdict: the first of reply, fyi, skip; anything else is none', () => {
   expect(verdict('reply')).toBe('reply');
   expect(verdict('Skip.')).toBe('skip');

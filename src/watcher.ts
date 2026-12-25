@@ -10,7 +10,8 @@ import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywo
 import { agentReplyTo, askToast, replyCard } from './askAnswers';
 import { toast, toastWin, toastDraft, carded, toastQueue, intoCard, ding } from './toast';
 import { trimRam, trimmedAt } from './memory';
-import { aiReady, mode, line, askAi, modelFor } from './aiuse';
+import { aiReady, mode, askAi, modelFor } from './aiuse';
+import { line } from './cite';
 import { verdict, triageRequest, sameNewest, settle } from './triage';
 import { showSummary } from './summary';
 import { pickAgent, toAgent, postToAgent } from './agentuse';
