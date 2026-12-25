@@ -62,7 +62,8 @@ them, links to files by name. 50 replies by default, 200 at most: the last ones,
   neither. The messages of a person on the list are taken out before the search, so not even a match tells of them.
 - **What the agent is told of the limits**: since when Teams keeps the channel here, so that «nothing found» is not read as «nothing was
   written»; a post with no readable text (a bot's card, a file alone) is named so.
-- **No local data**: an error that says so and names «↗ Агент» on the post as the way round. The screen is not read instead.
+- **No local data**: an error that says so. «↗ Агент» reads the same data, so it is no way round; the next load of Teams' page turns it on
+  again. The screen is not read instead.
 - **The log** has counts and milliseconds only: `channels read: 12, 84 posts, 3 found, 410 ms`.
 - **The settings' text** under «Доступ агентів до Сороки» says nothing today of reading, though agents read the chats already. It will
   begin: «Агент (Claude Code, Codex, Gemini, VS Code) може читати ваші чати й канали, крім тих, що в «Не в ШІ», …», in en and ru too,
