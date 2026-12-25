@@ -3,21 +3,22 @@
 // screen never read instead. «Не в ШІ»: a channel on the list gives its name alone, and a person's messages are out before
 // anything is searched, counted or timed. Reading gives no leave to send (later.ts handed).
 import { log } from './base';
-import { aiSkipped, forAi, notToAi } from './filters';
+import { aiSkipped, forAi, notToAi, skippedAuthor } from './filters';
 import { t } from './i18n';
 import * as store from './store';
 import { fail } from './teams';
 import { fromPostKey, postKey } from './channelPost';
-import { given } from './later';
+import { firstGiven, readBy } from './later';
 import type { StoreMessage } from './storePage';
 
 // post: the key read_post and draft_reply take (channelPost.ts); author: 'Me' for the user's own; author and text '' when the post itself is
 // deleted or a hidden person's; at, lastAt: ms
 export type PostRow = { post: string; channel: string; at: number; author: string; subject?: string; text: string; replies: number; lastAt: number };
-// oldest: since when Teams keeps the channel here; hidden: on «Не в ШІ»
+// oldest: since when Teams keeps the channel here, by the last messages of its threads (a post answered long after says nothing of the time
+// between), a hidden person's aside; none: nothing kept; hidden: on «Не в ШІ»
 export type ChannelRow = { title: string; posts: number; lastAt?: number; oldest?: number; hidden?: true };
-// posts: none when only the channels were asked for; total: all found, of which posts are the newest; skipped: channels not read
-export type PostsAnswer = { channels: ChannelRow[]; posts?: PostRow[]; total?: number; skipped: number };
+// posts: none when only the channels were asked for; total: all found, of which posts are the newest; skipped: the names of channels not read
+export type PostsAnswer = { channels: ChannelRow[]; posts?: PostRow[]; total?: number; skipped: string[] };
 // messages: the post first, always, then its last replies; total: how many there are with the post
 export type PostAnswer = { channel: string; total: number; messages: { at: number; author: string; text: string; subject?: string; replyTo?: string; quote?: string; images: number; files: string[] }[] };
 
@@ -61,20 +62,26 @@ export async function readChannels({ channel, query, days, n }: { channel?: stri
   const since = days || !words.length ? sinceDays(days || 7, now) : 0, got = await store.channelThreads(ids, since);
   if (!got) throw noData();
   let seen = 0;
-  const has = (msgs: StoreMessage[]) => { // each word somewhere in the thread
-    const said = msgs.flatMap(m => [m.subject ?? '', m.text, ...files(m)]).join('\n').toLocaleLowerCase();
+  const has = (msgs: StoreMessage[]) => { // each word somewhere in the thread, its authors' names too
+    const said = msgs.flatMap(m => [who(m), m.subject ?? '', m.text, ...files(m)]).join('\n').toLocaleLowerCase();
     return words.every(w => said.includes(w));
   };
-  const read = Object.entries(got.read).map(([id, { threads, oldest }]) => {
-    const kept = threads.map(th => ({ root: th.root, msgs: forAi(th.msgs) })).filter(th => th.msgs.length && th.msgs.at(-1)!.at >= since);
-    seen += kept.length;
-    const posts = kept.filter(th => has(th.msgs)).map(th => row(all[id], id, th.root, th.msgs)).sort((a, b) => b.lastAt - a.lastAt);
-    return { posts, channel: { title: all[id], posts: posts.length, ...(posts.length ? { lastAt: posts[0].lastAt } : {}), ...(oldest ? { oldest } : {}) } satisfies ChannelRow };
+  const read = Object.entries(got.read).map(([id, { threads, ends }]) => {
+    const kept = ends.filter(e => e.mine || !skippedAuthor(e.author)).map(e => e.at);
+    const talks = threads.map(th => ({ root: th.root, msgs: forAi(th.msgs) })).filter(th => th.msgs.length && th.msgs.at(-1)!.at >= since);
+    seen += talks.length;
+    const posts = talks.filter(th => has(th.msgs)).map(th => row(all[id], id, th.root, th.msgs)).sort((a, b) => b.lastAt - a.lastAt);
+    return { posts, channel: { title: all[id], posts: posts.length, ...(posts.length ? { lastAt: posts[0].lastAt } : {}), ...(kept.length ? { oldest: Math.min(...kept) } : {}) } satisfies ChannelRow };
   }).sort((a, b) => (b.channel.lastAt ?? 0) - (a.channel.lastAt ?? 0));
   const posts = read.flatMap(r => r.posts).sort((a, b) => b.lastAt - a.lastAt), channels: ChannelRow[] = read.map(r => r.channel);
-  log(`channels read: ${read.length}, ${seen} posts, ${posts.length} found, ${Date.now() - from} ms${got.skipped ? `, ${got.skipped} not read` : ''}`);
-  if (channel?.trim() || words.length) return { channels, posts: posts.slice(0, n), total: posts.length, skipped: got.skipped };
-  return { channels: [...channels, ...Object.values(all).filter(aiSkipped).map(title => ({ title, posts: 0, hidden: true as const }))], skipped: got.skipped };
+  log(`channels read: ${read.length}, ${seen} posts, ${posts.length} found, ${Date.now() - from} ms${got.skipped.length ? `, ${got.skipped.length} not read` : ''}`);
+  const skipped = got.skipped.map(id => all[id]);
+  if (channel?.trim() || words.length) {
+    const out = posts.slice(0, n);
+    for (const p of out) firstGiven(p.post, from);
+    return { channels, posts: out, total: posts.length, skipped };
+  }
+  return { channels: [...channels, ...Object.values(all).filter(aiSkipped).map(title => ({ title, posts: 0, hidden: true as const }))], skipped };
 }
 
 // A post by its key with its last n replies; what is written there after this is news to the agent's reply (later.ts)
@@ -88,7 +95,7 @@ export async function readPost(key: string, n: number): Promise<PostAnswer> {
   if (!msgs.length) throw fail(404, 'nothing of this post to read on this computer');
   // a deleted post, or a hidden person's: an empty one in its place
   const post = msgs.find(m => m.id === ref.mid) ?? { id: ref.mid, at: Number(ref.mid), author: '', from: '', mine: false, text: '', images: [] };
-  given(postKey(ref.conv, ref.mid), at);
+  await readBy(postKey(ref.conv, ref.mid), { chatId: ref.conv, post: ref.mid }, at);
   log(`post read: ${replies.length + 1} messages`);
   return { channel, total: replies.length + 1, messages: [post, ...replies.slice(-n)].map((m: StoreMessage) => ({ at: m.at, author: who(m), text: m.text,
     ...(m.subject ? { subject: m.subject } : {}), ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), images: m.images.length, files: files(m) })) };

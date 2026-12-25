@@ -3,6 +3,7 @@
 // /draft), and Send looks again — something newer than the card shows holds that click, the next one sends (drafts.ts).
 import * as store from './store';
 import { settings } from './base';
+import { skippedAuthor } from './filters';
 import { plain } from './teams';
 import { t } from './i18n';
 import { takeSlot } from './autoSend';
@@ -14,6 +15,15 @@ const gave = new Map<string, number>();
 // at: up to there the agent has been told what came (api.ts agentReply)
 export const given = (key: string, at = Date.now()) => void gave.set(key, at);
 export const sinceFor = (key: string) => gave.get(key) ?? Date.now();
+// a post an agent saw in a search (channelRead.ts): from then, unless it got it before
+export const firstGiven = (key: string, at: number) => { if (!gave.has(key)) gave.set(key, at); };
+// An agent read the chat or the thread, from `at` on, without the words of those on «Не в ШІ» (forAi): their message since it last got it
+// stays news, so a reply told to go still stops at it and the user sees it on the card (api.ts agentReply, why 'hidden')
+export async function readBy(key: string, d: Pick<Draft, 'chatId' | 'post'>, at: number) {
+  const since = gave.get(key);
+  const hidden = since === undefined ? undefined : (await newer(d, since).catch(() => null))?.find(m => !m.mine && skippedAuthor(m.who));
+  given(key, hidden ? hidden.at - 1 : at);
+}
 
 // The chats and posts the user handed to an agent with «↗»: told «надішли» in its session, its reply goes by itself after the
 // countdown card (api.ts agentReply), for a day, 10 an hour. Never where an agent only read a chat: what the others write

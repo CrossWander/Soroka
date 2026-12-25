@@ -3,13 +3,14 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { StoreMessage } from '../src/storePage';
 
-const h = vi.hoisted(() => ({ reads: [] as StoreMessage[][], ops: [] as string[], channelRead: 0, items: [] as object[],
+const h = vi.hoisted(() => ({ reads: [] as StoreMessage[][], ops: [] as string[], logs: [] as string[], broken: false, channelRead: 0, items: [] as object[],
   threads: {} as Record<string, () => unknown>, noConv: false }));
-vi.mock('../src/base', () => ({ log() {}, errorText: String }));
+vi.mock('../src/base', () => ({ log: (s: string) => { h.logs.push(s); }, errorText: String }));
 vi.mock('../src/teams', () => ({ storeRun: async (arg: { op: string; id: string }) => {
   h.ops.push(arg.op);
   if (arg.op === 'conversations' && h.noConv) throw new Error('no conversations');
   if (arg.op === 'threads') return h.threads[arg.id]();
+  if (arg.op === 'thread' && h.broken) throw new Error('the Teams page did not answer in 30 s (a script)');
   if (arg.op === 'conversations') return { suffix: 's', me: 'me', chats: [], places: { '19:ch@thread.tacv2': 'Команда · Загальний' }, reads: { '19:ch@thread.tacv2': h.channelRead } };
   if (arg.op === 'activity') return h.items;
   return { msgs: (h.reads.length > 1 ? h.reads.shift() : h.reads[0]) ?? [], oldest: null };
@@ -20,7 +21,7 @@ const msg = (id: string, text: string, subject?: string): StoreMessage => ({ id,
 const root = msg('1000', 'Сервіс не відповідає', 'Тема поста');
 const replies = (n: number) => Array.from({ length: n }, (_, i) => msg(String(1001 + i), `відповідь ${i + 1}`));
 const opener = () => { const calls = { open: 0, close: 0 }; return { calls, open: async () => { calls.open++; return async () => { calls.close++; }; } }; };
-afterEach(() => { vi.useRealTimers(); h.reads = []; h.ops = []; h.items = []; h.channelRead = 0; h.threads = {}; h.noConv = false; });
+afterEach(() => { vi.useRealTimers(); h.reads = []; h.ops = []; h.items = []; h.channelRead = 0; h.threads = {}; h.noConv = false; h.broken = false; h.logs = []; });
 
 test('every reply already there: one read, the thread is not opened; the subject heads the post', async () => {
   h.reads = [[root, ...replies(2)]];
@@ -92,22 +93,23 @@ test('readSince: the channel read after the post came, or the post\'s own Activi
 
 // An agent reads the channels (channelRead.ts): every channel read on its own. A failure inside store's call() would send every
 // other reader back to the screen, so one channel's is only counted
-const kept = { threads: [{ root: '1000', msgs: [root] }], oldest: 1000 };
+const kept = { threads: [{ root: '1000', msgs: [root] }], ends: [{ at: 1000, author: 'Олена Приклад', mine: false }] };
 test('channelThreads: a channel that cannot be read is counted, the others come, the store stays on', async () => {
   reset();
   h.threads = { a: () => kept, b: () => { throw new Error('the Teams page did not answer in 30 s (a script)'); }, c: () => kept };
-  expect(await channelThreads(['a', 'b', 'c'], 0)).toEqual({ read: { a: kept, c: kept }, skipped: 1 });
+  expect(await channelThreads(['a', 'b', 'c'], 0)).toEqual({ read: { a: kept, c: kept }, skipped: ['b'] });
   expect(state()).toBe('ok');
+  expect(h.logs).toEqual(['channels not read: 1, Error: the Teams page did not answer in 30 s (a script)']);
   expect(await channelThreads(['b'], 0)).toBeNull(); // none of them: nothing to tell the agent from
   expect(state()).toBe('ok');
-  expect(await channelThreads([], 0)).toEqual({ read: {}, skipped: 0 });
+  expect(await channelThreads([], 0)).toEqual({ read: {}, skipped: [] });
 });
 test('channelThreads: the channels not reached in 20 s are counted too: the agent\'s call is cut at 60', async () => {
   vi.useFakeTimers();
   h.threads = { a: () => kept, slow: () => new Promise((_, no) => setTimeout(() => no(new Error('30 s')), 30_000)), c: () => kept, d: () => kept };
   const done = channelThreads(['a', 'slow', 'c', 'd'], 0);
   await vi.advanceTimersByTimeAsync(31_000);
-  expect(await done).toEqual({ read: { a: kept }, skipped: 3 });
+  expect(await done).toEqual({ read: { a: kept }, skipped: ['slow', 'c', 'd'] });
 });
 test('channels and thread: the names read afresh, a thread as Teams keeps it; no local data: null', async () => {
   reset();
@@ -119,4 +121,13 @@ test('channels and thread: the names read afresh, a thread as Teams keeps it; no
   reset(); h.noConv = true;
   expect([await channels(), await thread('19:ch@thread.tacv2', '1000'), await channelThreads(['a'], 0)]).toEqual([null, null, null]);
   reset();
+});
+
+test('thread: one that cannot be read is null, and the store stays on for every other reader', async () => {
+  reset(); h.broken = true;
+  expect(await thread('19:ch@thread.tacv2', '1000')).toBeNull();
+  expect(state()).toBe('ok');
+  expect(h.logs).toEqual(['post not read: Error: the Teams page did not answer in 30 s (a script)']);
+  h.broken = false; h.reads = [[root]];
+  expect(await thread('19:ch@thread.tacv2', '1000')).toHaveLength(1);
 });

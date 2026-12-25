@@ -1,13 +1,13 @@
 // What came into a chat or a post's thread after an agent got it (src/later.ts): the agent's card shows it, Send looks again.
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ settings: { takenText: '' }, asked: [] as unknown[], msgs: null as { id: string; author: string; mine: boolean; text: string }[] | null }));
-vi.mock('../src/base', () => ({ settings: h.settings }));
+const h = vi.hoisted(() => ({ settings: { takenText: '', aiSkip: 'Марко Тест' }, asked: [] as unknown[], msgs: null as { id: string; author: string; mine: boolean; text: string }[] | null }));
+vi.mock('../src/base', () => ({ settings: h.settings, state: {}, log() {} }));
 vi.mock('../src/store', () => ({
   history: async (c: unknown, n: number, o: unknown) => { h.asked.push(['history', c, n, o]); return h.msgs && { msgs: h.msgs }; },
   postThread: async (conv: string, mid: string, total: number) => { h.asked.push(['thread', conv, mid, total]); return h.msgs; },
 }));
-import { given, handed, maySend, newer, shownTo, sinceFor } from '../src/later';
+import { firstGiven, given, handed, maySend, newer, readBy, shownTo, sinceFor } from '../src/later';
 import { t } from '../src/i18n';
 
 const m = (id: number, author: string, text: string, mine = false) => ({ id: String(id), author, mine, text });
@@ -78,4 +78,33 @@ test('maySend: a chat handed over by the user, for a day, 10 an hour; one an age
 test('shownTo: the hand-off, or the newest message the card lists', () => {
   expect(shownTo({ since: 100 })).toBe(100);
   expect(shownTo({ since: 100, later: [{ who: 'Іван', text: 'а', at: 150 }, { who: 'Іван', text: 'б', at: 170 }] })).toBe(170);
+});
+
+// An agent told «надішли» reads the chat or the thread first (review, 2026-12-25): it gets it without the words of those on «Не в ШІ», and
+// their message, newer than the hand-off, was counted as given to it: the reply went past «не пишіть туди»
+test('readBy: up to the reading; with a hidden person\'s message since the last one, up to just before it', async () => {
+  const chat = { chatId: '19:x@thread.tacv2', post: '150' };
+  h.msgs = [m(150, 'Олена', 'Не друкується акт'), m(210, 'Іван', 'Дивлюсь'), m(220, 'Марко Тест', 'не пишіть туди'), m(230, 'Олена', 'Дякую')];
+  given('k1', 200);
+  await readBy('k1', chat, 300);
+  expect(sinceFor('k1')).toBe(219);
+  expect((await newer(chat, sinceFor('k1')))?.map(x => x.at)).toEqual([220, 230]);
+  await readBy('k1', chat, 400); // read again: still held
+  expect(sinceFor('k1')).toBe(219);
+  h.msgs = [m(150, 'Олена', 'Не друкується акт'), m(210, 'Марко Тест', 'моє', true)]; // the user's own under a lent name
+  given('k2', 200);
+  await readBy('k2', chat, 300);
+  expect(sinceFor('k2')).toBe(300);
+  h.asked = [];
+  await readBy('k3', chat, 300); // never given: nothing was handed over, nothing to hold
+  expect([sinceFor('k3'), h.asked]).toEqual([300, []]);
+  h.msgs = null;
+  await readBy('k2', { chatId: 'c1' }, 500);
+  expect(sinceFor('k2')).toBe(500);
+});
+test('firstGiven: a post seen in a search counts from then; one given before keeps its time', () => {
+  given('k4', 200);
+  firstGiven('k4', 300);
+  firstGiven('k5', 300);
+  expect([sinceFor('k4'), sinceFor('k5')]).toEqual([200, 300]);
 });

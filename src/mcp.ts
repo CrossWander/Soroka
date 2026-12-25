@@ -270,7 +270,7 @@ export function channelTool(get: (q: { channel?: string; query?: string; days?: 
       + 'Reads what Teams keeps on this computer; opens nothing and marks nothing read. For a whole thread call read_post with the post\'s key.',
     inputSchema: { type: 'object', properties: {
       channel: { type: 'string', description: 'A part of the channel\'s or its team\'s name; none: every channel' },
-      query: { type: 'string', description: 'Words that must all occur in the post or its replies, each as a part of a word: give stems, and try the other language\'s word too' },
+      query: { type: 'string', description: 'Words that must all occur in the post or its replies (texts, subject, authors, files\' names), each as a part of a word: give stems, and try the other language\'s word too' },
       days: { type: 'number', description: 'Posts written or answered in this many days, 1 = today (default 7; with a query, everything kept)' },
       n: { type: 'number', description: 'At most this many posts (default 20, up to 50)' },
     } },
@@ -278,7 +278,7 @@ export function channelTool(get: (q: { channel?: string; query?: string; days?: 
       const word = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined), channel = word(args.channel), query = word(args.query);
       const days = Number(args.days) >= 1 ? count(args.days, 7, 366) : query ? undefined : 7;
       const r = await get({ channel, query, days, n: count(args.n, 20, 50) });
-      const time = days === 1 ? ' today' : days ? ` in the last ${days} days` : '', unread = r.skipped ? ` ${many(r.skipped, 'channel')} could not be read.` : '';
+      const time = days === 1 ? ' today' : days ? ` in the last ${days} days` : '', unread = r.skipped.length ? ` Could not be read now: ${r.skipped.map(c => `«${c}»`).join(', ')}.` : '';
       if (!r.posts) {
         if (!r.channels.length) return `No channels found.${unread}`;
         return [`${many(r.channels.length, 'channel')}, their posts${time} ${DATA}.${unread}`, ...r.channels.map(c => `«${c.title}» · ${c.hidden ? 'kept from the AI by the user'

@@ -30,13 +30,14 @@ return {
       gone.every(v => !v) && left.every(Boolean) && text.endsWith('в цей спринт.') && whole, JSON.stringify({ gone, left, text, whole }));
   },
   async post() { // an agent's reply into a channel post's thread: no quote, 😊, ✨, variants, quick replies, ↗ — the post opens, Send, Reject
-    const post = { kind: 'request', from: 'ai', project: 'soroka', post: '1766000000000', last: '', text: 'Це очікувана поведінка', variants: ['а'] };
+    const post = { kind: 'request', from: 'ai', project: 'soroka', post: '1766000000000', last: 'Олена Приклад: Каса 3 — Повернення не йде', text: 'Це очікувана поведінка', variants: ['а'] };
     await load(undefined, { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, ...post } : d)) });
     const part = (sel: string) => visible(`${card('1')}.querySelector(${JSON.stringify(sel)})`);
     const gone = [await part('.suggest'), await part('.react'), await part('.quote'), await part('.variants button'), await part('.quick button'),
       await visible(button('1', T('summary.handoff'))), await visible(button('1', T('drafts.allow')))];
-    const left = [await visible(button('1', T('drafts.send'))), await visible(button('1', T('drafts.reject'))), await visible(button('1', T('act.openChat')))];
-    check('post: a reply into a post\'s thread shows Send, Reject and the post — no quote, 😊, ✨, variants, quick replies, ↗, leave',
+    const left = [await visible(button('1', T('drafts.send'))), await visible(button('1', T('drafts.reject'))), await visible(button('1', T('act.openChat'))),
+      await visible(`(b => b?.textContent === ${JSON.stringify(post.last)} && b)(${card('1')}.querySelector('blockquote'))`)];
+    check('post: a reply into a post\'s thread shows whose post it answers, Send, Reject and the post — no quote, 😊, ✨, variants, quick replies, ↗, leave',
       gone.every(v => !v) && left.every(Boolean), JSON.stringify({ gone, left }));
   },
   async later() { // what was written after the agent got the chat (src/later.ts): on its card above the reply, as text; a thread's says so

@@ -33,13 +33,15 @@ export type StoreArg =
   | { op: 'threads'; suffix: string; id: string; since: number }; // a channel's posts with their replies, those with a message since then
 // a channel post (root: its id, its time in ms) with its replies, oldest first; the post itself may be missing (deleted)
 export type StoreThread = { root: string; msgs: StoreMessage[] };
+// a thread's last message, when and by whom: since when Teams keeps the channel (channelRead.ts)
+export type StoreEnd = { at: number; author: string; mine: boolean };
 // a call in a chat as Teams writes it there: started (someone joined) or ended; no one's name leaves the page
 export type StoreCallEvent = { at: number; ended: boolean };
 // a call in Teams' call history (its Calls view): at is Teams' ISO time; from, to: people's ids; thread: a group call's chat
 export type StoreCall = { id: string; at: string; state: string; direction: string; kind: string; from: string; to: string; name: string; thread: string };
 // reads: when each channel was read last, on any device
-// threads: oldest is the first message kept of the whole channel
-export type StoreResult = { threads: StoreThread[]; oldest: number | null } | { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number> } | { msgs: StoreMessage[]; oldest: number | null }
+// threads: ends are those of every thread of the channel
+export type StoreResult = { threads: StoreThread[]; ends: StoreEnd[] } | { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number> } | { msgs: StoreMessage[]; oldest: number | null }
   | StoreActivity[] | StoreCallEvent[] | StoreCall[];
 
 export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
@@ -156,9 +158,10 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
   }
 
   // a chain's messages as the readers take them: no system ones, no deleted, none empty (a file or a card alone kept with
-  // rich), oldest first, one copy each
-  const toStore = (all: any[], rich?: boolean): StoreMessage[] => {
-    const msgs = all.filter(m => !SYSTEM.test(m.messageType ?? '') && !m.deletionInfo && ((m.content ?? '') !== '' || (!!rich && attached(m).length > 0)))
+  // rich), oldest first, one copy each; every: one with nothing to read too, as a bot's card
+  const real = (m: any) => !SYSTEM.test(m.messageType ?? '') && !m.deletionInfo;
+  const toStore = (all: any[], rich?: boolean, every?: boolean): StoreMessage[] => {
+    const msgs = all.filter(m => real(m) && (!!every || (m.content ?? '') !== '' || (!!rich && attached(m).length > 0)))
       .map((m): StoreMessage => {
         const html = String(m.content ?? ''), box = QUOTE.exec(html)?.[1];
         // "Reply with quote": the quoted author (itemprop="mri", else the first strong) and the quoted text (itemprop="preview")
@@ -166,7 +169,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
           replyTo: text(/<[a-z]+\b[^>]*itemprop="mri"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<strong\b[^>]*>([\s\S]*?)<\/strong>/i.exec(box)?.[1] ?? ''),
           quote: text(/<[a-z]+\b[^>]*itemprop="preview"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(box)?.[1] ?? ''),
         };
-        const rest = html.replace(QUOTE, ''), subject = String(m.properties?.subject ?? ''), reactions = reacted(m);
+        const rest = html.replace(QUOTE, ''), subject = flat(String(m.properties?.subject ?? '')), reactions = reacted(m);
         return { id: String(m.id), at: Number(m.originalArrivalTime) || Number(m.id), author: String(m.imDisplayName ?? ''), from: String(m.creator ?? ''),
           mine: !!m.isSentByCurrentUser, text: text(rest), ...quote, images: pictures(rest), ...(rich ? { links: anchors(rest), files: attached(m) } : {}),
           ...(subject ? { subject } : {}), ...(reactions.length ? { reactions } : {}), ...(ROBOT.test(rest) ? { ai: true as const } : {}) };
@@ -180,14 +183,17 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
   if (arg.op === 'thread') { // the post's own record only: the key, and the fields checked as well
     const chains = await read<any>(dbOf('replychain-manager', arg.suffix), 'replychains-2', undefined, IDBKeyRange.only([arg.id, arg.root]));
     const all = chains.filter(ch => ch.conversationId === arg.id && String(ch.replyChainId) === arg.root).flatMap(ch => Object.values(ch.messageMap ?? {}) as any[]);
-    return { msgs: toStore(all, arg.rich), oldest: null };
+    return { msgs: toStore(all, arg.rich, arg.rich), oldest: null }; // rich: an agent's (store.ts thread)
   }
 
-  if (arg.op === 'threads') { // the whole channel, for its oldest: only the threads asked for leave the page
+  if (arg.op === 'threads') { // of the whole channel only the ends are looked at; read as text and out of the page go the threads asked for
     const chains = await read<any>(dbOf('replychain-manager', arg.suffix), 'replychains-2', 'latestDeliveryTimeByConversationId',
       IDBKeyRange.bound([arg.id, 0], [arg.id, Infinity]));
-    const threads = chains.map((ch): StoreThread => ({ root: String(ch.replyChainId), msgs: toStore(Object.values(ch.messageMap ?? {}), true) })).filter(t => t.msgs.length);
-    return { threads: threads.filter(t => t.msgs.at(-1)!.at >= arg.since), oldest: threads.length ? Math.min(...threads.map(t => t.msgs[0].at)) : null };
+    const time = (m: any) => Number(m.originalArrivalTime) || Number(m.id);
+    const all = chains.map(ch => ({ root: String(ch.replyChainId), msgs: (Object.values(ch.messageMap ?? {}) as any[]).filter(real) })).filter(t => t.msgs.length)
+      .map(t => ({ ...t, last: t.msgs.reduce((a, b) => (time(b) > time(a) ? b : a)) }));
+    return { threads: all.filter(t => time(t.last) >= arg.since).map(t => ({ root: t.root, msgs: toStore(t.msgs, true, true) })),
+      ends: all.map(({ last }) => ({ at: time(last), author: String(last.imDisplayName ?? ''), mine: !!last.isSentByCurrentUser })) };
   }
 
   if (arg.op === 'messages' || arg.op === 'calls') {

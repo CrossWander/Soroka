@@ -21,7 +21,7 @@ import { allowedFor, takeSlot, revoke } from './autoSend';
 import type { DraftAnswer } from './mcp';
 import { fromPostKey, postKey } from './channelPost';
 import { readChannels, readPost } from './channelRead';
-import { given, sinceFor, maySend, newer } from './later';
+import { given, readBy, sinceFor, maySend, newer } from './later';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
 // tb.mts signs each request (method, path, time, a one-time nonce) with HMAC-SHA256 under the token; Soroka signs its
@@ -147,8 +147,8 @@ export function startApi() {
         const n = Math.min(Number(url.searchParams.get('n') ?? 20), 500);
         const c = await find(part!);
         notToAi(c.title);
-        const messages = forAi((await readHistory(c, n, { signal: gone.signal })).msgs);
-        given(c.id); // what is written after this is news to the agent's reply (later.ts)
+        const at = Date.now(), messages = forAi((await readHistory(c, n, { signal: gone.signal })).msgs);
+        await readBy(c.id, { chatId: c.id }, at); // what is written after this is news to the agent's reply (later.ts)
         return json(res, 200, { chat: c.title, messages });
       }
       if (route === 'GET /summary') { // the same summary the app's window shows
@@ -156,8 +156,8 @@ export function startApi() {
         need(part, 'chat');
         const c = await find(part!);
         notToAi(c.title); // the plain summary skips this check for the window, but here it goes to an AI session
-        const r = await windowAnswer(c.id, c.title, `n${Number(url.searchParams.get('n') ?? 100)}`, { plain: url.searchParams.has('plain'), session: true }, gone.signal); // plain: no tokens
-        given(c.id);
+        const at = Date.now(), r = await windowAnswer(c.id, c.title, `n${Number(url.searchParams.get('n') ?? 100)}`, { plain: url.searchParams.has('plain'), session: true }, gone.signal); // plain: no tokens
+        await readBy(c.id, { chatId: c.id }, at);
         return json(res, 200, { chat: c.title, summary: r.text, count: r.count });
       }
       // the channels for an agent (channelRead.ts): posts by a channel, words and days, or the channels alone; one post with its replies
@@ -186,7 +186,10 @@ export function startApi() {
           if (!title) throw Object.assign(new Error('no channel post matches'), { status: 404 });
           notToAi(title);
           const key = postKey(post.conv, post.mid), after = await news({ chatId: post.conv, post: post.mid }, sinceFor(key));
-          return json(res, 200, await agentReply({ chatId: post.conv, post: post.mid, title, note: typeof note === 'string' && note.trim() ? note : t('drafts.thread', { title }), last: '', text,
+          // whose post it answers and where, whatever the agent's note: it may hold many keys (read_channel), and the user sends by the card
+          const about = (await store.thread(post.conv, post.mid))?.find(m => m.id === post.mid), said = [about?.subject, about?.text].filter(Boolean).join(' — ');
+          const last = about && said ? `${about.mine ? t('nest.you') : about.author}: ${said.length > 200 ? `${said.slice(0, 200)}…` : said}` : '';
+          return json(res, 200, await agentReply({ chatId: post.conv, post: post.mid, title, note: `${t('drafts.thread', { title })}${typeof note === 'string' && note.trim() ? `: ${note.trim()}` : ''}`, last, text,
             kind: 'request', from: 'ai', project: who, direct: false, ...after }, key, send === true, named));
         }
         const c = await find(chat);

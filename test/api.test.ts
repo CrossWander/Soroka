@@ -6,12 +6,13 @@ import { afterAll, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
   drafts: [] as any[], sent: [] as string[], given: [] as string[], looked: [] as unknown[][], newer: [] as unknown[],
-  channels: [] as unknown[], refuse: null as Error | null, may: false, go: true, confirm: [] as unknown[][], during: null as null | (() => void), sendErr: null as Error | null }));
+  read: [] as unknown[][], post: null as null | { id: string; author: string; mine: boolean; text: string; subject?: string }[], channels: [] as unknown[], refuse: null as Error | null, may: false, go: true, confirm: [] as unknown[][], during: null as null | (() => void), sendErr: null as Error | null }));
 vi.mock('../src/base', () => ({ TOKEN: 'k', log: () => {}, errorText: (e: Error) => e.message, serial: (f: () => unknown) => f(),
   settings: { agentAccess: true, aiOff: false }, saveState() {}, state: { calls: [], drafts: {}, get autoSend() { return h.autoSend; }, set autoSend(v) { h.autoSend = v; } } }));
 vi.mock('../src/teams', () => ({ findChat: (_p: string, chats: unknown[]) => chats[0] }));
 vi.mock('../src/teamsSend', () => ({}));
 vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: '', type: h.type }],
+  thread: async () => h.post,
   place: async (conv: string) => (conv === '19:pos@thread.tacv2' ? 'POS 2.0 · General' : '') }));
 vi.mock('../src/channelRead', () => ({ readChannels: async (o: unknown) => { h.channels.push(o); if (h.refuse) throw h.refuse; return { channels: [], skipped: 0 }; },
   readPost: async (...a: unknown[]) => { h.channels.push(a); return { channel: 'Команда · Загальний', total: 1, messages: [] }; } }));
@@ -30,7 +31,7 @@ vi.mock('../src/toast', () => ({ toast: h.toast, confirmSend: async (...a: unkno
 vi.mock('../src/callTimes', () => ({ callsOn: () => [], dayOf: () => '' }));
 vi.mock('../src/asks', () => ({}));
 vi.mock('../src/askAnswers', () => ({ hideAnswers: (a: unknown) => a }));
-vi.mock('../src/later', () => ({ given: (k: string, at?: number) => { h.given.push(at === undefined ? k : `${k} ${at}`); }, sinceFor: () => 1000, maySend: () => h.may,
+vi.mock('../src/later', () => ({ readBy: async (...a: unknown[]) => { h.read.push(a); }, given: (k: string, at?: number) => { h.given.push(at === undefined ? k : `${k} ${at}`); }, sinceFor: () => 1000, maySend: () => h.may,
   newer: async (d: { chatId: string; post?: string }, after: number) => { h.looked.push([d.chatId, d.post, after]); return h.newer; } }));
 
 const PORT = 40_000 + Math.floor(Math.random() * 10_000);
@@ -116,12 +117,13 @@ test('POST /draft: the card has what came after the agent got the chat or post; 
   h.newer = []; h.autoSend = [];
 });
 
-test('GET /messages: the chat counts as given to the agent from then (later.ts)', async () => {
+test('GET /messages: the chat counts as given to the agent from then, a hidden person\'s message aside (later.ts readBy)', async () => {
   const tw = await import('../src/teamsWindow');
   vi.mocked(tw.readHistory).mockResolvedValue({ msgs: [] } as never);
-  h.given.length = 0;
+  const before = Date.now();
   await new Promise(r => request('GET', '/messages?chat=%D0%9E&via=mcp').on('response', res => { res.resume(); res.on('end', r); }));
-  expect(h.given).toEqual(['c1']);
+  expect(h.read.map(a => a.slice(0, 2))).toEqual([['c1', { chatId: 'c1' }]]);
+  expect(h.read[0][2]).toBeGreaterThanOrEqual(before);
 });
 
 // 2026-12-24: the user told the agent «надішли»: a countdown card with «Скасувати», then the reply goes; only where the user handed
@@ -185,4 +187,22 @@ test('GET /posts and /post: the parameters, an empty one is none; an error with 
   h.channels.length = 0;
   expect([(await get('/posts?via=mcp')).status, (await get(`/post?post=${q(key)}&via=mcp`)).status, h.channels]).toEqual([403, 403, []]);
   settings.agentAccess = true;
+});
+
+// The agent may hold many posts' keys now (read_channel): the card says whose post it answers and where, whatever note the agent gives
+test('POST /draft for a post: the card has the channel, the agent\'s note beside it, and the post\'s first words with its author', async () => {
+  const draft = (over: object = {}) => new Promise(r => request('POST', '/draft?via=mcp', { chat: 'post:19:pos@thread.tacv2/1766000000000', text: 'Ок', project: 'soroka', ...over }).on('response', res => { res.resume(); res.on('end', r); }));
+  h.newer = []; h.drafts.length = 0;
+  h.post = [{ id: '1766000000000', author: 'Олена Приклад', mine: false, subject: 'Каса 3', text: `Повернення не йде ${'x'.repeat(300)}` }, { id: '1766000000001', author: 'Іван', mine: false, text: 'дивлюсь' }];
+  await draft();
+  await draft({ note: 'про повернення' });
+  const [a, b] = h.drafts, thread = t('drafts.thread', { title: 'POS 2.0 · General' });
+  expect([a.note, b.note]).toEqual([thread, `${thread}: про повернення`]);
+  expect(a.last).toMatch(/^Олена Приклад: Каса 3 — Повернення не йде x+…$/);
+  expect(a.last.length).toBeLessThan(240);
+  h.post = [{ id: '1766000000000', author: 'Чуже ім’я', mine: true, text: 'моє' }];
+  await draft();
+  h.post = null; // the thread cannot be read now: the card comes all the same
+  await draft();
+  expect(h.drafts.slice(2).map(d => d.last)).toEqual([`${t('nest.you')}: моє`, '']);
 });

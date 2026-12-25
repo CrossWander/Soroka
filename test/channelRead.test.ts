@@ -3,16 +3,17 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { StoreMessage, StoreThread } from '../src/storePage';
 
-const h = vi.hoisted(() => ({ names: {} as Record<string, string> | null, threads: {} as Record<string, unknown[]>, skipped: 0, none: false,
-  asked: [] as [string[], number][], logs: [] as string[], given: [] as [string, number][] }));
+const h = vi.hoisted(() => { process.env.TZ = 'Europe/Kyiv'; return { // the clocks change there: a machine on UTC would test nothing
+  names: {} as Record<string, string> | null, threads: {} as Record<string, unknown[]>, ends: [] as { at: number; author: string; mine: boolean }[], skipped: [] as string[], none: false,
+  asked: [] as [string[], number][], logs: [] as string[], read: [] as unknown[][], first: [] as string[] }; });
 vi.mock('electron', () => ({}));
 vi.mock('../src/base', () => ({ settings: { aiSkip: 'Кадри, Марко Тест' }, state: {}, errorText: String, log: (...a: unknown[]) => { h.logs.push(a.join(' ')); } }));
-vi.mock('../src/later', () => ({ given: (key: string, at: number) => { h.given.push([key, at]); } }));
+vi.mock('../src/later', () => ({ readBy: async (...a: unknown[]) => { h.read.push(a); }, firstGiven: (key: string) => { h.first.push(key); } }));
 vi.mock('../src/store', () => ({ channels: async () => h.names,
   // as the page gives them: the threads with a message since then
   channelThreads: async (ids: string[], since: number) => {
     h.asked.push([ids, since]);
-    return h.none ? null : { read: Object.fromEntries(ids.map(id => [id, { threads: ((h.threads[id] ?? []) as StoreThread[]).filter(x => x.msgs.at(-1)!.at >= since), oldest: 1000 }])), skipped: h.skipped };
+    return h.none ? null : { read: Object.fromEntries(ids.filter(id => !h.skipped.includes(id)).map(id => [id, { threads: ((h.threads[id] ?? []) as StoreThread[]).filter(x => x.msgs.at(-1)!.at >= since), ends: h.ends }])), skipped: h.skipped };
   },
   thread: async (conv: string, mid: string) => (h.none ? null : ((h.threads[conv] ?? []) as StoreThread[]).find(x => x.root === mid)?.msgs ?? []) }));
 const { readChannels, readPost } = await import('../src/channelRead');
@@ -25,7 +26,8 @@ const th = (...msgs: StoreMessage[]): StoreThread => ({ root: msgs[0].id, msgs }
 const HIDDEN = { author: 'Марко Тест', from: 'b' };
 beforeEach(() => {
   h.names = { [MAIN]: 'Команда · Загальний', [OLD]: 'Команда · Загальний архів', [OTHER]: 'Інша · Загальний', [HR]: 'Команда · Кадри', '19:x@thread.tacv2': '' };
-  h.threads = {}; h.skipped = 0; h.none = false; h.asked = []; h.logs = []; h.given = [];
+  h.threads = {}; h.ends = [{ at: 1000, author: 'Олена Приклад', mine: false }, { at: 2000, author: 'Олена Приклад', mine: false }]; h.skipped = []; h.none = false;
+  h.asked = []; h.logs = []; h.read = []; h.first = [];
 });
 
 test('by name: in any case, a name given whole before a longer one; several or none: the names, nothing read; on «Не в ШІ»: refused', async () => {
@@ -44,7 +46,7 @@ test('by name: in any case, a name given whole before a longer one; several or n
 test('no channel and no words: the channels, the newest activity first; one on «Не в ШІ» by its name alone, one without a name not at all', async () => {
   h.threads = { [MAIN]: [th(m(at(20, 9), 'a')), th(m(at(21, 9), 'b'), m(at(24, 15), 'c'))], [OTHER]: [th(m(at(24, 18), 'd'))], [HR]: [th(m(at(24, 20), 'e'))] };
   const r = await readChannels({ n: 20 }, now);
-  expect(r).toEqual({ skipped: 0, channels: [
+  expect(r).toEqual({ skipped: [], channels: [
     { title: 'Інша · Загальний', posts: 1, lastAt: at(24, 18), oldest: 1000 },
     { title: 'Команда · Загальний', posts: 2, lastAt: at(24, 15), oldest: 1000 },
     { title: 'Команда · Загальний архів', posts: 0, oldest: 1000 },
@@ -88,14 +90,14 @@ test('a person on «Не в ШІ»: out before the search, the counts and the ti
 
 test('the rows: the newest activity first, n of them, the total told; the user\'s own as Me; a long text cut; a file alone by its name', async () => {
   h.threads = { [MAIN]: [th(m(at(20, 9), 'x'.repeat(300), { mine: true })), th(m(at(21, 9), '', { files: [{ name: 'Plan.docx', url: 'https://example.test/p' }], subject: 'План' })), th(m(at(22, 9), 'нове'))] };
-  h.skipped = 1;
   const r = await readChannels({ channel: 'команда · загальний', n: 2 }, now);
-  expect([r.total, r.skipped, r.posts!.map(p => p.at)]).toEqual([3, 1, [at(22, 9), at(21, 9)]]);
+  expect([r.total, r.skipped.length, r.posts!.map(p => p.at)]).toEqual([3, 0, [at(22, 9), at(21, 9)]]);
   expect(r.posts![1]).toMatchObject({ subject: 'План', text: '[file: Plan.docx]' });
   const mine = (await readChannels({ channel: 'команда · загальний', n: 9 }, now)).posts![2];
   expect([mine.author, mine.text]).toEqual(['Me', `${'x'.repeat(200)}…`]);
   expect(r.channels).toEqual([{ title: 'Команда · Загальний', posts: 3, lastAt: at(22, 9), oldest: 1000 }]);
-  expect(h.logs[0]).toMatch(/^channels read: 1, 3 posts, 3 found, \d+ ms, 1 not read$/); // numbers only
+  expect(h.logs[0]).toMatch(/^channels read: 1, 3 posts, 3 found, \d+ ms$/); // numbers only
+  expect(h.first.slice(0, 2)).toEqual([`post:${MAIN}/${at(22, 9)}`, `post:${MAIN}/${at(21, 9)}`]); // those given out: what comes after is news to a reply
 });
 
 test('readPost: the post always and its last n replies, files by name, pictures counted; what comes after it is news to the agent\'s reply', async () => {
@@ -107,18 +109,18 @@ test('readPost: the post always and its last n replies, files by name, pictures 
     { at: 1000, author: 'Олена Приклад', text: 'Сервіс не відповідає', subject: 'Тема', images: 0, files: [] },
     { at: 1002, author: 'Me', text: 'друга', images: 2, files: [] },
     { at: 1004, author: 'Олена Приклад', text: 'третя', images: 0, files: ['log.txt'] }] }); // no quote of a hidden person's
-  expect(h.given.map(g => g[0])).toEqual([key]);
-  expect(h.given[0][1]).toBeGreaterThanOrEqual(before);
+  expect(h.read.map(a => a.slice(0, 2))).toEqual([[key, { chatId: MAIN, post: '1000' }]]); // later.ts: a hidden person's reply stays news
+  expect(h.read[0][2]).toBeGreaterThanOrEqual(before);
   expect(h.logs).toEqual(['post read: 4 messages']);
 });
 test('readPost: a deleted post stands empty before its replies; a wrong key, a channel not the user\'s, nothing kept: 404; a hidden channel: 403', async () => {
   h.threads = { [MAIN]: [{ root: '1000', msgs: [m(1001, 'відповідь')] }, th(m(2000, 'сам', HIDDEN))], [HR]: [th(m(1000, 'кадри'))] };
   expect(await readPost(`post:${MAIN}/1000`, 50)).toEqual({ channel: 'Команда · Загальний', total: 2, messages: [
     { at: 1000, author: '', text: '', images: 0, files: [] }, { at: 1001, author: 'Олена Приклад', text: 'відповідь', images: 0, files: [] }] });
-  h.given = [];
+  h.read = [];
   for (const key of ['1000', 'post:19:none@thread.tacv2/1000', 'post:19:x@thread.tacv2/1000', `post:${MAIN}/9`, `post:${MAIN}/2000`]) await expect(readPost(key, 50), key).rejects.toMatchObject({ status: 404 });
   await expect(readPost(`post:${HR}/1000`, 50)).rejects.toMatchObject({ status: 403 });
-  expect(h.given).toEqual([]);
+  expect(h.read).toEqual([]);
 });
 
 test('no local data: said so, the screen never read instead', async () => {
@@ -129,4 +131,21 @@ test('no local data: said so, the screen never read instead', async () => {
   h.none = false; h.names = null;
   await expect(readChannels({ n: 20 }, now)).rejects.toMatchObject(no);
   await expect(readPost(`post:${MAIN}/1000`, 50)).rejects.toMatchObject(no);
+});
+
+// The review of 2026-12-25
+test('since when a channel is kept: the oldest of the threads\' last messages, a hidden person\'s aside; a channel not read by its name', async () => {
+  h.ends = [{ at: 500, author: 'Марко Тест', mine: false }, { at: 900, author: 'Марко Тест', mine: true }, { at: 1000, author: 'Олена Приклад', mine: false }];
+  h.skipped = [OTHER];
+  const r = await readChannels({ n: 20 }, now);
+  expect(r.channels.map(c => c.oldest)).toEqual([900, 900, undefined]); // the user's own counts, whoever's name Teams lends it
+  expect(r.skipped).toEqual(['Інша · Загальний']);
+  expect(h.logs[0]).toMatch(/ ms, 1 not read$/);
+  h.ends = [{ at: 500, author: 'Марко Тест', mine: false }];
+  expect((await readChannels({ channel: 'архів', n: 20 }, now)).channels).toEqual([{ title: 'Команда · Загальний архів', posts: 0 }]);
+});
+test('words: the author\'s name is one of them, «me» the user\'s own; a hidden person\'s name finds nothing', async () => {
+  h.threads = { [MAIN]: [th(m(100, 'повернення')), th(m(200, 'повернення', { mine: true })), th(m(300, 'повернення', HIDDEN))] };
+  const find = async (query: string) => (await readChannels({ query, n: 20 }, now)).posts!.map(p => p.at);
+  expect([await find('олена повер'), await find('me повер'), await find('марко')]).toEqual([[100], [200], []]);
 });

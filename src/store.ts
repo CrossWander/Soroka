@@ -4,7 +4,7 @@
 import * as teams from './teams';
 import { log, errorText } from './base';
 import { toChats, toMessages, toActivity, compareChats, disputeKey, mergeChats } from './storeMap';
-import type { StoreChat, StoreMessage, StoreThread, StoreActivity, StoreCallEvent, StoreCall } from './storePage';
+import type { StoreChat, StoreMessage, StoreThread, StoreEnd, StoreActivity, StoreCallEvent, StoreCall } from './storePage';
 
 export type StoreState = 'unknown' | 'ok' | 'off';
 let st: StoreState = 'unknown', why = '';
@@ -135,24 +135,28 @@ export async function place(conv: string) {
 // The channels an agent reads (channelRead.ts): each one's name as the cards give it, by its id, read afresh; null: no local data
 export const channels = () => call(async () => (await conversations()).places as Record<string, string>);
 // Their posts with the replies, those with a message since then, each channel read on its own, as allSince reads the chats: one
-// that fails, or is not reached in 20 s (a page that hangs takes 30 s a call, the agent's own call is cut at 60), is counted in
+// that fails, or is not reached in 20 s (a page that hangs takes 30 s a call, the agent's own call is cut at 60), is in
 // skipped — not call's, which would turn the store off for every reader. null: no local data, or none could be read.
 export async function channelThreads(ids: string[], since: number) {
   const conv = await call(async () => last ?? await conversations()), end = Date.now() + 20_000;
   if (!conv) return null;
-  const read: Record<string, { threads: StoreThread[]; oldest: number | null }> = {};
+  const read: Record<string, { threads: StoreThread[]; ends: StoreEnd[] }> = {};
+  let why = 'no time left';
   for (const id of ids) {
     if (Date.now() > end) break;
-    try { read[id] = await teams.storeRun({ op: 'threads', suffix: conv.suffix, id, since }); } catch { /* counted below */ }
+    try { read[id] = await teams.storeRun({ op: 'threads', suffix: conv.suffix, id, since }); } catch (e) { why = errorText(e); }
   }
-  const skipped = ids.length - Object.keys(read).length;
-  return skipped && skipped === ids.length ? null : { read, skipped };
+  const skipped = ids.filter(id => !read[id]);
+  if (skipped.length) log(`channels not read: ${skipped.length}, ${why}`);
+  return skipped.length && skipped.length === ids.length ? null : { read, skipped };
 }
-// One post with its replies as Teams keeps them here, files too, nothing opened (postThread opens the thread for the missing ones)
-export const thread = (conv: string, mid: string) => call(async () => {
-  const { suffix } = last ?? await conversations();
-  return (await teams.storeRun({ op: 'thread', suffix, id: conv, root: mid, rich: true }) as { msgs: StoreMessage[] }).msgs;
-});
+// One post with its replies as Teams keeps them here, files and empty messages too, nothing opened (postThread opens the thread for the
+// missing ones); a failure is this read's alone, as above. null: not read
+export async function thread(conv: string, mid: string): Promise<StoreMessage[] | null> {
+  const c = await call(async () => last ?? await conversations());
+  try { return c && (await teams.storeRun({ op: 'thread', suffix: c.suffix, id: conv, root: mid, rich: true })).msgs; }
+  catch (e) { log(`post not read: ${errorText(e)}`); return null; }
+}
 
 // Was a channel's post that came then read since, on any device (the phone, a browser: Teams keeps one mark for all): the
 // channel's mark, or the post's own Activity item (opened from there, the rest of the channel stays unread). 5 s more: a

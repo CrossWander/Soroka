@@ -31,7 +31,8 @@ first, which is the very work they wanted to hand over.
 ### `read_channel` (channel?, query?, days?, n?)
 
 - **channel** is a part of the name, in any case. Several match: the names come back, none is picked. None matches: the list of names.
-- **query**: every word must occur, as a part of a word and in any case, in the post, its subject or its replies. Without a channel it
+- **query**: every word must occur, as a part of a word and in any case, in the post, its subject or its replies, the authors' and
+  files' names too. Without a channel it
   looks through all of them.
 - **days**: posts written or answered in that many days, today included (1 = today). 7 by default; with a query, everything kept here.
 - **n**: 20 posts by default, 50 at most, the newest activity first. More were found: the answer says how many.
@@ -57,10 +58,11 @@ them, links to files by name. 50 replies by default, 200 at most: the last ones,
 
 - **A reply into a thread found this way** is a card in «Відповіді» that the user sends. `draft_reply` works with the key already,
   only its description changes. Reading gives no right to send: «надішли» sends by itself only in what the user handed over with «↗»,
-  as now. What came into the thread after the agent read it shows on the card, as for a chat.
+  as now. What came into the thread after the agent read it shows on the card, as for a chat. The card names the channel and quotes the post it
+  answers, whatever note the agent gives. A message of a person on «Не в ШІ» that the agent was not shown still holds a reply told to go.
 - **«Не в ШІ»**: a channel on the list keeps its name in the list of channels, as chats do, and gives nothing else, to a query
   neither. The messages of a person on the list are taken out before the search, so not even a match tells of them.
-- **What the agent is told of the limits**: since when Teams keeps the channel here, so that «nothing found» is not read as «nothing was
+- **What the agent is told of the limits**: since when Teams keeps the channel here (by the last messages of its threads), so that «nothing found» is not read as «nothing was
   written»; a post with no readable text (a bot's card, a file alone) is named so.
 - **No local data**: an error that says so. «↗ Агент» reads the same data, so it is no way round; the next load of Teams' page turns it on
   again. The screen is not read instead.
