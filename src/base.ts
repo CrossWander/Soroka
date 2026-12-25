@@ -101,6 +101,8 @@ const TEXTS = ['drafts', 'seen', 'asked', 'summaries', 'calls', 'autoSend'] as c
 const texts = () => Object.fromEntries(TEXTS.map(k => [k, state[k]]));
 let written: string | null | undefined; // the texts as last written; undefined: not read yet; null: Windows cannot encrypt, in memory only
 let held = false;
+const idle = (cards: Record<string, Draft> = {}) => { for (const d of Object.values(cards)) delete d.busy; }; // a run cut short by a restart
+idle(state.drafts);
 // kept, then what state.json had: 0.37.0 kept them there, and after a step back to it those are the newer. An equal item of a list once: a
 // stop between the two writes leaves the same in both
 const joined = (kept: unknown, now: object) => (Array.isArray(now) ? [...new Map([...(kept as unknown[] | undefined ?? []), ...now].map(x => [JSON.stringify(x), x])).values()] : { ...(kept as object), ...now });
@@ -109,12 +111,15 @@ function openTexts(): boolean {
   if (!safeStorage.isEncryptionAvailable()) { written = null; log('state: Windows cannot encrypt here: the cards and summaries last till the app stops'); }
   else try {
     const kept = fs.existsSync(BIN) ? readSealed(BIN) : {};
+    idle(kept.drafts);
     Object.assign(state, Object.fromEntries(TEXTS.map(k => [k, joined(kept[k], state[k])])));
+    // the counter lies in the other file: a stop between the two writes, or that one lost, would give a waiting card's number to a new one
+    state.nextDraft = Math.max(state.nextDraft, ...Object.keys(state.drafts).map(n => +n + 1));
     written = '';
   } catch (e) {
     const { code, name } = e as NodeJS.ErrnoException;
     if (code) { // tried again at the next save
-      if (!held) log(`state: the kept texts are held by another program (${code}): nothing is saved till they can be read`);
+      if (!held) log(`state: the kept texts do not read yet (${code}): the cards and summaries are not saved till they do`);
       held = true;
       return false;
     }
@@ -126,7 +131,6 @@ function openTexts(): boolean {
   return true;
 }
 function tidy() {
-  for (const d of Object.values(state.drafts)) delete d.busy; // a run cut short by a restart
   // cards saved before kind: its four flags (an answer joined to a nudge had both incoming and nudge: it is incoming)
   for (const d of Object.values(state.drafts) as (Draft & Partial<Record<'incoming' | 'fyi' | 'improve' | 'nudge', boolean>>)[]) if (!d.kind) {
     d.kind = d.improve ? 'improve' : d.incoming ? (d.fyi ? 'fyi' : 'incoming') : d.nudge ? 'nudge' : 'request';
@@ -141,13 +145,17 @@ function tidy() {
   state.calls = state.calls.filter(c => Date.now() - c.start < 60 * 86_400_000); // a whole past month stays
 }
 export const saveState = () => {
-  if (!app.isReady() || !openTexts()) return;
+  if (!app.isReady() || (!openTexts() && moving)) return; // moving: state.json has the only copy of them
   const own = texts(), now = JSON.stringify(own);
-  if (written !== null && now !== written) { writeSealed(BIN, own); written = now; } // first: state.json loses them only once they are here
+  if (written != null && now !== written) { writeSealed(BIN, own); written = now; } // first: state.json loses them only once they are here
   writeJson('state.json', { ...state, ...Object.fromEntries(TEXTS.map(k => [k, undefined])) });
 };
 const moving = TEXTS.some(k => Object.keys(state[k]).length); // else nothing is written at the start: a first one is told by no state.json (firstRun)
-void app.whenReady().then(() => { if (openTexts() && moving) saveState(); }).catch(e => log('state: not saved at the start:', errorText(e)));
+void app.whenReady().then(() => {
+  // held for a moment (an antivirus, a backup): a second of tries in this same turn, the other modules ask for the cards right after it
+  for (let n = 0; !openTexts() && n < 10; n++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+  if (moving) saveState();
+}).catch(e => log('state: not saved at the start:', errorText(e)));
 export const waiting = () => Object.entries(state.drafts).filter(([, d]) => d.status === 'pending'); // snoozed ones too
 // The cards in the answers window: a snoozed one stays out until its time
 export const pending = () => waiting().filter(([, d]) => !(d.remindAt && d.remindAt > Date.now()))

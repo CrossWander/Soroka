@@ -1,8 +1,8 @@
 // teams.openAt against a stand-in of Teams' page: chatById as Teams' own notifications call it. Right after a load Teams may
 // not take it (2026-12-18, recorded: the chat came by the list's click 6.7 s on, past the quick view's 8 s), and a chat that
 // comes into sight then is told in the log as Soroka's only when it is the one Soroka opened.
-import { beforeEach, expect, test } from 'vitest';
-import { attach, openAt, shownBy } from '../src/teams';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { attach, openAt, openChat, shownBy } from '../src/teams';
 
 let page: { open: string; byId: string[]; deaf: number; presses: number }; // deaf: chatById calls Teams lets pass
 const appBar = () => ({ __reactFiber$x: { memoizedProps: { value: { entityCommanding: { chat: {
@@ -28,4 +28,14 @@ test("a chat command Teams lets pass is given again soon, before any click in th
 test("a chat in sight is Soroka's in the log only when it is the one Soroka opened", async () => {
   await openAt({ id: 'P', title: 'Тема' });
   expect([shownBy('P', 0), shownBy('X', 0), shownBy('X', Date.now())]).toEqual(['Soroka', 'Teams itself', 'the user']);
+});
+
+test("a chat that does not open: the error, which goes to the log too, has no name in it", async () => {
+  vi.useFakeTimers();
+  attach({ getURL: () => 'https://teams.cloud.microsoft/', debugger: { isAttached: () => true, attach() {}, sendCommand: async () => {} },
+    executeJavaScript: async (code: string) => (code.includes('scrollIntoView') ? { x: 1, y: 1 } : code.includes('data-item-type')) } as never); // its row in the list is pressed, nothing comes
+  const said = openChat({ id: 'Q', title: 'Олена Приклад' }).catch(e => e.message);
+  await vi.advanceTimersByTimeAsync(60_000);
+  vi.useRealTimers();
+  expect(await said).toBe('the chat did not open');
 });

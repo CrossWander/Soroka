@@ -524,7 +524,7 @@ export async function openChat<T extends ChatRef>(c: T, stop?: () => boolean) {
   for (let attempt = 1; ; attempt++) {
     await click(`[role="treeitem"][data-fui-tree-item-value$="|${c.id}"]`, 0, stop);
     if (await waitFor(header, [HEADER, c.id], 5000)) break;
-    if (attempt === 3) throw fail(502, `chat "${c.title}" did not open`);
+    if (attempt === 3) throw fail(502, 'the chat did not open'); // no name: it goes to the log
   }
   await exists('[id^="message-body-"]');
   return c;

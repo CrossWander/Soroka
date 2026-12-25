@@ -56,10 +56,10 @@ test('the next start reads them back; what changes is saved', async () => {
   expect([Object.keys(kept().drafts), plain().nextDraft, 'drafts' in plain()]).toEqual([['1', '7'], 8, false]);
 });
 test('back to 0.37.0 and forward again: what it kept in state.json joins the rest, as the newer', async () => {
-  const { state } = await start({ texts: TEXTS, state: { nextDraft: 9, drafts: { 8: card('Марко Тест') }, seen: { c1: '11:00|Так', c2: '09:00|Ні' }, calls: [call('Демо')], autoSend: [] } });
+  const { state } = await start({ texts: TEXTS, state: { nextDraft: 9, drafts: { 8: card('Марко Тест', { busy: true }) }, seen: { c1: '11:00|Так', c2: '09:00|Ні' }, calls: [call('Демо')], autoSend: [] } });
   await ready();
   expect([Object.keys(state.drafts), state.seen, state.calls.map(c => c.title), state.autoSend.length]).toEqual([['1', '8'], { c1: '11:00|Так', c2: '09:00|Ні' }, ['Планерка', 'Демо'], 1]);
-  expect([Object.keys(kept().drafts), 'drafts' in plain()]).toEqual([['1', '8'], false]);
+  expect([Object.keys(kept().drafts), 'drafts' in plain(), 'busy' in state.drafts['8']!]).toEqual([['1', '8'], false, false]);
 });
 test('stopped between the two writes, the same is in both files: nothing twice', async () => {
   const { state } = await start({ texts: TEXTS, state: { nextDraft: 7, ...TEXTS } });
@@ -86,16 +86,50 @@ test.each([['another computer or account', 'xyz'], ['a damaged file', 'enc:{"dra
   saveState();
   expect(Object.keys(kept().drafts)).toEqual(['7']);
 });
-test('held by another program at the start: nothing is saved over it, and the next save joins the two', async () => {
-  const { state, saveState } = await start({ state: { nextDraft: 7 }, texts: TEXTS }), read = fs.readFileSync, before = read(at('texts.bin'), 'utf8');
-  const busy = vi.spyOn(fs, 'readFileSync').mockImplementation(((f: string, ...a: never[]) => { if (f === at('texts.bin')) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return read(f, ...a); }) as never);
+// texts.bin does not read for the first `times` tries
+function hold(code: string, times = Infinity) {
+  const read = fs.readFileSync;
+  return vi.spyOn(fs, 'readFileSync').mockImplementation(((f: string, ...a: never[]) => {
+    if (f === at('texts.bin') && times-- > 0) throw Object.assign(new Error('busy'), { code });
+    return read(f, ...a);
+  }) as never);
+}
+test('a number is never given twice: a save cut between the two files, or state.json lost', async () => {
+  const drafts = { 6: card('Ірина Зразок'), 7: card('Олена Приклад') };
+  const cut = await start({ state: { nextDraft: 7 }, texts: { ...TEXTS, drafts } });
   await ready();
-  state.drafts['7'] = card('Марко Тест') as never; state.nextDraft = 8;
+  expect(cut.state.nextDraft).toBe(8);
+  const lost = await start({ texts: { ...TEXTS, drafts } });
+  await ready();
+  expect(lost.state.nextDraft).toBe(8);
+});
+test('held for a moment at the start: read in the same turn, before any other part asks for the cards', async () => {
+  const { state } = await start({ state: { nextDraft: 7 }, texts: TEXTS });
+  hold('EBUSY', 3);
+  await ready();
+  expect([Object.keys(state.drafts), logged().length]).toEqual([['1'], 1]);
+});
+test('held at the first start after 0.37.0: state.json keeps the only copy of the texts', async () => {
+  const { state, saveState } = await start({ state: { nextDraft: 7, ...TEXTS }, texts: { drafts: {} } });
+  const busy = hold('EBUSY');
+  await ready();
+  state.nextDraft = 8; saveState();
+  expect([plain().nextDraft, plain().drafts['1'].title]).toEqual([7, 'Олена Приклад']);
+  busy.mockRestore(); saveState();
+  expect([plain().nextDraft, 'drafts' in plain(), Object.keys(kept().drafts)]).toEqual([8, false, ['1']]);
+});
+test('held by another program at the start: the texts are not saved over it, the rest is, and a later save joins the two', async () => {
+  const { state, saveState } = await start({ state: { nextDraft: 7 }, texts: { ...TEXTS, drafts: { 1: card('Олена Приклад', { busy: true }) } } }), before = fs.readFileSync(at('texts.bin'), 'utf8');
+  const busy = hold('EIO');
+  await ready();
+  state.drafts['7'] = card('Марко Тест', { busy: true }) as never; state.nextDraft = 8; state.digestDay = '2026-12-26';
   saveState(); saveState();
   busy.mockRestore();
-  expect([fs.readFileSync(at('texts.bin'), 'utf8') === before, plain().nextDraft, logged()]).toEqual([true, 7, ['the kept texts are held by another program (EBUSY): nothing is saved till they can be read']]);
+  expect([fs.readFileSync(at('texts.bin'), 'utf8') === before, plain().nextDraft, plain().digestDay, 'drafts' in plain(), logged()])
+    .toEqual([true, 8, '2026-12-26', false, ['the kept texts do not read yet (EIO): the cards and summaries are not saved till they do']]);
   saveState();
   expect([Object.keys(state.drafts), Object.keys(kept().drafts), plain().nextDraft]).toEqual([['1', '7'], ['1', '7'], 8]);
+  expect(Object.values(state.drafts).map(d => !!d.busy)).toEqual([false, true]); // this run's own is still being written
 });
 test('Windows cannot encrypt: the texts stay in memory, never plain', async () => {
   const { state, saveState } = await start({ state: { nextDraft: 7 } });

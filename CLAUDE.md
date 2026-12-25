@@ -6,7 +6,7 @@ Electron + TypeScript + Vue tray app around Teams web. Build, run, checks and th
 ## Where things are
 
 - Installed per user to `%LOCALAPPDATA%\Programs\Soroka\Soroka.exe`. Its data — the Teams session, settings, `state.json`,
-  `soroka.log`, `token.txt` — is in `%APPDATA%\Soroka`. Never commit or publish anything from there.
+  `texts.bin` (cards and summaries, encrypted), `soroka.log`, `token.txt` — is in `%APPDATA%\Soroka`. Never commit or publish anything from there.
 - The running app serves a local API on `127.0.0.1:8765` (`src/api.ts`), signed with `token.txt` (HMAC); its answers are
   signed too.
 - `Soroka.exe --mcp` is its MCP server over stdio (`src/mcpStdio.ts`, tools in `src/mcp.ts`), added to the user's AI programs
