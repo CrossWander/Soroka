@@ -1,6 +1,6 @@
 // Soroka's base, shared by the rest of the app: its data folder and log, the guard of its own IPC, the settings,
 // the cards' state, the local API's token, the queue of the Teams page, the app's icon and its pages' preload.
-import { app, ipcMain, nativeImage, nativeTheme } from 'electron';
+import { app, ipcMain, nativeImage, nativeTheme, safeStorage } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as ai from './ai';
 import * as icon from './icon';
+import { readSealed, writeSealed } from './sealed';
 import { migrate } from './shared/settings';
 import type { Channel, Invoke } from './shared/ipc';
 import type { AutoSend, Draft, Summary } from './shared/drafts';
@@ -93,20 +94,59 @@ ai.usage.onSpent = tokens => {
   state.spent.tokens += tokens;
   saveState();
 };
-for (const d of Object.values(state.drafts)) delete d.busy; // a run cut short by a restart
-// cards saved before kind: its four flags (an answer joined to a nudge had both incoming and nudge: it is incoming)
-for (const d of Object.values(state.drafts) as (Draft & Partial<Record<'incoming' | 'fyi' | 'improve' | 'nudge', boolean>>)[]) if (!d.kind) {
-  d.kind = d.improve ? 'improve' : d.incoming ? (d.fyi ? 'fyi' : 'incoming') : d.nudge ? 'nudge' : 'request';
-  delete d.incoming; delete d.fyi; delete d.improve; delete d.nudge;
+// What is about chats — names, texts — is not kept plain: these six lie in texts.bin, encrypted (sealed.ts), the rest in state.json. Encryption
+// works only once the app is ready, so they are read then, before any other module's turn (this file is loaded first).
+const TEXTS = ['drafts', 'seen', 'asked', 'summaries', 'calls', 'autoSend'] as const, BIN = file('texts.bin');
+const texts = () => Object.fromEntries(TEXTS.map(k => [k, state[k]]));
+let written: string | null | undefined; // the texts as last written; undefined: not read yet; null: Windows cannot encrypt, in memory only
+let held = false;
+// kept, then what state.json had: 0.37.0 kept them there, and after a step back to it those are the newer. An equal item of a list once: a
+// stop between the two writes leaves the same in both
+const joined = (kept: unknown, now: object) => (Array.isArray(now) ? [...new Map([...(kept as unknown[] | undefined ?? []), ...now].map(x => [JSON.stringify(x), x])).values()] : { ...(kept as object), ...now });
+function openTexts(): boolean {
+  if (written !== undefined) return true;
+  if (!safeStorage.isEncryptionAvailable()) { written = null; log('state: Windows cannot encrypt here: the cards and summaries last till the app stops'); }
+  else try {
+    const kept = fs.existsSync(BIN) ? readSealed(BIN) : {};
+    Object.assign(state, Object.fromEntries(TEXTS.map(k => [k, joined(kept[k], state[k])])));
+    written = '';
+  } catch (e) {
+    const { code, name } = e as NodeJS.ErrnoException;
+    if (code) { // tried again at the next save
+      if (!held) log(`state: the kept texts are held by another program (${code}): nothing is saved till they can be read`);
+      held = true;
+      return false;
+    }
+    try { fs.renameSync(BIN, file('texts.bad.bin')); } catch { /* written over then */ }
+    log(`state: the kept texts not readable (${name}), put aside as texts.bad.bin`); // the name alone: a JSON error quotes the text
+    written = '';
+  }
+  tidy();
+  return true;
 }
-// cards the old "AI sorts" held back: the hourly round-up is gone, so those still waiting come as the "while it was quiet" card
-// (watcher.ts remind)
-for (const d of Object.values(state.drafts) as (Draft & { held?: boolean })[]) if (d.held) { delete d.held; if (d.status === 'pending') d.hushed = true; }
-// the state stays small: handled cards a week, the last message seen of the 300 latest chats
-for (const [n, d] of Object.entries(state.drafts)) if (d.status !== 'pending' && Date.now() - d.at > 7 * 86_400_000) delete state.drafts[n];
-state.seen = Object.fromEntries(Object.entries(state.seen).slice(-300));
-state.calls = state.calls.filter(c => Date.now() - c.start < 60 * 86_400_000); // a whole past month stays
-export const saveState = () => writeJson('state.json', state);
+function tidy() {
+  for (const d of Object.values(state.drafts)) delete d.busy; // a run cut short by a restart
+  // cards saved before kind: its four flags (an answer joined to a nudge had both incoming and nudge: it is incoming)
+  for (const d of Object.values(state.drafts) as (Draft & Partial<Record<'incoming' | 'fyi' | 'improve' | 'nudge', boolean>>)[]) if (!d.kind) {
+    d.kind = d.improve ? 'improve' : d.incoming ? (d.fyi ? 'fyi' : 'incoming') : d.nudge ? 'nudge' : 'request';
+    delete d.incoming; delete d.fyi; delete d.improve; delete d.nudge;
+  }
+  // cards the old "AI sorts" held back: the hourly round-up is gone, so those still waiting come as the "while it was quiet" card
+  // (watcher.ts remind)
+  for (const d of Object.values(state.drafts) as (Draft & { held?: boolean })[]) if (d.held) { delete d.held; if (d.status === 'pending') d.hushed = true; }
+  // the state stays small: handled cards a week, the last message seen of the 300 latest chats
+  for (const [n, d] of Object.entries(state.drafts)) if (d.status !== 'pending' && Date.now() - d.at > 7 * 86_400_000) delete state.drafts[n];
+  state.seen = Object.fromEntries(Object.entries(state.seen).slice(-300));
+  state.calls = state.calls.filter(c => Date.now() - c.start < 60 * 86_400_000); // a whole past month stays
+}
+export const saveState = () => {
+  if (!app.isReady() || !openTexts()) return;
+  const own = texts(), now = JSON.stringify(own);
+  if (written !== null && now !== written) { writeSealed(BIN, own); written = now; } // first: state.json loses them only once they are here
+  writeJson('state.json', { ...state, ...Object.fromEntries(TEXTS.map(k => [k, undefined])) });
+};
+const moving = TEXTS.some(k => Object.keys(state[k]).length); // else nothing is written at the start: a first one is told by no state.json (firstRun)
+void app.whenReady().then(() => { if (openTexts() && moving) saveState(); }).catch(e => log('state: not saved at the start:', errorText(e)));
 export const waiting = () => Object.entries(state.drafts).filter(([, d]) => d.status === 'pending'); // snoozed ones too
 // The cards in the answers window: a snoozed one stays out until its time
 export const pending = () => waiting().filter(([, d]) => !(d.remindAt && d.remindAt > Date.now()))
