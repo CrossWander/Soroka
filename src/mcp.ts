@@ -1,10 +1,11 @@
 // Soroka's MCP server, its messages (mcpStdio.ts carries them over stdio): JSON-RPC 2.0 answers to an MCP client — an AI
-// agent the user added Soroka to («Доступ агентів до Сороки») — and its tools: draft_reply, note_to_self, ask_colleague, answers, list_chats, read_chat, chat_summary, read_channel, read_post, notify_user, find_gifs, send_gif.
+// agent the user added Soroka to («Доступ агентів до Сороки») — and its tools: draft_reply, note_to_self, ask_colleague, answers, list_chats, read_chat, chat_summary, search_chats, read_channel, read_post, notify_user, find_gifs, send_gif.
 // Node only: it loads in vitest.
 import crypto from 'node:crypto';
 import path from 'node:path';
 import type { Question } from './askAnswers';
 import type { PostAnswer, PostsAnswer } from './channelRead';
+import type { SearchAnswer } from './chatSearch';
 import { fenced, FENCED, indented } from './cite';
 
 export type McpTool = { name: string; description: string; inputSchema: Record<string, unknown>; run(args: Record<string, unknown>): Promise<string> };
@@ -260,6 +261,9 @@ export function readTool(get: (chat: string, n: number) => Promise<{ chat: strin
 
 // read_channel: the posts of the user's channels, from what Teams keeps on this computer (channelRead.ts): a channel's or every one's,
 // by words and days, each with the key read_post and draft_reply take; without channel and words, the channels
+const WORDS = 'give stems, with | between variants and the other language\'s word: повернен|возврат чек';
+const period = (days?: number) => (days === 1 ? ' today' : days ? ` in the last ${days} days` : '');
+const word = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const minute = (at: number) => new Date(at).toLocaleString('sv').slice(0, 16); // local, 2026-12-25 14:02
 const NO_TEXT = '(no text to show)'; // a deleted post, a card of a bot
 const headed = (m: { subject?: string; text: string }) => [m.subject && `«${m.subject}»`, m.text].filter(Boolean).join(' ');
@@ -271,15 +275,15 @@ export function channelTool(get: (q: { channel?: string; query?: string; days?: 
       + 'Reads what Teams keeps on this computer; opens nothing and marks nothing read. For a whole thread call read_post with the post\'s key.',
     inputSchema: { type: 'object', properties: {
       channel: { type: 'string', description: 'A part of the channel\'s or its team\'s name; none: every channel' },
-      query: { type: 'string', description: 'Words that must all occur in the post or its replies (texts, subject, authors, files\' names), each as a part of a word: give stems, and try the other language\'s word too' },
+      query: { type: 'string', description: 'Words that must all occur in the post or its replies (texts, subject, authors, files\' names), each as a part of a word: ' + WORDS },
       days: { type: 'number', description: 'Posts written or answered in this many days, 1 = today (default 7; with a query, everything kept)' },
       n: { type: 'number', description: 'At most this many posts (default 20, up to 50)' },
     } },
     async run(args) {
-      const word = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined), channel = word(args.channel), query = word(args.query);
+      const channel = word(args.channel), query = word(args.query);
       const days = Number(args.days) >= 1 ? count(args.days, 7, 366) : query ? undefined : 7;
       const r = await get({ channel, query, days, n: count(args.n, 20, 50) });
-      const time = days === 1 ? ' today' : days ? ` in the last ${days} days` : '', unread = r.skipped.length ? ` Could not be read now: ${r.skipped.map(c => `«${c}»`).join(', ')}.` : '';
+      const time = period(days), unread = r.skipped.length ? ` Could not be read now: ${r.skipped.map(c => `«${c}»`).join(', ')}.` : '';
       if (!r.posts) {
         if (!r.channels.length) return `No channels found.${unread}`;
         return [`${many(r.channels.length, 'channel')}, their posts${time} ${DATA}.${unread}`, ...r.channels.map(c => `«${c.title}» · ${c.hidden ? 'kept from the AI by the user'
@@ -327,6 +331,37 @@ export function postTool(get: (post: string, n: number) => Promise<PostAnswer>, 
       const r = await get(post.trim(), count(n, 50, 200)), all = r.total - 1, given = r.messages.length - 1;
       const replies = !all ? ', no replies' : given < all ? ` with the last ${given} of its ${all} replies` : ` with its ${all === 1 ? 'reply' : `${all} replies`}`;
       return [`Post in «${r.channel}»${replies} ${DATA}:`, ...r.messages.map(postLine)].join('\n');
+    },
+  };
+}
+
+// search_chats: the talks of all the chats that have certain words (chatSearch.ts), the newest first; the channels have read_channel
+export function searchTool(get: (q: { query: string; days?: number; chat?: string; n: number; around: number }) => Promise<SearchAnswer>): McpTool {
+  return {
+    name: 'search_chats',
+    description: 'Find talks in all the user\'s Teams chats by words, the newest first: each with its chat, times and the messages around the found words. '
+      + 'Only when the user asks to find something or what was said or decided. Searches what Teams keeps on this computer; opens nothing and marks nothing read. '
+      + 'The user\'s chat with themselves is not searched. For the channels call read_channel with a query, for more of one chat read_chat.',
+    inputSchema: { type: 'object', properties: {
+      query: { type: 'string', description: `Words that must all occur in one talk (texts, authors, files' names), each as a part of a word: ${WORDS}` },
+      days: { type: 'number', description: 'Only messages of this many days, 1 = today (default: everything kept)' },
+      chat: { type: 'string', description: 'Only chats whose title contains this' },
+      n: { type: 'number', description: 'At most this many talks (default 10, up to 30)' },
+      around: { type: 'number', description: 'How many messages before and after each found one (default 5, up to 20)' },
+    }, required: ['query'] },
+    async run(args) {
+      const query = word(args.query), days = Number(args.days) >= 1 ? count(args.days, 7, 366) : undefined;
+      if (!query) throw new Error('query required');
+      const r = await get({ query, days, chat: word(args.chat), n: count(args.n, 10, 30), around: count(args.around, 5, 20) });
+      const where = ` with «${query}» in ${many(r.chats, 'chat')}${period(days)}`;
+      const limits = `Only what Teams keeps on this computer.${r.skipped ? ` ${many(r.skipped, 'chat')} could not be read now.` : ''}${r.total > r.talks.length ? ' For the others: more words, days or a chat.' : ''}`;
+      if (!r.talks.length) return `No talks${where}. ${limits} A chat not opened here may have only its last messages. Try fewer words, other forms of them or the other language's, with | between variants.`;
+      const talks = r.talks.map(({ chat, of, runs }) => {
+        const all = runs.flat(), from = minute(all[0]!.at), to = minute(all.at(-1)!.at);
+        return [`«${chat.replace(/\s+/g, ' ')}» · ${from}${to === from ? '' : ` – ${to}`}, ${all.length < of ? `${all.length} of ` : ''}${many(of, 'message')}`,
+          runs.map(run => run.map(postLine).join('\n')).join('\n…\n')].join('\n');
+      });
+      return [`${r.total > talks.length ? `${talks.length} of ` : ''}${many(r.total, 'talk')}${where}, the newest first. ${limits}`, fenced(talks.join('\n\n')), FENCED].join('\n');
     },
   };
 }

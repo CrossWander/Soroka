@@ -17,6 +17,7 @@ vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'О�
 vi.mock('../src/channelRead', () => ({ readChannels: async (o: unknown) => { h.channels.push(o); if (h.refuse) throw h.refuse; return { channels: [], skipped: 0 }; },
   postNews: async (key: string, q: object) => { h.channels.push(['news', key, q]); return { channel: 'Команда · Загальний', total: 0, messages: [] }; },
   readPost: async (...a: unknown[]) => { h.channels.push(a); return { channel: 'Команда · Загальний', total: 1, messages: [] }; } }));
+vi.mock('../src/chatSearch', () => ({ findTalks: async (o: unknown) => { h.channels.push(o); if (h.refuse) throw h.refuse; return { chats: 2, total: 0, skipped: 0, talks: [] }; } }));
 vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: (who: string) => who === 'Прихований', authorOf: () => '', skipDraft: () => false,
   wanted: () => true, notToAi: () => {}, forAi: (m: unknown) => m }));
 vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.push(id); }, readHistory: vi.fn(), openInTeams() {} }));
@@ -227,4 +228,26 @@ test('POST /draft for a post: the card has the channel, the agent\'s note beside
   h.post = null; // the thread cannot be read now: the card comes all the same
   await draft();
   expect(h.drafts.slice(2).map(d => d.last)).toEqual([`${t('nest.you')}: моє`, '']);
+});
+
+// An agent searches all the chats (chatSearch.ts)
+test('GET /search: the parameters within their limits; no query and a refusal with their status; nothing with the access off', async () => {
+  const get = (path: string) => new Promise<any>(r => request('GET', path).on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r({ status: res.statusCode, ...JSON.parse(b) })); }));
+  const q = encodeURIComponent;
+  h.channels.length = h.back = 0;
+  expect(await get(`/search?query=${q('повернен|возврат чек')}&days=7&chat=${q('каси')}&n=5&around=2&via=mcp`)).toEqual({ status: 200, chats: 2, total: 0, skipped: 0, talks: [] });
+  await get('/search?query=x&days=&chat=&n=&around=&via=mcp');
+  await get('/search?query=x&days=-1&n=900&around=900&via=mcp');
+  expect([h.channels, h.back]).toEqual([[{ query: 'повернен|возврат чек', days: 7, chat: 'каси', n: 5, around: 2 }, { query: 'x', days: undefined, chat: undefined, n: 10, around: 5 },
+    { query: 'x', days: undefined, chat: undefined, n: 30, around: 20 }], 3]); // during a call the chats load for it, as for the other reads
+  h.channels.length = 0;
+  expect([(await get('/search?query=&via=mcp')).status, h.channels]).toEqual([400, []]);
+  h.refuse = Object.assign(new Error('hidden'), { status: 403 });
+  expect(await get('/search?query=x&via=mcp')).toEqual({ status: 403, error: 'hidden' });
+  h.refuse = null;
+  const { settings } = await import('../src/base');
+  settings.agentAccess = false;
+  h.channels.length = 0;
+  expect([(await get('/search?query=x&via=mcp')).status, h.channels]).toEqual([403, []]);
+  settings.agentAccess = true;
 });

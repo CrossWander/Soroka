@@ -93,7 +93,7 @@ async function postAt(key: string) {
   notToAi(channel);
   return { ...ref, channel, key: postKey(ref.conv, ref.mid) };
 }
-const told = (m: StoreMessage) => ({ at: m.at, author: who(m), text: m.text, ...(m.subject ? { subject: m.subject } : {}),
+export const told = (m: StoreMessage) => ({ at: m.at, author: who(m), text: m.text, ...(m.subject ? { subject: m.subject } : {}),
   ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), images: m.images.length, files: files(m) });
 
 // The post with its last n replies; what is written there after this is news to the agent's reply (later.ts)

@@ -6,8 +6,9 @@ import { log } from './base';
 import { aiSkipped, forAi, notToAi } from './filters';
 import { fail } from './teams';
 import { t } from './i18n';
-import { sinceDays } from './channelRead';
-import { fold, hasWords, type Words } from './words';
+import { sinceDays, told } from './channelRead';
+import { firstGiven } from './later';
+import { fold, hasWords, wordsOf, type Words } from './words';
 import type { StoreMessage } from './storePage';
 
 // runs: the talk's pieces, what lies between them left out; of: how many messages it has; post: the channel post it is; hit: the first of the queries it has
@@ -39,4 +40,21 @@ export async function searchChats({ any, days, chat, around, channels = false }:
   const skipped = (got[0]?.skipped ?? chats.length) + (posts.length ? got[1]?.skipped ?? posts.length : 0);
   log(`chats searched: ${chats.length} chats,${posts.length ? ` ${posts.length} channels,` : ''} ${found.length} talks, ${Date.now() - from} ms${skipped ? `, ${skipped} not read` : ''}`);
   return { found, chats: chats.length, channels: posts.length, skipped };
+}
+
+// What of it goes to an AI at once: so many talks, and 200 messages in all
+export function firstOf(found: Found[], n: number) {
+  let all = 0;
+  const over = found.slice(0, n).findIndex((f, i) => (all += f.runs.flat().length) > 200 && i > 0);
+  return found.slice(0, over < 0 ? n : over);
+}
+
+// The chats' talks for an agent (api.ts GET /search): n at most of total, a message as the other reading tools give it
+export type SearchAnswer = { chats: number; total: number; skipped: number; talks: { chat: string; of: number; runs: ReturnType<typeof told>[][] }[] };
+export async function findTalks({ query, days, chat, n, around }: { query: string; days?: number; chat?: string; n: number; around: number }): Promise<SearchAnswer> {
+  const words = wordsOf(query), from = Date.now();
+  if (!words.length) throw fail(400, 'no word of two letters or more in the query');
+  const { found, chats, skipped } = await searchChats({ any: [words], days, chat, around }), talks = firstOf(found, n);
+  for (const f of talks) firstGiven(f.id, from); // what is written there after this is news to the agent's reply
+  return { chats, total: found.length, skipped, talks: talks.map(f => ({ chat: f.title, of: f.of, runs: f.runs.map(r => r.map(told)) })) };
 }

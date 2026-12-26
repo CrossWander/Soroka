@@ -10,7 +10,8 @@ vi.mock('../src/base', () => ({ settings: { aiSkip: 'Кадри, Марко Те
 vi.mock('../src/store', () => ({ chats: async () => h.chats, channels: async () => h.places,
   // as the page gives them: whole talks, the hidden people in them too
   search: async (ids: string[], any: Words[], since: number, by: string) => { h.asked.push([ids, any, since, by]); return h.none.includes(by) ? null : { found: (h.talks as StoreTalk[]).filter(x => ids.includes(x.id)), skipped: h.skipped }; } }));
-const { searchChats } = await import('../src/chatSearch');
+const { searchChats, findTalks } = await import('../src/chatSearch');
+const later = await import('../src/later');
 const { wordsOf, hasWords, fold } = await import('../src/words');
 
 const now = new Date(2026, 11, 26, 12, 0).getTime(), HIDDEN = { author: 'Марко Тест' };
@@ -82,4 +83,25 @@ test('no local data: said so, the screen never read instead', async () => {
   await expect(find('чек', { channels: true })).rejects.toMatchObject({ status: 503 });
   h.chats = null;
   await expect(find('чек')).rejects.toMatchObject({ status: 503 });
+});
+
+// For an agent (api.ts GET /search, mcp.ts search_chats)
+test('findTalks: the newest talks, as an agent reads messages; how many were found; what is written after the search is news to its reply', async () => {
+  h.talks = [{ id: 'c1', msgs: [m(100, 'чек', { mine: true, images: ['x'], files: [{ name: 'Акт.pdf', url: '' }] })] }, { id: 'c2', msgs: [m(300, 'чек'), m(400, 'так', { replyTo: 'Олена', quote: 'чек' })] }];
+  const from = Date.now(), r = await findTalks({ query: 'чек', n: 1, around: 5 });
+  expect(r).toEqual({ chats: 2, total: 2, skipped: 0, talks: [{ chat: 'Ірина Зразок', of: 2, runs: [[{ at: 300, author: 'Олена Приклад', text: 'чек', images: 0, files: [] },
+    { at: 400, author: 'Олена Приклад', text: 'так', replyTo: 'Олена', quote: 'чек', images: 0, files: [] }]] }] });
+  expect(h.asked.map(a => a[3])).toEqual(['pause']); // the channels have read_channel
+  expect(later.sinceFor('c2')).toBeGreaterThanOrEqual(from);
+  await new Promise(done => setTimeout(done, 5));
+  const c2 = later.sinceFor('c2');
+  await findTalks({ query: 'чек', n: 2, around: 5 });
+  expect(later.sinceFor('c2')).toBe(c2); // got before: from then
+  expect((await findTalks({ query: 'чек', n: 2, around: 5 })).talks[1]!.runs[0]![0]).toMatchObject({ author: 'Me', images: 1, files: ['Акт.pdf'] });
+  await expect(findTalks({ query: ' | а', n: 1, around: 5 })).rejects.toMatchObject({ status: 400 });
+});
+test('findTalks: 200 messages in all at most, whole talks', async () => {
+  h.talks = Array.from({ length: 6 }, (_, k) => ({ id: 'c1', msgs: Array.from({ length: 50 }, (_, i) => m(k * 1000 + i, 'чек')) }));
+  const r = await findTalks({ query: 'чек', n: 10, around: 5 });
+  expect([r.total, r.talks.map(x => x.runs.flat().length)]).toEqual([6, [50, 50, 50, 50]]);
 });

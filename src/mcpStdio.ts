@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { answersText, answersTool, askTool, channelTool, chatsTool, draftTool, gifsTool, launch, mcpReply, newsText, noteTool, notifyTool, postTool, projectName, readTool, sendGifTool, summaryTool, waitAnswer, watchCommand } from './mcp';
+import { answersText, answersTool, askTool, channelTool, chatsTool, draftTool, gifsTool, launch, mcpReply, newsText, noteTool, notifyTool, postTool, projectName, readTool, searchTool, sendGifTool, summaryTool, waitAnswer, watchCommand } from './mcp';
 import type { DraftAnswer } from './mcp';
 import type { NewsAnswer } from './channelRead';
 import { fenced } from './cite';
@@ -161,6 +161,7 @@ export function serve() {
     readTool((chat, n) => get('/messages', { chat, n: String(n) })),
     summaryTool((chat, n) => get('/summary', { chat, n: String(n) })),
     channelTool(({ channel = '', query = '', days = '', n }) => get('/posts', { channel, query, days: String(days), n: String(n) })),
+    searchTool(({ query, days = '', chat = '', n, around }) => get('/search', { query, days: String(days), chat, n: String(n), around: String(around) })),
     postTool((post, n) => get('/post', { post, n: String(n) }), watchCommand(launch(app))),
     notifyTool(async (title, message) => { await call('/notify', { title, message }); log('notify'); }),
     gifsTool((query, n) => call('/gif-search', { query, n })),

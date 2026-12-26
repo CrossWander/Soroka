@@ -21,6 +21,7 @@ import { allowedFor, takeSlot, revoke } from './autoSend';
 import type { DraftAnswer } from './mcp';
 import { fromPostKey, postKey } from './channelPost';
 import { postNews, readChannels, readPost } from './channelRead';
+import { findTalks } from './chatSearch';
 import { given, readBy, sinceFor, maySend, newer } from './later';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
@@ -168,10 +169,15 @@ export function startApi() {
         return json(res, 200, { chat: c.title, summary: r.text, count: r.count });
       }
       // the channels for an agent (channelRead.ts): posts by a channel, words and days, or the channels alone; one post with its replies
-      if (route === 'GET /posts' || route === 'GET /post') {
-        const q = (name: string) => url.searchParams.get(name) || undefined, most = (dflt: number, max: number) => Math.min(max, Math.max(1, Math.floor(Number(q('n'))) || dflt));
-        if (route === 'GET /posts') return json(res, 200, await readChannels({ channel: q('channel'), query: q('query'),
-          days: Number(q('days')) >= 1 ? Math.floor(Number(q('days'))) : undefined, n: most(20, 50) }));
+      // the talks of all the chats that have certain words (chatSearch.ts)
+      if (route === 'GET /posts' || route === 'GET /post' || route === 'GET /search') {
+        const q = (name: string) => url.searchParams.get(name) || undefined, most = (dflt: number, max: number, name = 'n') => Math.min(max, Math.max(1, Math.floor(Number(q(name))) || dflt));
+        const days = Number(q('days')) >= 1 ? Math.floor(Number(q('days'))) : undefined;
+        if (route === 'GET /posts') return json(res, 200, await readChannels({ channel: q('channel'), query: q('query'), days, n: most(20, 50) }));
+        if (route === 'GET /search') {
+          need(q('query'), 'query');
+          return json(res, 200, await findTalks({ query: q('query')!, days, chat: q('chat'), n: most(10, 30), around: most(5, 20, 'around') }));
+        }
         need(q('post'), 'post');
         return json(res, 200, await readPost(q('post')!, most(50, 200)));
       }
