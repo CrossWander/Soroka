@@ -20,8 +20,7 @@ vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: s
 vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean) => h.shown.push(show), toPanel() {} }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
-vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); },
-  replyInThread: async (...a: unknown[]) => { h.sentTo.push(['thread', ...a]); } }));
+vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); } }));
 vi.mock('../src/sendDirect', () => ({ sendTo: async (...a: unknown[]) => { h.sentTo.push(['direct', ...a]); } }));
 for (const m of ['teams', 'store']) vi.doMock(`../src/${m}`, () => ({}));
 const { sendDraft, suggestThenShow } = await import('../src/drafts');
@@ -92,8 +91,8 @@ test('an agent\'s reply the user told it to send: the card after it shows where 
 test('send: a post\'s card goes into the post\'s thread', async () => {
   h.sentTo.length = 0;
   h.drafts['3'] = card({ chatId: '19:pos@thread.tacv2', post: '1766000000000', title: 'POS 2.0 · General', kind: 'request', from: 'ai', project: 'soroka', text: 'Так' });
-  await h.handlers['draft:send']({}, '3', 'Так', false, true);
-  expect(h.sentTo).toEqual([['thread', { conv: '19:pos@thread.tacv2', mid: '1766000000000', title: 'POS 2.0 · General' }, 'Так']]);
+  await h.handlers['draft:send']({}, '3', 'Так', true, true); // a quote is a chat's: never typed into a "chat" with the channel's id
+  expect(h.sentTo).toEqual([['direct', { id: '19:pos@thread.tacv2', title: 'POS 2.0 · General' }, 'Так', '1766000000000']]);
   expect([h.drafts['3'].status, h.st.autoSend ?? []]).toEqual(['sent', []]);
 });
 
@@ -132,6 +131,6 @@ test('a card\'s reply goes without opening its chat; with a quote, or in place o
   await sendDraft('2', 'Так', true);
   await sendDraft('3', 'Стало', true); // «Покращити текст» quotes nothing
   await sendDraft('4', 'Стало');
-  expect(h.sentTo).toEqual([['direct', { id: 'c1', title: 'Команда' }, 'Так'], ['chat', { id: 'c2', title: 'Команда' }, 'Так', { quote: true }], 
+  expect(h.sentTo).toEqual([['direct', { id: 'c1', title: 'Команда' }, 'Так', undefined], ['chat', { id: 'c2', title: 'Команда' }, 'Так', { quote: true }], 
     ['chat', { id: 'c3', title: 'Команда' }, 'Стало', { replace: 'було' }], ['chat', { id: 'c4', title: 'Команда' }, 'Стало', { replace: 'було' }]]);
 });

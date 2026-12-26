@@ -2,7 +2,7 @@
 // client told `sendMessage` with the chat's id and the text as HTML (Teams' code, 2026-12-26). Teams sends it, no request and no
 // token of Soroka's. ponytail: an inner API of Teams, as teams.openAt's: without it the caller types the message as before.
 import { run, plain, sleep, fail, type ChatRef } from './teams';
-import { TEAMS_EMOJI, send } from './teamsSend';
+import { TEAMS_EMOJI, send, replyInThread } from './teamsSend';
 import { withTeams, inChat } from './teamsWindow';
 import * as store from './store';
 import { log, errorText } from './base';
@@ -24,16 +24,16 @@ const lineHtml = (line: string) => {
 };
 export const asHtml = (text: string) => `<p>${text.split('\n').map(lineHtml).join('<br>')}</p>`;
 
-// mutation AppsChatSendMessageMutation($convId: ID!, $message: SendMessageInput!, $action: SendMessageAction!) {
-//   sendMessage(convId: $convId, message: $message, action: $action) { id } }
-// parsed by hand: the page's own parser is out of reach
+// mutation AppsChatSendMessageMutation($convId: ID!, $action: SendMessageAction!, $message: SendMessageInput!) {
+//   sendMessage(convId: $convId, action: $action, message: $message) { id } }
+// parsed by hand: the page's own parser is out of reach. In a channel one argument more, as Teams' own box there gives it.
 const name = (value: string) => ({ kind: 'Name', value }), variable = (v: string) => ({ kind: 'Variable', name: name(v) });
-const ARGS = { convId: 'ID', message: 'SendMessageInput', action: 'SendMessageAction' };
-const MUTATION = { kind: 'Document', definitions: [{ kind: 'OperationDefinition', operation: 'mutation', name: name('AppsChatSendMessageMutation'), directives: [],
-  variableDefinitions: Object.entries(ARGS).map(([v, type]) => ({ kind: 'VariableDefinition', variable: variable(v), directives: [], type: { kind: 'NonNullType', type: { kind: 'NamedType', name: name(type) } } })),
+const IN_CHAT = { convId: 'ID', action: 'SendMessageAction', message: 'SendMessageInput' }, IN_CHANNEL = { ...IN_CHAT, sendFromChannel_ToBeRefactored: 'Boolean' };
+const mutationOf = (args: Record<string, string>) => ({ kind: 'Document', definitions: [{ kind: 'OperationDefinition', operation: 'mutation', name: name('AppsChatSendMessageMutation'), directives: [],
+  variableDefinitions: Object.entries(args).map(([v, type]) => ({ kind: 'VariableDefinition', variable: variable(v), directives: [], type: { kind: 'NonNullType', type: { kind: 'NamedType', name: name(type) } } })),
   selectionSet: { kind: 'SelectionSet', selections: [{ kind: 'Field', name: name('sendMessage'), directives: [],
-    arguments: Object.keys(ARGS).map(v => ({ kind: 'Argument', name: name(v), value: variable(v) })),
-    selectionSet: { kind: 'SelectionSet', selections: [{ kind: 'Field', name: name('id'), arguments: [], directives: [] }] } }] } }] };
+    arguments: Object.keys(args).map(v => ({ kind: 'Argument', name: name(v), value: variable(v) })),
+    selectionSet: { kind: 'SelectionSet', selections: [{ kind: 'Field', name: name('id'), arguments: [], directives: [] }] } }] } }] });
 
 type Answer = { none?: true; error?: string };
 // Runs in Teams' page. The client nearest to the page's root: the app's own, a part of the page may have another.
@@ -56,35 +56,42 @@ const wordless = (e: string) => e.replace(/(got invalid value )[\s\S]*(?=; )/, '
 let offUntil = 0; // after a failure: the next try goes the old way
 // true: sent. false: not called (no such command here, or off after a failure), the caller types it. Called and not confirmed,
 // the chat's local data without the message: an error, and never typed by itself — it could go twice.
-export const sendDirect = async (c: ChatRef, text: string): Promise<boolean> => Date.now() >= offUntil && withTeams(async () => {
-  const at = Date.now(), before = (await store.latest(c.id, 10))?.map(m => m.id);
+// post: a channel post's id, c the channel: the reply goes into its thread. Without that id it would be a new post there.
+export const sendDirect = async (c: ChatRef, text: string, post?: string): Promise<boolean> => Date.now() >= offUntil && withTeams(async () => {
+  const read = () => (post ? store.thread(c.id, post) : store.latest(c.id, 10));
+  const at = Date.now(), before = (await read())?.map(m => m.id);
   // the user's own message, new since then, in Teams' data of the chat: with these words, or with others only
   const inData = async () => {
     if (!before) return 'not to be read';
     for (let i = 0; ; i++) {
-      const own = (await store.latest(c.id, 10))?.filter(m => m.mine && !before.includes(m.id)) ?? [];
+      const own = (await read())?.filter(m => m.mine && !before.includes(m.id)) ?? [];
       if (own.some(m => plain(m.text) === plain(text))) return 'as written';
       if (i === 8) return own.length ? 'other words' : 'not there';
       await sleep(1000);
     }
   };
-  const variables = { convId: c.id, action: 'Create', message: { clientMessageId: `${Date.now()}${String(Math.random()).slice(2, 8)}`, messageType: 'RichText/Html', content: asHtml(text) } };
-  const r: Answer = await run(command, { mutation: MUTATION, variables, ms: 15_000 }).catch((e: Error & { status?: number }) => {
+  const variables = { convId: c.id, action: 'Create', message: { clientMessageId: `${Date.now()}${String(Math.random()).slice(2, 8)}`, messageType: 'RichText/Html', content: asHtml(text), ...(post ? { replyChainId: post } : {}) },
+    ...(post ? { sendFromChannel_ToBeRefactored: true } : {}) };
+  const r: Answer = await run(command, { mutation: mutationOf(post ? IN_CHANNEL : IN_CHAT), variables, ms: 15_000 }).catch((e: Error & { status?: number }) => {
     if (e.status === 503) throw e; // the page not loaded: nothing was called
     return { error: errorText(e) };
   });
   if (r.none) { log("send: no command of Teams' for it in the page, typed as before"); return false; }
-  const took = `${Date.now() - at} ms`;
+  const took = `${Date.now() - at} ms`, where = post ? "thread's" : "chat's";
   if (!r.error) {
-    log(`send: by Teams' own command, no chat opened, ${took}`);
-    void inData().then(how => log(`send: in the chat's data: ${how}`)).catch(() => {});
+    log(`send: by Teams' own command, no ${post ? 'post' : 'chat'} opened, ${took}`);
+    void inData().then(how => log(`send: in the ${where} data: ${how}`)).catch(() => {});
     return true;
   }
   const how = await inData();
-  log(`send: Teams' own command: ${wordless(r.error)}, ${took}; in the chat's data: ${how}`);
+  log(`send: Teams' own command: ${wordless(r.error)}, ${took}; in the ${where} data: ${how}`);
   if (how === 'as written') return true;
   offUntil = Date.now() + 10 * 60_000;
   throw fail(502, t('err.sentUnsure'));
 });
-// A message into a chat: by Teams' own command, else typed in it as before (a quote and the text in the box in sight: teamsSend.send)
-export const sendTo = async (c: ChatRef, text: string) => { if (!(await sendDirect(c, text))) await inChat(c.id, () => send(c, text)); };
+// A message into a chat, or with post into that channel post's thread: by Teams' own command, else typed there as before (a quote
+// and the text in the box in sight: teamsSend.send)
+export const sendTo = async (c: ChatRef, text: string, post?: string) => {
+  if (await sendDirect(c, text, post)) return;
+  await (post ? inChat(undefined, () => replyInThread({ conv: c.id, mid: post, title: c.title }, text)) : inChat(c.id, () => send(c, text)));
+};

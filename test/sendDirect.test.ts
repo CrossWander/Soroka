@@ -3,12 +3,13 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 type Vars = { convId: string; action: string; message: { clientMessageId: string; messageType: string; content: string } };
-const h = vi.hoisted(() => ({ logs: [] as string[], calls: [] as any[], data: [] as { id: string; at: number; mine: boolean; text: string }[] | null, answer: undefined as unknown as (v: any) => unknown, fiber: null as unknown, queued: 0, typed: [] as unknown[][] }));
+const h = vi.hoisted(() => ({ logs: [] as string[], calls: [] as any[], data: [] as { id: string; at: number; mine: boolean; text: string }[] | null, answer: undefined as unknown as (v: any) => unknown, fiber: null as unknown, queued: 0, typed: [] as unknown[][], threads: [] as string[][] }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: (e: Error) => e.message }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
-vi.mock('../src/teamsWindow', () => ({ withTeams: (fn: () => unknown) => { h.queued++; return fn(); }, inChat: (id: string, fn: () => unknown) => { h.typed.push(['opened', id]); return fn(); } }));
-vi.mock('../src/teamsSend', async () => ({ ...(await vi.importActual<object>('../src/teamsSend')), send: async (c: { id: string }, text: string) => { h.typed.push(['typed', c.id, text]); } }));
-vi.mock('../src/store', () => ({ latest: async () => h.data && [...h.data] }));
+vi.mock('../src/teamsWindow', () => ({ withTeams: (fn: () => unknown) => { h.queued++; return fn(); }, inChat: (id: string | undefined, fn: () => unknown) => { h.typed.push(['opened', id]); return fn(); } }));
+vi.mock('../src/teamsSend', async () => ({ ...(await vi.importActual<object>('../src/teamsSend')), send: async (c: { id: string }, text: string) => { h.typed.push(['typed', c.id, text]); },
+  replyInThread: async (p: object, text: string) => { h.typed.push(['in the thread', p, text]); } }));
+vi.mock('../src/store', () => ({ latest: async () => h.data && [...h.data], thread: async (conv: string, mid: string) => { h.threads.push([conv, mid]); return h.data && [...h.data]; } }));
 vi.mock('../src/teams', async () => ({ ...(await vi.importActual<object>('../src/teams')), sleep: async (ms: number) => { vi.advanceTimersByTime(ms); },
   run: async (fn: (arg: unknown) => unknown, arg: unknown) => {
     vi.stubGlobal('document', { querySelector: (s: string) => (s === '[data-tid="app-bar-wrapper"]' && h.fiber ? { __reactFiber$x: h.fiber } : null) });
@@ -21,7 +22,7 @@ const client = (name: string) => ({ query() {}, mutate: (o: { mutation: unknown;
 const sent = (text = TEXT) => { h.data!.push({ id: `m${h.data!.length + 1}`, at: Date.now(), mine: true, text }); };
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(Date.now() + 3_600_000), toFake: ['Date', 'setTimeout'] }); // an hour on: no pause after a failure left from the test before
-  h.logs.length = h.calls.length = h.typed.length = h.queued = 0; h.data = [];
+  h.logs.length = h.calls.length = h.typed.length = h.threads.length = h.queued = 0; h.data = [];
   h.answer = async () => { sent(); return { data: { sendMessage: { id: 'm1' } } }; };
   // a part of the page with a client of its own under the app's
   h.fiber = { memoizedProps: { value: { client: { off: 1 } } }, return: { memoizedProps: { value: { client: client('part') } }, return: { memoizedProps: {}, return: { memoizedProps: { value: { client: client('app') } }, return: null } } } };
@@ -109,4 +110,26 @@ test('sendTo: the command there, no chat opened; not there, typed in the chat as
   Object.assign(h, { fiber, typed: [], answer: async () => { throw new Error('refused'); } });
   await expect(sendTo(CHAT, TEXT)).rejects.toThrow('err.sentUnsure');
   expect(h.typed).toEqual([]);
+});
+
+// A reply without its post's id would go out as a new post for the whole channel to see (Teams' code: SendMessageInput.replyChainId)
+test('a reply into a channel post\'s thread: the channel, the post it answers, told as a channel\'s; looked for in that thread', async () => {
+  const CHANNEL = { id: '19:pos@thread.tacv2', title: 'Команда · Загальний' };
+  await sendTo(CHANNEL, 'Так', '1766000000000');
+  const { mutation, variables } = h.calls[0][1], field = mutation.definitions[0].selectionSet.selections[0];
+  expect(variables).toEqual({ convId: '19:pos@thread.tacv2', action: 'Create', sendFromChannel_ToBeRefactored: true,
+    message: { clientMessageId: expect.any(String), messageType: 'RichText/Html', content: '<p>Так</p>', replyChainId: '1766000000000' } });
+  expect(field.arguments.map((a: any) => a.name.value)).toEqual(Object.keys(variables));
+  expect(h.threads[0]).toEqual(['19:pos@thread.tacv2', '1766000000000']);
+  expect(h.typed).toEqual([]);
+  h.fiber = null; // no command here: typed in the thread, as before
+  await sendTo(CHANNEL, 'Так', '1766000000000');
+  expect(h.typed).toEqual([['opened', undefined], ['in the thread', { conv: '19:pos@thread.tacv2', mid: '1766000000000', title: 'Команда · Загальний' }, 'Так']]);
+});
+
+test('a chat\'s message names no post and no channel', async () => {
+  await sendTo(CHAT, 'Так');
+  expect(Object.keys(h.calls[0][1].variables)).toEqual(['convId', 'action', 'message']);
+  expect(h.calls[0][1].variables.message).not.toHaveProperty('replyChainId');
+  expect(h.threads).toEqual([]);
 });

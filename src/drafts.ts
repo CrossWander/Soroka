@@ -194,9 +194,8 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
         throw Object.assign(new Error(t('drafts.laterNew')), { held: true });
       }
     }
-    if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
-    else if (quote || d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));
-    else await sendTo({ id: d.chatId, title: d.title }, out);
+    if (!d.post && (quote || d.kind === 'improve')) await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));
+    else await sendTo({ id: d.chatId, title: d.title }, out, d.post); // d.post: into that channel post's thread
     d.status = 'sent';
     if (d.from === 'ai') d.sentAt = Date.now(); // an agent's message: a new one in its chat answers it (askAnswers.ts agentReplyTo)
     if (d.ask) d.ask.sent = Date.now(); // an agent's question: its answers count from now (asks.ts)
