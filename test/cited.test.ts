@@ -14,8 +14,13 @@ test('label: who and when; another day with its date; the user as «я»; an arr
   expect(label(ref(0, ''), 'я', 'uk-UA', NOW)).toBe('↗ я, 14:32');
   expect(label(ref(0), 'я', 'uk-UA', NOW)).toBe('↗');
 });
+test('label, tip: more than half a year ago, with the year', () => {
+  const old = String(new Date(2026, 0, 24, 16, 20).getTime());
+  expect(label(ref(0, 'Олена Приклад', old), 'я', 'uk-UA', NOW)).toBe('↗ Олена, 24.01.26 16:20');
+  expect(tip(ref(0, 'Олена Приклад', old), 'я', 'uk-UA', NOW).when).toBe('24.01.26, 16:20');
+});
 test('tip: the whole name, the day and the time', () => {
-  expect(tip(ref(0, 'Приклад Олена Іванівна'), 'я', 'uk-UA')).toEqual({ who: 'Приклад Олена Іванівна', when: '25.12, 14:32' });
+  expect(tip(ref(0, 'Приклад Олена Іванівна'), 'я', 'uk-UA', NOW)).toEqual({ who: 'Приклад Олена Іванівна', when: '25.12, 14:32' });
   expect(tip(ref(0, ''), 'я', 'uk-UA').who).toBe('я');
 });
 test('pieces: the text cut where the links stand, in order', () => {

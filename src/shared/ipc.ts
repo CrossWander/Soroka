@@ -2,7 +2,7 @@
 // Types only: the preload is sandboxed and cannot import at run time, so it keeps its literal lists, which tsc checks
 // against these names both ways (Same). A result the page does not use is `unknown`.
 import type { Settings } from './settings';
-import type { AutoSend, Badge, Card, ChatItem, JiraIssue, Msg, NestItem, Preset, Summary, SummaryAsk, Talk } from './drafts';
+import type { AutoSend, Badge, Card, ChatItem, Decision, JiraIssue, Msg, NestItem, Preset, Summary, SummaryAsk, Talk } from './drafts';
 import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SignInState, StripState, ToastView } from './windows';
 import type { MotionMsg } from './motion';
 import type { Month } from './calendar';
@@ -80,6 +80,8 @@ export interface Invoke {
   'summary:open': (chatId: string, mid: string, post?: string) => unknown; // a point's link: the chat at the message it comes from, or the channel post's thread
   'summary:handoff': (chatId: string, title: string, period: string, ask: SummaryAsk) => unknown;
   'summary:agent': (chatId: string, title: string, period: string, ask: SummaryAsk) => string;
+  'decisions:get': () => Decision[]; // of the summaries, kept (src/decisions.ts)
+  'decisions:remove': (id: string) => Decision[]; // for good; those left
   'summary:nest': () => NestItem[] | null; // the nest (summary.ts nest): null without Teams' local data
   'summary:reply': (chatId: string, title: string, answer: string) => unknown; // «Відповісти в чат»: reply variants from an answer (drafts.ts replyFrom)
   'summary:resume': (session: string) => unknown; // «Продовжити в Claude»: a code answer's Claude Code session in a terminal (agents.resume)

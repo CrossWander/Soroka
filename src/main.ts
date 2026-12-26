@@ -18,6 +18,7 @@ import { toast, toastWin } from './toast';
 import { flushSession } from './session';
 import { models, usable, aiInfo, aiReady, refreshAi, handoff, checkModels, learnStyle } from './aiuse';
 import { summaryRuns, windowSummary, NONE, windowRequest, askFrom, nest } from './summary';
+import { decisions, removeDecision } from './decisions';
 import { quickReplies, draftsChanged } from './drafts';
 import { trial, unmark } from './triage';
 import { startTimer } from './watcher';
@@ -138,6 +139,8 @@ handle('summary:stop', e => summaryRuns.get(e.sender.id)?.abort());
 handle('summary:last', (_e, chatId: string) => state.summaries[String(chatId)]);
 handle('summary:open', (_e, chatId: string, mid: string, post?: string) => { log('summary: a point\'s message opened'); if (post) openPostInTeams(String(chatId), String(post)); else openAtMessage(String(chatId), String(mid)); });
 handle('summary:nest', () => nest());
+handle('decisions:get', () => decisions());
+handle('decisions:remove', (_e, id: string) => removeDecision(String(id)));
 
 // ---------- start ----------
 // started again: with a Teams link Windows handed it (the user picked Soroka for them), that link; else the window

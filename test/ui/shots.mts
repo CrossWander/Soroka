@@ -54,6 +54,7 @@ const CHANNEL: Line[] = [['Головне'], ['• Чек повернення �
   ['Чекають від мене'], ['• Перевірити сценарій із кредитом до п’ятниці; я пообіцяв.', ['Ірина Взірець', 23, '14:00'], ['', 23, '14:30']], [''],
   ['Відкриті питання'], ['• Хто тепер відповідає за інструкцію для касирів? Стара з літа.', ['Ірина Взірець', 4, '10:05']], ['• Чи замінять сканери в 5-му магазині до свят?', ['Марко Тест', 14, '17:20']], ['• Хто дасть Марку доступ до магазину 12?', ['Олена Приклад', 24, '16:00']]];
 const PLAIN: Line[] = [['Чекають від мене'], ['• Олена Приклад 25.12, 14:32: Глянеш DEMO-12 до п’ятниці?', [undefined, 0, '14:32']], ['• Марко Тест 25.12, 15:10: А магазини хто попередить?', [undefined, 0, '15:10']]];
+const DEC = `(s => { s.value = '='; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))`;
 const PAGES: Record<string, Spec> = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
     states: { ...Object.fromEntries(['general', 'status', 'notify', 'calls', 'mail', 'replies', 'summary', 'ai', 'teams'].map(at => [at, { query: { at } }])),
@@ -99,6 +100,9 @@ const PAGES: Record<string, Spec> = {
       const q = document.getElementById('question'); q.value = 'Де ми вирішили про повернення без чека?'; q.dispatchEvent(new Event('input')); await wait(20); document.getElementById('ask').click(); await wait(1300); })()` },
     channel: { over: { chats: CHANNELS }, act: `(s => { s.value = '${CH}'; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))` },
     channelDone: { over: { chats: CHANNELS, preset: { chatId: CH, result: waiting(sourced(CHANNEL), [22, 12, 1]) } } },
+    // the decisions of the summaries: the list, one with its ✕ (it is there under the mouse, or by Tab: neither is here); found; none yet
+    decisions: { over: { answers: { 'decisions:get': fixture.decisions } }, act: `${DEC}; setTimeout(() => { document.querySelector('.dec .x').style.opacity = 1; }, 100)` }, decNone: { over: { answers: { 'decisions:get': [] } }, act: DEC },
+    decFound: { over: { answers: { 'decisions:get': fixture.decisions } }, act: `${DEC}; setTimeout(() => { const f = document.getElementById('find'); f.value = 'без чек'; f.dispatchEvent(new Event('input')); }, 100)` },
     code: { over: { preset: { chatId: 'c1', period: 'q', history: [{ q: 'Де рахується підсумок звіту?', a: 'У src/report/total.ts:42: сума береться з рядків звіту без повернень; повернення віднімаються в src/report/returns.ts:17.' }], resume: '0b1c2d3e-0000-4000-8000-000000000001' } }, act: "document.querySelector('#code').click()" } } },
 };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));

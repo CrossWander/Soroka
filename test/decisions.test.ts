@@ -22,7 +22,7 @@ beforeEach(() => { Object.assign(h.state, { decisions: [], decisionsFilled: true
 const OLD = 'Без чека повертають до 500 грн.', NEW = 'Без чека повертають до 1000 грн, більше з керівником зміни.';
 test('a decision is kept with its messages, its chat and its time; one without a message is not', () => {
   put(point(OLD, [at(11), at(11, 12)]), { text: '', refs: [], over: [] });
-  expect(h.state.decisions).toEqual([{ id: expect.any(String), chat: 'c1', title: 'Команда каси', text: OLD, refs: [ref(at(11)), ref(at(11, 12))], at: at(11) }]);
+  expect(h.state.decisions).toEqual([{ id: expect.any(String), chat: 'c1', title: 'Команда каси', text: OLD, refs: [ref(at(11)), ref(at(11, 12))], at: at(11, 12) }]); // when it was settled: its latest message
   expect([h.saved, h.logs]).toEqual([1, ['decisions: 1 new, 0 again, 0 replaced, 1 kept']]);
 });
 test('nothing decided: nothing saved or said', () => { put(); put({ text: '', refs: [], over: [] }); expect([h.saved, h.logs]).toEqual([0, []]); });
@@ -78,7 +78,18 @@ test('replaced: the older one is marked by the newer', () => {
 test('nothing is struck through by a number never given, by itself, or by one no later than it', () => {
   put(point(OLD, [at(11)]), point('Нарада щовівторка', [at(25)]));
   put(point(OLD, [at(11)], [1]), point(NEW, [at(24)], [2, 7, 0]), point('Каси зачиняють о 21', [at(11)], [1]));
-  expect(list().every(d => !d.by)).toBe(true);
+  expect([list().every(d => !d.by), h.logs[1]]).toEqual([true, 'decisions: 2 new, 1 again, 0 replaced, 4 kept']);
+});
+test('changed the same day, in one talk: another decision, though they share the question and say alike', () => {
+  put(point(OLD, [at(24, 9), at(24, 10)]));
+  put(point(NEW, [at(24, 9), at(24, 12)], [1]));
+  expect(list().map(d => [d.text, d.by])).toEqual([[OLD, by(NEW).id], [NEW, undefined]]);
+});
+test('changed back, with a link to the first decision too: it holds again, the one between is under it, no ring', () => {
+  put(point(OLD, [at(11)]));
+  put(point(NEW, [at(20)], [1]));
+  put(point('Без чека знову повертають до 500 грн.', [at(24), at(11)], [1]));
+  expect(list().map(d => [d.text, d.by])).toEqual([['Без чека знову повертають до 500 грн.', undefined], [NEW, list()[0]!.id]]);
 });
 test('a replaced one summed up again stays under the one that replaced it', () => {
   put(point(OLD, [at(11)]));

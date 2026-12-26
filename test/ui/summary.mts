@@ -24,9 +24,61 @@ const POSTS = { text: 'Відкриті питання\n• Хто оновлю�
 const statusLine = () => js(`document.getElementById('status').textContent`);
 const periods = () => js(`[...document.querySelectorAll('#period option')].map(o => o.value).join()`);
 const SOURCED = { text: 'Головне\n• Каса стоїть.\n• Гляну ввечері', count: 2, from: '03.12', refs: [
-  { at: 22, chat: 'c1', mid: at(new Date(new Date().setHours(14, 32, 0, 0))), who: 'Приклад Олена Іванівна' }, { at: 38, chat: 'c1', mid: at(new Date(2026, 11, 3, 16, 20)), who: '' }] };
+  { at: 22, chat: 'c1', mid: at(new Date(new Date().setHours(14, 32, 0, 0))), who: 'Приклад Олена Іванівна' }, { at: 38, chat: 'c1', mid: at(new Date(new Date().setHours(16, 20, 0, 0) - 22 * 86_400_000)), who: '' }] };
+
+// the fixture's decisions, the last one of yesterday: a year in a link would come with half a year's age
+const LATE = new Date().setHours(10, 0, 0, 0) - 86_400_000 - Math.max(...fixture.decisions.map(d => d.at));
+const DECISIONS = fixture.decisions.map(d => ({ ...d, at: d.at + LATE, refs: d.refs.map((r): typeof r & { post?: string } => ({ ...r, mid: String(Number(r.mid) + LATE) })) })), [A, B, C, D] = DECISIONS;
+const whenOf = (d: typeof A) => new Date(Number(d.refs[0].mid)).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const openDecisions = async (over: Record<string, unknown> = {}) => { await load(undefined, { answers: { 'decisions:get': DECISIONS }, ...over }); await pick('='); await sleep(300); };
+const decided = () => js(`[...document.querySelectorAll('#out .dec')].map(e => [e.querySelector('.t').textContent, ...[...e.querySelectorAll('.was s')].map(s => s.textContent)])`);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 return {
+  async decisions() { // the decisions of the summaries: no period, no AI's buttons, no run
+    await openDecisions();
+    const items = await decided();
+    check('decisions: the newest first, what it replaced struck through under it', same(items, [[C.text], [B.text, A.text], [D.text]]), JSON.stringify(items));
+    check('decisions: how many, from how many chats', (await statusLine()) === '3 рішення із 2 чатів і каналів', await statusLine());
+    const ai = await Promise.all(['go', 'plain', 'handoff', 'agent', 'ask', 'stop'].map(k => seen(T(`summary.${k}`))));
+    check('decisions: no period, no question, no AI', ai.every(x => !x) && !(await js(`document.querySelector('#period').checkVisibility()`)) && !(await js(`!!document.querySelector(${JSON.stringify(ask)})`)) && !(await called('summary:run')).length, JSON.stringify(ai));
+    await js(`document.querySelectorAll('#out .dec')[0].querySelector('.src').click()`);
+    await js(`document.querySelectorAll('#out .dec')[1].querySelector('.was .src').click()`);
+    const opened = await called('summary:open');
+    check('decisions: a link opens its message, a channel\'s its post', same(opened, [[C.chat, C.refs[0].mid, C.refs[0].post], [A.chat, A.refs[0].mid]]), JSON.stringify(opened));
+  },
+  async decFind() {
+    await openDecisions();
+    const field = `input[placeholder="${T('dec.find')}"]`, marks = () => js(`[...document.querySelectorAll('#out mark')].map(m => m.textContent).join()`);
+    await typeIn(field, 'без чек');
+    check('decFind: found and marked, in what it replaced too', same(await decided(), [[B.text, A.text]]) && (await statusLine()) === 'Знайдено 1 з 3' && (await marks()) === 'без,чек,Без,чек', `${await statusLine()} ${await marks()}`);
+    await js(`navigator.clipboard.writeText = async text => { window.copied = text; }; 0`);
+    await click(T('summary.copy'));
+    const text = await js(`window.copied`);
+    check('decFind: «Copy» gives what is shown', text === `• ${B.text} — Ірина Зразок, ${whenOf(B)} · Команда каси\n  було: ${A.text} — Олена Приклад, ${whenOf(A)}` && await seen(T('summary.copied')), text);
+    await typeIn(field, 'нічого такого');
+    check('decFind: nothing found: said, nothing to copy', !(await decided()).length && (await statusLine()) === 'Знайдено 0 з 3' && !(await js(`!!document.querySelector('#copy')?.checkVisibility()`)), await statusLine());
+  },
+  async decRemove() {
+    await openDecisions({ answers: { 'decisions:get': DECISIONS, 'decisions:remove': [{ ...A, by: undefined }, D] } });
+    const n = await js(`document.querySelectorAll('#out .dec .x').length`);
+    await js(`document.querySelectorAll('#out .dec')[1].querySelector('.x').click()`);
+    await sleep(150);
+    check('decRemove: ✕ on those that hold; the one it replaced holds again', n === 3 && same(await called('decisions:remove'), [[B.id]])
+      && same(await decided(), [[D.text], [A.text]]) && (await statusLine()) === '2 рішення з 1 чату чи каналу', JSON.stringify([n, await decided(), await statusLine()]));
+  },
+  async decNone() { // nothing kept yet; without AI the list is there all the same; an error
+    await openDecisions({ answers: { 'decisions:get': [] } });
+    check('decNone: says where they come from; no field, nothing to copy', (await statusLine()) === T('dec.empty') && !(await js(`document.querySelectorAll('main input, #out').length`)) && !(await seen(T('summary.copy'))), await statusLine());
+    await openDecisions({ status: { ready: false, aiOff: true } });
+    check('decNone: there without AI', (await decided()).length === 3 && !(await seen(T('summary.plain'))));
+    await pick('c1');
+    await sleep(150);
+    check('decNone: back to a chat: its own buttons', await seen(T('summary.plain')) && await js(`document.querySelector('#period').checkVisibility()`));
+    await openDecisions({ fail: ['decisions:get'] });
+    await sleep(300);
+    check('decNone: an error is said', (await statusLine()).includes('stub: failed') && await js(`document.getElementById('status').classList.contains('error')`), await statusLine());
+  },
   async calm() {
     const got = [];
     for (const [chatId, count] of [['!', 0], ['*', 0], ['!', 3], ['c1', 0]]) {
@@ -43,14 +95,14 @@ return {
   async picker() {
     await load();
     const options = await js(`[...document.querySelector('select').options].map(o => o.textContent)`);
-    const want = [T('summary.digest'), T('summary.missed'), T('summary.several'), T('summary.all'), T('summary.nest'), ...fixture.chats.map(c => c.title)];
-    check('picker: today, the unread, several, a question over all of them, the nest, then the chats; the newest picked', JSON.stringify(options) === JSON.stringify(want) && (await chat()) === 'c1', JSON.stringify(options));
+    const want = [T('summary.digest'), T('summary.missed'), T('summary.several'), T('summary.all'), T('summary.decisions'), T('summary.nest'), ...fixture.chats.map(c => c.title)];
+    check('picker: today, the unread, several, a question over all of them, the decisions, the nest, then the chats; the newest picked', JSON.stringify(options) === JSON.stringify(want) && (await chat()) === 'c1', JSON.stringify(options));
   },
   async channels() {
     await load(undefined, { chats: WITH, summary: POSTS });
     const list = await js(`(s => ({ group: [...s.querySelectorAll('optgroup')].map(g => g.label), inside: [...s.querySelectorAll('optgroup option')].map(o => o.textContent), last: [...s.children].at(-1).tagName, before: [...s.querySelectorAll(':scope > option')].map(o => o.value) }))(document.querySelector('select'))`);
     check('channels: a group of their own after the chats; a chat is still the one picked', JSON.stringify([list.group, list.inside, list.last]) === JSON.stringify([[T('summary.channels')], CHANNELS.map(c => c.title), 'OPTGROUP'])
-      && list.before.length === 5 + fixture.chats.length && (await chat()) === 'c1', JSON.stringify(list));
+      && list.before.length === 6 + fixture.chats.length && (await chat()) === 'c1', JSON.stringify(list));
     await js(`(s => { s.value = 'n50'; s.dispatchEvent(new Event('change')); })(document.querySelector('#period'))`);
     await pick(CH);
     await sleep(200);
@@ -216,13 +268,13 @@ return {
   async sources() { // the points' links to their messages: who and when, the whole name in the tip; a press opens the message, the result stays
     await load(undefined, { preset: { chatId: 'c1', result: SOURCED } });
     const buttons = await js(`[...document.querySelectorAll('#out button')].map(b => [b.textContent, b.title, b.getAttribute('aria-label')])`);
-    const tips = [T('summary.openAt', { who: 'Приклад Олена Іванівна', when: `${TODAY.split(' ')[0]}, 14:32` }), T('summary.openAt', { who: T('dg.me'), when: '03.12, 16:20' })];
+    const tips = [T('summary.openAt', { who: 'Приклад Олена Іванівна', when: `${TODAY.split(' ')[0]}, 14:32` }), T('summary.openAt', { who: T('dg.me'), when: `${dayAgo(22)}, 16:20` })];
     await js(`Object.defineProperty(navigator.clipboard, 'writeText', { value: async s => { window.__copied = s; } }); 0`);
     await click(T('summary.copy'));
     await click('↗ Олена, 14:32');
     await sleep(100);
     const opened = await called('summary:open'), shown = await js(`document.getElementById('out').textContent`);
-    check('sources: a point\'s links say who and when, the tip the whole name', JSON.stringify(buttons) === JSON.stringify([['↗ Олена, 14:32', tips[0], tips[0]], ['↗ я, 03.12 16:20', tips[1], tips[1]]]), JSON.stringify(buttons));
+    check('sources: a point\'s links say who and when, the tip the whole name', JSON.stringify(buttons) === JSON.stringify([['↗ Олена, 14:32', tips[0], tips[0]], [`↗ я, ${dayAgo(22)} 16:20`, tips[1], tips[1]]]), JSON.stringify(buttons));
     check('sources: a press opens the message in its chat, the result stays', JSON.stringify(opened) === JSON.stringify([['c1', String(SOURCED.refs[0].mid)]]) && shown.includes('Каса стоїть.↗ Олена'), JSON.stringify([opened, shown]));
     check('sources: «Copy» gives the text alone', (await js('window.__copied')) === SOURCED.text, JSON.stringify(await js('window.__copied')));
   },
@@ -244,7 +296,7 @@ return {
   async sourcesPlain() { // without AI the line names the author and the time: an arrow, the tip the time alone
     await load(undefined, { preset: { chatId: 'c1', result: { ...SOURCED, refs: SOURCED.refs.map(({ who, ...r }) => r) } } });
     const buttons = await js(`[...document.querySelectorAll('#out button')].map(b => [b.textContent, b.title])`);
-    check('sourcesPlain: an arrow alone, with its time in the tip', JSON.stringify(buttons) === JSON.stringify([['↗', T('summary.openAtTime', { when: `${TODAY.split(' ')[0]}, 14:32` })], ['↗', T('summary.openAtTime', { when: '03.12, 16:20' })]]), JSON.stringify(buttons));
+    check('sourcesPlain: an arrow alone, with its time in the tip', JSON.stringify(buttons) === JSON.stringify([['↗', T('summary.openAtTime', { when: `${TODAY.split(' ')[0]}, 14:32` })], ['↗', T('summary.openAtTime', { when: `${dayAgo(22)}, 16:20` })]]), JSON.stringify(buttons));
   },
   async sourcesNone() { // a summary kept by 0.37.0
     await load(undefined, { preset: { chatId: 'c1', result: { text: SOURCED.text, count: 2, from: '' } } });
@@ -385,9 +437,9 @@ return {
     check('all: the status says what was found where, and the words', status === 'Знайдено 9 розмов у 4 чатах і в 1 каналі. Слова: повернен / возврат, чек', status);
     check('all: no reply into a chat from it', await has(Q) && !(await seen(T('summary.reply'))) && await seen(T('summary.copy')));
     const tips = await js(`[...document.querySelectorAll('#out button')].map(b => b.title)`);
-    for (const label of ['↗ Олена, 14:32', '↗ Марко, 03.12 16:20']) await click(label);
+    for (const label of ['↗ Олена, 14:32', `↗ Марко, ${dayAgo(22)} 16:20`]) await click(label);
     check('all: a link into a channel opens its post, and says so', JSON.stringify(await called('summary:open')) === JSON.stringify([['c1', SOURCED.refs[0].mid], ['19:ch', SOURCED.refs[1].mid, '500']])
-      && tips[1] === T('summary.openAtPost', { who: 'Марко Тест', when: '03.12, 16:20' }) && tips[0] === T('summary.openAt', { who: 'Приклад Олена Іванівна', when: `${TODAY}, 14:32` }), JSON.stringify([await called('summary:open'), tips]));
+      && tips[1] === T('summary.openAtPost', { who: 'Марко Тест', when: `${dayAgo(22)}, 16:20` }) && tips[0] === T('summary.openAt', { who: 'Приклад Олена Іванівна', when: `${TODAY}, 14:32` }), JSON.stringify([await called('summary:open'), tips]));
     await typeIn(all, 'А хто?');
     await click(T('summary.ask'));
     await sleep(1200);

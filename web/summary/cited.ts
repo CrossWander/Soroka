@@ -1,4 +1,4 @@
-// The links of a summary's points to their messages (Cited.vue): where they stand in the text, what they say. No page here: vitest loads it.
+// The links of a summary's points to their messages (Cited.vue, Src.vue): where they stand in the text, what they say. No page here: vitest loads it.
 import type { Ref } from '../../src/shared/drafts';
 
 // The given name: many companies write people as «Прізвище Ім'я По батькові», so it is the word before the patronymic, and the first
@@ -16,10 +16,12 @@ export function pieces(text: string, refs: Ref[] = []): (string | Ref)[] {
   return [...out, text.slice(from)].filter(p => p !== '');
 }
 const DAY = { day: '2-digit', month: '2-digit' } as const, TIME = { hour: '2-digit', minute: '2-digit' } as const;
+// more than half a year ago (the decisions are kept for a year): with the year
+const dayOf = (at: Date, now: Date) => (Number(now) - Number(at) > 180 * 86_400_000 ? { ...DAY, year: '2-digit' } as const : DAY);
 // «↗ Олена, 14:32», another day «↗ Олена, 24.12 16:20»; me: the word for the user; «↗» alone where the line names the author (without AI)
-export function label(r: Ref, me: string, locale: string, now = new Date()) {
+export function label(r: Omit<Ref, 'at'>, me: string, locale: string, now = new Date()) {
   if (r.who === undefined) return '↗';
   const at = new Date(Number(r.mid)), time = at.toLocaleTimeString(locale, TIME);
-  return `↗ ${r.who ? shortName(r.who) : me}, ${at.toDateString() === now.toDateString() ? '' : `${at.toLocaleDateString(locale, DAY)} `}${time}`;
+  return `↗ ${r.who ? shortName(r.who) : me}, ${at.toDateString() === now.toDateString() ? '' : `${at.toLocaleDateString(locale, dayOf(at, now))} `}${time}`;
 }
-export const tip = (r: Ref, me: string, locale: string) => ({ who: r.who || me, when: new Date(Number(r.mid)).toLocaleString(locale, { ...DAY, ...TIME }) });
+export const tip = (r: Omit<Ref, 'at'>, me: string, locale: string, now = new Date()) => ({ who: r.who || me, when: new Date(Number(r.mid)).toLocaleString(locale, { ...dayOf(new Date(Number(r.mid)), now), ...TIME }) });

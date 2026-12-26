@@ -33,17 +33,18 @@ function alike(a: string, b: string) {
   return [...x].filter(w => y.has(w)).length / Math.max(1, Math.min(x.size, y.size));
 }
 // A summary's decisions into the list. One that shares a message with a kept one and says alike is that one, its words renewed; one with the first
-// message of a decision the user took out is that one, and stays out. over: the numbers, in `given`, of those a point changes: only an earlier one that holds
+// message of a decision the user took out is that one, and stays out. One that says it changes a kept one, by a later message, is not that one. over: the numbers, in `given`, of those a point changes: only an earlier one that holds
 export function keep(chat: string, title: string, found: { text: string; refs: Decision['refs']; over?: number[] }[], given: Decision[] = [], now = Date.now()) {
   const points = found.filter(p => p.refs.length), own = state.decisions.filter(d => d.chat === chat);
   if (!points.length) return;
   title ||= own.find(d => d.title)?.title ?? '';
+  const when = (p: { refs: Decision['refs'] }) => Math.max(...p.refs.map(r => Number(r.mid))), changes = (p: { refs: Decision['refs']; over?: number[] }, d: Decision) => when(p) > d.at && !!p.over?.some(n => given[n - 1]?.id === d.id);
   const has = (refs: Decision['refs'], r: Decision['refs'][number]) => refs.some(x => x.mid === r.mid), met = new Set<Decision>(), same = new Map<object, Decision>();
-  const pairs = points.flatMap(p => own.filter(d => d.refs.some(r => has(p.refs, r))).map(d => ({ p, d, like: alike(d.text, p.text) })));
+  const pairs = points.flatMap(p => own.filter(d => d.refs.some(r => has(p.refs, r)) && !changes(p, d)).map(d => ({ p, d, like: alike(d.text, p.text) })));
   for (const { p, d } of pairs.filter(x => x.like >= 1 / 3).sort((a, b) => b.like - a.like)) if (!same.has(p) && !met.has(d)) { same.set(p, d); met.add(d); }
   let fresh = 0, again = 0, replaced = 0;
   for (const p of points) {
-    const { text, refs, over = [] } = p, at = Number(refs[0]!.mid), out = !same.has(p) && own.find(d => d.gone && !met.has(d) && has(refs, d.refs[0]!));
+    const { text, refs, over = [] } = p, at = when(p), out = !same.has(p) && own.find(d => d.gone && !met.has(d) && has(refs, d.refs[0]!));
     let d = same.get(p);
     if (out) { met.add(out); continue; }
     if (d) { Object.assign(d, { text, refs, at }); again++; } else { state.decisions.push(d = { id: randomUUID(), chat, title, text, refs, at }); fresh++; }
@@ -52,7 +53,8 @@ export function keep(chat: string, title: string, found: { text: string; refs: D
       if (old && !old.by && old.at < at) { old.by = d.id; replaced++; }
     }
   }
-  for (const d of own) d.title = title;
+  // summed up again with a later message than its replacer's: it holds again. So a replacer is always the later one, and no two are under each other
+  for (const d of own) { d.title = title; if (d.by && (state.decisions.find(x => x.id === d.by)?.at ?? 0) <= d.at) delete d.by; }
   const newest = new Set([...state.decisions].sort((a, b) => b.at - a.at).slice(0, MOST));
   state.decisions = state.decisions.filter(d => newest.has(d) && d.at >= now - YEAR);
   saveState();

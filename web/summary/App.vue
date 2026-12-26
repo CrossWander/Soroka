@@ -8,6 +8,7 @@ import { invoke, errorText } from '../shared/bridge';
 import { t, plural, locale } from '../shared/i18n';
 import PanelHead from '../shared/PanelHead.vue';
 import Nest from './Nest.vue';
+import Decisions from './Decisions.vue';
 import Cited from './Cited.vue';
 import { preset } from './preset';
 import type { ChatItem, Found, Ref, Summary, SummaryAsk, Talk } from '../../src/shared/drafts';
@@ -19,6 +20,7 @@ const DIGEST = { id: '*', title: t('summary.digest') }; // every chat with a mes
 const MISSED = { id: '!', title: t('summary.missed') }; // the unread chats, each since the user's last message
 const SEVERAL = { id: '+', title: t('summary.several') }; // the chats ticked below
 const ALL = { id: '?', title: t('summary.all') }; // a question over every chat and channel: no period, no summary
+const DECIDED = { id: '=', title: t('summary.decisions') }; // what the summaries decided (Decisions.vue)
 const NEST = { id: '#', title: t('summary.nest') }; // the links, files and issues of the week (Nest.vue)
 const PERIODS = ['d0', 'd1', 'd7', 'd30', 'n20', 'n50', 'n100', 'me', 'q'];
 const list = ref<ChatItem[]>([]), chats = ref<Choice[]>([]), chat = ref(''), ticked = ref<string[]>([]);
@@ -70,7 +72,7 @@ function tick(e: Event, id: string) { // the app reads at most 10
 }
 
 void invoke('chats:list').then(l => {
-  list.value = l.filter(c => c.type !== 'channel'); chats.value = [DIGEST, MISSED, SEVERAL, ALL, NEST, ...l];
+  list.value = l.filter(c => c.type !== 'channel'); chats.value = [DIGEST, MISSED, SEVERAL, ALL, DECIDED, NEST, ...l];
   chat.value = list.value[0]?.id ?? '*';
   if (!apply()) void showLast();
 });
@@ -215,11 +217,12 @@ async function copy() {
         <option v-for="c in chats.filter(x => x.type !== 'channel')" :key="c.id" :value="c.id">{{ c.title }}</option>
         <optgroup v-if="chats.some(x => x.type === 'channel')" :label="t('summary.channels')"><option v-for="c in chats.filter(x => x.type === 'channel')" :key="c.id" :value="c.id">{{ c.title }}</option></optgroup>
       </select>
-      <select id="period" :hidden="chat === '?'" :title="t('summary.period')" v-model="period" :disabled="running || chat === '*' || chat === '!' || chat === '#'" @change="periodChanged">
+      <select id="period" :hidden="chat === '?' || chat === '='" :title="t('summary.period')" v-model="period" :disabled="running || chat === '*' || chat === '!' || chat === '#'" @change="periodChanged">
         <option v-for="p in periods" :key="p" :value="p">{{ t(`summary.${p}`) }}</option>
       </select>
     </div>
     <Nest v-if="chat === '#'" :jira-url="jiraUrl" />
+    <Decisions v-else-if="chat === '='" />
     <template v-else-if="known && chats.length">
     <fieldset id="pick" :hidden="chat !== '+'" :disabled="running"><p>{{ t('summary.pickHint') }}</p><div id="picklist">
       <label v-for="c in list" :key="c.id"><input type="checkbox" :value="c.id" :checked="ticked.includes(c.id)" @change="tick($event, c.id)">{{ c.title }}</label>
@@ -245,7 +248,7 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; backgrou
 main { flex: 1; min-height: 0; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 select, button, input { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
-#chat, #question { flex: 1; min-width: 220px; }
+#chat, #question, #find { flex: 1; min-width: 220px; }
 #pick { margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); max-height: 168px; overflow-y: auto; }
 #pick label { display: flex; gap: 8px; align-items: center; padding: 1px 0; }
 #pick p { margin: 0 0 4px; color: var(--muted); font-size: 12px; }
