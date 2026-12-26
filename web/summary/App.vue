@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The panel's "Summary" tab: a chat (or today's, the unread, several ticked) and a period; the AI's summary or the one
 // without AI, a question about it, AI chat and the agent. The summary is text about Teams messages: text only, never HTML.
+// Or a question alone over every chat and channel (askAll.ts).
 // One component: every part follows the same run (what is disabled, what the buttons say), so it stays in one place.
 import { computed, nextTick, ref, watch } from 'vue';
 import { invoke, errorText } from '../shared/bridge';
@@ -9,7 +10,7 @@ import PanelHead from '../shared/PanelHead.vue';
 import Nest from './Nest.vue';
 import Cited from './Cited.vue';
 import { preset } from './preset';
-import type { ChatItem, Ref, Summary, SummaryAsk, Talk } from '../../src/shared/drafts';
+import type { ChatItem, Found, Ref, Summary, SummaryAsk, Talk } from '../../src/shared/drafts';
 
 const props = defineProps<{ jiraUrl: string; summaryBackground: boolean }>();
 const magpie = new URLSearchParams(location.search).get('magpie') ?? undefined; // the empty screen's picture, from main
@@ -17,6 +18,7 @@ type Choice = Pick<ChatItem, 'id' | 'title'>;
 const DIGEST = { id: '*', title: t('summary.digest') }; // every chat with a message today
 const MISSED = { id: '!', title: t('summary.missed') }; // the unread chats, each since the user's last message
 const SEVERAL = { id: '+', title: t('summary.several') }; // the chats ticked below
+const ALL = { id: '?', title: t('summary.all') }; // a question over every chat and channel: no period, no summary
 const NEST = { id: '#', title: t('summary.nest') }; // the links, files and issues of the week (Nest.vue)
 const PERIODS = ['d0', 'd1', 'd7', 'd30', 'n20', 'n50', 'n100', 'me', 'q'];
 const stored = () => { try { return localStorage.getItem('period') || 'd7'; } catch { return 'd7'; } }; // storage unavailable: the default
@@ -63,7 +65,7 @@ function tick(e: Event, id: string) { // the app reads at most 10
 }
 
 void invoke('chats:list').then(l => {
-  list.value = l; chats.value = [DIGEST, MISSED, SEVERAL, NEST, ...l];
+  list.value = l; chats.value = [DIGEST, MISSED, SEVERAL, ALL, NEST, ...l];
   chat.value = l.length ? l[0].id : '*';
   if (!apply()) void showLast();
 });
@@ -74,12 +76,20 @@ const periodChanged = () => {
   if (talk.value.length) { talk.value = []; resume.value = ''; setOut(''); }
   try { localStorage.setItem('period', period.value); } catch { /* not remembered */ }
 };
+const hint = (id?: string) => t(id === '?' ? (ready.value ? 'summary.allHint' : 'summary.allNoAi') : id === '!' ? 'summary.missedHint' : 'summary.hint');
+watch(ready, () => { if (chat.value === '?' && !talk.value.length && !running.value) say(hint('?')); }); // an AI signed in, or gone, meanwhile
+// What a question over all the chats found and where; found nothing: where it looked
+function foundLine(f: Found) {
+  const where = [f.chats && plural(f.chats, 'inChat'), f.channels && plural(f.channels, 'inChannel')].filter(Boolean).join(t('summary.and')) || plural(0, 'inChat');
+  return [f.talks ? t('summary.found', { talks: plural(f.talks, 'talk'), where }) : t('summary.foundNone', { where }), f.read < f.talks && t('summary.foundRead', { n: f.read }),
+    f.days && t('summary.foundDays', { days: plural(f.days, 'days') }), f.skipped && t('summary.foundSkipped', { n: f.skipped }), t('summary.foundWords', { words: f.words })].filter(Boolean).join(' ');
+}
 // The last summary of the picked chat, kept by the app: one that finished while the window was out of sight is not lost
 async function showLast() {
   const c = chats.value.find(x => x.id === chat.value);
   const r = c && c.id !== '+' ? await invoke('summary:last', c.id) : undefined;
   if (running.value || c?.id !== chat.value) return; // a run started, or another chat was picked meanwhile
-  if (!r) { setOut(''); jiraText.value = ''; copyShown.value = false; agentHot.value = false; say(t(c?.id === '!' ? 'summary.missedHint' : 'summary.hint')); return; }
+  if (!r) { setOut(''); jiraText.value = ''; copyShown.value = false; agentHot.value = false; say(hint(c?.id)); return; }
   show(r, c);
   const at = new Date(r.at).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   say(`${t('summary.lastAt', { time: at })} ${status.value}`);
@@ -106,7 +116,7 @@ function apply() {
 function show(r: Summary, c: Choice, asked?: string) {
   if (asked) { talk.value.push({ q: asked, a: r.text, refs: r.refs }); showTalk(); resume.value = r.resume ?? ''; } else setOut(r.text, (c.id === '*' || c.id === '!') && !r.count, r.refs);
   jiraText.value = r.text;
-  say(asked ? t('summary.answer', { title: c.title })
+  say(r.found ? foundLine(r.found) : asked ? t('summary.answer', { title: c.title })
     : c.id === '*' ? t('summary.digestDone', { n: r.count || '' }).replace(/:\s*$/, '')
     : c.id.length === 1 ? (r.count ? t('summary.chatsDone', { title: c.title.replace(/^★\s*|…$/g, ''), n: r.count }) : '')
     : r.count ? t('summary.done', { title: c.title, count: plural(r.count), from: r.from }) : t('summary.quoted', { title: c.title }));
@@ -128,9 +138,10 @@ async function run(asked?: string, plain = false) {
   mine.value = plain ? 'plain' : 'go'; running.value = true; copyShown.value = false; jiraText.value = ''; // the one clicked turns into «Stop»
   if (!asked) { talk.value = []; resume.value = ''; setOut(''); } // a question adds to the talk on screen
   const coded = !!asked && code.value && codeShown.value;
-  say(t(plain ? 'summary.reading' : coded ? 'summary.askingCode' : asked ? 'summary.asking' : 'summary.running', { title: c.title }) + (props.summaryBackground ? ` ${t('summary.canClose')}` : ''));
+  const all = c.id === '?';
+  say(t(all ? 'summary.searching' : plain ? 'summary.reading' : coded ? 'summary.askingCode' : asked ? 'summary.asking' : 'summary.running', { title: c.title }) + (props.summaryBackground ? ` ${t('summary.canClose')}` : ''));
   try {
-    show(await invoke('summary:run', c.id, c.title, period.value, { ...c.ask, question: asked, plain, history: asked ? plainTalk() : undefined, code: coded || undefined }), c, asked);
+    show(await invoke('summary:run', c.id, all ? asked!.slice(0, 80) : c.title, period.value, { ...c.ask, question: asked, plain, history: asked ? plainTalk() : undefined, code: coded || undefined }), c, asked);
     if (asked) question.value = '';
   } catch (e) { say(errorText(e), true); }
   finally { running.value = false; mine.value = null; void checkAi(); apply(); if (heldError) { say(heldError, true); heldError = ''; } }
@@ -147,7 +158,8 @@ async function checkAi() {
 void checkAi();
 addEventListener('focus', checkAi);
 const go = (plain: boolean) => (running.value ? invoke('summary:stop') : run(undefined, plain));
-// «Ask»: a question about the same chat and period instead of a summary
+// «Ask»: a question about the same chat and period instead of a summary; over all the chats it is the only button, so it turns into «Stop»
+const askStops = computed(() => running.value && chat.value === '?');
 const ask = () => { const q = question.value.trim(); if (q && !running.value && !askDisabled.value) void run(q); };
 // Without AI: the same request (with the question, if one is typed) goes to the clipboard and the AI chat site opens
 async function handoff() {
@@ -194,7 +206,7 @@ async function copy() {
         <option v-if="!chats.length" value="">{{ t('summary.loading') }}</option>
         <option v-for="c in chats" :key="c.id" :value="c.id">{{ c.title }}</option>
       </select>
-      <select id="period" :title="t('summary.period')" v-model="period" :disabled="running || chat === '*' || chat === '!' || chat === '#'" @change="periodChanged">
+      <select id="period" :hidden="chat === '?'" :title="t('summary.period')" v-model="period" :disabled="running || chat === '*' || chat === '!' || chat === '#'" @change="periodChanged">
         <option v-for="p in PERIODS" :key="p" :value="p">{{ t(`summary.${p}`) }}</option>
       </select>
     </div>
@@ -203,13 +215,13 @@ async function copy() {
     <fieldset id="pick" :hidden="chat !== '+'" :disabled="running"><p>{{ t('summary.pickHint') }}</p><div id="picklist">
       <label v-for="c in list" :key="c.id"><input type="checkbox" :value="c.id" :checked="ticked.includes(c.id)" @change="tick($event, c.id)">{{ c.title }}</label>
     </div></fieldset>
-    <div class="row">
+    <div class="row" :hidden="chat === '?'">
       <button :class="['go', { running: mine === 'go' }]" id="go" :disabled="goDisabled" :hidden="!ready" @click="go(false)"><span>{{ t('summary.go') }}</span><span>{{ t('summary.stop') }}</span></button>
       <button id="plain" :class="{ go: !ready, running: mine === 'plain' }" :title="t('summary.plainTip')" :disabled="running && mine !== 'plain'" @click="go(true)"><span>{{ t('summary.plain') }}</span><span>{{ t('summary.stop') }}</span></button>
       <button id="handoff" :title="t('summary.handoffTip')" :hidden="aiOff" :disabled="handoffBusy" @click="handoff">{{ t('summary.handoff') }}</button>
       <button id="agent" :class="{ hot: agentHot }" :title="t('card.agentTip')" :hidden="agentHidden" :disabled="running || agentBusy" @click="agent">{{ t('summary.agent') }}</button>
     </div>
-    <div class="row" :hidden="!ready"><input id="question" maxlength="500" :placeholder="t('summary.askPh')" v-model="question" @keydown.enter="ask"><label id="codeBox" :hidden="!codeShown" :title="t('summary.codeTip')"><input type="checkbox" id="code" v-model="code" :disabled="running">{{ t('summary.code') }}</label><button id="ask" :disabled="askDisabled" @click="ask">{{ t('summary.ask') }}</button></div>
+    <div class="row" :hidden="!ready"><input id="question" maxlength="500" :placeholder="t(chat === '?' ? 'summary.allPh' : 'summary.askPh')" v-model="question" @keydown.enter="ask"><label id="codeBox" :hidden="!codeShown" :title="t('summary.codeTip')"><input type="checkbox" id="code" v-model="code" :disabled="running">{{ t('summary.code') }}</label><button id="ask" :class="{ running: askStops }" :disabled="askDisabled && !askStops" @click="askStops ? invoke('summary:stop') : ask()"><span>{{ t('summary.ask') }}</span><span>{{ t('summary.stop') }}</span></button></div>
     <div class="statusline"><span class="spin" id="spin" :hidden="!spin"></span><span id="status" :class="{ error: statusError }">{{ status }}</span></div>
     <div id="out" ref="outEl" :class="{ calm }"><template v-if="talkShown"><template v-for="(x, i) in talk" :key="i"><div class="q">{{ x.q }}</div><div class="a"><Cited :text="x.a" :refs="x.refs" /></div></template></template><template v-else><img v-if="calm && magpie" class="magpie" :src="magpie" alt=""><b v-if="calm">{{ t('teams.pickTitle') }}</b><Cited :text="outText" :refs="outRefs" /></template></div>
     <div class="row" id="jira"><button v-for="k in jiraKeys" :key="k" class="chip" @click="invoke('open:jira', k)">{{ k }} ↗</button></div>
@@ -230,8 +242,8 @@ select, button, input { font: inherit; padding: 5px 8px; border-radius: 6px; bor
 #pick p { margin: 0 0 4px; color: var(--muted); font-size: 12px; }
 button.go { background: var(--accent); border-color: var(--accent); color: var(--on-accent); cursor: pointer; }
 /* both labels take the same cell: the button keeps its width when "Summarize" turns into "Stop" */
-:is(#go, #plain) { display: inline-grid; } :is(#go, #plain) > span { grid-area: 1 / 1; }
-:is(#go, #plain) > span + span, :is(#go, #plain).running > span:first-child { visibility: hidden; } :is(#go, #plain).running > span + span { visibility: visible; }
+:is(#go, #plain, #ask) { display: inline-grid; } :is(#go, #plain, #ask) > span { grid-area: 1 / 1; }
+:is(#go, #plain, #ask) > span + span, :is(#go, #plain, #ask).running > span:first-child { visibility: hidden; } :is(#go, #plain, #ask).running > span + span { visibility: visible; }
 button:disabled { opacity: .5; }
 .statusline { display: flex; align-items: center; gap: 8px; min-height: 1.4em; color: var(--muted); }
 #status.error { color: var(--error); }

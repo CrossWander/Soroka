@@ -91,3 +91,9 @@ test('linked: how many points, and how many of them have a link; an answer witho
   expect(count('Вирішили [m1]\n• Так [m1][m2]\n• Ні\n\n• Ще [m3]')).toEqual({ points: 3, linked: 2 });
   expect(count('Каса стоїть [m1].\n\nБільше нічого.')).toEqual({ points: 2, linked: 1 });
 });
+
+test('transcript: a channel post says so, and its messages\' links carry it (askAll.ts)', () => {
+  const { text, sources } = transcript([{ id: '19:ch', post: '500', title: 'Команда · Загальний', msgs: [{ id: '1000', author: 'Олена Приклад', mine: false, text: 'Так' }] }], true);
+  expect(text).toContain('\nChannel post in: Команда · Загальний\n');
+  expect(sources).toEqual([{ chat: '19:ch', mid: '1000', who: 'Олена Приклад', post: '500' }]);
+});

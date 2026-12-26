@@ -42,6 +42,9 @@ const SOURCED: Line[] = [['Головне'], ['• Каса 3 не провод�
   ['Вирішили'], ['• Оновлення ставимо в п’ятницю після 21:00, щоб не зупиняти продажі.', ['Ірина Взірець', 0, '11:05'], ['Марко Тест', 0, '11:07']], ['• Ліміт повернень без чека лишаємо; причину не назвали.', ['Ірина Взірець', 3, '16:20']], [''],
   ['Чекають від мене'], ['• Перевірити DEMO-12; я обіцяв глянути ввечері.', ['Найдовшеім’ядоперевірки Приклад', 0, '14:32'], ['', 0, '14:50']]];
 const ANSWER: Line[] = [['Оновлення ставлять у п’ятницю після 21:00.', ['Ірина Взірець', 0, '11:05']], [''], ['Марко вже переніс його в календарі.', ['Марко Тест', 3, '11:07']]];
+const FOUND: Line[] = [['Вирішили у «Команда каси»: повернення без чека приймаємо до 1000 грн, більше тільки з керівником зміни. Причина: довго шукати чек у пікові години.', ['Ірина Зразок', 24, '16:20'], ['Марко Тест', 24, '16:31']], [''],
+  ['Раніше, у каналі «Команда · Загальний», домовлялися про 500 грн; це рішення змінили.', ['Олена Приклад', 11, '10:05']]];
+const ALL = `(s => { s.value = '?'; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))`;
 const PLAIN: Line[] = [['Чекають від мене'], ['• Олена Приклад 25.12, 14:32: Глянеш DEMO-12 до п’ятниці?', [undefined, 0, '14:32']], ['• Марко Тест 25.12, 15:10: А магазини хто попередить?', [undefined, 0, '15:10']]];
 const PAGES: Record<string, Spec> = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
@@ -82,6 +85,10 @@ const PAGES: Record<string, Spec> = {
     calm: { over: { preset: { chatId: '!', result: { text: stub.T('sum.noneMissed'), count: 0, from: '' } } }, query: { magpie } },
     noAi: { over: { status: { ready: false } } }, framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` },
     nest: { over: { answers: { 'summary:nest': fixture.nest }, preset: { chatId: '#' } } }, nestNone: { over: { answers: { 'summary:nest': null }, preset: { chatId: '#' } } },
+    // over all the chats and channels: before, answered (asked in the page, the status line says what was found), without AI
+    all: { act: ALL }, allNoAi: { over: { status: { ready: false } }, act: ALL },
+    allAnswer: { over: { summary: { ...sourced(FOUND), found: { talks: 9, read: 9, chats: 4, channels: 1, words: 'повернен / возврат, чек', skipped: 0 } } }, act: `(async () => { ${ALL}; const wait = ms => new Promise(r => setTimeout(r, ms)); await wait(50);
+      const q = document.getElementById('question'); q.value = 'Де ми вирішили про повернення без чека?'; q.dispatchEvent(new Event('input')); await wait(20); document.getElementById('ask').click(); await wait(1300); })()` },
     code: { over: { preset: { chatId: 'c1', period: 'q', history: [{ q: 'Де рахується підсумок звіту?', a: 'У src/report/total.ts:42: сума береться з рядків звіту без повернень; повернення віднімаються в src/report/returns.ts:17.' }], resume: '0b1c2d3e-0000-4000-8000-000000000001' } }, act: "document.querySelector('#code').click()" } } },
 };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -101,7 +108,7 @@ app.whenReady().then(async () => {
         await win.loadFile(path.resolve(page), { query: { ...query, n: String(++n) }, hash: over ? encodeURIComponent(JSON.stringify(over)) : '' });
         await win.webContents.insertCSS('*, *::before, *::after { animation: none !important; transition: none !important; }');
         for (let i = 0; i < 40 && !(await win.webContents.executeJavaScript(spec.ready)); i++) await sleep(100);
-        if (act) await win.webContents.executeJavaScript(`${act}; 0`);
+        if (act) await win.webContents.executeJavaScript(act.startsWith('(async') ? act : `${act}; 0`); // an async one to its end
         await sleep(600); // the fade-in, the first status answer, the stand-in's answers
         fs.writeFileSync(path.join(out, `${theme}-${width}-${state}.png`), (await win.webContents.capturePage()).toPNG());
       }

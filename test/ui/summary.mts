@@ -36,8 +36,8 @@ return {
   async picker() {
     await load();
     const options = await js(`[...document.querySelector('select').options].map(o => o.textContent)`);
-    const want = [T('summary.digest'), T('summary.missed'), T('summary.several'), T('summary.nest'), ...fixture.chats.map(c => c.title)];
-    check('picker: today, the unread, several, the nest, then the chats; the newest picked', JSON.stringify(options) === JSON.stringify(want) && (await chat()) === 'c1', JSON.stringify(options));
+    const want = [T('summary.digest'), T('summary.missed'), T('summary.several'), T('summary.all'), T('summary.nest'), ...fixture.chats.map(c => c.title)];
+    check('picker: today, the unread, several, a question over all of them, the nest, then the chats; the newest picked', JSON.stringify(options) === JSON.stringify(want) && (await chat()) === 'c1', JSON.stringify(options));
   },
   async nest() {
     await load(undefined, { answers: { 'summary:nest': fixture.nest } });
@@ -288,6 +288,63 @@ return {
     const noClaude = !(await js(`document.querySelector('#codeBox').checkVisibility()`));
     await load(undefined, { status: { aiOff: true } });
     check('codeNoClaude: no box without Claude Code ready, nor with AI off', noClaude && !(await js(`document.querySelector('#codeBox').checkVisibility()`)));
+  },
+  // a question over all the chats and channels (askAll.ts): with it there is the question alone
+  async all() {
+    const Q = 'Де ми вирішили про повернення?', all = `input[placeholder="${T('summary.allPh')}"]`, refs = [{ ...SOURCED.refs[0], at: 5 }, { ...SOURCED.refs[1], at: 5, who: 'Марко Тест', chat: '19:ch', post: '500' }];
+    await load(undefined, { summary: { ...fixture.summary, refs, found: { talks: 9, read: 9, chats: 4, channels: 1, words: 'повернен / возврат, чек', skipped: 0 } } });
+    await pick('?');
+    await sleep(100);
+    const alone = [await seen(T('summary.go')), await seen(T('summary.plain')), await seen(T('summary.handoff')), await seen(T('summary.agent')), await js(`document.querySelector('#period').checkVisibility()`), await js(`document.querySelector('#codeBox').checkVisibility()`)];
+    check('all: the question alone, no period, no summary, no agent; the hint says nothing is opened', alone.every(x => !x) && await js(`!!document.querySelector(${JSON.stringify(all)})?.checkVisibility()`) && await has(T('summary.allHint')), JSON.stringify(alone));
+    await typeIn(all, Q);
+    await click(T('summary.ask'));
+    await sleep(200);
+    const busy = [await seen(T('summary.stop')), !(await seen(T('summary.ask'))), await has(T('summary.searching'))];
+    await sleep(1000);
+    const [args] = await called('summary:run'), status = await js(`document.getElementById('status').textContent`);
+    check('all: asked, «Stop» in the button\'s place while it runs; the question is the run\'s name', busy.every(Boolean) && args?.[0] === '?' && args?.[1] === Q && args?.[3]?.question === Q && !(await seen(T('summary.stop'))), JSON.stringify([busy, args]));
+    check('all: the status says what was found where, and the words', status === 'Знайдено 9 розмов у 4 чатах і в 1 каналі. Слова: повернен / возврат, чек', status);
+    check('all: no reply into a chat from it', await has(Q) && !(await seen(T('summary.reply'))) && await seen(T('summary.copy')));
+    const tips = await js(`[...document.querySelectorAll('#out button')].map(b => b.title)`);
+    for (const label of ['↗ Олена, 14:32', '↗ Марко, 03.12 16:20']) await click(label);
+    check('all: a link into a channel opens its post, and says so', JSON.stringify(await called('summary:open')) === JSON.stringify([['c1', SOURCED.refs[0].mid], ['19:ch', SOURCED.refs[1].mid, '500']])
+      && tips[1] === T('summary.openAtPost', { who: 'Марко Тест', when: '03.12, 16:20' }) && tips[0] === T('summary.openAt', { who: 'Приклад Олена Іванівна', when: `${TODAY}, 14:32` }), JSON.stringify([await called('summary:open'), tips]));
+    await typeIn(all, 'А хто?');
+    await click(T('summary.ask'));
+    await sleep(1200);
+    const next = (await called('summary:run'))[1];
+    check('all: a further question goes with the talk', next?.[3]?.question === 'А хто?' && next?.[3]?.history?.length === 1 && next?.[3]?.history[0].q === Q, JSON.stringify(next));
+  },
+  async allStop() {
+    await load();
+    await pick('?');
+    await typeIn(`input[placeholder="${T('summary.allPh')}"]`, 'Де?');
+    await click(T('summary.ask'));
+    await sleep(200);
+    await click(T('summary.stop'));
+    await sleep(100);
+    check('allStop: «Stop» stops the question over all the chats', (await called('summary:stop')).length === 1 && (await called('summary:run')).length === 1);
+  },
+  async allFound() { // what the status says of a search: more found than read, days, chats not read; none found
+    const got = [];
+    for (const found of [{ talks: 57, read: 20, chats: 21, channels: 0, words: 'чек', skipped: 3 }, { talks: 2, read: 2, chats: 0, channels: 2, words: 'чек', days: 7, skipped: 0 }, { talks: 0, read: 0, chats: 214, channels: 12, words: 'чек', skipped: 0 }]) {
+      await load(undefined, { summary: { ...fixture.summary, found } });
+      await pick('?');
+      await typeIn(`input[placeholder="${T('summary.allPh')}"]`, 'Де?');
+      await click(T('summary.ask'));
+      await sleep(1100);
+      got.push(await js(`document.getElementById('status').textContent`));
+    }
+    check('allFound: how many the AI read, the days, the chats not read; nothing found, where it looked', JSON.stringify(got) === JSON.stringify(['Знайдено 57 розмов в 21 чаті. ШІ прочитав 20 з них. Не прочитано чатів і каналів: 3. Слова: чек',
+      'Знайдено 2 розмови у 2 каналах. За 7 днів. Слова: чек', 'Нічого не знайдено у 214 чатах і у 12 каналах. Слова: чек']), JSON.stringify(got));
+  },
+  async allNoAi() {
+    await load(undefined, { status: { ready: false } });
+    await pick('?');
+    await sleep(100);
+    const none = [await has(T('summary.allNoAi')), await js(`document.querySelector('#question').checkVisibility()`), await seen(T('summary.plain'))];
+    check('allNoAi: without AI it says what it needs, and offers nothing', none[0] && !none[1] && !none[2], JSON.stringify(none));
   },
   async last() {
     await load(undefined, { summaryLast: { c1: { ...fixture.summary, text: 'Минулий підсумок.', at: Date.UTC(2026, 11, 3, 9) } } });

@@ -26,13 +26,13 @@ function pieces(msgs: StoreMessage[], words: Words, around: number) {
 export async function searchChats({ any, days, chat, around, channels = false }: { any: Words[]; days?: number; chat?: string; around: number; channels?: boolean }, now = Date.now()) {
   const from = Date.now(), since = days ? sinceDays(days, now) : 0, part = fold(chat?.trim() ?? '');
   const all = (await store.chats())?.filter(c => c.type !== 'self'), places = channels ? await store.channels() : {};
-  if (!all || !places) throw fail(503, t('err.postNoData'));
+  if (!all || !places) throw fail(503, t('err.searchNoData'));
   const named = all.filter(c => fold(c.title).includes(part)), chats = named.filter(c => !aiSkipped(c.title));
   if (!named.length && part) throw fail(404, `no chat matches "${chat}"`);
   if (!chats.length && part) notToAi(named[0]!.title);
   const posts = Object.entries(places).filter(([, name]) => name && !aiSkipped(name)), titles = Object.fromEntries([...chats.map(c => [c.id, c.title]), ...posts]) as Record<string, string>;
   const got = [await store.search(chats.filter(c => (c.lastAt ?? 0) >= since).map(c => c.id), any, since, 'pause'), ...(posts.length ? [await store.search(posts.map(([id]) => id), any, since, 'post')] : [])];
-  if (got.every(g => !g)) throw fail(503, t('err.postNoData'));
+  if (got.every(g => !g)) throw fail(503, t('err.searchNoData'));
   const found = got.flatMap(g => g?.found ?? []).flatMap((talk): Found[] => {
     const msgs = forAi(talk.msgs), said = fold(msgs.map(m => `${m.mine ? 'Me' : m.author}\n${own(m)}`).join('\n')), hit = any.findIndex(words => hasWords(said, words));
     return hit < 0 ? [] : [{ id: talk.id, title: titles[talk.id]!, ...(talk.root ? { post: talk.root } : {}), runs: pieces(msgs, any[hit]!, around), of: msgs.length, hit }];

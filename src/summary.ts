@@ -18,6 +18,7 @@ import * as store from './store';
 import { powerMonitor } from 'electron';
 import type { NestItem } from './shared/drafts';
 import { codeAnswer } from './agentuse';
+import { askAll } from './askAll';
 
 // The panel's summary tab, with the chat picked; the user chooses the period and starts it. With a result: shows a summary
 // made already (the morning card's, or one that went on after the panel was closed). From the tray or a toast the window comes up.
@@ -69,11 +70,12 @@ type Found = Request & { count: number; from: string; parts: digest.Part[]; sour
 // «Запитати»: the user's own question about the chats instead of a summary, answered from the transcripts only.
 // history: this talk's earlier questions and answers, so a follow-up ("and who does it?") is understood; more: rules for messages with
 // times or numbers (a card's have none).
+export const earlier = (history: Talk[]) => (history.length ? `\n\nEarlier in this conversation:\n${history.map(x => `Q: ${x.q}\nA: ${x.a}`).join('\n')}` : '');
 export const asked = (question: string, prompt: string, history: Talk[] = [], more = ''): Request => ({
   system: 'You answer the user\'s question about their work chats; "Me" in the transcripts is the user. '
     + `Use only the transcripts; when they do not have the answer, say so. Write in ${i18n.current().name}, briefly. `
     + `${more}No Markdown: no asterisks, hashes or backticks. ${FENCED}`,
-  prompt: `${prompt}${history.length ? `\n\nEarlier in this conversation:\n${history.map(x => `Q: ${x.q}\nA: ${x.a}`).join('\n')}` : ''}\n\nQuestion: ${question}`,
+  prompt: `${prompt}${earlier(history)}\n\nQuestion: ${question}`,
 });
 // Reads the chat (read on screen, Teams marks it read) and builds the request; undefined when the period has no messages.
 async function summaryRequest(chatId: string, title: string, { n = 500, signal, plain: open, session, gap, cite, ...period }: Range, question?: string, history?: Talk[]): Promise<Found | undefined> {
@@ -139,7 +141,7 @@ async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain
 }
 
 // What the summary window asks about: '*' every chat with a message today, '!' the unread chats
-// ("what did I miss"), '+' the chats the user picked, otherwise one chat.
+// ("what did I miss"), '+' the chats the user picked, '?' every chat and channel (a question alone: askAll.ts), otherwise one chat.
 // plain: the summary without AI; local: never the screen (the morning card's, Range)
 // history: the talk so far in the summary tab, for a follow-up question; code: Claude Code answers with the project's code; cite: Range's
 type Ask = { chats?: Picked[]; question?: string; plain?: boolean; session?: boolean; local?: boolean; history?: Talk[]; code?: boolean; cite?: boolean };
@@ -155,8 +157,12 @@ export async function windowRequest(chatId: string, title: string, period: strin
   return summaryRequest(chatId, real(chatId)?.title ?? title, { ...range(period), signal, plain, session, cite }, question, history);
 }
 export const windowAnswer = (chatId: string, title: string, period: string, ask: Ask, signal?: AbortSignal): Promise<Summary> =>
-  working(ask.code ? t('summary.askingCode', { title }) : ask.plain ? t('summary.reading', { title }) : chatId === '*' ? t('busy.digest') : t('busy.summary', { title }), async () => {
+  working(ask.code ? t('summary.askingCode', { title }) : ask.plain ? t('summary.reading', { title }) : chatId === '*' ? t('busy.digest') : chatId === '?' ? t('busy.all') : t('busy.summary', { title }), async () => {
     if (settings.aiOff && !ask.plain) throw Object.assign(new Error(t('toast.aiOff')), { status: 403 }); // before reading: reading marks chats read
+    if (chatId === '?') {
+      if (ask.plain || !ask.question) throw new Error(t('summary.allNoAi')); // the page shows the question alone, and with an AI alone
+      return askAll(ask.question, ask.history, signal);
+    }
     if (ask.code && ask.question && chatId.length > 1) return codeAnswer(chatId, title, period, ask.question, ask.history ?? [], signal);
     const req = await windowRequest(chatId, title, period, { ...ask, cite: !ask.plain && !ask.session }, signal); // an agent (session) gets the text alone
     if (!req) return { text: t(NONE[chatId] ?? 'sum.none'), count: 0, from: '' };
