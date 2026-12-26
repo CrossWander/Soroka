@@ -3,13 +3,11 @@
 import { log } from './base';
 import { askAi } from './aiuse';
 import { t } from './i18n';
-import { chatsBack } from './pageLoad';
-import { asked, earlier } from './summary';
-import { toMessages } from './storeMap';
+import { asked, earlier, pageBack } from './summary';
+import { shown } from './storeMap';
 import { searchChats } from './chatSearch';
 import { fold, wordsOf, type Words } from './words';
 import { CITE, DAYS, cited, linked, today, transcript } from './cite';
-import type { Message } from './teams';
 import type { StoreMessage } from './storePage';
 import type { Summary, Talk } from './shared/drafts';
 
@@ -35,19 +33,13 @@ function own(question: string): Words[] {
   return !words.length ? [] : words.length === 1 ? [words] : [words, ...words.slice(0, 2).map(w => [w])];
 }
 
-// A message with what the search looks at too, its subject and its files' names, and its pictures named, as in the other summaries
-const shown = (msgs: StoreMessage[]): Message[] => toMessages(msgs).map((m, i) => {
-  const { subject, files = [], images } = msgs[i]!;
-  return { ...m, text: [subject && `«${subject}»`, m.text, ...files.map(f => `[file: ${f.name}]`), ...images.map(() => t('img.marker'))].filter(Boolean).join(' ') };
-});
 export async function askAll(question: string, history: Talk[] = [], signal?: AbortSignal): Promise<Summary> {
   const going = () => { if (signal?.aborted) throw new Error(t('err.stopped')); };
   history = history.slice(-3); // and what was found fits beside it: some AI programs take 28,000 characters in all (ai.ts MAX_ARG)
   const talk = earlier(history), plan = await askAi({ system: PLAN, prompt: `${today()}${talk}\n\nQuestion: ${question}` }, 'summaryModel', signal);
   going();
   const { any, days } = searchesIn(plan, question), words = [...new Set(any.flat().map(w => w.join(' / ')))].join(', ');
-  // during a call the chats page waits unloaded, and without a network it may load for long; the search says so when it stays so
-  await Promise.race([chatsBack().catch(() => {}), new Promise<void>(r => { signal?.addEventListener('abort', () => r(), { once: true }); })]);
+  await pageBack(signal);
   going();
   const { found, total, inChats, inChannels, chats, channels, skipped } = await searchChats({ any, days, channels: true, around: 5, chars: 22_000 - talk.length });
   going();

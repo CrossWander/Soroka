@@ -7,7 +7,7 @@ import { byQuestion, marksOf, type Talk } from './handoff';
 import { log, errorText, forLog, settings, state, saveState, serial, type Summary } from './base';
 import { aiSkipped, skippedAuthor, authorOf, forAi, notToAi, quiet, screenBusy } from './filters';
 import { askAi, aiReady, when, type Request } from './aiuse';
-import { FENCED, HOW, DAYS, CITE, today, transcript, cited, linked, type Source } from './cite';
+import { FENCED, HOW, DAYS, CITE, today, transcript, cited, linked, aged, type Source } from './cite';
 import { toast } from './toast';
 import { jiraBrief } from './jira';
 import { showTeams, teamsWin, inChat, readHistory } from './teamsWindow';
@@ -19,6 +19,8 @@ import { powerMonitor } from 'electron';
 import type { NestItem } from './shared/drafts';
 import { codeAnswer } from './agentuse';
 import { askAll } from './askAll';
+import { channelPosts, OLDER } from './channelSummary';
+import type { Message } from './teams';
 
 // The panel's summary tab, with the chat picked; the user chooses the period and starts it. With a result: shows a summary
 // made already (the morning card's, or one that went on after the panel was closed). From the tray or a toast the window comes up.
@@ -66,7 +68,8 @@ export async function windowSummary(page: Electron.WebContents, chatId: string, 
 // it is AI too. local: never the screen, no chat opened — the morning card, which nobody asked for
 // cite: the messages get numbers for the AI to name, sources what each stands for (cite.ts); only for an answer that comes back here
 type Range = { n?: number; since?: number; afterMine?: boolean; signal?: AbortSignal; plain?: boolean; session?: boolean; gap?: number; local?: boolean; cite?: boolean }; // gap: "by question" (handoff.byQuestion)
-type Found = Request & { count: number; from: string; parts: digest.Part[]; sources: Source[] }; // parts: the messages read, for the summary without AI
+// parts: the messages read, for the summary without AI; posts, postOf: a channel's, how many posts were read and which post a message is in
+type Found = Request & { count: number; from: string; parts: digest.Part[]; sources: Source[]; posts?: { read: number; of: number }; postOf?: Map<Message, string> };
 // «Запитати»: the user's own question about the chats instead of a summary, answered from the transcripts only.
 // history: this talk's earlier questions and answers, so a follow-up ("and who does it?") is understood; more: rules for messages with
 // times or numbers (a card's have none).
@@ -77,6 +80,11 @@ export const asked = (question: string, prompt: string, history: Talk[] = [], mo
     + `${more}No Markdown: no asterisks, hashes or backticks. ${FENCED}`,
   prompt: `${prompt}${earlier(history)}\n\nQuestion: ${question}`,
 });
+// A summary of one chat or channel (what): its sections; cite: the first number of an open question tells how long it waits (cite.ts aged)
+const summarize = (what: string, rules: string, cite?: boolean) => `You summarize ${what}; "Me" in the transcript is the user. `
+  + `Write in ${i18n.current().name}, briefly: at most 10 points for the whole summary, one or two lines each. `
+  + `Sections ${['sum.main', 'sum.decided', 'sum.onMe', 'sum.open'].map(k => `"${t(k)}"`).join(', ')}: the section name on its own line, points start with "• "; skip empty sections. `
+  + `No Markdown: no asterisks, hashes or backticks. ${HOW}${rules}${cite ? 'For an open question, the first of its numbers is the message that asks it. ' : ''}${FENCED}`;
 // Reads the chat (read on screen, Teams marks it read) and builds the request; undefined when the period has no messages.
 async function summaryRequest(chatId: string, title: string, { n = 500, signal, plain: open, session, gap, cite, ...period }: Range, question?: string, history?: Talk[]): Promise<Found | undefined> {
   const plain = open && !session;
@@ -93,12 +101,27 @@ async function summaryRequest(chatId: string, title: string, { n = 500, signal, 
   const prompt = `${today()} Messages: ${msgs.length}, from ${when(msgs[0].id)} to ${when(msgs.at(-1)!.id)}\n${text}`
     + (plain ? '' : await jiraBrief(msgs.map(m => m.text)));
   if (question) return { ...found, ...asked(question, prompt, history, rules) };
-  const sections = ['sum.main', 'sum.decided', 'sum.onMe', 'sum.open'].map(k => `"${t(k)}"`).join(', ');
-  return { ...found, prompt,
-    system: 'You summarize a work conversation for the user; "Me" in the transcript is the user. '
-      + `Write in ${i18n.current().name}, briefly: at most 10 points for the whole summary, one or two lines each. `
-      + `Sections ${sections}: the section name on its own line, points start with "• "; skip empty sections. `
-      + `No Markdown: no asterisks, hashes or backticks. ${HOW}${rules}${FENCED}` };
+  return { ...found, prompt, system: summarize('a work conversation for the user', rules, cite) };
+}
+// During a call the chats page waits unloaded, and without a network it may load for long; what is read next says so when it stays so
+export const pageBack = (signal?: AbortSignal) =>
+  Promise.race([chatsBack().catch(() => {}), new Promise<void>(r => { signal?.addEventListener('abort', () => r(), { once: true }); })]);
+// A channel: its posts with their threads, and the older ones nobody answered (channelSummary.ts); never read on the screen
+async function channelRequest(id: string, title: string, { since = 0, signal, plain: open, session, cite }: Range, question?: string, history?: Talk[]): Promise<Found | undefined> {
+  const plain = !!open && !session;
+  if (!plain) notToAi(title);
+  const got = await channelPosts(id, title, since, plain);
+  if (signal?.aborted) throw new Error(t('err.stopped'));
+  if (!got) return undefined;
+  const { parts, old, of } = got, msgs = parts.flatMap(p => p.msgs), day = new Date(got.from).toLocaleDateString(i18n.current().locale, { day: '2-digit', month: '2-digit' });
+  const { text, sources } = transcript([...parts, ...old], !!cite), rules = DAYS + (cite ? CITE : '');
+  const found = { count: msgs.length, sources, from: got.short ? t('sum.cacheFrom', { when: day }) : day, posts: { read: parts.length, of },
+    parts: [{ id, title, msgs: [...msgs].sort((a, b) => Number(a.id) - Number(b.id)) }], postOf: new Map(parts.flatMap(p => p.msgs.map(m => [m, p.post] as const))) };
+  const prompt = `${today()} Posts: ${parts.length < of ? `the latest ${parts.length} of ${of}` : of}, messages: ${msgs.length}\n${text}`
+    + (plain ? '' : await jiraBrief([...parts, ...old].flatMap(p => p.msgs.map(m => m.text))));
+  if (question) return { ...found, ...asked(question, prompt, history, rules) };
+  const older = old.length ? `The posts headed "${OLDER}" are for the section "${t('sum.open')}" alone, and only those that ask for something and still wait for it. ` : '';
+  return { ...found, prompt, system: summarize('a channel of the user\'s work Teams for them, its posts each with its replies', older + rules, cite) };
 }
 
 // Several chats in one request, a block each, headed by its name (chatLine). Read on screen, Teams marks the chats it reads as read;
@@ -147,6 +170,8 @@ async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain
 type Ask = { chats?: Picked[]; question?: string; plain?: boolean; session?: boolean; local?: boolean; history?: Talk[]; code?: boolean; cite?: boolean };
 export const NONE: Record<string, string> = { '*': 'sum.noneToday', '!': 'sum.noneMissed' };
 export async function windowRequest(chatId: string, title: string, period: string, { chats = [], question, plain, session, local, history, cite }: Ask, signal?: AbortSignal) {
+  const channel = chatId.endsWith('@thread.tacv2'); // an older one's id looks like an old group's: Teams' data tells them apart
+  if (channel) await pageBack(signal);
   const all = (await serial(store.readChats)).filter(c => c.type !== 'self');
   // today's chats show a clock time ("16:33"), older ones a date; ponytail: 15 chats, raise for busier days
   if (chatId === '*') return chatsRequest(all.filter(c => /^\d{1,2}:\d{2}/.test(c.time)).slice(0, 15), { since: new Date().setHours(0, 0, 0, 0), signal, plain, session, cite, keepUnread: true }, question, history);
@@ -154,6 +179,9 @@ export async function windowRequest(chatId: string, title: string, period: strin
   // the chats and their names as Teams has them, not as the page said: "Not to AI" goes by the real name
   const real = (id: string) => all.find(c => c.id === id);
   if (chatId === '+') return chatsRequest(chats.slice(0, 10).map((c): Picked => real(c.id) ?? c), { ...range(period), signal, plain, session, cite }, question, history);
+  const place = real(chatId) ? '' : await store.place(chatId);
+  if (channel && !place) throw Object.assign(new Error(t('err.channelNoData')), { status: 503 });
+  if (place) return channelRequest(chatId, place, { ...range(period), signal, plain, session, cite }, question, history);
   return summaryRequest(chatId, real(chatId)?.title ?? title, { ...range(period), signal, plain, session, cite }, question, history);
 }
 export const windowAnswer = (chatId: string, title: string, period: string, ask: Ask, signal?: AbortSignal): Promise<Summary> =>
@@ -167,19 +195,20 @@ export const windowAnswer = (chatId: string, title: string, period: string, ask:
     const req = await windowRequest(chatId, title, period, { ...ask, cite: !ask.plain && !ask.session }, signal); // an agent (session) gets the text alone
     if (!req) return { text: t(NONE[chatId] ?? 'sum.none'), count: 0, from: '' };
     const marks = chatId.length > 1 ? marksOf(req.parts.flatMap(p => p.msgs)) : undefined;
-    if (ask.plain) return { ...await plainSummary(req.parts, chatId.length === 1), count: req.count, from: req.from, marks };
+    const about = { count: req.count, from: req.from, marks, ...(req.posts ? { posts: req.posts } : {}) };
+    if (ask.plain) return { ...await plainSummary(req.parts, chatId.length === 1, req.postOf), ...about };
     const { text, refs, unknown } = cited(await askAi(req, 'summaryModel', signal), req.sources), n = linked(text, refs);
     if (!ask.session) log(`summary sources: ${n.points} points, ${n.linked} with a link, ${unknown} unknown numbers`);
-    return { text, refs, count: req.count, from: req.from, marks };
+    return { ...(ask.question ? { text, refs } : aged(text, refs, t('sum.open'))), ...about };
   });
 // The summary without AI (digest.ts): the user's name, from the self-chat's title, finds their mentions. A line has its message's link, with no
 // author: it names them.
-async function plainSummary(parts: digest.Part[], several: boolean) {
+async function plainSummary(parts: digest.Part[], several: boolean, postOf?: Map<Message, string>) {
   const chats = await serial(store.readChats);
   for (const p of parts) p.direct = chats.find(c => c.id === p.id)?.type === 'direct';
   const chatOf = new Map(parts.flatMap(p => p.msgs.map(m => [m, p.id] as const))), sources: Source[] = [];
   const { text, refs } = cited(digest.text(parts, { me: chats.find(c => c.type === 'self')?.title ?? '', when, several,
-    mark: m => ` [m${sources.push({ chat: chatOf.get(m)!, mid: m.id })}]` }), sources);
+    mark: m => { const post = postOf?.get(m); return ` [m${sources.push({ chat: chatOf.get(m)!, mid: m.id, ...(post ? { post } : {}) })}]`; } }), sources);
   return { text, refs };
 }
 // The window sends what the user picked: strings only, at most 10 chats. Without AI the summary is always the plain one.

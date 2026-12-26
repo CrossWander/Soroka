@@ -4,6 +4,7 @@
 // Russian, and so are these.
 import type { Chat, Message, Activity } from './teams';
 import type { StoreChat, StoreMessage, StoreActivity, StoreCall } from './storePage';
+import { t } from './i18n';
 
 const ME = 'Вы', SELF = ' (вы)';
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -69,6 +70,11 @@ export const toMessages = (msgs: StoreMessage[], all: StoreMessage[] = msgs): Me
       ...(reactions.length ? { reactions: reactions.map(r => ({ key: r.key, who: names.get(r.from) ?? '', at: r.at })) } : {}), ...(m.ai ? { ai: true as const } : {}) };
   });
 };
+// A message for an AI, with what the chats' transcripts have not: its subject, its files' names, and its pictures named
+export const shown = (msgs: StoreMessage[]): Message[] => toMessages(msgs).map((m, i) => {
+  const { subject, files = [], images } = msgs[i]!;
+  return { ...m, text: [subject && `«${subject}»`, m.text, ...files.map(f => `[file: ${f.name}]`), ...images.map(() => t('img.marker'))].filter(Boolean).join(' ') };
+});
 
 // the icon names checkActivity knows from the screen (watcher.ts ANNOUNCED), by the item's type/subtype
 const KINDS: Record<string, string> = {

@@ -15,15 +15,15 @@ import type { StoreMessage } from './storePage';
 export type Found = { id: string; title: string; post?: string; runs: StoreMessage[][]; of: number };
 const PAUSE = 2 * 3_600_000, LONG = 1500; // of a chat's talk; characters of one message
 const own = (m: StoreMessage) => fold([m.subject ?? '', m.text, ...(m.files ?? []).map(f => f.name)].join('\n'));
-const size = (m: StoreMessage) => m.author.length + m.text.length + (m.subject ?? '').length + (m.quote ?? '').length + (m.files ?? []).reduce((n, f) => n + f.name.length, 0) + 30; // with its time and number
+export const size = (m: StoreMessage) => m.author.length + m.text.length + (m.subject ?? '').length + (m.quote ?? '').length + (m.files ?? []).reduce((n, f) => n + f.name.length, 0) + 30; // with its time and number
 // The page cut them so too, but a hidden person's message may have stood in the pause
 function talksOf(msgs: StoreMessage[]) {
   const out: StoreMessage[][] = [];
   for (const m of msgs) { const last = out.at(-1)?.at(-1); if (last && m.at - last.at <= PAUSE) out.at(-1)!.push(m); else out.push([m]); }
   return out;
 }
-// A long message (a log, a file's text) by what stands round the first found word in it
-function clip(m: StoreMessage, words: Words): StoreMessage {
+// A long message (a log, a file's text) by what stands round the first found word in it; no words: its start
+export function clip(m: StoreMessage, words: Words): StoreMessage {
   if (m.text.length <= LONG) return m;
   const said = fold(m.text), at = words.flat().map(v => said.indexOf(v)).filter(i => i >= 0), from = at.length ? Math.max(0, Math.min(...at) - LONG / 3) : 0;
   return { ...m, text: `${from ? '…' : ''}${m.text.slice(from, from + LONG)}${from + LONG < m.text.length ? '…' : ''}` };

@@ -44,7 +44,7 @@ export type StoreCallEvent = { at: number; ended: boolean };
 export type StoreCall = { id: string; at: string; state: string; direction: string; kind: string; from: string; to: string; name: string; thread: string };
 // reads: when each channel was read last, on any device
 // threads: ends are those of every thread of the channel
-export type StoreResult = { threads: StoreThread[]; ends: StoreEnd[] } | { found: StoreTalk[]; failed: string[] } | { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number> } | { msgs: StoreMessage[]; oldest: number | null }
+export type StoreResult = { threads: StoreThread[]; ends: StoreEnd[] } | { found: StoreTalk[]; failed: string[] } | { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number>; newest: Record<string, number> } | { msgs: StoreMessage[]; oldest: number | null }
   | StoreActivity[] | StoreCallEvent[] | StoreCall[];
 
 export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
@@ -157,7 +157,8 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
     }));
     // consumptionhorizon: "<the last read message's time>;<when it was read>;<its client id>" (seen 2026-12-24)
     const reads = Object.fromEntries(channels.map(c => [c.id, Number(String(c.properties?.consumptionhorizon ?? '').split(';')[1]) || 0]));
-    return { suffix: best.suffix, me, chats, places, reads };
+    const last = Object.fromEntries(channels.map(c => [c.id, Number(c.lastMessageTimeUtc) || 0])); // 0: Teams gives none
+    return { suffix: best.suffix, me, chats, places, reads, newest: last };
   }
 
   // a chain's messages as the readers take them: no system ones, no deleted, none empty (a file or a card alone kept with

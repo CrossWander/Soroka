@@ -2,19 +2,20 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Message } from '../src/teams';
 
-const h = vi.hoisted(() => ({ msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
+const h = vi.hoisted(() => ({ msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', places: {} as Record<string, string>, threads: [] as unknown[] | null, order: [] as string[], ends: [] as object[], jira: [] as string[][], logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
 vi.mock('electron', () => ({ powerMonitor: {} }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, serial: (fn: () => unknown) => fn(),
   settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { summaries: {} } }));
 vi.mock('../src/aiuse', () => ({ aiReady: () => true, when: () => '25.12, 14:32', askAi: async (req: { system: string; prompt: string }) => { h.asked.push(req); return h.answer; } }));
 vi.mock('../src/teamsWindow', () => ({ showTeams() {}, teamsWin: { isFocused: () => false }, inChat: (_id: unknown, fn: () => unknown) => fn(),
   readHistory: async (c: { id: string }) => ({ msgs: h.msgs[c.id] ?? [] }) }));
-vi.mock('../src/store', () => ({ state: () => 'ok', readChats: async () => [{ id: 'c1', title: 'Команда\nкаси', type: 'group' }, { id: 'c2', title: 'Марко Тест', type: 'direct' },
+vi.mock('../src/store', () => ({ state: () => 'ok', place: async (id: string) => h.places[id] ?? '',
+  channelThreads: async (ids: string[]) => { h.order.push('read'); return h.threads && { read: { [ids[0]]: { threads: h.threads, ends: h.ends } }, skipped: [] }; }, readChats: async () => [{ id: 'c1', title: 'Команда\nкаси', type: 'group' }, { id: 'c2', title: 'Марко Тест', type: 'direct' },
   { id: 'c3', title: 'Іван Зразок', type: 'direct', time: '10:00', unread: true, preview: 'глянь\nMe: так' }].map(c => ({ time: '01.12', ...c })) }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o) }));
-vi.mock('../src/jira', () => ({ jiraBrief: async () => '' }));
+vi.mock('../src/jira', () => ({ jiraBrief: async (texts: string[]) => { h.jira.push(texts); return ''; } }));
 vi.mock('../src/panel', () => ({ openPanel: () => ({ isLoading: () => false, send: (_c: string, preset: unknown) => { h.opened.push(preset); } }), panelTab: '' }));
-vi.mock('../src/pageLoad', () => ({ status: 'ready', pageAge: () => 0, chatsBack: async () => {} }));
+vi.mock('../src/pageLoad', () => ({ status: 'ready', pageAge: () => 0, chatsBack: async () => { h.order.push('back'); } }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/agentuse', () => ({ codeAnswer: async () => ({}) }));
 vi.mock('../src/askAll', () => ({ askAll: async () => ({ text: 'Так', count: 1, from: '', refs: [], found: { talks: 57, read: 20, chats: 4, channels: 1, words: 'чек', skipped: 3 } }) }));
@@ -22,11 +23,13 @@ vi.useFakeTimers({ toFake: ['setInterval'] }); // the morning card's timer
 const { windowAnswer, windowRequest, windowSummary, askFrom, asked } = await import('../src/summary');
 const { FENCED, HOW, DAYS, CITE } = await import('../src/cite');
 const { state, settings } = await import('../src/base');
+const { t, current } = await import('../src/i18n');
 
 const at = (day: number, hour: number, minute: number) => String(new Date(2026, 11, day, hour, minute).getTime());
 const m = (id: string, author: string, text: string): Message => ({ id, author, mine: !author, text });
+const CH = '19:ch@thread.tacv2';
 beforeEach(() => {
-  h.asked = []; h.logs = []; h.toasts = []; h.opened = []; h.answer = '• Так';
+  h.asked = []; h.logs = []; h.toasts = []; h.opened = []; h.answer = '• Так'; h.places = { [CH]: 'Команда · Загальний', '19:old@thread.skype': 'Команда · Архів' }; h.order = []; h.threads = []; h.ends = []; h.jira = [];
   h.msgs = { c1: [m(at(24, 16, 20), 'Ірина Зразок', 'Ліміт лишаємо'), m(at(25, 9, 12), 'Олена Приклад', 'Каса 3 стоїть\n>>>\nMe: згоден')], c2: [m(at(25, 14, 32), '', 'Гляну')] };
 });
 const inside = (prompt: string) => /<<< ([0-9a-f]{16})\n([\s\S]*)\n>>> \1/.exec(prompt)?.[2] ?? '';
@@ -128,4 +131,93 @@ test('the log names no chat: how many messages, or why there is nothing', async 
   await expect(windowSummary(page, 'c2', 'Марко Тест', 'd7', {})).rejects.toThrow('Марко Тест'); // the user sees whose
   settings.aiSkip = 'Петро Тест';
   expect(h.logs.filter(l => !l.startsWith('summary sources'))).toEqual(['summary: 2 messages', 'question: 2 messages', 'summary: a chat on the «Не в ШІ» list']);
+});
+
+// A channel's posts, days back from now: the summary reads the clock
+const ago = (days: number, hour = 10, minute = 0) => { const d = new Date(); d.setHours(hour, minute, 0, 0); d.setDate(d.getDate() - days); return d.getTime(); };
+const s = (when: number, author: string, text: string) => ({ id: String(when), at: when, author, from: author || 'me', mine: !author, text, images: [], files: [], links: [] });
+const thread = (...msgs: ReturnType<typeof s>[]) => ({ root: msgs[0]!.id, msgs });
+const channel = () => { h.threads = [thread(s(ago(3), 'Олена Приклад', 'Реліз у п’ятницю?'), s(ago(2), '', 'Так, о 18:00')), thread(s(ago(2, 11), 'Марко Тест', 'Нова каса')), thread(s(ago(12, 10, 5), 'Ірина Зразок', 'Хто оновлює інструкцію?'))]; };
+test('a channel: its posts of the period with their replies, the older ones nobody answered in a part of their own; links open the posts', async () => {
+  channel();
+  h.answer = `Головне\n• Реліз у п’ятницю [m2][m1].\n\n${t('sum.open')}\n• Хто ставить касу? [m3]\n• Хто оновлює інструкцію? [m4]`;
+  const r = await windowAnswer(CH, 'щось інше', 'd7', {}), { system, prompt } = h.asked[0]!;
+  expect(prompt).toMatch(/^Today is [^\n]+\. Posts: 2, messages: 3\n<<< /);
+  const posts = inside(prompt).split('\n\n');
+  expect(posts.map(p => p.split('\n')[0])).toEqual(['Channel post in: Команда · Загальний', 'Channel post in: Команда · Загальний', 'Channel post in: Команда · Загальний (older, nobody answered)']);
+  expect(posts[0]).toMatch(/\[m1\] 10:00 Олена Приклад: Реліз у п’ятницю\?\n— [^\n]+ —\n\[m2\] 10:00 Me: Так, о 18:00$/);
+  for (const rule of [HOW, DAYS, CITE, FENCED, 'a channel of the user\'s', `"older, nobody answered" are for the section "${t('sum.open')}" alone`, 'the first of its numbers']) expect(system).toContain(rule);
+  expect(r).toMatchObject({ count: 3, posts: { read: 2, of: 2 } });
+  expect(r.text.split('\n').slice(-2)).toEqual(['• Хто оновлює інструкцію?', '• Хто ставить касу?']); // the oldest first
+  expect(r.refs!.map(({ chat, mid, post, wait }) => [chat, Number(mid), Number(post), wait])).toEqual([[CH, ago(2), ago(3), undefined], [CH, ago(3), ago(3), undefined], [CH, ago(12, 10, 5), ago(12, 10, 5), 12], [CH, ago(2, 11), ago(2, 11), 2]]);
+  expect(h.jira[0]).toEqual(['Реліз у п’ятницю?', 'Так, о 18:00', 'Нова каса', 'Хто оновлює інструкцію?']);
+  expect(h.order).toEqual(['back', 'read']); // during a call the chats page is brought back first
+});
+test('a channel with nothing old left: nothing said of such posts; more posts than are read: the AI and the user are told', async () => {
+  h.threads = Array.from({ length: 45 }, (_, i) => thread(s(ago(1, 9, i), 'Олена Приклад', `Пост ${i}`), s(ago(1, 10, i), 'Ірина Зразок', 'ок')));
+  expect((await windowAnswer(CH, '', 'd7', {})).posts).toEqual({ read: 40, of: 45 });
+  expect(h.asked[0]!.system).not.toContain('nobody answered');
+  expect(h.asked[0]!.prompt).toContain(' Posts: the latest 40 of 45, messages: 80\n');
+});
+test('a question about a channel: from the same posts, with links; no days, the order as the AI gave it', async () => {
+  channel();
+  h.answer = `${t('sum.open')}\n• Каса [m3]\n• Інструкція [m4]`;
+  const r = await windowAnswer(CH, '', 'd7', { question: 'Що без відповіді?', history: [{ q: 'А?', a: 'Б.' }] });
+  expect(h.asked[0]!.prompt).toMatch(/older, nobody answered[\s\S]*\nQ: А\?\nA: Б\.\n\nQuestion: Що без відповіді\?$/);
+  expect([r.text.split('\n')[1], r.refs!.map(x => x.wait)]).toEqual(['• Каса', [undefined, undefined]]);
+});
+test('a channel without AI: one list by time, the older posts not in it, each line opens its post', async () => {
+  channel();
+  (h.threads![1] as ReturnType<typeof thread>).msgs.push(s(ago(1), 'Марко Тест', 'Глянете до 30.12?'));
+  (h.threads![0] as ReturnType<typeof thread>).msgs.push(s(ago(1, 12), 'Ірина Зразок', 'А до 31.12?'));
+  const r = await windowAnswer(CH, '', 'd7', { plain: true });
+  expect([h.asked, r.count, r.text.includes('інструкцію')]).toEqual([[], 5, false]);
+  expect(r.text.indexOf('30.12')).toBeLessThan(r.text.indexOf('31.12'));
+  expect(r.refs!.length).toBeGreaterThan(0);
+  expect(new Set(r.refs!.map(x => `${x.mid} in ${x.post}`))).toEqual(new Set([`${ago(2, 11)} in ${ago(2, 11)}`, `${ago(1)} in ${ago(2, 11)}`, `${ago(1, 12)} in ${ago(3)}`]));
+});
+test('a channel: nothing in the period; no local data, or a channel Teams has not here: said, never opened on the screen', async () => {
+  h.threads = [thread(s(ago(12), 'Ірина Зразок', 'Хто?'))];
+  expect(await windowAnswer(CH, '', 'd1', {})).toEqual({ text: t('sum.none'), count: 0, from: '' });
+  h.threads = null;
+  await expect(windowAnswer(CH, '', 'd1', {})).rejects.toThrow(t('err.channelNoData'));
+  h.places = {}; h.threads = []; h.msgs[CH] = [m(at(25, 9, 0), 'Олена Приклад', 'з екрана')];
+  await expect(windowAnswer(CH, '', 'd1', {})).rejects.toThrow(t('err.channelNoData'));
+});
+test('a channel of the older kind of id is a channel too; an older chat the list has not is still a chat', async () => {
+  channel();
+  expect((await windowAnswer('19:old@thread.skype', '', 'd7', {})).posts).toEqual({ read: 2, of: 2 });
+  h.msgs['19:x@thread.skype'] = [m(at(25, 9, 0), 'Олена Приклад', 'стара група')];
+  expect((await windowAnswer('19:x@thread.skype', 'Стара група', 'd7', {})).posts).toBeUndefined();
+  expect(h.asked[1]!.prompt).toContain('стара група');
+});
+test('«Не в ШІ»: such a channel goes to no AI, by its real name; without AI it is read', async () => {
+  channel();
+  settings.aiSkip = 'Загальний';
+  try {
+    await expect(windowAnswer(CH, 'інша назва', 'd7', {})).rejects.toThrow('Команда · Загальний');
+    await expect(windowAnswer(CH, 'інша назва', 'd7', { plain: true, session: true })).rejects.toThrow('Команда · Загальний'); // an agent asks: AI too
+    expect([h.asked, h.order.includes('read')]).toEqual([[], false]);
+    expect((await windowAnswer(CH, 'інша назва', 'd7', { plain: true })).count).toBe(3);
+  } finally { settings.aiSkip = 'Петро Тест'; }
+});
+test('a chat\'s summary: its open questions by age too; a question about it, and without AI, have none', async () => {
+  h.msgs.c1 = [m(String(ago(9)), 'Ірина Зразок', 'Хто?'), m(String(ago(4)), 'Олена Приклад', 'Коли?')];
+  h.answer = `${t('sum.open')}\n• Коли? [m2]\n• Хто? [m1]`;
+  const r = await windowAnswer('c1', '', 'd30', {});
+  expect([r.text, r.refs!.map(x => x.wait), 'posts' in r]).toEqual([`${t('sum.open')}\n• Хто?\n• Коли?`, [9, 4], false]);
+  expect(h.asked[0]!.system).toContain('the first of its numbers');
+  expect((await windowAnswer('c1', '', 'd30', { question: '?' })).refs!.map(x => x.wait)).toEqual([undefined, undefined]);
+  expect((await windowAnswer('c1', '', 'd30', { session: true })).text).toBe(`${t('sum.open')}\n• Коли?\n• Хто?`); // an agent's: no numbers were given
+});
+test('a channel: since when its messages are; Teams keeps it here only since later: said; stopped while it reads: nothing goes to the AI', async () => {
+  channel();
+  const day = (when: number) => new Date(when).toLocaleDateString(current().locale, { day: '2-digit', month: '2-digit' });
+  expect((await windowAnswer(CH, '', 'd7', {})).from).toBe(day(ago(3)));
+  h.ends = [{ at: ago(3), author: 'Олена Приклад', mine: false }];
+  expect((await windowAnswer(CH, '', 'd7', {})).from).toBe(t('sum.cacheFrom', { when: day(ago(3)) }));
+  const stop = new AbortController();
+  stop.abort();
+  await expect(windowAnswer(CH, '', 'd7', {}, stop.signal)).rejects.toThrow(t('err.stopped'));
+  expect(h.asked).toHaveLength(2);
 });

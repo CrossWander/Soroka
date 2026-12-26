@@ -48,12 +48,13 @@ export type Answer = { id: string; who: string; text: string; hidden?: boolean; 
 // resume: the Claude Code session a code question ran, which «Продовжити в Claude» opens; refs: the messages its points come from
 // found: an answer over all the chats (src/askAll.ts): the talks found and how many of them the AI read, in how many chats and channels
 // (none found: how many were searched), the words, the days when the question named them, how many could not be read
-export type Summary = { text: string; count: number; from: string; marks?: string[]; resume?: string; refs?: Ref[]; found?: Found };
+// posts: of a channel (src/channelSummary.ts), how many of its period's posts the summary is made from; count: their messages
+export type Summary = { text: string; count: number; from: string; marks?: string[]; resume?: string; refs?: Ref[]; found?: Found; posts?: { read: number; of: number } };
 export type Found = { talks: number; read: number; chats: number; channels: number; words: string; days?: number; skipped: number };
 // A message a point of a summary comes from (src/cite.ts). at: where in the text its link stands, after the point's full stop; chat, mid:
 // the message in Teams, its id being its time (ms); who: its author, '' the user, none where the line names them itself (without AI);
-// post: the channel post whose thread it is in (chat: the channel)
-export type Ref = { at: number; chat: string; mid: string; who?: string; post?: string };
+// post: the channel post whose thread it is in (chat: the channel); wait: an open question's, how many days it waits since that message
+export type Ref = { at: number; chat: string; mid: string; who?: string; post?: string; wait?: number };
 // The questions asked about a chat in Soroka, and the AI's answers
 export type Talk = { q: string; a: string; refs?: Ref[]; found?: Found };
 

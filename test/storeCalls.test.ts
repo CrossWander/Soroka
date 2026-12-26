@@ -2,21 +2,22 @@
 // read from Teams' data) and are logged once each; records none of which can be read are said once too.
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ logs: [] as string[], ops: [] as string[], history: (): unknown => [], search: (ids: string[]): unknown => ({ found: [], failed: [] }) }));
+const h = vi.hoisted(() => ({ logs: [] as string[], ops: [] as string[], history: (): unknown => [], places: {} as Record<string, string>, newest: {} as Record<string, number>, off: false, search: (ids: string[]): unknown => ({ found: [], failed: [] }) }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => h.logs.push(a.join(' ')), errorText: (e: Error) => e.message }));
 vi.mock('../src/teams', () => ({
   storeRun: async (arg: { op: string; ids?: string[] }) => {
     h.ops.push(arg.op);
+    if (h.off) throw new Error('no database');
     if (arg.op === 'callHistory') return h.history();
     if (arg.op === 'search') return h.search(arg.ids!);
     return { suffix: 's', me: 'me', chats: [{ id: '19:g@thread.v2', type: 'Chat', title: 'G', preview: '', memberIds: [], lastId: '1', lastAt: Date.now(),
-      lastFrom: 'me', lastFromName: '', lastText: '', lastKind: 'Text', horizon: 1, mentionsMe: false }], places: {} };
+      lastFrom: 'me', lastFromName: '', lastText: '', lastKind: 'Text', horizon: 1, mentionsMe: false }], places: h.places, newest: h.newest };
   },
 }));
 const store = await import('../src/store');
 const lines = () => h.logs.filter(l => l.startsWith('store calls'));
 
-beforeEach(() => { store.reset(); h.logs.length = 0; h.ops.length = 0; h.history = () => []; });
+beforeEach(() => { store.reset(); h.logs.length = 0; h.ops.length = 0; h.history = () => []; h.places = {}; h.newest = {}; h.off = false; });
 
 test('store.calls: none before the store answers; a failure is logged once per new error and leaves the store on', async () => {
   expect(await store.calls()).toBeNull();
@@ -57,4 +58,15 @@ test('store.search: 20 seconds at most, the chats not reached are counted', asyn
     expect(await store.search(Array.from({ length: 90 }, (_, i) => ({ id: `c${i}`, title: '' })), [[['чек']]], 0, 'pause')).toEqual({ found: [{ id: 'c0', msgs: [] }], skipped: 50 });
   } finally { now.mockRestore(); }
   expect(h.logs.filter(l => l.startsWith('not searched'))).toEqual(['not searched: 50, no time left']);
+});
+
+test('store.channelList: written in for the last 30 days, the latest first, none without a name; no times at all: all of them by name', async () => {
+  const D = 86_400_000, now = Date.now();
+  h.places = { a: 'Команда · Кадри', b: 'Команда · Загальний', c: 'Команда · Архів', d: '' };
+  h.newest = { a: now - 20 * D, b: now - D, c: now - 40 * D, d: now };
+  expect(await store.channelList(now)).toEqual([{ id: 'b', title: 'Команда · Загальний' }, { id: 'a', title: 'Команда · Кадри' }]);
+  h.newest = { a: 0, b: 0, c: 0, d: now };
+  expect((await store.channelList(now)).map(c => c.id)).toEqual(['c', 'b', 'a']);
+  h.off = true;
+  expect(await store.channelList(now)).toEqual([]);
 });

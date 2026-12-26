@@ -9,7 +9,7 @@ import type { Words } from './words';
 
 export type StoreState = 'unknown' | 'ok' | 'off';
 let st: StoreState = 'unknown', why = '';
-let last: { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number> } | null = null;
+let last: { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number>; newest: Record<string, number> } | null = null;
 
 export const state = () => st;
 export const reason = () => why;
@@ -135,6 +135,14 @@ export async function place(conv: string) {
 
 // The channels an agent reads (channelRead.ts): each one's name as the cards give it, by its id, read afresh; null: no local data
 export const channels = () => call(async () => (await conversations()).places as Record<string, string>);
+// The channels for the summary tab's list: written in for the last 30 days, the latest first; Teams gives no times: all of them, by name.
+// None: no local data, which a channel is never read without
+export async function channelList(now = Date.now()): Promise<{ id: string; title: string }[]> {
+  const c = await call(conversations), named = Object.entries<string>(c?.places ?? {}).filter(([, title]) => title).map(([id, title]) => ({ id, title, at: c!.newest[id] ?? 0 }));
+  const timed = named.filter(x => x.at);
+  return (timed.length ? timed.filter(x => x.at >= now - 30 * 86_400_000).sort((a, b) => b.at - a.at) : named.sort((a, b) => a.title.localeCompare(b.title)))
+    .map(({ id, title }) => ({ id, title }));
+}
 // Their posts with the replies, those with a message since then, each channel read on its own, as allSince reads the chats: one
 // that fails, or is not reached in 20 s (a page that hangs takes 30 s a call, the agent's own call is cut at 60), is in
 // skipped — not call's, which would turn the store off for every reader. null: no local data, or none could be read.

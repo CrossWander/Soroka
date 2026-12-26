@@ -159,11 +159,13 @@ test('storePage: what Teams keeps as read — an Activity item\'s mark, when a c
   const conv = (id: string, type: string, more: object = {}) => ({ id, type, lastMessageTimeUtc: 2000, lastMessage: { id: '2000', fromUserId: 'me' }, threadProperties: { spaceThreadTopic: 'Команда', topic: 'Загальний' }, ...more });
   Object.assign(globalThis, { IDBKeyRange: { bound: () => null }, indexedDB: fakeIdb({
     'Teams:activity-manager:s': { 'feed-items': [feed('a1', true), feed('a2', false), feed('a3')] },
-    'Teams:conversation-manager:s': { conversations: [conv('48:notes', 'StreamOfNotes'), conv('19:c@thread.tacv2', 'Space', { properties: { consumptionhorizon: '1900;1950;77' } }), conv('19:d@thread.tacv2', 'Topic')] },
+    'Teams:conversation-manager:s': { conversations: [conv('48:notes', 'StreamOfNotes'), conv('19:c@thread.tacv2', 'Space', { properties: { consumptionhorizon: '1900;1950;77' } }), conv('19:d@thread.tacv2', 'Topic', { lastMessageTimeUtc: '2100' })] },
   }) });
   const items = await storePage({ op: 'activity', suffix: 's', max: 5 }) as { id: string; read: boolean }[];
   expect(items.map(a => [a.id, a.read])).toEqual([['a1', true], ['a2', false], ['a3', false]]);
-  expect((await storePage({ op: 'conversations' }) as { reads: unknown }).reads).toEqual({ '19:c@thread.tacv2': 1950, '19:d@thread.tacv2': 0 });
+  const { reads, newest } = await storePage({ op: 'conversations' }) as { reads: unknown; newest: unknown };
+  expect(reads).toEqual({ '19:c@thread.tacv2': 1950, '19:d@thread.tacv2': 0 });
+  expect(newest).toEqual({ '19:c@thread.tacv2': 2000, '19:d@thread.tacv2': 2100 }); // the channels alone
 });
 
 // A channel's posts with their replies (2026-12-25, an agent reads the channels): which thread a message is from, a post answered

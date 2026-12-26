@@ -29,11 +29,11 @@ export const unmarked = (text: string) => text.replace(OWN, s => `(${s.slice(1, 
 
 export type Source = Omit<Ref, 'at'>;
 // The chats for a summary or a question, a block each: every message with its time under its day and, with cite, its number —
-// [m<n>] is sources[n - 1], through all the chats. A chat with no messages is an unread one, left unopened: its preview, no number.
-export function transcript(parts: { id: string; title: string; msgs: Message[]; preview?: string; post?: string }[], cite: boolean): { text: string; sources: Source[] } {
+// [m<n>] is sources[n - 1], through all the chats. note: what is said of a channel post in its head line. A chat with no messages is an unread one, left unopened: its preview, no number.
+export function transcript(parts: { id: string; title: string; msgs: Message[]; preview?: string; post?: string; note?: string }[], cite: boolean): { text: string; sources: Source[] } {
   const sources: Source[] = [];
   const blocks = parts.map(p => {
-    const out = [unmarked(chatLine(p.title, !!p.post))];
+    const out = [`${unmarked(chatLine(p.title, !!p.post))}${p.note ? ` (${p.note})` : ''}`];
     if (!p.msgs.length) return `${out[0]} (unread; only its last message)\n  ${indented(unmarked(p.preview ?? ''))}`;
     let day = '';
     for (const m of p.msgs) {
@@ -80,4 +80,34 @@ export function linked(text: string, refs: Ref[]) {
   const lines = text.split('\n').map(l => { const from = at; at += l.length + 1; return { l, link: refs.some(r => r.at >= from && r.at < at) }; }).filter(x => x.l.trim());
   const bullets = lines.filter(x => x.l.startsWith('•')), points = bullets.length ? bullets : lines;
   return { points: points.length, linked: points.filter(x => x.link).length };
+}
+// A summary's open questions (the section named head) by age, the oldest first, those with no link last; the first link of each, the message
+// that asks it, gets the days it waits, by the calendar as they are now. The AI judges what is open; the days are not left to it.
+export function aged(text: string, refs: Ref[], head: string, now = new Date()): { text: string; refs: Ref[] } {
+  const lines = text.split('\n'), name = (s: string) => s.replace(/[\s:]+$/, '').trim().toLocaleLowerCase(), top = lines.findIndex(l => name(l) === name(head));
+  if (top < 0) return { text, refs };
+  const rest = lines.slice(top + 1), first = rest.findIndex(l => l.trim()), stop = rest.findIndex((l, i) => i > first && !l.trim() && !rest.slice(i).find(x => x.trim())?.startsWith('•'));
+  const section = stop < 0 ? rest : rest.slice(0, stop), dots = section.some(l => l.startsWith('•')), points: { from: number; text: string }[] = [];
+  let at = lines.slice(0, top + 1).join('\n').length + 1;
+  for (const l of section) {
+    const open = points.at(-1);
+    if (dots ? l.startsWith('•') : l.trim()) points.push({ from: at, text: l });
+    else if (open && l.trim()) open.text = text.slice(open.from, at + l.length); // a point's second line
+    at += l.length + 1;
+  }
+  if (!points.length) return { text, refs };
+  const midnight = (d: Date) => new Date(d).setHours(0, 0, 0, 0), start = points[0]!.from, end = points.at(-1)!.from + points.at(-1)!.text.length;
+  const sorted = points.map(p => ({ ...p, refs: refs.filter(r => r.at >= p.from && r.at <= p.from + p.text.length) }))
+    .sort((a, b) => Number(a.refs[0]?.mid ?? Infinity) - Number(b.refs[0]?.mid ?? Infinity) || 0);
+  const out = refs.filter(r => r.at < start);
+  let to = start;
+  for (const p of sorted) {
+    p.refs.forEach((r, i) => {
+      const wait = i ? 0 : Math.round((midnight(now) - midnight(new Date(Number(r.mid)))) / 86_400_000); // round: a day the clocks change on has 23 or 25 hours
+      out.push({ ...r, at: r.at - p.from + to, ...(wait > 0 ? { wait } : {}) });
+    });
+    to += p.text.length + 1;
+  }
+  const body = sorted.map(p => p.text).join('\n');
+  return { text: text.slice(0, start) + body + text.slice(end), refs: [...out, ...refs.filter(r => r.at > end).map(r => ({ ...r, at: r.at + start + body.length - end }))] };
 }

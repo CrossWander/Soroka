@@ -1,7 +1,7 @@
 // The messages an AI gets (src/cite.ts): the mark round them, one message kept from posing as the next, their times and numbers;
 // and the numbers in its answer taken back as links to the messages.
 import { expect, test } from 'vitest';
-import { cited, fenced, line, linked, today, transcript } from '../src/cite';
+import { aged, cited, fenced, line, linked, today, transcript } from '../src/cite';
 import type { Message } from '../src/teams';
 
 test('fenced: one code round the text, another one every time', () => {
@@ -96,4 +96,43 @@ test('transcript: a channel post says so, and its messages\' links carry it (ask
   const { text, sources } = transcript([{ id: '19:ch', post: '500', title: 'Команда · Загальний', msgs: [{ id: '1000', author: 'Олена Приклад', mine: false, text: 'Так' }] }], true);
   expect(text).toContain('\nChannel post in: Команда · Загальний\n');
   expect(sources).toEqual([{ chat: '19:ch', mid: '1000', who: 'Олена Приклад', post: '500' }]);
+});
+
+test('transcript: what a post is said to be stands in its head', () => {
+  const { text } = transcript([{ id: '19:ch', post: '500', title: 'Команда · Загальний', note: 'older, nobody answered', msgs: [m(at(4, 10, 5), 'Ірина Зразок', 'Хто?')] }], true);
+  expect(text).toContain('\nChannel post in: Команда · Загальний (older, nobody answered)\n— Fri, 4 Dec 2026 —\n[m1] 10:05 ');
+});
+
+// aged: the text of the points with their links written in: «{чат mid wait}»
+const NOW = new Date(2026, 11, 26, 9, 0);
+const ref = (text: string, after: string, mid: string) => ({ chat: 'c', mid, who: 'Ірина', at: text.indexOf(after) + after.length });
+const put = ({ text, refs }: { text: string; refs: { at: number; mid: string; wait?: number }[] }) =>
+  [...refs].sort((a, b) => b.at - a.at).reduce((s, r) => `${s.slice(0, r.at)}{${new Date(Number(r.mid)).getDate()}${r.wait ? ` ${r.wait}d` : ''}}${s.slice(r.at)}`, text);
+test('aged: the open questions, the oldest first, the first link of each with the days it waits; the rest where it was', () => {
+  const text = 'Головне\n• Каса стоїть.\n\nВідкриті питання\n• Коли сканери?\n• Хто оновлює\nінструкцію?\n• Без номера?\n• Чи буде реліз?\n\nКінець.';
+  const refs = [ref(text, 'стоїть.', at(20, 9, 0)), ref(text, 'сканери?', at(24, 23, 50)), ref(text, 'сканери?', at(3, 9, 0)), ref(text, 'інструкцію?', at(4, 10, 5)), ref(text, 'реліз?', at(26, 8, 0)), ref(text, 'Кінець.', at(1, 9, 0))];
+  expect(put(aged(text, refs, 'Відкриті питання', NOW))).toBe('Головне\n• Каса стоїть.{20}\n\nВідкриті питання\n• Хто оновлює\nінструкцію?{4 22d}\n• Коли сканери?{3}{24 2d}\n• Чи буде реліз?{26}\n• Без номера?\n\nКінець.{1}');
+});
+test('aged: the section by its name with a colon or in capitals, its points with blank lines between, to the end of the text', () => {
+  const text = 'ВІДКРИТІ ПИТАННЯ:\n\n• Б?\n\n• А?', refs = [ref(text, 'Б?', at(10, 9, 0)), ref(text, 'А?', at(9, 9, 0))];
+  expect(put(aged(text, refs, 'Відкриті питання', NOW))).toBe('ВІДКРИТІ ПИТАННЯ:\n\n• А?{9 17d}\n• Б?{10 16d}');
+  const more = `${text}\n\nКінець. Далі.`;
+  expect(put(aged(more, [...refs, ref(more, 'Кінець.', at(1, 9, 0))], 'Відкриті питання', NOW))).toBe('ВІДКРИТІ ПИТАННЯ:\n\n• А?{9 17d}\n• Б?{10 16d}\n\nКінець.{1} Далі.');
+});
+test('aged: points without their dots are its lines; a line before the dots stays first', () => {
+  const text = 'Відкриті питання\n\nБ?\nА?', refs = [ref(text, 'Б?', at(10, 9, 0)), ref(text, 'А?', at(9, 9, 0))];
+  expect(put(aged(text, refs, 'Відкриті питання', NOW))).toBe('Відкриті питання\n\nА?{9 17d}\nБ?{10 16d}');
+  const led = 'Відкриті питання\nЧекають:\n• Б?\n• А?';
+  expect(put(aged(led, [ref(led, 'Б?', at(10, 9, 0)), ref(led, 'А?', at(9, 9, 0))], 'Відкриті питання', NOW))).toBe('Відкриті питання\nЧекають:\n• А?{9 17d}\n• Б?{10 16d}');
+});
+test('aged: no such section, or one with nothing in it: as it was', () => {
+  for (const text of ['Головне\n• Відкриті питання є.', 'Головне\n• А.\n\nВідкриті питання', '']) {
+    const refs = text ? [ref(text, '.', at(9, 9, 0))] : [];
+    expect(aged(text, refs, 'Відкриті питання', NOW)).toEqual({ text, refs });
+  }
+});
+test('aged: days by the calendar, not by hours; over a change of the clocks too', () => {
+  const days = (from: Date, now: Date) => aged('Відкриті питання\n• А?', [{ chat: 'c', mid: String(from.getTime()), at: 21 }], 'Відкриті питання', now).refs[0]!.wait;
+  expect([days(new Date(2026, 11, 25, 23, 59), new Date(2026, 11, 26, 0, 1)), days(new Date(2026, 11, 26, 0, 1), new Date(2026, 11, 26, 23, 59))]).toEqual([1, undefined]);
+  expect([days(new Date(2026, 2, 28, 12), new Date(2026, 2, 30, 1)), days(new Date(2026, 9, 24, 12), new Date(2026, 9, 26, 1))]).toEqual([2, 2]); // Kyiv's clocks: 29.03, 25.10
 });
