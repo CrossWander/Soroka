@@ -76,6 +76,13 @@ test('words: each a part of a word, anywhere in the thread — the post, its sub
   expect(h.asked[1][1]).toBe(at(25, 0));
 });
 
+test('words: one of several variants is enough; a query with no word in it is refused, not taken for none', async () => {
+  h.threads = { [MAIN]: [th(m(100, 'Возврат не идёт')), th(m(200, 'повернення об’єкта'))] };
+  const find = async (query: string) => (await readChannels({ query, n: 20 }, now)).posts!.map(p => p.at);
+  expect([await find('повернен|возврат'), await find("повернен|возврат об'єкт")]).toEqual([[200, 100], [200]]);
+  await expect(readChannels({ query: ' | а', n: 20 }, now)).rejects.toMatchObject({ status: 400 });
+});
+
 // No sign of a person on «Не в ШІ»: no match by their words, no time or count of their reply, no text or name of their post
 test('a person on «Не в ШІ»: out before the search, the counts and the times', async () => {
   h.threads = { [MAIN]: [th(m(at(24, 10), 'питання'), m(at(24, 11), 'так'), m(at(24, 12), 'секрет', HIDDEN)), th(m(at(24, 9), 'секретний пост', HIDDEN), m(at(24, 13), 'відповідь'))] };

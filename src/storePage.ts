@@ -30,9 +30,12 @@ export type StoreArg =
   | { op: 'calls'; suffix: string; id: string; since: number }
   | { op: 'callHistory'; suffix: string }
   | { op: 'thread'; suffix: string; id: string; root: string; rich?: boolean } // a channel post (root: its id) and its replies
+  | { op: 'search'; suffix: string; ids: string[]; since: number; any: string[][][]; by: 'pause' | 'post' } // the talks that have the words (words.ts, folded) of any of the queries
   | { op: 'threads'; suffix: string; id: string; since: number }; // a channel's posts with their replies, those with a message since then
 // a channel post (root: its id, its time in ms) with its replies, oldest first; the post itself may be missing (deleted)
 export type StoreThread = { root: string; msgs: StoreMessage[] };
+// a chat's messages with no pause over 2 hours, or a channel post (root) with its replies; oldest first
+export type StoreTalk = { id: string; root?: string; msgs: StoreMessage[] };
 // a thread's last message, when and by whom: since when Teams keeps the channel (channelRead.ts)
 export type StoreEnd = { at: number; author: string; mine: boolean };
 // a call in a chat as Teams writes it there: started (someone joined) or ended; no one's name leaves the page
@@ -41,7 +44,7 @@ export type StoreCallEvent = { at: number; ended: boolean };
 export type StoreCall = { id: string; at: string; state: string; direction: string; kind: string; from: string; to: string; name: string; thread: string };
 // reads: when each channel was read last, on any device
 // threads: ends are those of every thread of the channel
-export type StoreResult = { threads: StoreThread[]; ends: StoreEnd[] } | { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number> } | { msgs: StoreMessage[]; oldest: number | null }
+export type StoreResult = { threads: StoreThread[]; ends: StoreEnd[] } | { found: StoreTalk[]; failed: string[] } | { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number> } | { msgs: StoreMessage[]; oldest: number | null }
   | StoreActivity[] | StoreCallEvent[] | StoreCall[];
 
 export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
@@ -194,6 +197,30 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
       .map(t => ({ ...t, last: t.msgs.reduce((a, b) => (time(b) > time(a) ? b : a)) }));
     return { threads: all.filter(t => time(t.last) >= arg.since).map(t => ({ root: t.root, msgs: toStore(t.msgs, true, true) })),
       ends: all.map(({ last }) => ({ at: time(last), author: String(last.imDisplayName ?? ''), mine: !!last.isSentByCurrentUser })) };
+  }
+
+  if (arg.op === 'search') { // chat after chat: only what was found leaves the page, and one that fails is named, the others come
+    const fold = (s: string) => s.toLocaleLowerCase().replace(/ё/g, 'е').replace(/[’ʼ‘`´]/g, "'"); // words.ts's: this function goes into the page alone
+    const has = (msgs: StoreMessage[]) => {
+      const said = fold(msgs.flatMap(m => [m.mine ? 'Me' : m.author, m.subject ?? '', m.text, ...(m.files ?? []).map(f => f.name)]).join('\n'));
+      return arg.any.some(words => words.every(w => w.some(v => said.includes(v))));
+    };
+    const found: StoreTalk[] = [], failed: string[] = [], name = dbOf('replychain-manager', arg.suffix);
+    if (!name) throw new Error('no database for replychains-2');
+    const db = await open(name);
+    try {
+      for (const id of arg.ids) try {
+        const chains = await getAll<any>(db, 'replychains-2', 'latestDeliveryTimeByConversationId', IDBKeyRange.bound([id, arg.since], [id, Infinity]));
+        const said = (ch: any) => Object.values(ch.messageMap ?? {}) as any[];
+        const talks: StoreTalk[] = arg.by === 'post' ? chains.map(ch => ({ id, root: String(ch.replyChainId), msgs: toStore(said(ch), true) })) : [];
+        if (arg.by === 'pause') for (const m of toStore(chains.flatMap(said), true).filter(m => m.at >= arg.since)) {
+          const now = talks.at(-1), last = now?.msgs.at(-1);
+          if (now && last && m.at - last.at <= 2 * 3_600_000) now.msgs.push(m); else talks.push({ id, msgs: [m] });
+        }
+        found.push(...talks.filter(x => x.msgs.length && has(x.msgs)));
+      } catch { failed.push(id); }
+    } finally { db.close(); }
+    return { found, failed };
   }
 
   if (arg.op === 'messages' || arg.op === 'calls') {

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { storePage, type StoreChat, type StoreMessage, type StoreThread } from '../src/storePage';
+import { storePage, type StoreChat, type StoreMessage, type StoreTalk, type StoreThread } from '../src/storePage';
+import { fold } from '../src/words';
 
 // Teams' IndexedDB as storePage reads it: databases by name, stores of records, getAll (through an index too), read only
 const fakeIdb = (dbs: Record<string, Record<string, unknown[]>>) => ({
@@ -202,4 +203,45 @@ test('storePage threads and a rich thread: a message with nothing to read is the
   expect(all.threads[0].msgs.map(m => [m.id, m.author, m.text, m.subject])).toEqual([['1000', 'Бот', '', 'Каса 3 post:19:x/1 · Me'], ['1001', 'Олена Приклад', '1001', undefined]]);
   const one = async (rich?: boolean) => (await storePage({ op: 'thread', suffix: 's', id: CH, root: '1000', ...(rich ? { rich } : {}) }) as { msgs: StoreMessage[] }).msgs.map(m => m.id);
   expect([await one(true), await one()]).toEqual([['1000', '1001'], ['1001']]);
+});
+
+// The words over all the chats at once (chatSearch.ts): only what was found leaves the page
+const inChats = (chats: Record<string, object[] | null>) => {
+  const only = (id: string) => chats[id];
+  Object.assign(globalThis, { IDBKeyRange: { bound: ([id]: [string]) => id }, indexedDB: { databases: async () => [{ name: 'Teams:replychain-manager:s' }], open: () => {
+    const r: Record<string, any> = {};
+    setTimeout(() => { r.result = { objectStoreNames: { contains: () => true }, close() {}, transaction: () => ({ objectStore: () => ({ index: () => ({ getAll: (id: string) => {
+      const q: Record<string, any> = {};
+      setTimeout(() => { if (only(id)) { q.result = only(id); q.onsuccess(); } else { q.error = new Error('gone'); q.onerror(); } });
+      return q;
+    } }) }) }) }; r.onsuccess(); });
+    return r;
+  } } });
+};
+const H = 3_600_000, one = (id: number, text: string, more = {}) => ({ conversationId: 'x', replyChainId: String(id), messageMap: { a: said(String(id), { content: `<p>${text}</p>`, ...more }) } });
+const search = async (any: string[][][], over: object = {}) => storePage({ op: 'search', suffix: 's', ids: ['c1'], since: 0, any, by: 'pause', ...over }) as Promise<{ found: StoreTalk[]; failed: string[] }>;
+const times = (r: { found: StoreTalk[] }) => r.found.map(f => [f.id, f.msgs.map(m => m.at)]);
+test('storePage search: a chat cut into talks by a pause over 2 hours; those with all the words of any query, whole', async () => {
+  inChats({ c1: [one(10 * H, 'Повернення'), one(12 * H, 'без чека'), one(14 * H + 1, 'чек'), one(20 * H, 'ОБ’ЄКТ', { imDisplayName: 'Ірина' }), one(21 * H, '', { content: '', properties: { files: JSON.stringify([{ fileName: 'Звіт.docx', objectUrl: 'https://example.test/a' }]) } })] });
+  expect(times(await search([[['возврат', 'повернен'], ['чек']]]))).toEqual([['c1', [10 * H, 12 * H]]]);
+  expect(times(await search([[['нема']], [['чек']]]))).toEqual([['c1', [10 * H, 12 * H]], ['c1', [14 * H + 1]]]);
+  expect(times(await search([[["об'єкт"], ['ірина'], ['звіт']]]))).toEqual([['c1', [20 * H, 21 * H]]]);
+  expect(times(await search([[['чек']]], { since: 11 * H }))).toEqual([['c1', [12 * H]], ['c1', [14 * H + 1]]].slice(0, 2));
+});
+test('storePage search: a post with its replies is one talk, whatever the pause; the user\'s own as «me»', async () => {
+  inChats({ p1: [post('1000', said('1000', { content: 'Каса', properties: { subject: 'Тема' } }), said(String(1000 + 9 * H), { content: 'чек', isSentByCurrentUser: true })), post('2000', said('2000', { content: 'чек' }))] });
+  const r = await search([[['тема'], ['чек'], ['me']]], { ids: ['p1'], by: 'post' });
+  expect(r.found.map(f => [f.root, f.msgs.length])).toEqual([['1000', 2]]);
+});
+test('storePage search: a chat that cannot be read is named, the others come', async () => {
+  inChats({ c1: [one(1000, 'чек')], c2: null, c3: [one(2000, 'чек')] });
+  const r = await search([[['чек']]], { ids: ['c1', 'c2', 'c3'] });
+  expect([times(r).map(x => x[0]), r.failed]).toEqual([['c1', 'c3'], ['c2']]);
+});
+// The page has a copy of words.ts's fold: its function goes there alone
+test('storePage search: folds as words.ts does', async () => {
+  for (const text of ['ОБ’ЄКТ', 'обʼєкт', 'Счёт', 'ІЖАК', 'ЇЖА', "П'ять"]) {
+    inChats({ c1: [one(1000, text)] });
+    expect((await search([[[fold(text)]]])).found, text).toHaveLength(1);
+  }
 });

@@ -4,7 +4,8 @@
 import * as teams from './teams';
 import { log, errorText } from './base';
 import { toChats, toMessages, toActivity, compareChats, disputeKey, mergeChats } from './storeMap';
-import type { StoreChat, StoreMessage, StoreThread, StoreEnd, StoreActivity, StoreCallEvent, StoreCall } from './storePage';
+import type { StoreChat, StoreMessage, StoreThread, StoreTalk, StoreEnd, StoreActivity, StoreCallEvent, StoreCall } from './storePage';
+import type { Words } from './words';
 
 export type StoreState = 'unknown' | 'ok' | 'off';
 let st: StoreState = 'unknown', why = '';
@@ -149,6 +150,24 @@ export async function channelThreads(ids: string[], since: number) {
   const skipped = ids.filter(id => !read[id]);
   if (skipped.length) log(`channels not read: ${skipped.length}, ${why}`);
   return skipped.length && skipped.length === ids.length ? null : { read, skipped };
+}
+// The talks with certain words in many chats or channels (chatSearch.ts), some at a time: skipped counts those that failed or were not
+// reached in 20 s, as above. null: no local data, or none could be read.
+export async function search(ids: string[], any: Words[], since: number, by: 'pause' | 'post'): Promise<{ found: StoreTalk[]; skipped: number } | null> {
+  const conv = await call(async () => last ?? await conversations()), end = Date.now() + 20_000, found: StoreTalk[] = [];
+  if (!conv) return null;
+  let skipped = 0, why = '';
+  for (let i = 0; i < ids.length; i += 40) {
+    const some = ids.slice(i, i + 40);
+    if (Date.now() > end) { skipped += some.length; why ||= 'no time left'; continue; }
+    try {
+      const r = await teams.storeRun({ op: 'search', suffix: conv.suffix, ids: some, since, any, by }) as { found: StoreTalk[]; failed: string[] };
+      found.push(...r.found); skipped += r.failed.length;
+      if (r.failed.length) why ||= 'not read in the page';
+    } catch (e) { skipped += some.length; why = errorText(e); }
+  }
+  if (skipped) log(`not searched: ${skipped}, ${why}`);
+  return skipped && skipped === ids.length ? null : { found, skipped };
 }
 // One post with its replies as Teams keeps them here, files and empty messages too, nothing opened (postThread opens the thread for the
 // missing ones); a failure is this read's alone, as above. null: not read

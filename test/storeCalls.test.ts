@@ -2,12 +2,13 @@
 // read from Teams' data) and are logged once each; records none of which can be read are said once too.
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ logs: [] as string[], ops: [] as string[], history: (): unknown => [] }));
+const h = vi.hoisted(() => ({ logs: [] as string[], ops: [] as string[], history: (): unknown => [], search: (ids: string[]): unknown => ({ found: [], failed: [] }) }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => h.logs.push(a.join(' ')), errorText: (e: Error) => e.message }));
 vi.mock('../src/teams', () => ({
-  storeRun: async (arg: { op: string }) => {
+  storeRun: async (arg: { op: string; ids?: string[] }) => {
     h.ops.push(arg.op);
     if (arg.op === 'callHistory') return h.history();
+    if (arg.op === 'search') return h.search(arg.ids!);
     return { suffix: 's', me: 'me', chats: [{ id: '19:g@thread.v2', type: 'Chat', title: 'G', preview: '', memberIds: [], lastId: '1', lastAt: Date.now(),
       lastFrom: 'me', lastFromName: '', lastText: '', lastKind: 'Text', horizon: 1, mentionsMe: false }], places: {} };
   },
@@ -36,4 +37,24 @@ test('store.calls: records with no id or readable time are logged once', async (
   const got = [await store.calls(), await store.calls()];
   expect(got.map(g => g?.calls.length)).toEqual([2, 2]);
   expect(lines()).toEqual(['store calls: records there, none readable']);
+});
+
+test('store.search: 40 chats at a time; a part that fails is counted and logged, the others come, the store stays on; none read: null', async () => {
+  const ids = Array.from({ length: 100 }, (_, i) => `c${i}`), asked: number[] = [];
+  h.search = some => { asked.push(some.length); if (some[0] === 'c40') throw new Error('slow'); return { found: [{ id: some[0], msgs: [] }], failed: some[0] === 'c80' ? ['c81'] : [] }; };
+  expect(await store.search(ids, [[['чек']]], 0, 'pause')).toEqual({ found: [{ id: 'c0', msgs: [] }, { id: 'c80', msgs: [] }], skipped: 41 });
+  expect([asked, store.state(), h.logs.filter(l => l.startsWith('not searched'))]).toEqual([[40, 40, 20], 'ok', ['not searched: 41, slow']]);
+  h.search = () => { throw new Error('slow'); };
+  expect([await store.search(ids, [[['чек']]], 0, 'pause'), await store.search([], [[['чек']]], 0, 'pause')]).toEqual([null, { found: [], skipped: 0 }]);
+});
+test('store.search: 20 seconds at most, the chats not reached are counted', async () => {
+  await store.chats();
+  const now = vi.spyOn(Date, 'now');
+  let t = Date.now();
+  now.mockImplementation(() => t);
+  h.search = some => { t += 21_000; return { found: [{ id: some[0], msgs: [] }], failed: [] }; };
+  try {
+    expect(await store.search(Array.from({ length: 90 }, (_, i) => `c${i}`), [[['чек']]], 0, 'pause')).toEqual({ found: [{ id: 'c0', msgs: [] }], skipped: 50 });
+  } finally { now.mockRestore(); }
+  expect(h.logs.filter(l => l.startsWith('not searched'))).toEqual(['not searched: 50, no time left']);
 });

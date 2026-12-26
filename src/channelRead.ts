@@ -2,6 +2,7 @@
 // of all, by words and days, and one thread whole. From Teams' local data only: nothing opened, nothing marked read, the
 // screen never read instead. «Не в ШІ»: a channel on the list gives its name alone, and a person's messages are out before
 // anything is searched, counted or timed. Reading gives no leave to send (later.ts handed).
+import { fold, hasWords, wordsOf } from './words';
 import { log } from './base';
 import { aiSkipped, forAi, notToAi, skippedAuthor } from './filters';
 import { t } from './i18n';
@@ -39,7 +40,7 @@ function find(part: string, all: Record<string, string>) {
   return hits.map(([id]) => id);
 }
 // The midnight that many days begin with, today included (setDate: a day the clocks change on has 23 or 25 hours)
-function sinceDays(days: number, now: number) {
+export function sinceDays(days: number, now: number) {
   const d = new Date(now);
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() - (days - 1));
@@ -56,15 +57,16 @@ function row(channel: string, conv: string, root: string, msgs: StoreMessage[]):
 
 // days: 7, but with words everything kept here; n: at most that many posts. Neither channel nor words: the channels alone.
 export async function readChannels({ channel, query, days, n }: { channel?: string; query?: string; days?: number; n: number }, now = Date.now()): Promise<PostsAnswer> {
-  const all = await names(), words = (query ?? '').toLocaleLowerCase().split(/\s+/).filter(Boolean), from = Date.now();
+  const all = await names(), words = wordsOf(query ?? ''), from = Date.now();
+  if (query?.trim() && !words.length) throw fail(400, 'no word of two letters or more in the query');
   const ids = channel?.trim() ? find(channel, all) : Object.keys(all).filter(id => !aiSkipped(all[id]));
   for (const id of ids) notToAi(all[id]);
   const since = days || !words.length ? sinceDays(days || 7, now) : 0, got = await store.channelThreads(ids, since);
   if (!got) throw noData();
   let seen = 0;
   const has = (msgs: StoreMessage[]) => { // each word somewhere in the thread, its authors' names too
-    const said = msgs.flatMap(m => [who(m), m.subject ?? '', m.text, ...files(m)]).join('\n').toLocaleLowerCase();
-    return words.every(w => said.includes(w));
+    const said = msgs.flatMap(m => [who(m), m.subject ?? '', m.text, ...files(m)]).join('\n');
+    return !words.length || hasWords(fold(said), words);
   };
   const read = Object.entries(got.read).map(([id, { threads, ends }]) => {
     const kept = ends.filter(e => e.mine || !skippedAuthor(e.author)).map(e => e.at);
