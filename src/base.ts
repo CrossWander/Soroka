@@ -103,6 +103,7 @@ let written: string | null | undefined; // the texts as last written; undefined:
 let held = false;
 const idle = (cards: Record<string, Draft> = {}) => { for (const d of Object.values(cards)) delete d.busy; }; // a run cut short by a restart
 idle(state.drafts);
+const plainCards = new Set(Object.keys(state.drafts)); // state.json's own: of the same number, the newer of a kept one
 // kept, then what state.json had: 0.37.0 kept them there, and after a step back to it those are the newer. An equal item of a list once: a
 // stop between the two writes leaves the same in both
 const joined = (kept: unknown, now: object) => (Array.isArray(now) ? [...new Map([...(kept as unknown[] | undefined ?? []), ...now].map(x => [JSON.stringify(x), x])).values()] : { ...(kept as object), ...now });
@@ -112,6 +113,9 @@ function openTexts(): boolean {
   else try {
     const kept = fs.existsSync(BIN) ? readSealed(BIN) : {};
     idle(kept.drafts);
+    // a card made while they did not read may have a kept one's number (a save cut short before): the kept one, which nothing here knows yet, gets another
+    let free = Math.max(state.nextDraft, ...Object.keys({ ...kept.drafts, ...state.drafts }).map(n => +n + 1));
+    for (const n of Object.keys(state.drafts)) if (!plainCards.has(n) && kept.drafts?.[n]) kept.drafts[free++] = kept.drafts[n];
     Object.assign(state, Object.fromEntries(TEXTS.map(k => [k, joined(kept[k], state[k])])));
     // the counter lies in the other file: a stop between the two writes, or that one lost, would give a waiting card's number to a new one
     state.nextDraft = Math.max(state.nextDraft, ...Object.keys(state.drafts).map(n => +n + 1));

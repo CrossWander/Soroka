@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ dir: '', go: () => {}, ready: false, crypt: true, sealed: 0 }));
 vi.mock('electron', () => ({
@@ -15,6 +15,7 @@ vi.mock('electron', () => ({
 vi.mock('../src/ai', () => ({ setup() {}, usage: {} }));
 h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-state-test-'));
 afterAll(() => fs.rmSync(h.dir, { recursive: true, force: true }));
+beforeEach(() => { vi.spyOn(Atomics, 'wait').mockReturnValue('timed-out'); }); // the second of tries at the start, here at once
 afterEach(() => { vi.restoreAllMocks(); });
 
 const at = (name: string) => path.join(h.dir, name), DAY = 86_400_000;
@@ -108,6 +109,15 @@ test('held for a moment at the start: read in the same turn, before any other pa
   hold('EBUSY', 3);
   await ready();
   expect([Object.keys(state.drafts), logged().length]).toEqual([['1'], 1]);
+});
+test('held, and a card made meanwhile has a kept one\'s number: both stay, the one on screen keeps its number', async () => {
+  const { state, saveState } = await start({ state: { nextDraft: 7 }, texts: { ...TEXTS, drafts: { 6: card('Ірина Зразок'), 7: card('Олена Приклад') } } });
+  const busy = hold('EBUSY');
+  await ready();
+  state.drafts['7'] = card('Марко Тест') as never; state.nextDraft = 8;
+  busy.mockRestore(); saveState();
+  expect(Object.entries(state.drafts).map(([n, d]) => [n, d.title])).toEqual([['6', 'Ірина Зразок'], ['7', 'Марко Тест'], ['8', 'Олена Приклад']]);
+  expect(state.nextDraft).toBe(9);
 });
 test('held at the first start after 0.37.0: state.json keeps the only copy of the texts', async () => {
   const { state, saveState } = await start({ state: { nextDraft: 7, ...TEXTS }, texts: { drafts: {} } });
