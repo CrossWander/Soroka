@@ -94,6 +94,18 @@ test('work in a chat is refused at once while Teams does not load', async () => 
   expect(h.done).toEqual([]);
 });
 
+// Work that opens nothing (sendDirect.ts): refused as the work in a chat is, and nothing of the user's view touched
+test('work that opens nothing: refused while Teams waits for a sign-in or does not load; else done in the queue, no chat opened or brought back', async () => {
+  h.status = 'login';
+  await expect(tw.withTeams(async () => { h.done.push('sent'); })).rejects.toThrow('teams.login');
+  Object.assign(h, { status: 'starting', stuck: true });
+  await expect(tw.withTeams(async () => { h.done.push('sent'); })).rejects.toThrow('teams.stuck');
+  Object.assign(h, { status: 'ready', stuck: false, visible: true, current: 'c1', navAt: Date.now() + 1000 });
+  void serial(async () => { await new Promise(r => setTimeout(r, 5)); h.done.push('before'); });
+  await tw.withTeams(async () => { h.done.push('sent'); });
+  expect([h.done, h.opened]).toEqual([['before', 'sent'], []]);
+});
+
 // A reply from a card while the user read a channel (or Activity) in the window in sight: their view back after it
 test("a channel or Activity in sight comes back after Soroka's work in a chat", async () => {
   h.visible = true;

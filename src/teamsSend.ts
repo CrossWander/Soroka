@@ -9,7 +9,7 @@ const typeChar = async (ch: string) => {
 
 // Unicode emoji show up as plain font glyphs in Teams. Its own emoji come from the suggestion list that ":code" opens:
 // [code to type, emoji id in the suggestion's image path]. Other emoji go in as Unicode.
-const TEAMS_EMOJI: Record<string, [string, string]> = {
+export const TEAMS_EMOJI: Record<string, [string, string]> = {
   '🤖': ['robot', 'smilerobot'], '😄': ['laugh', 'laugh'], '😆': ['laugh', 'laugh'], '😂': ['laugh', 'cwl'],
   '🤣': ['rofl', 'rofl'], '🙂': ['smile', 'smile'], '😊': ['smile', 'smileeyes'], '🤔': ['think', 'think'],
 };

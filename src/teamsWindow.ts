@@ -281,15 +281,21 @@ async function picture(page: Electron.WebContents) {
   for (let i = 0; i < px.length; i += 4) if (Math.max(px[i], px[i + 1], px[i + 2]) > 8) return 'drawn';
   return 'black';
 }
-// Work in a chat the app opens itself (sending, a reaction, reading; undefined: in several): the chat open before comes back
-// after it, the window hidden or not (hidden, Teams leaves new messages there unread: pageHidden), and the launch's "on watch"
-// over it, till the user picks a chat (its own click took it away). A failure coming back is only logged: the work is done.
-export const inChat = async <T>(chatId: string | undefined, fn: (before?: string) => Promise<T>) => {
+// Teams' page ready for work of Soroka's in it, or why not
+async function teamsThere() {
   if (!online()) throw new Error(t('net.off')); // nothing queued: the card says so, as for other failures
   // Teams on its sign-in, or not loading for an outage: queued, a reply went out hours on, after the next load (2026-12-16)
   if (status === 'login') throw new Error(t('teams.login'));
   if (teamsStuck()) throw new Error(t('teams.stuck'));
   await chatsBack(); // a card sent during a call
+}
+// Work with Teams' page that opens nothing (sendDirect.ts): in the queue, the user's view and typing not in its way
+export const withTeams = async <T>(fn: () => Promise<T>) => { await teamsThere(); return serial(fn); };
+// Work in a chat the app opens itself (sending, a reaction, reading; undefined: in several): the chat open before comes back
+// after it, the window hidden or not (hidden, Teams leaves new messages there unread: pageHidden), and the launch's "on watch"
+// over it, till the user picks a chat (its own click took it away). A failure coming back is only logged: the work is done.
+export const inChat = async <T>(chatId: string | undefined, fn: (before?: string) => Promise<T>) => {
+  await teamsThere();
   // not under the user's typing: the chat changes in their sight, and the rest of their words would go to it
   for (const end = Date.now() + 20_000; windowInUse() && Date.now() - typedAt < 2_000 && Date.now() < end;) await new Promise(r => setTimeout(r, 250));
   return serial(async () => {

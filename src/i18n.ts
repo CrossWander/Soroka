@@ -817,6 +817,7 @@ const S: Record<string, [string, string, string]> = {
   'err.jiraUrl': ['Адреса Jira має починатися з https://', 'The Jira address must start with https://', 'Адрес Jira должен начинаться с https://'],
   'err.badSetting': ['Неприпустиме значення налаштування ({key})', 'Not a valid value for this setting ({key})', 'Недопустимое значение настройки ({key})'],
   'err.aiAuto': ['Самостійно ШІ працює лише без інструментів (Claude Code, Codex або Ollama); інші — тільки за вашою кнопкою', 'On its own the app uses only an AI without tools (Claude Code, Codex or Ollama); the others answer on your click only', 'Самостоятельно ИИ работает только без инструментов (Claude Code, Codex или Ollama); остальные — только по вашей кнопке'],
+  'err.sentUnsure': ['Teams не підтвердив надсилання: гляньте в чат, чи є там повідомлення, перш ніж надсилати ще раз', 'Teams did not confirm the send: look in the chat whether the message is there before you send it again', 'Teams не подтвердил отправку: посмотрите в чате, есть ли там сообщение, прежде чем отправлять ещё раз'],
   'err.sending': ['Уже надсилається', 'Already being sent', 'Уже отправляется'],
   'toast.more': ['Ще сповіщень: {n}', '{n} more notifications', 'Ещё уведомлений: {n}'],
   'toast.moreText': ['Їх видно в меню трею й у «Відповідях»', 'They are in the tray menu and in “Replies”', 'Они есть в меню трея и в «Ответах»'],

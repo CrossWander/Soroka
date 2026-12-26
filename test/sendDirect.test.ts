@@ -1,0 +1,99 @@
+// A message sent by Teams' own command with its chat not opened (src/sendDirect.ts): the page's script runs here against a
+// stand-in of Teams' React context with its Apollo client; the chat's local data is a list the client adds to.
+import { beforeEach, expect, test, vi } from 'vitest';
+
+type Vars = { convId: string; action: string; message: { clientMessageId: string; messageType: string; content: string } };
+const h = vi.hoisted(() => ({ logs: [] as string[], calls: [] as any[], data: [] as { id: string; at: number; mine: boolean; text: string }[] | null, answer: undefined as unknown as (v: any) => unknown, fiber: null as unknown, queued: 0 }));
+vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: (e: Error) => e.message }));
+vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
+vi.mock('../src/teamsWindow', () => ({ withTeams: (fn: () => unknown) => { h.queued++; return fn(); } }));
+vi.mock('../src/store', () => ({ latest: async () => h.data && [...h.data] }));
+vi.mock('../src/teams', async () => ({ ...(await vi.importActual<object>('../src/teams')), sleep: async (ms: number) => { vi.advanceTimersByTime(ms); },
+  run: async (fn: (arg: unknown) => unknown, arg: unknown) => {
+    vi.stubGlobal('document', { querySelector: (s: string) => (s === '[data-tid="app-bar-wrapper"]' && h.fiber ? { __reactFiber$x: h.fiber } : null) });
+    return JSON.parse(JSON.stringify(await fn(JSON.parse(JSON.stringify(arg)))));
+  } }));
+const { sendDirect, asHtml } = await import('../src/sendDirect');
+
+const CHAT = { id: '48:notes', title: 'Я' }, TEXT = '🤖 Готово <b>\nдруге';
+const client = (name: string) => ({ query() {}, mutate: (o: { mutation: unknown; variables: Vars }) => { h.calls.push([name, o]); return h.answer(o.variables); } });
+const sent = (text = TEXT) => { h.data!.push({ id: `m${h.data!.length + 1}`, at: Date.now(), mine: true, text }); };
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(Date.now() + 3_600_000), toFake: ['Date', 'setTimeout'] }); // an hour on: no pause after a failure left from the test before
+  h.logs.length = h.calls.length = h.queued = 0; h.data = [];
+  h.answer = async () => { sent(); return { data: { sendMessage: { id: 'm1' } } }; };
+  // a part of the page with a client of its own under the app's
+  h.fiber = { memoizedProps: { value: { client: { off: 1 } } }, return: { memoizedProps: { value: { client: client('part') } }, return: { memoizedProps: {}, return: { memoizedProps: { value: { client: client('app') } }, return: null } } } };
+});
+
+test('the text as Teams\' HTML: lines, spaces, signs of HTML, a link, Teams\' own emoji as its picture, another emoji as it is', () => {
+  expect(asHtml('a <b> & "c"\n  два  пробіли')).toBe('<p>a &lt;b&gt; &amp; &quot;c&quot;<br>\u00a0\u00a0два\u00a0\u00a0пробіли</p>');
+  expect(asHtml('див. (https://example.com/a?b=1&c=2).')).toBe('<p>див. (<a href="https://example.com/a?b=1&amp;c=2" title="https://example.com/a?b=1&amp;c=2">https://example.com/a?b=1&amp;c=2</a>).</p>');
+  expect(asHtml('🤖 так 🎉')).toBe('<p><img itemtype="http://schema.skype.com/Emoji" itemid="smilerobot" alt="🤖" title="🤖"> так 🎉</p>');
+  expect(asHtml('a\n\nb')).toBe('<p>a<br><br>b</p>');
+});
+
+test('sent by the app\'s own client, the chat not opened: its id, a new message, the text as HTML; in the queue of the work with Teams', async () => {
+  expect(await sendDirect(CHAT, TEXT)).toBe(true);
+  expect(h.queued).toBe(1);
+  expect(h.calls).toHaveLength(1);
+  const [who, { mutation, variables }] = h.calls[0];
+  expect(who).toBe('app');
+  expect(variables).toEqual({ convId: '48:notes', action: 'Create', message: { clientMessageId: expect.stringMatching(/^\d{15,19}$/), messageType: 'RichText/Html', content: asHtml(TEXT) } });
+  const op = mutation.definitions[0], field = op.selectionSet.selections[0];
+  expect([mutation.kind, op.operation, field.name.value]).toEqual(['Document', 'mutation', 'sendMessage']);
+  expect(op.variableDefinitions.map((v: any) => v.variable.name.value)).toEqual(field.arguments.map((a: any) => a.value.name.value));
+  await vi.waitFor(() => expect(h.logs.join('\n')).toMatch(/as written/));
+  expect(h.logs.join('\n')).not.toMatch(/Готово|друге|48:notes/);
+});
+
+test('no such command in the page: false, for the caller to type it as before', async () => {
+  h.fiber = { memoizedProps: { value: {} }, return: null };
+  expect(await sendDirect(CHAT, TEXT)).toBe(false);
+  h.fiber = null; // no app bar yet
+  expect(await sendDirect(CHAT, TEXT)).toBe(false);
+  expect(h.calls).toHaveLength(0);
+});
+
+// Typed again after a call that may have worked, the message would go twice
+test('the command failed and the chat has no such message: said so, never typed; the next 10 minutes go the old way', async () => {
+  h.answer = async () => { throw new Error(`Variable "$message" got invalid value { content: "<p>Готово; друге</p>" }; Field "x" is not defined`); };
+  await expect(sendDirect(CHAT, TEXT)).rejects.toThrow('err.sentUnsure');
+  expect(h.logs.join('\n')).toContain('Field "x" is not defined');
+  expect(h.logs.join('\n')).not.toMatch(/Готово|друге/);
+  expect(await sendDirect(CHAT, TEXT)).toBe(false);
+  expect(h.calls).toHaveLength(1);
+  vi.setSystemTime(Date.now() + 11 * 60_000);
+  h.answer = async () => { sent(); return { data: { sendMessage: { id: 'm1' } } }; };
+  expect(await sendDirect(CHAT, TEXT)).toBe(true);
+});
+
+test('an error, but the message is in the chat: sent', async () => {
+  h.answer = async () => { sent(); throw new Error('Network request failed'); };
+  expect(await sendDirect(CHAT, TEXT)).toBe(true);
+});
+
+test('the same text sent before does not count, nor a new message with other words, nor a colleague\'s', async () => {
+  sent();
+  h.answer = async () => { sent('інше'); h.data!.push({ id: 'theirs', at: Date.now(), mine: false, text: TEXT }); return { errors: [{ message: 'refused' }] }; };
+  await expect(sendDirect(CHAT, TEXT)).rejects.toThrow('err.sentUnsure');
+});
+
+test('no local data to look in, no answer of the command in time: not sure, never "sent"', async () => {
+  h.data = null;
+  h.answer = () => { queueMicrotask(() => vi.advanceTimersByTime(20_000)); return new Promise(() => {}); };
+  await expect(sendDirect(CHAT, TEXT)).rejects.toThrow('err.sentUnsure');
+  expect(h.logs.join('\n')).toContain('no answer');
+});
+
+test('the local data read only after the command: an older message with the same words is not taken for this one', async () => {
+  sent();
+  const old = h.data; h.data = null;
+  h.answer = async () => { h.data = old; throw new Error('refused'); };
+  await expect(sendDirect(CHAT, TEXT)).rejects.toThrow('err.sentUnsure');
+});
+
+test('an answer without the message is no success', async () => {
+  h.answer = async () => ({ data: { sendMessage: null } });
+  await expect(sendDirect(CHAT, TEXT)).rejects.toThrow('err.sentUnsure');
+});

@@ -3,6 +3,7 @@
 // kept in the card (askAnswers.ts has the rules). The log gets numbers and projects, never a text.
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
+import { sendDirect } from './sendDirect';
 import * as store from './store';
 import { log, errorText, saveState, serial, state } from './base';
 import { t } from './i18n';
@@ -20,7 +21,8 @@ export async function note(text: string, project: string) {
   if (!notes.take(now)) throw Object.assign(new Error(t('err.noteLimit')), { status: 429 });
   try {
     const self = (await store.chats())?.find(c => c.type === 'self') ?? await teams.selfChat();
-    await inChat(self.id, () => teamsSend.send(self, t('mcp.note', { project, text })));
+    const out = t('mcp.note', { project, text });
+    if (!(await sendDirect(self, out))) await inChat(self.id, () => teamsSend.send(self, out));
   } catch (e) { notes.giveBack(now); throw e; }
   log(`note from ${project}`);
 }
