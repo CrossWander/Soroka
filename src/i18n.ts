@@ -273,7 +273,7 @@ const S: Record<string, [string, string, string]> = {
   'sum.cacheFrom': ['з {when} — раніше в кеші Teams немає', 'from {when} — Teams\' cache has nothing earlier', 'с {when} — раньше в кэше Teams ничего нет'],
   'img.marker': ['[зображення]', '[picture]', '[изображение]'],
   'sum.noneFound': ['Нічого не знайшлося. Сорока шукає за словами й лише в тому, що Teams тримає на цьому комп’ютері: чат, який тут давно не відкривали, може мати тільки останні повідомлення. Спитайте іншими словами.',
-    'Nothing found. Soroka searches by words, and only what Teams keeps on this computer: a chat not opened here for long may have only its last messages. Ask in other words.',
+    'Nothing found. Soroka searches by words, and only what Teams keeps on this computer: a chat you have not opened here for a long time may have only its last messages. Ask in other words.',
     'Ничего не нашлось. Сорока ищет по словам и только в том, что Teams хранит на этом компьютере: в чате, который здесь давно не открывали, могут быть только последние сообщения. Спросите другими словами.'],
   'sum.noneToday': ['Сьогодні в чатах нічого не було.', 'Nothing in the chats today.', 'Сегодня в чатах ничего не было.'],
   'sum.noneMissed': ['Непрочитаних чатів немає — нічого не пропущено.', 'No unread chats: nothing missed.', 'Непрочитанных чатов нет — ничего не пропущено.'],

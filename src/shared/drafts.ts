@@ -55,7 +55,7 @@ export type Found = { talks: number; read: number; chats: number; channels: numb
 // post: the channel post whose thread it is in (chat: the channel)
 export type Ref = { at: number; chat: string; mid: string; who?: string; post?: string };
 // The questions asked about a chat in Soroka, and the AI's answers
-export type Talk = { q: string; a: string; refs?: Ref[] };
+export type Talk = { q: string; a: string; refs?: Ref[]; found?: Found };
 
 // A card as the panel gets it (drafts:get): with its number, without the transcript, which stays in the main process
 export type Card = Omit<Draft, 'context'> & { n: string };

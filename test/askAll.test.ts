@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { StoreMessage, StoreTalk } from '../src/storePage';
 import type { Words } from '../src/words';
 
-const h = vi.hoisted(() => ({ asked: [] as { system: string; prompt: string }[], answers: [] as (string | (() => string))[], talks: [] as unknown[], any: [] as unknown[][], since: [] as number[], skipped: 0, logs: [] as string[] }));
+const h = vi.hoisted(() => ({ asked: [] as { system: string; prompt: string }[], answers: [] as (string | (() => string))[], talks: [] as unknown[], any: [] as unknown[][], since: [] as number[], skipped: 0, logs: [] as string[], during: null as null | (() => void), back: () => Promise.resolve() as Promise<void> }));
 vi.mock('electron', () => ({ powerMonitor: {} }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, forLog: String, saveState() {}, serial: (fn: () => unknown) => fn(),
   settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { summaries: {} } }));
@@ -12,11 +12,11 @@ vi.mock('../src/aiuse', () => ({ aiReady: () => true, when: () => '', askAi: asy
 vi.mock('../src/teamsWindow', () => ({}));
 vi.mock('../src/store', () => ({ chats: async () => [{ id: 'c1', title: 'Команда каси', type: 'group', lastAt: 9e15 }, { id: 'c2', title: 'Ірина Зразок', type: 'direct', lastAt: 9e15 }],
   channels: async () => ({ p1: 'Команда · Загальний' }), readChats: async () => [],
-  search: async (ids: string[], any: Words[], since: number) => { h.any.push(any); h.since.push(since); return { found: (h.talks as StoreTalk[]).filter(x => ids.includes(x.id)), skipped: h.skipped }; } }));
+  search: async (places: { id: string }[], any: Words[], since: number) => { const ids = places.map(p => p.id); h.any.push(any); h.since.push(since); h.during?.(); return { found: (h.talks as StoreTalk[]).filter(x => ids.includes(x.id)), skipped: h.skipped }; } }));
 vi.mock('../src/toast', () => ({ toast() {} }));
 vi.mock('../src/jira', () => ({ jiraBrief: async () => ' JIRA' }));
 vi.mock('../src/panel', () => ({ openPanel() {}, panelTab: '' }));
-vi.mock('../src/pageLoad', () => ({ status: 'ready', pageAge: () => 0, chatsBack: async () => {} }));
+vi.mock('../src/pageLoad', () => ({ status: 'ready', pageAge: () => 0, chatsBack: () => h.back() }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/agentuse', () => ({ codeAnswer: async () => ({}) }));
 vi.useFakeTimers({ toFake: ['setInterval'] }); // the morning card's timer
@@ -30,7 +30,7 @@ const m = (when: number, text: string, more: Partial<StoreMessage> = {}): StoreM
 const Q = 'Де ми вирішили про повернення без чека?', PLAN = '{"searches": ["повернен|возврат чек", "повернен|возврат"], "days": null}';
 const ask = (over: object = {}, signal?: AbortSignal) => windowAnswer('?', '', 'd7', { question: Q, ...over }, signal);
 const inside = (prompt: string) => /<<< ([0-9a-f]{16})\n([\s\S]*)\n>>> \1/.exec(prompt)?.[2] ?? '';
-beforeEach(() => { h.asked = []; h.answers = [PLAN, 'Так [m1].']; h.talks = [{ id: 'c1', msgs: [m(at(24, 16, 20), 'Повернення без чека до 1000')] }]; h.any = []; h.since = []; h.skipped = 0; h.logs = []; });
+beforeEach(() => { h.asked = []; h.answers = [PLAN, 'Так [m1].']; h.talks = [{ id: 'c1', msgs: [m(at(24, 16, 20), 'Повернення без чека до 1000')] }]; h.any = []; h.since = []; h.skipped = 0; h.logs = []; h.during = null; h.back = async () => {}; });
 
 test('searchesIn: the searches and the days of the AI\'s answer, in prose too; three at most, words of one letter out', () => {
   const both = [[['повернен', 'возврат'], ['чек']], [['повернен', 'возврат']]];
@@ -43,6 +43,7 @@ test('searchesIn: an answer that cannot be read: the question\'s own words, thei
   const own = [[['повернен'], ['виріши'], ['чек']], [['повернен']], [['виріши']]];
   for (const answer of ['Не знаю', '', '{"searches": []}', '{"searches": ["а"]}', '{"searches": "чек"}', '{oops}', 'null', '[]']) expect(searchesIn(answer, 'Вирішили про Повернення чека?').any, answer).toEqual(own);
   expect(searchesIn('', 'DEMO-12 і ПРРО?').any).toEqual([[['demo-12'], ['прро']], [['demo-12']], [['прро']]]); // a key and an acronym as they are
+  expect(searchesIn('', 'Що вирішили з ПДВ на касах до 25?').any[0]).toEqual([['виріши'], ['каса'], ['пдв'], ['25']]); // short ones beside longer words too
   expect(searchesIn('', 'ТТН?').any).toEqual([[['ттн']]]); // short words alone: those
   expect(searchesIn('', '? а')).toEqual({ any: [] });
 });
@@ -94,6 +95,29 @@ test('stopped after the first answer: nothing searched, no second request', asyn
   h.answers = [() => { run.abort(); return PLAN; }];
   await expect(ask({}, run.signal)).rejects.toThrow(t('err.stopped'));
   expect([h.any, h.asked.length]).toEqual([[], 1]);
+});
+test('stopped while the chats page loads after a call, or during the search: the search or the second request does not come', async () => {
+  const run = new AbortController();
+  h.back = () => { setTimeout(() => run.abort(), 5); return new Promise(() => {}); }; // no network: it may load for long
+  await expect(ask({}, run.signal)).rejects.toThrow(t('err.stopped'));
+  expect([h.any, h.asked.length]).toEqual([[], 1]);
+  const next = new AbortController();
+  h.back = async () => {}; h.answers = [PLAN]; h.asked = []; h.during = () => next.abort();
+  await expect(ask({}, next.signal)).rejects.toThrow(t('err.stopped'));
+  expect(h.asked).toHaveLength(1);
+});
+test('a picture is named; the last three questions of the talk alone, the whole request within what every AI program takes', async () => {
+  h.talks = [{ id: 'c1', msgs: [m(at(24, 9), 'повернення, чек', { images: ['x', 'y'] })] }];
+  await ask();
+  expect(inside(h.asked[1]!.prompt)).toMatch(new RegExp(`повернення, чек ${`${t('img.marker')} ${t('img.marker')}`.replace(/[[\]]/g, '\\$&')}$`));
+  h.asked = []; h.answers = [PLAN, 'Так'];
+  h.talks = Array.from({ length: 40 }, (_, k) => ({ id: 'c1', msgs: Array.from({ length: 30 }, (_, i) => m(at(1, 0) + k * 86_400_000 + i * 1000, `повернення, чек ${'слово '.repeat(200)}`)) }));
+  await ask({ history: Array.from({ length: 10 }, (_, i) => ({ q: `Питання ${i}`, a: 'в'.repeat(2000) })) });
+  for (const a of h.asked) {
+    expect(a.prompt).not.toContain('Питання 6');
+    expect(a.prompt).toContain('Питання 7');
+    expect(a.system.length + a.prompt.length).toBeLessThan(28_000); // ai.ts MAX_ARG
+  }
 });
 test('no AI, or no question: said so, nothing read', async () => {
   await expect(ask({ plain: true })).rejects.toThrow(t('summary.allNoAi'));

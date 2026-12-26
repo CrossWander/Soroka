@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { storePage, type StoreChat, type StoreMessage, type StoreTalk, type StoreThread } from '../src/storePage';
 import { fold } from '../src/words';
 
@@ -212,6 +212,7 @@ const inChats = (chats: Record<string, object[] | null>) => {
     const r: Record<string, any> = {};
     setTimeout(() => { r.result = { objectStoreNames: { contains: () => true }, close() {}, transaction: () => ({ objectStore: () => ({ index: () => ({ getAll: (id: string) => {
       const q: Record<string, any> = {};
+      if (only(id) as unknown === 'hangs') return q;
       setTimeout(() => { if (only(id)) { q.result = only(id); q.onsuccess(); } else { q.error = new Error('gone'); q.onerror(); } });
       return q;
     } }) }) }) }; r.onsuccess(); });
@@ -219,7 +220,7 @@ const inChats = (chats: Record<string, object[] | null>) => {
   } } });
 };
 const H = 3_600_000, one = (id: number, text: string, more = {}) => ({ conversationId: 'x', replyChainId: String(id), messageMap: { a: said(String(id), { content: `<p>${text}</p>`, ...more }) } });
-const search = async (any: string[][][], over: object = {}) => storePage({ op: 'search', suffix: 's', ids: ['c1'], since: 0, any, by: 'pause', ...over }) as Promise<{ found: StoreTalk[]; failed: string[] }>;
+const search = async (any: string[][][], over: object = {}) => storePage({ op: 'search', suffix: 's', ids: ['c1'], titles: ['Команда каси'], since: 0, any, by: 'pause', ...over }) as Promise<{ found: StoreTalk[]; failed: string[] }>;
 const times = (r: { found: StoreTalk[] }) => r.found.map(f => [f.id, f.msgs.map(m => m.at)]);
 test('storePage search: a chat cut into talks by a pause over 2 hours; those with all the words of any query, whole', async () => {
   inChats({ c1: [one(10 * H, 'Повернення'), one(12 * H, 'без чека'), one(14 * H + 1, 'чек'), one(20 * H, 'ОБ’ЄКТ', { imDisplayName: 'Ірина' }), one(21 * H, '', { content: '', properties: { files: JSON.stringify([{ fileName: 'Звіт.docx', objectUrl: 'https://example.test/a' }]) } })] });
@@ -237,6 +238,25 @@ test('storePage search: a chat that cannot be read is named, the others come', a
   inChats({ c1: [one(1000, 'чек')], c2: null, c3: [one(2000, 'чек')] });
   const r = await search([[['чек']]], { ids: ['c1', 'c2', 'c3'] });
   expect([times(r).map(x => x[0]), r.failed]).toEqual([['c1', 'c3'], ['c2']]);
+});
+test('storePage search: a chat that hangs is named after 3 seconds, the others come; so do they when many hang', async () => {
+  vi.useFakeTimers();
+  try {
+    inChats({ c1: [one(1000, 'чек')], c2: 'hangs' as unknown as null, c3: [one(2000, 'чек')] });
+    const r = search([[['чек']]], { ids: ['c1', 'c2', 'c3'], titles: ['', '', ''] });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect([times(await r).map(x => x[0]), (await r).failed]).toEqual([['c1', 'c3'], ['c2']]);
+    const ids = Array.from({ length: 40 }, (_, i) => `h${i}`);
+    inChats(Object.fromEntries(ids.map(id => [id, 'hangs' as unknown as null])));
+    const all = search([[['чек']]], { ids, titles: ids });
+    await vi.advanceTimersByTimeAsync(20_000); // within the 30 s a call into the page has
+    expect((await all).failed).toEqual(ids);
+  } finally { vi.useRealTimers(); }
+});
+test('storePage search: a word in the chat\'s title counts, the title alone does not', async () => {
+  inChats({ c1: [one(1000, 'звіт')] });
+  expect((await search([[['кас'], ['звіт']]])).found).toHaveLength(1);
+  expect((await search([[['команд'], ['кас']]])).found).toEqual([]);
 });
 // The page has a copy of words.ts's fold: its function goes there alone
 test('storePage search: folds as words.ts does', async () => {

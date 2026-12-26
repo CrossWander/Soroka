@@ -30,7 +30,7 @@ export type StoreArg =
   | { op: 'calls'; suffix: string; id: string; since: number }
   | { op: 'callHistory'; suffix: string }
   | { op: 'thread'; suffix: string; id: string; root: string; rich?: boolean } // a channel post (root: its id) and its replies
-  | { op: 'search'; suffix: string; ids: string[]; since: number; any: string[][][]; by: 'pause' | 'post' } // the talks that have the words (words.ts, folded) of any of the queries
+  | { op: 'search'; suffix: string; ids: string[]; titles: string[]; since: number; any: string[][][]; by: 'pause' | 'post' } // the talks that have the words (words.ts, folded) of any of the queries
   | { op: 'threads'; suffix: string; id: string; since: number }; // a channel's posts with their replies, those with a message since then
 // a channel post (root: its id, its time in ms) with its replies, oldest first; the post itself may be missing (deleted)
 export type StoreThread = { root: string; msgs: StoreMessage[] };
@@ -201,23 +201,25 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
 
   if (arg.op === 'search') { // chat after chat: only what was found leaves the page, and one that fails is named, the others come
     const fold = (s: string) => s.toLocaleLowerCase().replace(/ё/g, 'е').replace(/[’ʼ‘`´]/g, "'"); // words.ts's: this function goes into the page alone
-    const has = (msgs: StoreMessage[]) => {
+    const has = (msgs: StoreMessage[], title: string) => {
       const said = fold(msgs.flatMap(m => [m.mine ? 'Me' : m.author, m.subject ?? '', m.text, ...(m.files ?? []).map(f => f.name)]).join('\n'));
-      return arg.any.some(words => words.every(w => w.some(v => said.includes(v))));
+      return arg.any.some(words => words.some(w => w.some(v => said.includes(v))) && words.every(w => w.some(v => said.includes(v) || title.includes(v))));
     };
     const found: StoreTalk[] = [], failed: string[] = [], name = dbOf('replychain-manager', arg.suffix);
     if (!name) throw new Error('no database for replychains-2');
-    const db = await open(name);
+    const db = await open(name), end = Date.now() + 15_000; // a call into the page has 30 s: those not reached by then are named, what was found still comes
+    const inTime = <T>(p: Promise<T>) => new Promise<T>((ok, no) => { const late = setTimeout(() => no(new Error('slow')), 3000); p.then(ok, no).finally(() => clearTimeout(late)); });
     try {
-      for (const id of arg.ids) try {
-        const chains = await getAll<any>(db, 'replychains-2', 'latestDeliveryTimeByConversationId', IDBKeyRange.bound([id, arg.since], [id, Infinity]));
+      for (const [i, id] of arg.ids.entries()) try {
+        if (Date.now() > end) throw new Error('no time left');
+        const chains = await inTime(getAll<any>(db, 'replychains-2', 'latestDeliveryTimeByConversationId', IDBKeyRange.bound([id, arg.since], [id, Infinity]))), title = fold(arg.titles[i] ?? '');
         const said = (ch: any) => Object.values(ch.messageMap ?? {}) as any[];
         const talks: StoreTalk[] = arg.by === 'post' ? chains.map(ch => ({ id, root: String(ch.replyChainId), msgs: toStore(said(ch), true) })) : [];
         if (arg.by === 'pause') for (const m of toStore(chains.flatMap(said), true).filter(m => m.at >= arg.since)) {
           const now = talks.at(-1), last = now?.msgs.at(-1);
           if (now && last && m.at - last.at <= 2 * 3_600_000) now.msgs.push(m); else talks.push({ id, msgs: [m] });
         }
-        found.push(...talks.filter(x => x.msgs.length && has(x.msgs)));
+        found.push(...talks.filter(x => x.msgs.length && has(x.msgs, title)));
       } catch { failed.push(id); }
     } finally { db.close(); }
     return { found, failed };

@@ -339,6 +339,11 @@ return {
     check('allFound: how many the AI read, the days, the chats not read; nothing found, where it looked', JSON.stringify(got) === JSON.stringify(['Знайдено 57 розмов в 21 чаті. ШІ прочитав 20 з них. Не прочитано чатів і каналів: 3. Слова: чек',
       'Знайдено 2 розмови у 2 каналах. За 7 днів. Слова: чек', 'Нічого не знайдено у 214 чатах і у 12 каналах. Слова: чек']), JSON.stringify(got));
   },
+  async allBack() { // opened from its toast: what was found is said again, not that the talk came from a card
+    await load(undefined, { preset: { chatId: '?', period: 'd7', history: [{ q: 'Де?', a: 'Так.', refs: [], found: { talks: 57, read: 20, chats: 21, channels: 0, words: 'чек', skipped: 0 } }] } });
+    const status = await js(`document.getElementById('status').textContent`);
+    check('allBack: opened from its toast, the answer has its status line', status === 'Знайдено 57 розмов в 21 чаті. ШІ прочитав 20 з них. Слова: чек' && await has('Так.'), status);
+  },
   async allNoAi() {
     await load(undefined, { status: { ready: false } });
     await pick('?');

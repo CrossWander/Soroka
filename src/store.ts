@@ -153,21 +153,21 @@ export async function channelThreads(ids: string[], since: number) {
 }
 // The talks with certain words in many chats or channels (chatSearch.ts), some at a time: skipped counts those that failed or were not
 // reached in 20 s, as above. null: no local data, or none could be read.
-export async function search(ids: string[], any: Words[], since: number, by: 'pause' | 'post'): Promise<{ found: StoreTalk[]; skipped: number } | null> {
+export async function search(places: { id: string; title: string }[], any: Words[], since: number, by: 'pause' | 'post'): Promise<{ found: StoreTalk[]; skipped: number } | null> {
   const conv = await call(async () => last ?? await conversations()), end = Date.now() + 20_000, found: StoreTalk[] = [];
   if (!conv) return null;
   let skipped = 0, why = '';
-  for (let i = 0; i < ids.length; i += 40) {
-    const some = ids.slice(i, i + 40);
+  for (let i = 0; i < places.length; i += 40) {
+    const some = places.slice(i, i + 40);
     if (Date.now() > end) { skipped += some.length; why ||= 'no time left'; continue; }
     try {
-      const r = await teams.storeRun({ op: 'search', suffix: conv.suffix, ids: some, since, any, by }) as { found: StoreTalk[]; failed: string[] };
+      const r = await teams.storeRun({ op: 'search', suffix: conv.suffix, ids: some.map(p => p.id), titles: some.map(p => p.title), since, any, by }) as { found: StoreTalk[]; failed: string[] };
       found.push(...r.found); skipped += r.failed.length;
       if (r.failed.length) why ||= 'not read in the page';
     } catch (e) { skipped += some.length; why = errorText(e); }
   }
   if (skipped) log(`not searched: ${skipped}, ${why}`);
-  return skipped && skipped === ids.length ? null : { found, skipped };
+  return skipped && skipped === places.length ? null : { found, skipped };
 }
 // One post with its replies as Teams keeps them here, files and empty messages too, nothing opened (postThread opens the thread for the
 // missing ones); a failure is this read's alone, as above. null: not read

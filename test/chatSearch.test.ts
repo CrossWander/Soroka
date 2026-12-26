@@ -4,12 +4,12 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { StoreMessage, StoreTalk } from '../src/storePage';
 import type { Words } from '../src/words';
 
-const h = vi.hoisted(() => ({ chats: [] as object[] | null, places: {} as Record<string, string> | null, talks: [] as unknown[], skipped: 0, none: [] as string[], asked: [] as unknown[][], logs: [] as string[] }));
+const h = vi.hoisted(() => ({ chats: [] as object[] | null, places: {} as Record<string, string> | null, talks: [] as unknown[], skipped: 0, none: [] as string[], asked: [] as unknown[][], logs: [] as string[], titles: [] as string[] }));
 vi.mock('electron', () => ({}));
 vi.mock('../src/base', () => ({ settings: { aiSkip: 'Кадри, Марко Тест' }, state: {}, errorText: String, log: (...a: unknown[]) => { h.logs.push(a.join(' ')); } }));
 vi.mock('../src/store', () => ({ chats: async () => h.chats, channels: async () => h.places,
   // as the page gives them: whole talks, the hidden people in them too
-  search: async (ids: string[], any: Words[], since: number, by: string) => { h.asked.push([ids, any, since, by]); return h.none.includes(by) ? null : { found: (h.talks as StoreTalk[]).filter(x => ids.includes(x.id)), skipped: h.skipped }; } }));
+  search: async (places: { id: string; title: string }[], any: Words[], since: number, by: string) => { const ids = places.map(p => p.id); h.asked.push([ids, any, since, by]); h.titles = places.map(p => p.title); return h.none.includes(by) ? null : { found: (h.talks as StoreTalk[]).filter(x => ids.includes(x.id)), skipped: h.skipped }; } }));
 const { searchChats, findTalks } = await import('../src/chatSearch');
 const later = await import('../src/later');
 const { wordsOf, hasWords, fold } = await import('../src/words');
@@ -30,6 +30,11 @@ test('words: all of them, each in one of its variants; one letter is none', () =
   const has = (query: string, said: string) => hasWords(fold(said), wordsOf(query));
   expect([has('повернен|возврат чек', 'Возврат без чека'), has('повернен|возврат чек', 'Повернення на касі'), has('а', 'а')]).toEqual([true, false, false]);
 });
+test('words: a space round «|», quotes, commas and asterisks change nothing, as an AI may write them; C++ and a number stay', () => {
+  const plain = [['повернен', 'возврат'], ['чек']];
+  for (const query of ['повернен | возврат чек', 'повернен| возврат, чек', '"повернен"|«возврат» чек.', '*повернен*|возврат* (чек)', 'повернен |возврат,чек;', "'повернен'|возврат чек"]) expect(wordsOf(query), query).toEqual(plain);
+  expect(wordsOf('C++ c# demo-12 1000,50 об\'єкт')).toEqual([['c++'], ['c#'], ['demo-12'], ['1000,50'], ["об'єкт"]]);
+});
 test('words: capitals, «ё», any apostrophe', () => {
   for (const [query, said] of [["об'єкт", 'ОБ’ЄКТ здали'], ['обʼєкт', "об'єкту"], ['счет', 'Счёт выставлен'], ['ещё', 'еще раз']]) expect(hasWords(fold(said), wordsOf(query)), query).toBe(true);
 });
@@ -37,7 +42,8 @@ test('every chat but the self-chat and the hidden; channels when asked for; coun
   h.talks = [{ id: 'c1', msgs: [m(100, 'чек')] }, { id: 'p1', root: '50', msgs: [m(200, 'чек')] }];
   const r = await find('чек');
   expect(h.asked).toEqual([[['c1', 'c2'], [[['чек']]], 0, 'pause']]);
-  expect(r).toEqual({ chats: 2, channels: 0, skipped: 0, found: [{ id: 'c1', title: 'Команда каси', runs: [[m(100, 'чек')]], of: 1, hit: 0 }] });
+  expect(h.titles).toEqual(['Команда каси', 'Ірина Зразок']);
+  expect(r).toEqual({ chats: 2, channels: 0, skipped: 0, total: 1, inChats: 1, inChannels: 0, found: [{ id: 'c1', title: 'Команда каси', runs: [[m(100, 'чек')]], of: 1 }] });
   h.asked = []; h.skipped = 1;
   const all = await find('чек', { channels: true });
   expect(h.asked.map(a => [a[0], a[3]])).toEqual([[['c1', 'c2'], 'pause'], [['p1'], 'post']]);
@@ -52,7 +58,7 @@ test('a person on «Не в ШІ»: nothing by their words or name, and no word 
 test('the first query\'s before the second\'s, the newest first in each', async () => {
   h.talks = [{ id: 'c1', msgs: [m(100, 'повернення без чека')] }, { id: 'c2', msgs: [m(300, 'повернення')] }, { id: 'c1', msgs: [m(200, 'чек і повернення')] }];
   const r = await searchChats({ any: [wordsOf('повернен чек'), wordsOf('повернен')], around: 5 }, now);
-  expect(r.found.map(f => [f.runs[0]![0]!.at, f.hit])).toEqual([[200, 0], [100, 0], [300, 1]]);
+  expect(r.found.map(f => f.runs[0]![0]!.at)).toEqual([200, 100, 300]);
 });
 test('a long talk in pieces: so many around each found message; found by the authors alone, the whole of it; 60 messages at most, the last', async () => {
   const talk = (n: number, ...hits: number[]) => Array.from({ length: n }, (_, i) => m(1000 + i, hits.includes(i) ? `чек ${i}` : `${i}`));
@@ -100,8 +106,58 @@ test('findTalks: the newest talks, as an agent reads messages; how many were fou
   expect((await findTalks({ query: 'чек', n: 2, around: 5 })).talks[1]!.runs[0]![0]).toMatchObject({ author: 'Me', images: 1, files: ['Акт.pdf'] });
   await expect(findTalks({ query: ' | а', n: 1, around: 5 })).rejects.toMatchObject({ status: 400 });
 });
-test('findTalks: 200 messages in all at most, whole talks', async () => {
+test('findTalks: 200 messages in all at most, each talk its share', async () => {
   h.talks = Array.from({ length: 6 }, (_, k) => ({ id: 'c1', msgs: Array.from({ length: 50 }, (_, i) => m(k * 1000 + i, 'чек')) }));
   const r = await findTalks({ query: 'чек', n: 10, around: 5 });
-  expect([r.total, r.talks.map(x => x.runs.flat().length)]).toEqual([6, [50, 50, 50, 50]]);
+  expect([r.total, r.talks.map(x => x.runs.flat().length)]).toEqual([6, [33, 33, 33, 33, 33, 33]]);
+});
+
+// Review 2026-12-26: a found talk whose found message was cut out of it: «немає» about something found
+const day = (n: number, text: (i: number) => string, more: (i: number) => Partial<StoreMessage> = () => ({})) => Array.from({ length: n }, (_, i) => m(1000 + i, text(i), more(i)));
+test('a long talk: the message with the rarest words stays, with what stands round it; a common part of a word does not crowd it out', async () => {
+  h.talks = [{ id: 'c1', msgs: day(200, i => (i === 20 ? 'Вирішили: повернення без чека до 1000' : i % 9 === 0 ? 'чекаю на відповідь' : `${i}`)) }];
+  const runs = (await got('повернен|возврат чек'))[0]![1] as string[][], all = runs.flat();
+  expect(all).toHaveLength(60);
+  expect(runs.find(r => r.some(x => x.startsWith('Вирішили')))!.slice(0, 11)).toEqual(['15', '16', '17', 'чекаю на відповідь', '19', 'Вирішили: повернення без чека до 1000', '21', '22', '23', '24', '25']);
+});
+test('a long talk: every found message stays when they are few, however many go round each', async () => {
+  h.talks = [{ id: 'c1', msgs: day(140, i => ([10, 55, 100].includes(i) ? `DEMO-12 ${i}` : `${i}`)) }];
+  const all = ((await got('demo-12', { around: 20 }))[0]![1] as string[][]).flat();
+  expect([all.length, all.filter(x => x.startsWith('DEMO'))]).toEqual([60, ['DEMO-12 10', 'DEMO-12 55', 'DEMO-12 100']]);
+  expect(all.slice(-41)).toEqual(Array.from({ length: 41 }, (_, i) => (i === 20 ? 'DEMO-12 100' : `${80 + i}`))); // the newest of equals has all of its own
+});
+test('a long message by what stands round the found word; all of them within so many characters, the best talks first', async () => {
+  h.talks = [{ id: 'c1', msgs: [m(100, `${'a'.repeat(5000)} чек ${'b'.repeat(5000)}`), m(110, 'c'.repeat(9000))] }];
+  const [first, next] = (await find('чек')).found[0]!.runs[0]!;
+  expect(first!.text).toBe(`…${'a'.repeat(499)} чек ${'b'.repeat(996)}…`);
+  expect(next!.text).toBe(`${'c'.repeat(1500)}…`);
+  h.talks = Array.from({ length: 40 }, (_, i) => ({ id: 'c1', msgs: day(12, () => `чек ${'x'.repeat(1200)}`).map(x => ({ ...x, at: x.at + i * 10_000_000 })) }));
+  const r = await find('чек', { n: 20, chars: 22_000 }), size = r.found.flatMap(f => f.runs.flat()).reduce((n, x) => n + x.text.length, 0);
+  expect([size <= 24_000, size > 15_000, r.total]).toEqual([true, true, 40]);
+  expect(r.found[0]!.runs[0]![0]!.at).toBeGreaterThan(39 * 10_000_000);
+});
+test('days: a post whose only news is a hidden person\'s is not found, nor hinted at', async () => {
+  h.talks = [{ id: 'p1', root: '100', msgs: [m(100, 'чек'), m(now - 1000, 'секрет', HIDDEN)] }, { id: 'p1', root: '200', msgs: [m(200, 'чек'), m(now - 1000, 'так')] }];
+  expect((await find('чек', { channels: true, days: 2 })).found.map(f => f.post)).toEqual(['200']);
+});
+test('a hidden person\'s message joins no two talks', async () => {
+  const H = 3_600_000;
+  h.talks = [{ id: 'c1', msgs: [m(10 * H, 'повернення'), m(11.5 * H, 'x', HIDDEN), m(13 * H, 'чек')] }];
+  expect(await got('повернен чек')).toEqual([]);
+  expect(await got('чек')).toEqual([['Команда каси', [['чек']]]]);
+});
+test('a word may stand in the chat\'s title, but not all of them', async () => {
+  h.talks = [{ id: 'c2', msgs: [m(100, 'звіт зроблю завтра', { mine: true, author: 'Я' })] }];
+  expect(await got('ірин звіт')).toEqual([['Ірина Зразок', [['звіт зроблю завтра']]]]);
+  expect(await got('ірин')).toEqual([]);
+});
+
+test('a long talk full of found messages: what stands round the best of them has its place too', async () => {
+  h.talks = [{ id: 'c1', msgs: day(200, i => (i === 21 ? 'повернення без чека до 1000' : i % 2 ? `${i}` : 'чекаю')) }];
+  const run = ((await got('повернен чек'))[0]![1] as string[][]).find(r => r.includes('повернення без чека до 1000'))!, at = run.indexOf('повернення без чека до 1000');
+  expect([run[at - 4], run[at - 2], run[at + 2], run[at + 4]]).toEqual(['17', '19', '23', '25']);
+});
+test('the characters are shared by the talks, not taken by the first', async () => {
+  h.talks = Array.from({ length: 4 }, (_, i) => ({ id: 'c1', msgs: day(12, () => `чек ${'x'.repeat(1200)}`).map(x => ({ ...x, at: x.at + i * 10_000_000 })) }));
+  expect((await find('чек', { chars: 22_000 })).found.map(f => f.runs.flat().length)).toEqual([4, 4, 4, 5]); // what the first did not use goes to the last
 });

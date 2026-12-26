@@ -339,14 +339,14 @@ export function postTool(get: (post: string, n: number) => Promise<PostAnswer>, 
 export function searchTool(get: (q: { query: string; days?: number; chat?: string; n: number; around: number }) => Promise<SearchAnswer>): McpTool {
   return {
     name: 'search_chats',
-    description: 'Find talks in all the user\'s Teams chats by words, the newest first: each with its chat, times and the messages around the found words. '
+    description: 'Find talks in all the user\'s Teams chats by words, the newest first: each with its chat, times and the messages around the found words; the user\'s own are "Me". '
       + 'Only when the user asks to find something or what was said or decided. Searches what Teams keeps on this computer; opens nothing and marks nothing read. '
       + 'The user\'s chat with themselves is not searched. For the channels call read_channel with a query, for more of one chat read_chat.',
     inputSchema: { type: 'object', properties: {
-      query: { type: 'string', description: `Words that must all occur in one talk (texts, authors, files' names), each as a part of a word: ${WORDS}` },
+      query: { type: 'string', description: `Words that must all occur in one talk (texts, authors, files' names, the chat's title), each as a part of a word: ${WORDS}` },
       days: { type: 'number', description: 'Only messages of this many days, 1 = today (default: everything kept)' },
       chat: { type: 'string', description: 'Only chats whose title contains this' },
-      n: { type: 'number', description: 'At most this many talks (default 10, up to 30)' },
+      n: { type: 'number', description: 'At most this many talks (default 10, up to 30); fewer leave more room for each' },
       around: { type: 'number', description: 'How many messages before and after each found one (default 5, up to 20)' },
     }, required: ['query'] },
     async run(args) {

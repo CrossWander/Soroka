@@ -231,6 +231,7 @@ test('searchTool: a head with how many of how many, then each talk; none of what
     { chat: 'Ірина Зразок', of: 1, runs: [[{ at: at(23, 9), author: 'Ірина Зразок', text: 'чек', ...none }]] }] };
   const t = searchTool(async q => { asked.push(q); return r; });
   expect(t.name).toBe('search_chats');
+  expect(t.description).toContain('the user\'s own are "Me"');
   const lines = (await t.run({ query: ' повернен|возврат чек ' })).split('\n'), code = /^<<< ([0-9a-f]{16})$/.exec(lines[1])![1];
   expect(lines.filter(l => l !== lines.at(-1))).toEqual([
     '2 of 12 talks with «повернен|возврат чек» in 214 chats, the newest first. Only what Teams keeps on this computer. 3 chats could not be read now. For the others: more words, days or a chat.',

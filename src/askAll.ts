@@ -6,7 +6,7 @@ import { t } from './i18n';
 import { chatsBack } from './pageLoad';
 import { asked, earlier } from './summary';
 import { toMessages } from './storeMap';
-import { firstOf, searchChats } from './chatSearch';
+import { searchChats } from './chatSearch';
 import { fold, wordsOf, type Words } from './words';
 import { CITE, DAYS, cited, linked, today, transcript } from './cite';
 import type { Message } from './teams';
@@ -29,29 +29,32 @@ export function searchesIn(answer: string, question: string): { any: Words[]; da
   return { any: list.length ? list : own(question), ...(days >= 1 && days <= 366 ? { days: Math.floor(days) } : {}) };
 }
 function own(question: string): Words[] {
-  const said = [...new Set(question.match(/[\p{L}\p{N}][\p{L}\p{N}'’ʼ_-]+/gu) ?? [])], long = said.filter(w => w.length > 3);
-  // a key or an acronym (DEMO-12, ПРРО) stays as it is
-  const words = (long.length ? long : said).map(w => fold(w === w.toLocaleUpperCase() ? w : w.slice(0, Math.max(w.length - 2, w.length > 4 ? 4 : 3)))).sort((a, b) => b.length - a.length).map(w => [w]);
+  const said = [...new Set(question.match(/[\p{L}\p{N}][\p{L}\p{N}'’ʼ_-]+/gu) ?? [])], whole = (w: string) => w === w.toLocaleUpperCase(), long = said.filter(w => w.length > 3 || whole(w));
+  // a key, an acronym or a number (DEMO-12, ПДВ, 25) stays as it is
+  const words = (long.length ? long : said).map(w => fold(whole(w) ? w : w.slice(0, Math.max(w.length - 2, w.length > 4 ? 4 : 3)))).sort((a, b) => b.length - a.length).map(w => [w]);
   return !words.length ? [] : words.length === 1 ? [words] : [words, ...words.slice(0, 2).map(w => [w])];
 }
 
-// A message with what the search looks at too: its subject and its files' names
+// A message with what the search looks at too, its subject and its files' names, and its pictures named, as in the other summaries
 const shown = (msgs: StoreMessage[]): Message[] => toMessages(msgs).map((m, i) => {
-  const { subject, files = [] } = msgs[i]!;
-  return { ...m, text: [subject && `«${subject}»`, m.text, ...files.map(f => `[file: ${f.name}]`)].filter(Boolean).join(' ') };
+  const { subject, files = [], images } = msgs[i]!;
+  return { ...m, text: [subject && `«${subject}»`, m.text, ...files.map(f => `[file: ${f.name}]`), ...images.map(() => t('img.marker'))].filter(Boolean).join(' ') };
 });
 export async function askAll(question: string, history: Talk[] = [], signal?: AbortSignal): Promise<Summary> {
   const going = () => { if (signal?.aborted) throw new Error(t('err.stopped')); };
-  const plan = await askAi({ system: PLAN, prompt: `${today()}${earlier(history)}\n\nQuestion: ${question}` }, 'summaryModel', signal);
+  history = history.slice(-3); // and what was found fits beside it: some AI programs take 28,000 characters in all (ai.ts MAX_ARG)
+  const talk = earlier(history), plan = await askAi({ system: PLAN, prompt: `${today()}${talk}\n\nQuestion: ${question}` }, 'summaryModel', signal);
   going();
   const { any, days } = searchesIn(plan, question), words = [...new Set(any.flat().map(w => w.join(' / ')))].join(', ');
-  await chatsBack().catch(() => {}); // during a call the chats page waits unloaded; the search says so when it stays so
-  const { found, chats, channels, skipped } = await searchChats({ any, days, channels: true, around: 5 });
+  // during a call the chats page waits unloaded, and without a network it may load for long; the search says so when it stays so
+  await Promise.race([chatsBack().catch(() => {}), new Promise<void>(r => { signal?.addEventListener('abort', () => r(), { once: true }); })]);
   going();
-  const read = firstOf(found, 20), told = { words, skipped, ...(days ? { days } : {}) };
-  if (!read.length) return { text: t('sum.noneFound'), count: 0, from: '', found: { talks: 0, read: 0, chats, channels, ...told } };
+  const { found, total, inChats, inChannels, chats, channels, skipped } = await searchChats({ any, days, channels: true, around: 5, chars: 22_000 - talk.length });
+  going();
+  const told = { words, skipped, ...(days ? { days } : {}) };
+  if (!found.length) return { text: t('sum.noneFound'), count: 0, from: '', found: { talks: 0, read: 0, chats, channels, ...told } };
   const parts = new Map<string, { id: string; title: string; post?: string; msgs: StoreMessage[] }>(); // a chat's talks together, a post alone
-  for (const f of read) {
+  for (const f of found) {
     const key = `${f.id}/${f.post ?? ''}`, part = parts.get(key) ?? { id: f.id, title: f.title, post: f.post, msgs: [] };
     part.msgs.push(...f.runs.flat());
     parts.set(key, part);
@@ -59,6 +62,5 @@ export async function askAll(question: string, history: Talk[] = [], signal?: Ab
   const { text, sources } = transcript([...parts.values()].map(p => ({ ...p, msgs: shown(p.msgs.sort((a, b) => a.at - b.at)) })), true);
   const { text: answer, refs, unknown } = cited(await askAi(asked(question, `${today()}\n${text}`, history, PIECES + DAYS + CITE), 'summaryModel', signal), sources), n = linked(answer, refs);
   log(`summary sources: ${n.points} points, ${n.linked} with a link, ${unknown} unknown numbers`);
-  const places = (post: boolean) => new Set(found.filter(f => !!f.post === post).map(f => f.id)).size;
-  return { text: answer, refs, count: places(false) + places(true), from: '', found: { talks: found.length, read: read.length, chats: places(false), channels: places(true), ...told } };
+  return { text: answer, refs, count: inChats + inChannels, from: '', found: { talks: total, read: found.length, chats: inChats, channels: inChannels, ...told } };
 }

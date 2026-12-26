@@ -40,7 +40,7 @@ test('store.calls: records with no id or readable time are logged once', async (
 });
 
 test('store.search: 40 chats at a time; a part that fails is counted and logged, the others come, the store stays on; none read: null', async () => {
-  const ids = Array.from({ length: 100 }, (_, i) => `c${i}`), asked: number[] = [];
+  const ids = Array.from({ length: 100 }, (_, i) => ({ id: `c${i}`, title: `Чат ${i}` })), asked: number[] = [];
   h.search = some => { asked.push(some.length); if (some[0] === 'c40') throw new Error('slow'); return { found: [{ id: some[0], msgs: [] }], failed: some[0] === 'c80' ? ['c81'] : [] }; };
   expect(await store.search(ids, [[['чек']]], 0, 'pause')).toEqual({ found: [{ id: 'c0', msgs: [] }, { id: 'c80', msgs: [] }], skipped: 41 });
   expect([asked, store.state(), h.logs.filter(l => l.startsWith('not searched'))]).toEqual([[40, 40, 20], 'ok', ['not searched: 41, slow']]);
@@ -54,7 +54,7 @@ test('store.search: 20 seconds at most, the chats not reached are counted', asyn
   now.mockImplementation(() => t);
   h.search = some => { t += 21_000; return { found: [{ id: some[0], msgs: [] }], failed: [] }; };
   try {
-    expect(await store.search(Array.from({ length: 90 }, (_, i) => `c${i}`), [[['чек']]], 0, 'pause')).toEqual({ found: [{ id: 'c0', msgs: [] }], skipped: 50 });
+    expect(await store.search(Array.from({ length: 90 }, (_, i) => ({ id: `c${i}`, title: '' })), [[['чек']]], 0, 'pause')).toEqual({ found: [{ id: 'c0', msgs: [] }], skipped: 50 });
   } finally { now.mockRestore(); }
   expect(h.logs.filter(l => l.startsWith('not searched'))).toEqual(['not searched: 50, no time left']);
 });

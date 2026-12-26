@@ -52,7 +52,7 @@ export async function windowSummary(page: Electron.WebContents, chatId: string, 
     log(`${what}: ${r.count} ${chatId.length === 1 ? 'chats' : 'messages'}`);
     if (unseen()) toast({ title: t(ask.question ? 'toast.answerReady' : 'toast.summaryReady', { title }), message: r.text.replace(/\s+/g, ' ').slice(0, 160),
       tone: 'accent', long: true, click: () => (ask.question // an answer opens with the talk it belongs to, a follow-up goes with it
-        ? showSummary(chatId, undefined, { period, history: [...(ask.history ?? []), { q: ask.question, a: r.text, refs: r.refs }], resume: r.resume }, title) : showSummary(chatId, r, undefined, title)) });
+        ? showSummary(chatId, undefined, { period, history: [...(ask.history ?? []), { q: ask.question, a: r.text, refs: r.refs, ...(r.found ? { found: r.found } : {}) }], resume: r.resume }, title) : showSummary(chatId, r, undefined, title)) });
     return r;
   } catch (e) {
     log(`${what}:`, run.signal.aborted ? 'stopped' : forLog(e));

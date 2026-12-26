@@ -17,6 +17,7 @@ vi.mock('../src/panel', () => ({ openPanel: () => ({ isLoading: () => false, sen
 vi.mock('../src/pageLoad', () => ({ status: 'ready', pageAge: () => 0, chatsBack: async () => {} }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/agentuse', () => ({ codeAnswer: async () => ({}) }));
+vi.mock('../src/askAll', () => ({ askAll: async () => ({ text: 'Так', count: 1, from: '', refs: [], found: { talks: 57, read: 20, chats: 4, channels: 1, words: 'чек', skipped: 3 } }) }));
 vi.useFakeTimers({ toFake: ['setInterval'] }); // the morning card's timer
 const { windowAnswer, windowRequest, windowSummary, askFrom, asked } = await import('../src/summary');
 const { FENCED, HOW, DAYS, CITE } = await import('../src/cite');
@@ -112,6 +113,12 @@ test('a summary that ended unseen: kept with its links, its toast without number
   expect(h.toasts.map(x => x.message)).toEqual(['• Каса стоїть', '• Каса стоїть']);
   h.toasts[1].click();
   expect(h.opened[0].history).toEqual([{ q: 'Що з касою?', a: '• Каса стоїть', refs: [{ ...OLENA, at: 13 }] }]);
+});
+test('an answer over all the chats that came unseen: its toast is named by the question, and opens with what was found', async () => {
+  await windowSummary({ id: 1, isDestroyed: () => false } as Electron.WebContents, '?', 'Де чек?', 'd7', askFrom({ question: 'Де чек?', history: [{ q: 'А?', a: 'Б' }] }));
+  expect(h.toasts[0].title).toContain('Де чек?');
+  h.toasts[0].click();
+  expect(h.opened[0]).toMatchObject({ chatId: '?', history: [{ q: 'А?', a: 'Б' }, { q: 'Де чек?', a: 'Так', found: { talks: 57, read: 20, skipped: 3 } }] });
 });
 test('the log names no chat: how many messages, or why there is nothing', async () => {
   const page = { id: 2, isDestroyed: () => false } as never;

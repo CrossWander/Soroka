@@ -109,7 +109,7 @@ function apply() {
   talk.value = (p.history ?? []).map(x => (x.refs ? x : talk.value.find(o => o.q === x.q && o.a.startsWith(x.a)) ?? x));
   resume.value = p.resume ?? '';
   if (p.result) show(p.result, chats.value.find(c => c.id === p.chatId) ?? DIGEST);
-  else if (talk.value.length) { showTalk(); say(t('summary.talkHead')); copyShown.value = true; }
+  else if (talk.value.length) { const { found } = talk.value.at(-1)!; showTalk(); say(found ? foundLine(found) : t('summary.talkHead')); copyShown.value = true; }
   else void showLast();
   return true;
 }
