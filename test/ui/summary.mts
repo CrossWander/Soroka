@@ -61,11 +61,24 @@ return {
   },
   async decRemove() {
     await openDecisions({ answers: { 'decisions:get': DECISIONS, 'decisions:remove': [{ ...A, by: undefined }, D] } });
-    const n = await js(`document.querySelectorAll('#out .dec .x').length`);
+    const n = await js(`document.querySelectorAll('#out .dec .x').length`), names = await js(`[...document.querySelectorAll('#out .dec .x')].map(x => x.getAttribute('aria-label'))`);
+    check('decRemove: each ✕ says which one it takes out', same(names, [C, B, D].map(d => `${T('dec.remove')}: ${d.text}`)), JSON.stringify(names));
+    await js(`document.querySelectorAll('#out .dec')[1].querySelector('.x').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))`); // the second of a double click: the next one has come under the mouse
     await js(`document.querySelectorAll('#out .dec')[1].querySelector('.x').click()`);
     await sleep(150);
+    check('decRemove: the focus goes to the next ✕', (await js(`document.activeElement.getAttribute('aria-label')`)) === `${T('dec.remove')}: ${A.text}`, await js(`document.activeElement.outerHTML.slice(0, 200)`));
     check('decRemove: ✕ on those that hold; the one it replaced holds again', n === 3 && same(await called('decisions:remove'), [[B.id]])
       && same(await decided(), [[D.text], [A.text]]) && (await statusLine()) === '2 рішення з 1 чату чи каналу', JSON.stringify([n, await decided(), await statusLine()]));
+  },
+  async decLast() { // the last one taken out; one whose author is not known
+    const nobody = { ...D, refs: [{ chat: 'c1', mid: D.refs[0].mid }] };
+    await openDecisions({ answers: { 'decisions:get': [nobody], 'decisions:remove': [] } });
+    await js(`navigator.clipboard.writeText = async text => { window.copied = text; }; 0`);
+    await click(T('summary.copy'));
+    check('decLast: a message with no known author is not the user\'s', (await js(`window.copied`)) === `• ${D.text} — ${whenOf(D)} · Команда каси`, await js(`window.copied`));
+    await js(`document.querySelector('#out .dec .x').click()`);
+    await sleep(150);
+    check('decLast: the list is empty, the focus on the picker', (await statusLine()) === T('dec.empty') && (await js(`document.activeElement.id`)) === 'chat', await js(`document.activeElement.id`));
   },
   async decNone() { // nothing kept yet; without AI the list is there all the same; an error
     await openDecisions({ answers: { 'decisions:get': [] } });

@@ -24,8 +24,9 @@ const timeOf = (at: Date) => at.toTimeString().slice(0, 5);
 export const today = (now = new Date()) => `Today is ${dayOf(now)}, ${timeOf(now)}.`;
 // A number as the AIs write it: [m12], [m12, m13], [m12–m14] (both ends), [m12 та m13], «м» of either alphabet
 const AND = '(?:та|і|й|и|and)', SPACE = '[ \\t\\u00a0]*', ONE = `\\[${SPACE}[mм]\\d(?:[mм]?\\d|[ \\t\\u00a0,;/–—-]|${AND})*\\]`;
-const OWN = new RegExp(ONE, 'gi');
-export const unmarked = (text: string) => text.replace(OWN, s => `(${s.slice(1, -1)})`); // a message's own words: no number of ours
+// the same of the kept decisions, [d3] (decisions.ts), alone or among the messages'
+const D_ONE = `\\[${SPACE}[mмdд]\\d(?:[mмdд]?\\d|[ \\t\\u00a0,;/–—-]|${AND})*\\]`, OWN = new RegExp(D_ONE, 'gi');
+export const unmarked = (text: string) => text.replace(OWN, s => `(${s.slice(1, -1)})`); // a message's own words, or a kept decision's: no number of ours
 
 export type Source = Omit<Ref, 'at'>;
 // The chats for a summary or a question, a block each: every message with its time under its day and, with cite, its number —
@@ -84,12 +85,14 @@ export function linked(text: string, refs: Ref[]) {
 // How a line begins a point: its spaces and its mark, a number's being «1»; not a point: undefined. The AIs are asked for «• », some write others
 const markOf = (l: string) => { const p = /^(\s*)(•|[*–—-](?=\s)|\d+[.)](?=\s))/.exec(l); return p ? { indent: p[1]!.length, sign: /\d/.test(p[2]!) ? '1' : p[2]! } : undefined; };
 // The section named head: the line its name stands on, its points and where they begin, and how they are marked (undefined: not at all, by lines). It
-// ends at a blank line with no point after it, or at another section's name (others)
-function sectionOf(text: string, head: string, others: string[]) {
-  const lines = text.split('\n'), name = (s: string) => s.replace(/[\s:]+$/, '').trim().toLocaleLowerCase(), top = lines.findIndex(l => name(l) === name(head));
+// ends at a blank line with no point after it, or at another section's name
+// (others); apart: lines with no mark may have blank ones between them, to the next name
+function sectionOf(text: string, head: string, others: string[], apart = false) {
+  const lines = text.split('\n'), name = (s: string) => s.replace(/^\s*(?:#+\s+)?(?:\*\*|__)?|(?:[\s:]|\*\*|__)+$/g, '').toLocaleLowerCase(), top = lines.findIndex(l => name(l) === name(head));
   if (top < 0) return undefined;
   const rest = lines.slice(top + 1), first = rest.findIndex(l => l.trim()), names = others.map(name), next = (i: number) => rest.slice(i).find(x => x.trim());
-  const stop = rest.findIndex((l, i) => names.includes(name(l)) || (i > first && !l.trim() && !markOf(next(i) ?? '')));
+  apart &&= !markOf(rest[first] ?? '');
+  const stop = rest.findIndex((l, i) => names.includes(name(l)) || (!apart && i > first && !l.trim() && !markOf(next(i) ?? '')));
   const section = stop < 0 ? rest : rest.slice(0, stop), mark = section.map(markOf).find(Boolean), points: { from: number; text: string }[] = [];
   let at = lines.slice(0, top + 1).join('\n').length + 1;
   for (const l of section) {
@@ -102,20 +105,23 @@ function sectionOf(text: string, head: string, others: string[]) {
 }
 const within = (refs: Ref[], p: { from: number; text: string }) => refs.filter(r => r.at >= p.from && r.at <= p.from + p.text.length);
 // The points of a section with their messages, each in one line without its mark; one with no message is empty: it cannot be checked
-export const pointsIn = (text: string, refs: Ref[], head: string, others: string[]): { text: string; refs: Omit<Ref, 'at' | 'wait'>[] }[] => (sectionOf(text, head, others)?.points ?? []).map(p => {
+export const pointsIn = (text: string, refs: Ref[], head: string, others: string[]): { text: string; refs: Omit<Ref, 'at' | 'wait'>[] }[] => (sectionOf(text, head, others, true)?.points ?? []).map(p => {
   const own = within(refs, p).map(({ at, wait, ...r }) => r);
   return own.length ? { text: p.text.replace(/^\s*(?:[•*–—-]|\d+[.)])\s*/, '').replace(/\s*\n\s*/g, ' ').trim(), refs: own } : { text: '', refs: [] };
 });
 // The numbers of the kept decisions (decisions.ts), as [d3], taken out of an answer; over: of the section's points, which ones stood at each. Numbers alone
 // on a line are the line above's, as in cited: the points stay the same ones after it
-const D_ONE = `\\[${SPACE}[mмdд]\\d(?:[mмdд]?\\d|[ \\t\\u00a0,;/–—-]|${AND})*\\]`;
+const D_ALL = `${D_ONE}(?:${SPACE}(?:[,;/–—-]|${AND})?${SPACE}${D_ONE})*`;
 export function replacing(answer: string, head: string, others: string[]): { answer: string; over: number[][] } {
   answer = answer.replace(new RegExp(`\\n[ \\t]*(?=(?:\\(?${D_ONE}\\)?[ \\t,;]*)+(?:\\n|$))`, 'gi'), ' ');
-  const points = sectionOf(answer, head, others)?.points ?? [], over: number[][] = points.map(() => []);
-  const bare = answer.replace(new RegExp(`(?:[ \\t]*[,;])?[ \\t]*(?:\\(${SPACE}${D_ONE}${SPACE}\\)|${D_ONE})`, 'gi'), (s: string, at: number) => {
-    const ids = [...s.matchAll(/[dд](\d+)/gi)].map(m => Number(m[1]));
-    over[points.findIndex(p => at >= p.from && at < p.from + p.text.length)]?.push(...ids);
-    return /[mм]\d/i.test(s) ? s.replace(new RegExp(`(?:[ \\t\\u00a0,;/–—-]|${AND})*[dд]\\d+`, 'gi'), '').replace(/\[[\s,;/–—-]+/, '[') : '';
+  const points = sectionOf(answer, head, others, true)?.points ?? [], over: number[][] = points.map(() => []);
+  const bare = answer.replace(new RegExp(`((?:[ \\t]*[,;])?[ \\t]*)(?:\\(${SPACE}${D_ALL}${SPACE}\\)|${D_ALL})`, 'gi'), (s: string, before: string, at: number) => {
+    let kind = '';
+    const m: string[] = [], d: number[] = [];
+    for (const [, letter, n] of s.matchAll(/([mмdд])?(\d+)/gi)) { kind = letter?.toLowerCase() ?? kind; if (kind === 'm' || kind === 'м') m.push(`m${n}`); else d.push(Number(n)); } // [d1, 2]: both
+    if (!d.length) return s;
+    over[points.findIndex(p => at >= p.from && at < p.from + p.text.length)]?.push(...d);
+    return m.length ? `${before}[${m.join(', ')}]` : '';
   });
   return { answer: bare, over };
 }

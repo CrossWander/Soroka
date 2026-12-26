@@ -167,10 +167,26 @@ test('pointsIn: a section\'s points without their marks, a second line in the sa
   expect(pointsIn('Вирішили\n1. Так', [ref('Вирішили\n1. Так', 'Так', at(1, 9, 0))], 'Вирішили', [])).toEqual([{ text: 'Так', refs: [src(at(1, 9, 0))] }]);
   expect([pointsIn(text, refs, 'Чекають', []), pointsIn('Вирішили', [], 'Вирішили', [])]).toEqual([[], []]);
 });
+test('replacing: joined in any way, nothing of the joining is left, and no message number is lost', () => {
+  const one = (s: string) => { const r = replacing(`Вирішили\n• Ліміт${s}. Так`, 'Вирішили', []); return [r.answer.slice('Вирішили\n• Ліміт'.length), r.over]; };
+  expect([' [d3 та m1]', ' [m1], [d1] та [d2]', ' ([d1], [m1])', ' [d1] та [m1]', ', [d1]', ' [m1–m3, d2, 4]', ' [d1, 2]', ' [m1] [m2] [d1]', ' [m1] та [m2]', ' [d1, m2, 3]', ' [м2, д1]'].map(one)).toEqual([[' [m1]. Так', [[3]]], [' [m1]. Так', [[1, 2]]], [' [m1]. Так', [[1]]], [' [m1]. Так', [[1]]],
+    ['. Так', [[1]]], [' [m1, m3]. Так', [[2, 4]]], ['. Так', [[1, 2]]], [' [m1, m2]. Так', [[1]]], [' [m1] та [m2]. Так', [[]]], [' [m2, m3]. Так', [[1]]], [' [m2]. Так', [[1]]]]);
+  expect(replacing('Вирішили\nЛіміт [m1]\n\nНарада [m2][d1]', 'Вирішили', []).over).toEqual([[], [1]]); // the same points as pointsIn has
+});
+test('pointsIn: a name set off as a heading or in bold; points of lines with blank lines between, up to the next section', () => {
+  for (const head of ['**Вирішили**', '## Вирішили', '**Вирішили:**', '### **Вирішили**', 'Вирішили:']) {
+    const text = `${head}\n• Ліміт 500\n\n**Відкриті питання**\n• Хто?`;
+    expect(pointsIn(text, [{ at: text.indexOf('500') + 3, chat: 'c', mid: '1' }, { at: text.length, chat: 'c', mid: '2' }], 'Вирішили', ['Відкриті питання']).map(p => p.text), head).toEqual(['Ліміт 500']);
+  }
+  const lines = 'Вирішили\nЛіміт 500\n\nНарада о 10\n\nВідкриті питання\nХто?', refs = [{ at: lines.indexOf('500') + 3, chat: 'c', mid: '1' }, { at: lines.indexOf(' 10') + 3, chat: 'c', mid: '2' }];
+  expect(pointsIn(lines, refs, 'Вирішили', ['Відкриті питання']).map(p => p.text)).toEqual(['Ліміт 500', 'Нарада о 10']);
+  const after = '• Ліміт 500\n\nНарада о 10'; // after marked points a line of its own is none of them
+  expect(pointsIn(`Вирішили\n${after}`, [{ at: 20, chat: 'c', mid: '1' }, { at: 9 + after.length, chat: 'c', mid: '2' }], 'Вирішили', []).map(p => p.text)).toEqual(['Ліміт 500']);
+});
 test('replacing: the numbers of the kept decisions taken out of the answer, whatever their brackets, by the section\'s point', () => {
   const answer = 'Головне\n• Ліміт змінили [m1][d1].\n\nВирішили\n• Ліміт 1000 грн [m1][d3].\n• Нарада [m2]\n• Звіт [d2, m4, d5]\n• Каси\n[m6][D7]\n• Реліз ([m8], [д1])\n\nВідкриті питання\n• Хто? [m9] [d2]';
   expect(replacing(answer, 'Вирішили', ['Відкриті питання'])).toEqual({ over: [[3], [], [2, 5], [7], [1]],
-    answer: 'Головне\n• Ліміт змінили [m1].\n\nВирішили\n• Ліміт 1000 грн [m1].\n• Нарада [m2]\n• Звіт [m4]\n• Каси [m6]\n• Реліз ([m8])\n\nВідкриті питання\n• Хто? [m9]' });
+    answer: 'Головне\n• Ліміт змінили [m1].\n\nВирішили\n• Ліміт 1000 грн [m1].\n• Нарада [m2]\n• Звіт [m4]\n• Каси [m6]\n• Реліз [m8]\n\nВідкриті питання\n• Хто? [m9]' });
   const own = '• Стелаж [D-3] і файл [data1.csv]';
   expect(replacing(own, 'Вирішили', [])).toEqual({ answer: own, over: [] });
 });

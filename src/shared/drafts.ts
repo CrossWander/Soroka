@@ -56,8 +56,8 @@ export type Found = { talks: number; read: number; chats: number; channels: numb
 // post: the channel post whose thread it is in (chat: the channel); wait: an open question's, how many days it waits since that message
 export type Ref = { at: number; chat: string; mid: string; who?: string; post?: string; wait?: number };
 // A decision of a summary, kept (src/decisions.ts). refs: its messages, as Ref's; at: the latest one's time; by: the later decision that changed
-// it; gone: the user took it out, no words are kept
-export type Decision = { id: string; chat: string; title: string; text: string; refs: Omit<Ref, 'at' | 'wait'>[]; at: number; by?: string; gone?: true };
+// it; gone: the user took it out: its words' prints, no words are kept
+export type Decision = { id: string; chat: string; title: string; text: string; refs: Omit<Ref, 'at' | 'wait'>[]; at: number; by?: string; gone?: string[] };
 // The questions asked about a chat in Soroka, and the AI's answers
 export type Talk = { q: string; a: string; refs?: Ref[]; found?: Found };
 

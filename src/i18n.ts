@@ -327,9 +327,9 @@ const S: Record<string, [string, string, string]> = {
   'dec.find': ['Шукати в рішеннях', 'Search the decisions', 'Искать в решениях'],
   'dec.reading': ['Відкриваю рішення…', 'Opening the decisions…', 'Открываю решения…'],
   'dec.found': ['Знайдено {n} з {of}', 'Found {n} of {of}', 'Найдено {n} из {of}'],
-  'dec.empty': ['Рішень поки немає. Коли ШІ зробить підсумок чату чи каналу, усе з його розділу «Вирішили» збережеться тут на рік.',
-    'No decisions yet. When the AI sums up a chat or a channel, what its “Decided” section has is kept here for a year.',
-    'Решений пока нет. Когда ИИ сделает выжимку чата или канала, всё из её раздела «Решили» сохранится здесь на год.'],
+  'dec.empty': ['Рішень поки немає. Коли ШІ зробить підсумок чату чи каналу, рішення з розділу «Вирішили», які мають посилання на повідомлення, збережуться тут на рік.',
+    'No decisions yet. When the AI sums up a chat or a channel, the points of its “Decided” section that link to a message are kept here for a year.',
+    'Решений пока нет. Когда ИИ сделает выжимку чата или канала, решения из раздела «Решили» со ссылками на сообщения сохранятся здесь на год.'],
   'dec.was': ['було:', 'before:', 'было:'], // in front of the decision it replaced
   'dec.remove': ['Прибрати назавжди', 'Remove for good', 'Убрать навсегда'],
   'summary.nest': ['★ Сорочине гніздо (посилання, файли, задачі)', '★ Magpie’s nest (links, files, issues)', '★ Сорочье гнездо (ссылки, файлы, задачи)'],

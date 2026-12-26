@@ -103,6 +103,7 @@ const TEXTS = ['drafts', 'seen', 'asked', 'summaries', 'decisions', 'calls', 'au
 const texts = () => Object.fromEntries(TEXTS.map(k => [k, state[k]]));
 let written: string | null | undefined; // the texts as last written; undefined: not read yet; null: Windows cannot encrypt, in memory only
 let held = false;
+export const textsOpen = () => written !== undefined; // not: held by another program, or before the start
 const idle = (cards: Record<string, Draft> = {}) => { for (const d of Object.values(cards)) delete d.busy; }; // a run cut short by a restart
 idle(state.drafts);
 const plainCards = new Set(Object.keys(state.drafts)); // state.json's own: of the same number, the newer of a kept one

@@ -4,7 +4,7 @@ import type { Message } from '../src/teams';
 
 const h = vi.hoisted(() => ({ msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', places: {} as Record<string, string>, threads: [] as unknown[] | null, order: [] as string[], ends: [] as object[], jira: [] as string[][], logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
 vi.mock('electron', () => ({ powerMonitor: {} }));
-vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, serial: (fn: () => unknown) => fn(),
+vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, textsOpen: () => true, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, serial: (fn: () => unknown) => fn(),
   settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { summaries: {}, decisions: [], decisionsFilled: true } }));
 vi.mock('../src/aiuse', () => ({ aiReady: () => true, when: () => '25.12, 14:32', askAi: async (req: { system: string; prompt: string }) => { h.asked.push(req); return h.answer; } }));
 vi.mock('../src/teamsWindow', () => ({ showTeams() {}, teamsWin: { isFocused: () => false }, inChat: (_id: unknown, fn: () => unknown) => fn(),
@@ -267,6 +267,13 @@ test('the first summary after the list appeared: what the one it replaces had de
   expect(h.asked[0]!.prompt).toContain('[d1] Sun, 20 Dec 2026: Ліміт 500 грн');
   expect(state.decisions.map(d => [d.text, !!d.by])).toEqual([['Ліміт 500 грн', true], ['Ліміт 1000 грн', false]]);
   Object.assign(state, { decisionsFilled: true, summaries: {} });
+});
+test('a «[d1]» or «[m1]» a colleague typed is no number of ours', async () => {
+  h.answer = `${t('sum.decided')}\n• Ліміт 500 грн [m1]`;
+  await windowAnswer('c1', '', 'd7', {});
+  h.msgs.c1 = [m(at(24, 16, 20), 'Ірина Зразок', 'Дивись [d1] і [Д2], ще [m1] та [data1.csv]')];
+  await windowAnswer('c1', '', 'd7', {});
+  expect(inside(h.asked[1]!.prompt)).toContain('Дивись (d1) і (Д2), ще (m1) та [data1.csv]');
 });
 test('the numbers of the kept ones are not given to another point when the points cannot be matched', async () => {
   h.answer = `${t('sum.decided')}\n• Ліміт 500 грн [m1]`;

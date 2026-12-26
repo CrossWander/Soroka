@@ -3,9 +3,9 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Decision, Summary } from '../src/shared/drafts';
 
-const h = vi.hoisted(() => ({ state: {} as { decisions: Decision[]; decisionsFilled: boolean; summaries: Record<string, Summary & { at: number }> }, settings: { aiSkip: '' }, saved: 0, logs: [] as string[], chats: [] as object[], places: [] as object[], off: false }));
+const h = vi.hoisted(() => ({ state: {} as { decisions: Decision[]; decisionsFilled: boolean; summaries: Record<string, Summary & { at: number }> }, settings: { aiSkip: '' }, saved: 0, logs: [] as string[], chats: [] as object[], places: [] as object[], off: false, open: true }));
 vi.mock('electron', () => ({}));
-vi.mock('../src/base', () => ({ state: h.state, settings: h.settings, saveState: () => { h.saved++; }, log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, serial: (fn: () => unknown) => fn(), errorText: String }));
+vi.mock('../src/base', () => ({ state: h.state, settings: h.settings, saveState: () => { h.saved++; }, textsOpen: () => h.open, log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, serial: (fn: () => unknown) => fn(), errorText: String }));
 vi.mock('../src/store', () => ({ readChats: async () => { if (h.off) throw new Error('no page'); return h.chats; }, channelList: async () => h.places }));
 const { keep, keptFor, withKept, decisions, removeDecision } = await import('../src/decisions');
 const { t } = await import('../src/i18n');
@@ -17,7 +17,7 @@ const point = (text: string, whens: number[], over: number[] = [], who?: string)
 const put = (...found: ReturnType<typeof point>[]) => keep('c1', 'Команда каси', found, keptFor('c1'), NOW);
 const list = () => h.state.decisions.filter(d => !d.gone), texts = () => list().map(d => d.text);
 const by = (text: string) => list().find(d => d.text === text)!;
-beforeEach(() => { Object.assign(h.state, { decisions: [], decisionsFilled: true, summaries: {} }); h.settings.aiSkip = ''; h.saved = 0; h.logs = []; h.chats = []; h.places = []; h.off = false; });
+beforeEach(() => { Object.assign(h.state, { decisions: [], decisionsFilled: true, summaries: {} }); h.settings.aiSkip = ''; h.saved = 0; h.logs = []; h.chats = []; h.places = []; h.off = false; h.open = true; });
 
 const OLD = 'Без чека повертають до 500 грн.', NEW = 'Без чека повертають до 1000 грн, більше з керівником зміни.';
 test('a decision is kept with its messages, its chat and its time; one without a message is not', () => {
@@ -63,6 +63,31 @@ test('two points like the same kept one: the one most like it is it, whatever th
   put(point('Нараду веде Марко', [at(20)]), point('Нараду переносять на вівторок о 10', [at(20)]));
   expect(list().map(d => [d.text, d.id === id])).toEqual([['Нараду переносять на вівторок о 10', true], ['Нараду веде Марко', false]]);
 });
+test('the same again after a change in one talk: the later one is the later one, the strike stays', () => {
+  const TEN = 'Нараду проводимо о 10:00', ELEVEN = 'Нараду проводимо об 11:00';
+  put(point(TEN, [at(20, 9), at(20, 10)]));
+  put(point(ELEVEN, [at(20, 9), at(20, 12)], [1]));
+  put(point(ELEVEN, [at(20, 9), at(20, 12)]));
+  expect(list().map(d => [d.text, d.by])).toEqual([[TEN, by(ELEVEN).id], [ELEVEN, undefined]]);
+});
+test('two of one message that differ by a number: the one summed up again is that one, the other stays', () => {
+  put(point('Каса 1 зачиняється о 20', [at(20)]), point('Каса 2 зачиняється о 22', [at(20)]));
+  put(point('Каса 2 зачиняється о 22', [at(20)]));
+  expect(texts()).toEqual(['Каса 1 зачиняється о 20', 'Каса 2 зачиняється о 22']);
+});
+test('a later one that cites the old message as well is the later one', () => {
+  put(point('Ліміт без чека 500 грн', [at(11)]));
+  put(point('Ліміт без чека 1000 грн', [at(24)], [1]));
+  put(point('Ліміт без чека підняли з 500 до 1000 грн', [at(11), at(24)]));
+  expect(list().map(d => [d.text, !!d.by])).toEqual([['Ліміт без чека 500 грн', true], ['Ліміт без чека підняли з 500 до 1000 грн', false]]);
+});
+test('one word in common does not make another decision of the message the same', () => {
+  put(point('Реліз переносять на понеділок', [at(20)]));
+  put(point('Реліз робить Марко', [at(20)]));
+  expect(texts()).toEqual(['Реліз переносять на понеділок', 'Реліз робить Марко']);
+  put(point('Марко', [at(20)]));
+  expect(texts()).toEqual(['Реліз переносять на понеділок', 'Марко']); // a single word: that one is enough
+});
 test('the same words from another message, or in another chat, are another decision', () => {
   put(point(OLD, [at(11)]), point(OLD, [at(12)]));
   keep('c2', 'Склад', [{ text: OLD, refs: [ref(at(11), 'Марко Тест', 'c2')] }], [], NOW);
@@ -101,9 +126,9 @@ test('taken out: it does not come back with the next summary, its words are gone
   put(point(OLD, [at(11)]), point('Нарада щовівторка', [at(24)]));
   put(point(NEW, [at(24)], [1]));
   expect(removeDecision(by(NEW).id).map(d => [d.text, d.by])).toEqual([[OLD, undefined], ['Нарада щовівторка', undefined]]);
-  expect(JSON.stringify(h.state.decisions)).not.toMatch(/1000|керівник/);
+  expect(JSON.stringify(h.state.decisions)).not.toMatch(/1000|керів/);
   expect(h.state.decisions.find(d => d.gone)!.refs).toEqual([{ chat: 'c1', mid: String(at(24)) }]); // nor who wrote it
-  put(point('Ліміт без чека 1000 грн', [at(24)], [1]), point('Наради щовівторка', [at(24)]));
+  put(point('Без чека повертають 1000 грн', [at(24)], [1]), point('Наради щовівторка', [at(24)]));
   expect([texts(), by(OLD).by]).toEqual([[OLD, 'Наради щовівторка'], undefined]);
   const n = h.saved;
   expect([removeDecision('nothing').length, h.saved - n]).toEqual([2, 0]);
@@ -144,11 +169,14 @@ test('taken out: the other decision of its message is renewed whatever their ord
   put(point('Нараду переносять на вівторок о 10', [at(20)]), point('Марко готує звіт', [at(20)]), point('Каси оновлюють уночі', [at(20)]));
   expect(texts()).toEqual(['Нараду переносять на вівторок о 10', 'Каси оновлюють уночі']);
 });
-test('taken out: only its first message keeps it out; another decision by a later one of its messages is kept', () => {
-  put(point('Без чека не повертають', [at(20), at(21)]));
+test('taken out: by any of its messages; a new decision of them is kept, before it or alone', () => {
+  put(point('Нараду переносять на вівторок', [at(20), at(21)]));
   removeDecision(list()[0]!.id);
-  put(point('Каси оновлюють уночі', [at(21)]), point('Повернення лише з чеком', [at(19), at(20)]));
-  expect(texts()).toEqual(['Каси оновлюють уночі']);
+  put(point('Звіт готує Марко', [at(20)]), point('Нараду переносять на вівторок', [at(20)]));
+  expect(texts()).toEqual(['Звіт готує Марко']);
+  put(point('Нараду переносять на вівторок о 10', [at(21)]));
+  put(point('Каси оновлюють уночі', [at(20)]));
+  expect(texts()).toEqual(['Звіт готує Марко', 'Каси оновлюють уночі']);
 });
 const summary = (text: string, refs: object[], when = 1) => ({ text, refs, count: 2, from: '', at: when }) as never;
 test('the first look: the list is filled from the summaries kept already, with the chats\' names as Teams has them; once', async () => {
@@ -162,6 +190,13 @@ test('the first look: the list is filled from the summaries kept already, with t
   removeDecision(got[0]!.id);
   h.state.summaries.c9 = summary(text, [{ ...refs[0], chat: 'c9' }]);
   expect((await decisions()).map(d => d.chat)).toEqual(['ch@thread.tacv2', 'gone']);
+});
+test('the first look while the kept texts do not read yet: nothing is filled from nothing, the next look does it', async () => {
+  const text = `${t('sum.decided')}\n• ${OLD}`;
+  h.state.decisionsFilled = false; h.open = false;
+  expect(await decisions()).toEqual([]);
+  h.open = true; h.state.summaries = { c1: summary(text, [{ ...ref(at(11)), at: text.length }]) };
+  expect((await decisions()).map(d => d.text)).toEqual([OLD]);
 });
 test('the first look while Teams\' page does not answer: the list without the names; a decision kept before it is not lost', async () => {
   h.state.decisionsFilled = false; h.off = true;
