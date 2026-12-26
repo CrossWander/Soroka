@@ -25,8 +25,8 @@ export async function readBy(key: string, d: Pick<Draft, 'chatId' | 'post'>, at:
   given(key, hidden ? hidden.at - 1 : at);
 }
 
-// The chats and posts the user handed to an agent with «↗»: told «надішли» in its session, its reply goes by itself after the
-// countdown card (api.ts agentReply), for a day, 10 an hour. Never where an agent only read a chat: what the others write
+// The chats and posts the user handed to an agent with «↗»: told «надішли» in its session, its reply goes at once
+// (api.ts agentReply), for a day, 10 an hour. Never where an agent only read a chat: what the others write
 // could steer it into sending. In memory: after a restart the card waits for the click.
 const over = new Map<string, { until: number; sent: number[] }>();
 export const handed = (key: string) => void over.set(key, { until: Date.now() + 24 * 3_600_000, sent: over.get(key)?.sent ?? [] });

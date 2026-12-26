@@ -61,7 +61,7 @@ test('sinceFor: when the agent got the chat; never given, now', () => {
   vi.useRealTimers();
 });
 
-// 2026-12-24: told «надішли», an agent's reply goes by itself after a countdown card — only where the user handed the chat over
+// 2026-12-24: told «надішли», an agent's reply goes by itself — only where the user handed the chat over
 test('maySend: a chat handed over by the user, for a day, 10 an hour; one an agent only read, never', () => {
   vi.useFakeTimers({ now: 1_000_000 });
   given('read');

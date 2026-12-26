@@ -59,17 +59,8 @@ export const arm = () => {
   clearTimeout(timer);
   if (replying || waiting || !life) return;
   armedAt = Date.now();
-  if (!view.value?.auto) { timer = setTimeout(leave, lifeNow()); return; }
-  count();
+  timer = setTimeout(leave, lifeNow());
 };
-// A card that goes by itself (auto: an agent's reply the user told it to send): the seconds left in its line, then its first
-// button is pressed. The mouse on it stops them (enter), off it they start anew.
-function count() {
-  const left = Math.max(0, armedAt + life - Date.now());
-  if (!left) return act(0);
-  hint.value = { text: t('toast.goesIn', { n: Math.ceil(left / 1000) }), error: false };
-  timer = setTimeout(count, left % 1000 || 1000);
-}
 // A card left with the reply field open: after 2 minutes without a key, what is typed waits in "Replies" and the card goes,
 // so the cards after it come. Not while the user waits on what they asked in the card: it holds the card (request()).
 export function stillHere() {
@@ -89,10 +80,7 @@ export function leave() {
 // -1 = the card itself; m: which of its messages Teams opens the chat at (the one clicked, else the first shown)
 export const act = (i: number, m?: number) => { clearTimeout(timer); shown.value = false; void invoke('toast:click', i, m); };
 // the user is reading or reaching for it; the app does not take it for a dead card meanwhile
-export const enter = () => {
-  clearTimeout(timer); void invoke('toast:hold');
-  if (view.value?.auto && !going.value) hint.value = { text: t('toast.goesHeld'), error: false };
-};
+export const enter = () => { clearTimeout(timer); void invoke('toast:hold'); };
 export const away = () => { if (!menu.value) arm(); };
 // typing in a field: the card stays
 export const typing = () => { replying = true; clearTimeout(timer); stillHere(); };
@@ -156,7 +144,7 @@ function onToast(v: ToastView) {
   briefOk.value = !!v.reply?.brief; all.value = false; askOpen.value = false; askField.value = '';
   n.value = v.reply?.n ?? ''; key = v.reply?.n ?? v.stack?.key ?? null;
   showMsgs(v.reply?.msgs ?? v.stack?.msgs ?? []);
-  hint.value = { text: v.auto ? t('toast.goesIn', { n: v.life / 1000 }) : v.hint || '', error: false }; // its height is the card's from the start
+  hint.value = { text: v.hint || '', error: false }; // its height is the card's from the start
   draft.variants = v.reply?.variants ?? []; draft.next = 0; draft.sending = false; replying = false; keys = false; clearTimeout(idle);
   replyOpen.value = !!v.sample; menu.value = ''; field.value = ''; reacted.value = false; marks.value = v.reply?.marks ?? [];
   noAnswer.value = !!v.reply?.noAnswer; short = false;

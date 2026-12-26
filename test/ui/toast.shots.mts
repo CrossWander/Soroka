@@ -34,9 +34,9 @@ export default {
     hushed: { over: at({ title: T('toast.hushed', { n: 3 }), message: 'Олена Приклад, Реліз 2.4, Іван Петренко', tone: 'accent', actions: [`📝 ${T('act.summary')}`], icon, life: 0, closeLabel: T('toast.close') }) },
     confirm: { over: at({ title: T('toast.claudeSends', { title: 'Олена Приклад' }), message: 'Привіт!\nГляну задачу після обіду\nі напишу.', tone: 'accent', full: true,
       actions: [T('act.send'), T('act.dontSend')], icon, life: 0, closeLabel: T('toast.close') }) },
-    // an agent's reply the user told it to send: goes by itself (2026-12-24)
-    auto: { over: at({ title: T('toast.agentSends', { title: 'Команда · Загальний' }), message: 'Привіт! Ціна 0 грн там через старий чек: він створений ще до зміни цін, тому сума не підтягнулась. З новими чеками все гаразд.',
-      tone: 'accent', full: true, auto: true, actions: [T('act.sendNow'), T('act.cancelSend')], icon, life: 10_000, closeLabel: T('toast.close') }) },
+    // an agent's reply the user told it to send: it went (2026-12-26)
+    agentSent: { over: at({ title: T('toast.agentSentTo', { title: 'Команда · Загальний' }), message: '🤖 Привіт! Ціна 0 грн там через старий чек: він створений ще до зміни цін, тому сума не підтягнулась. З новими чеками все гаразд.',
+      full: true, actions: [], icon, life: 10_000, closeLabel: T('toast.close') }) },
     morning: { over: at({ title: T('toast.morning', { n: 3 }), message: ['Олена Приклад · 2 повідомл.', 'Команда продажу · 9 повідомл.', 'Іван Петренко · 1 повідомл.'].join('\n'),
       tone: 'accent', full: true, actions: [], icon, life: 0, closeLabel: T('toast.close') }) },
     letter: { over: at({ title: '✉ Олена Приклад', message: 'Договір на підпис\nДоброго дня! Надсилаю договір, гляньте, будь ласка, до пʼятниці.', tone: 'accent', full: true,

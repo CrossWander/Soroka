@@ -16,14 +16,14 @@ vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), toastD
 vi.mock('../src/aiuse', () => ({ askAi: async (r: { system: string; prompt: string }) => { h.ai.push(r); return 'відповідь'; }, withContext: async () => { if (h.fail) throw h.fail; }, variants: async () => ['Так'] }));
 vi.mock('../src/summary', () => ({ showSummary() {}, asked: (q: string, prompt: string) => ({ system: q, prompt }) }));
 vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: string, fn: () => unknown) => fn(),
-  openPostInTeams: (...a: string[]) => { h.opened.push(a); } }));
+  openPostInTeams: (...a: string[]) => { h.opened.push(a); }, openInTeams: (...a: string[]) => { h.opened.push(a); } }));
 vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean) => h.shown.push(show), toPanel() {} }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
 vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); },
   replyInThread: async (...a: unknown[]) => { h.sentTo.push(['thread', ...a]); } }));
 for (const m of ['teams', 'store']) vi.doMock(`../src/${m}`, () => ({}));
-const { suggestThenShow } = await import('../src/drafts');
+const { sendDraft, suggestThenShow } = await import('../src/drafts');
 const { FENCED } = await import('../src/cite');
 
 afterEach(() => { for (const k of Object.keys(h.drafts)) delete h.drafts[k]; h.toasts.length = h.shown.length = h.jira.length = h.ai.length = 0; });
@@ -76,6 +76,18 @@ test('send with leave: given for an agent\'s one-on-one card, never for a group\
 
 // A reply into a channel post's thread (src/channelPost.ts): the card goes into that post's thread, the agent's text with its
 // label, never into a chat and never with a leave (2026-12-17)
+// 2026-12-26: told «надішли» in the agent's session, its reply goes with nothing asked: a card after it says where it went, and what
+test('an agent\'s reply the user told it to send: the card after it shows where and the whole text, its click opens the chat or the post', async () => {
+  h.opened.length = 0;
+  h.drafts['1'] = card({ kind: 'request', from: 'ai', project: 'soroka', text: 'Так,\nзроблю' });
+  h.drafts['2'] = card({ chatId: 'ch', post: '1766', kind: 'request', from: 'ai', project: 'soroka', text: 'Так' });
+  await sendDraft('1', 'Так,\nзроблю', false, false, true);
+  await sendDraft('2', 'Так', false, false, true);
+  expect(h.toasts.map(({ click, ...x }) => x)).toEqual([{ title: 'toast.agentSentTo', message: expect.stringContaining('Так,\nзроблю'), long: true, full: true }, { title: 'toast.agentSentTo', message: expect.stringContaining('Так'), long: true, full: true }]);
+  for (const x of h.toasts) x.click();
+  expect(h.opened).toEqual([['c1'], ['ch', '1766']]);
+});
+
 test('send: a post\'s card goes into the post\'s thread', async () => {
   h.sentTo.length = 0;
   h.drafts['3'] = card({ chatId: '19:pos@thread.tacv2', post: '1766000000000', title: 'POS 2.0 · General', kind: 'request', from: 'ai', project: 'soroka', text: 'Так' });

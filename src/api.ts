@@ -64,7 +64,7 @@ async function news(d: Pick<Draft, 'chatId' | 'post'>, since: number): Promise<{
   return { since, ...(got?.length ? { later: got } : {}) };
 }
 // An agent's reply (POST /draft): an answer card the user sends. Told «надішли» by the user in the agent's session (send), it goes
-// by itself once a countdown card ends uncancelled, but only where the user handed the chat or post over with «↗» (maySend), and
+// at once, but only where the user handed the chat or post over with «↗» (maySend), and
 // never past what came there meanwhile: the agent gets that instead of a card and says whether the reply is still needed
 // (2026-12-24). Words of someone kept from the AI it cannot weigh: then a card, for the user. key: the chat's or the post's
 // (later.ts). named: by a project, through --mcp.
@@ -75,22 +75,17 @@ async function agentReply(d: Parameters<typeof addDraft>[0] & { since: number },
   let why: DraftAnswer['why'];
   if (send) {
     if (!d.later && !maySend(key)) why = 'leave';
-    else if (!d.later && !(await confirmSend(d.title, withLabel(d.text), true))) why = 'cancelled';
-    else { // looked at again after the countdown
-      if (!d.later) d = { ...d, ...await news(d, d.since) };
-      if (hidden()) why = 'hidden';
-      else if (d.later) { log('draft: told to send, held: the agent is told what is new'); return told(); }
-    }
-    log(`draft: told to send, ${why ? `a card instead: ${why}` : 'the countdown ended'}`);
+    else if (hidden()) why = 'hidden';
+    else if (d.later) { log('draft: told to send, held: the agent is told what is new'); return told(); }
+    log(`draft: told to send, ${why ? `a card instead: ${why}` : 'at once'}`);
   }
   const n = addDraft(d);
   if (send && !why) {
-    try { await sendDraft(n, d.text); return { sent: true }; }
+    try { await sendDraft(n, d.text, false, false, true); return { sent: true }; }
     catch (e) { return { draft: n, why: 'failed', error: errorText(e) }; } // sendDraft's own card has said it
   }
-  // through --mcp any agent (Codex, Gemini, Copilot) with its project, as ask_colleague's toast; tb.mts is Claude's (2026-12-16).
-  // Just cancelled: the card waits in «Відповіді» without another toast
-  if (why !== 'cancelled') toast({ title: named ? t('toast.agentSuggests', { project: d.project! }) : t('toast.claudeSuggests'), message: `${d.title}: ${d.text}`,
+  // through --mcp any agent (Codex, Gemini, Copilot) with its project, as ask_colleague's toast; tb.mts is Claude's (2026-12-16)
+  toast({ title: named ? t('toast.agentSuggests', { project: d.project! }) : t('toast.claudeSuggests'), message: `${d.title}: ${d.text}`,
     tone: 'accent', long: true, click: () => showDrafts(true) });
   return { draft: n, ...(why ? { why } : {}), ...told() };
 }

@@ -644,38 +644,6 @@ return {
     check('words: a click on a whole text opens what the card is about; on one that waits for an answer it does nothing',
       same(got, [['pointer', [-1]], ['default', []]]), JSON.stringify(got));
   },
-  // an agent's reply the user told it to send (src/toast.ts confirmSend, 2026-12-24)
-  async auto() {
-    const told = plain({ title: T('toast.agentSends', { title: 'Команда · Загальний' }), message: 'Привіт! Вже дивлюсь.', full: true, auto: true, life: 10_000,
-      actions: [T('act.sendNow'), T('act.cancelSend')] });
-    const clicks = async () => (await called('toast:click')).map(c => c[0]);
-    const left = (n: number) => [T('toast.goesIn', { n }), false];
-    await show(told);
-    const lines = [await hint()];
-    await tick(3000);
-    lines.push(await hint());
-    await press('#message'); await press('#title');
-    const read = [await clicks(), await hidden()]; // a click on its words neither sends nor cancels
-    await hover();
-    await tick(30_000);
-    const held = [await hint(), await clicks()];
-    await unhover();
-    lines.push(await hint());
-    await tick(9000);
-    const before = await clicks();
-    await tick(1000);
-    check('auto: the seconds count down on the card, a click on its words does nothing, the mouse holds it and it counts anew; at the end it goes by itself',
-      same(lines, [left(10), left(7), left(10)]) && same(read, [[], 0]) && same(held, [[T('toast.goesHeld'), false], []]) && same(before, []) && same(await clicks(), [0]) && (await hidden()) === 0,
-      JSON.stringify({ lines, read, held, before }));
-    await show(told);
-    await js(`document.querySelectorAll('#actions button')[1].click(); 0`);
-    await tick(30_000);
-    const cancelled = await clicks();
-    await show(told);
-    await press('#close');
-    await tick(30_000);
-    check('auto: cancelled or closed with ✕, it does not go later', same(cancelled, [1]) && same(await clicks(), []) && (await hidden()) === 1, JSON.stringify(cancelled));
-  },
   async close() {
     await show(card(TWO));
     const title = await js(`${q('#close')}.title`);

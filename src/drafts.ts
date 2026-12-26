@@ -168,8 +168,9 @@ function snooze(n: string, minutes: number) {
 const flat = (s: string) => s.replace(/\s+/g, '');
 // One send per card at a time: a second Enter or click while it goes out is turned down, never a second message.
 const sending = new Set<string>();
-// allow: «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: the agent may write there by itself today
-export async function sendDraft(n: string, text: string, quote = false, allow = false) {
+// allow: «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: the agent may write there by itself today.
+// told: the user told the agent to send it, no card before it (api.ts agentReply): the one after says where it went and shows the whole text
+export async function sendDraft(n: string, text: string, quote = false, allow = false, told = false) {
   const d = state.drafts[n];
   if (d?.status !== 'pending') throw new Error(t('err.handled'));
   if (!text.trim()) throw new Error(t('err.empty'));
@@ -203,7 +204,8 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
       log(`auto-send: ${d.project} may write into a one-on-one by itself today`);
     }
     delete d.error; delete d.context; delete d.msgs;
-    toast({ title: t('toast.sent'), message: `${d.title}: ${text}` });
+    toast(told ? { title: t('toast.agentSentTo', { title: d.title }), message: out, long: true, full: true, click: () => (d.post ? openPostInTeams(d.chatId, d.post) : openInTeams(d.chatId)) }
+      : { title: t('toast.sent'), message: `${d.title}: ${text}` });
   } catch (e) {
     // a held send is a look, not a failure (2026-12-17: «сделай удержание спокойнее»): its line stays on the card (d.error, the
     // card shows it in the strip's amber), no «Не надіслано», not marked failed

@@ -784,7 +784,7 @@ const S: Record<string, [string, string, string]> = {
   'set.agent': ['Агент', 'Agent', 'Агент'],
   'set.agentNote': ['Куди «Розібрати в агенті» передає переписку картки', 'Where “Look into it in the agent” hands a card’s chat', 'Куда «Разобрать в агенте» передаёт переписку карточки'],
   'set.agentAccess': ['Доступ агентів до Сороки', 'Agents’ access to Soroka', 'Доступ агентов к Сороке'],
-  'set.agentAccessNote': ['Агент (Claude Code, Codex, Gemini, VS Code) може читати ваші чати й канали, крім тих, що в «Не в ШІ», покласти у «Відповіді» відповідь чи питання колезі й записати нотатку у ваш чат «(ви)». Відповідь і питання йдуть по вашому кліку. Скажете агенту «надішли» — відповідь у переданий вами чат піде сама через 10 секунд', 'An agent (Claude Code, Codex, Gemini, VS Code) can read your chats and channels, except those on “Not to AI”, put a reply or a question to a colleague into “Replies” and write a note into your “(you)” chat. Replies and questions go on your click. Tell the agent to send, and a reply into a chat you handed over goes by itself in 10 seconds', 'Агент (Claude Code, Codex, Gemini, VS Code) может читать ваши чаты и каналы, кроме тех, что в «Не в ИИ», положить в «Ответы» ответ или вопрос коллеге и записать заметку в ваш чат «(вы)». Ответ и вопрос уходят по вашему клику. Скажете агенту «отправь» — ответ в переданный вами чат уйдёт сам через 10 секунд'],
+  'set.agentAccessNote': ['Агент (Claude Code, Codex, Gemini, VS Code) може читати ваші чати й канали, крім тих, що в «Не в ШІ», покласти у «Відповіді» відповідь чи питання колезі й записати нотатку у ваш чат «(ви)». Відповідь і питання йдуть по вашому кліку. Скажете агенту «надішли» — відповідь у переданий вами чат піде одразу', 'An agent (Claude Code, Codex, Gemini, VS Code) can read your chats and channels, except those on “Not to AI”, put a reply or a question to a colleague into “Replies” and write a note into your “(you)” chat. Replies and questions go on your click. Tell the agent to send, and a reply into a chat you handed over goes at once', 'Агент (Claude Code, Codex, Gemini, VS Code) может читать ваши чаты и каналы, кроме тех, что в «Не в ИИ», положить в «Ответы» ответ или вопрос коллеге и записать заметку в ваш чат «(вы)». Ответ и вопрос уходят по вашему клику. Скажете агенту «отправь» — ответ в переданный вами чат уйдёт сразу'],
   'err.vscodeFile': ['Файл VS Code не розібрати, лишаю як є: {file}', 'VS Code’s file could not be read, left as it is: {file}', 'Файл VS Code не разобрать, оставляю как есть: {file}'],
   'set.accessDone': ['додано', 'added', 'добавлено'],
   'set.agentNone': ['Агентів не знайдено: потрібен Claude Code, Codex, Gemini CLI, Cursor або VS Code з Claude Code чи Copilot', 'No agents found: needs Claude Code, Codex, Gemini CLI, Cursor, or VS Code with Claude Code or Copilot', 'Агентов не найдено: нужен Claude Code, Codex, Gemini CLI, Cursor или VS Code с Claude Code или Copilot'],
@@ -821,12 +821,8 @@ const S: Record<string, [string, string, string]> = {
   'toast.more': ['Ще сповіщень: {n}', '{n} more notifications', 'Ещё уведомлений: {n}'],
   'toast.moreText': ['Їх видно в меню трею й у «Відповідях»', 'They are in the tray menu and in “Replies”', 'Они есть в меню трея и в «Ответах»'],
   'toast.claudeSends': ['Claude хоче надіслати в «{title}»', 'Claude wants to send to “{title}”', 'Claude хочет отправить в «{title}»'],
-  // an agent told «надішли»: its reply goes by itself once the countdown ends (src/toast.ts confirmSend)
-  'toast.agentSends': ['Агент надсилає в «{title}»', 'The agent is sending to “{title}”', 'Агент отправляет в «{title}»'],
-  'toast.goesIn': ['Надішлеться саме через {n} с', 'Goes by itself in {n} s', 'Отправится само через {n} с'],
-  'toast.goesHeld': ['Чекає, поки мишка на картці', 'Waits while the mouse is on the card', 'Ждёт, пока мышка на карточке'],
-  'act.sendNow': ['Надіслати зараз', 'Send now', 'Отправить сейчас'],
-  'act.cancelSend': ['Скасувати', 'Cancel', 'Отменить'],
+  // an agent told «надішли»: its reply went (src/drafts.ts sendDraft)
+  'toast.agentSentTo': ['Агент надіслав у «{title}»', 'The agent sent to “{title}”', 'Агент отправил в «{title}»'],
   'act.send': ['Надіслати', 'Send', 'Отправить'],
   'act.dontSend': ['Не надсилати', 'Don’t send', 'Не отправлять'],
   'update.title': ['Вийшла Сорока {v}', 'Soroka {v} is out', 'Вышла Сорока {v}'],
