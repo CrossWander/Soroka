@@ -70,9 +70,11 @@ nativeTheme.themeSource = (settings.theme || 'system') as 'system' | 'light' | '
 
 // The cards and the summaries, shared with the pages (shared/drafts.ts).
 export type { Draft, Msg, Summary } from './shared/drafts';
+import type { Decision } from './shared/drafts';
 // seen: per chat, the last message announced ("time|preview"); models: last result of "Check models"; digestDay: date of the last daily digest
 export const state = readJson('state.json', { nextDraft: 1, drafts: {} as Record<string, Draft>, seen: {} as Record<string, string>,
   models: {} as Record<string, string>, digestDay: '', summaries: {} as Record<string, Summary & { at: number }>, // summaries: the last one per chat
+  decisions: [] as Decision[], decisionsFilled: false, // decisions: of the summaries, a year (decisions.ts); decisionsFilled: from the summaries kept before it
   spent: { day: '', tokens: 0 }, // spent: Claude's tokens today, as Claude Code reports them
   activitySeen: [] as string[], reactions: [] as string[], // activitySeen: Activity items already looked at; reactions: the user's recent ones
   asked: {} as Record<string, { title: string; text: string; at: number; told?: boolean }>, // asked: per chat, the user's own question still unanswered
@@ -95,9 +97,9 @@ ai.usage.onSpent = tokens => {
   state.spent.tokens += tokens;
   saveState();
 };
-// What is about chats — names, texts — is not kept plain: these six lie in texts.bin, encrypted (sealed.ts), the rest in state.json. Encryption
+// What is about chats — names, texts — is not kept plain: these seven lie in texts.bin, encrypted (sealed.ts), the rest in state.json. Encryption
 // works only once the app is ready, so they are read then, before any other module's turn (this file is loaded first).
-const TEXTS = ['drafts', 'seen', 'asked', 'summaries', 'calls', 'autoSend'] as const, BIN = file('texts.bin');
+const TEXTS = ['drafts', 'seen', 'asked', 'summaries', 'decisions', 'calls', 'autoSend'] as const, BIN = file('texts.bin');
 const texts = () => Object.fromEntries(TEXTS.map(k => [k, state[k]]));
 let written: string | null | undefined; // the texts as last written; undefined: not read yet; null: Windows cannot encrypt, in memory only
 let held = false;

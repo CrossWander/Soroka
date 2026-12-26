@@ -20,6 +20,7 @@ import type { NestItem } from './shared/drafts';
 import { codeAnswer } from './agentuse';
 import { askAll } from './askAll';
 import { channelPosts, OLDER } from './channelSummary';
+import { decidedIn, decisions, keep, keptFor, replacedIn, withKept } from './decisions';
 import type { Message } from './teams';
 
 // The panel's summary tab, with the chat picked; the user chooses the period and starts it. With a result: shows a summary
@@ -198,8 +199,14 @@ export const windowAnswer = (chatId: string, title: string, period: string, ask:
     const marks = chatId.length > 1 ? marksOf(req.parts.flatMap(p => p.msgs)) : undefined;
     const about = { count: req.count, from: req.from, marks, ...(req.posts ? { posts: req.posts } : {}) };
     if (ask.plain) return { ...await plainSummary(req.parts, chatId.length === 1, req.postOf), ...about };
-    const { text, refs, unknown } = cited(await askAi(req, 'summaryModel', signal), req.sources), n = linked(text, refs);
+    const own = !ask.question && !ask.session && chatId.length > 1; // one chat's or channel's summary, for the user: its decisions are kept
+    if (own) await decisions(); // filled before the summary this one replaces is gone
+    const kept = own ? keptFor(chatId) : [];
+    const said = await askAi(withKept(req, kept), 'summaryModel', signal), { answer, over } = kept.length ? replacedIn(said) : { answer: said, over: [] };
+    const { text, refs, unknown } = cited(answer, req.sources), n = linked(text, refs);
     if (!ask.session) log(`summary sources: ${n.points} points, ${n.linked} with a link, ${unknown} unknown numbers`);
+    const decided = own ? decidedIn(text, refs) : [];
+    if (own) keep(chatId, req.parts[0]!.title, decided.map((p, i) => ({ ...p, over: decided.length === over.length ? over[i] : [] })), kept); // not the same points once the links are out: which one changed what is not known
     return { ...(ask.question || chatId.length === 1 ? { text, refs } : aged(text, refs, t('sum.open'), { others: ['sum.main', 'sum.decided', 'sum.onMe'].map(k => t(k)), settled: req.settled })), ...about };
   });
 // The summary without AI (digest.ts): the user's name, from the self-chat's title, finds their mentions. A line has its message's link, with no

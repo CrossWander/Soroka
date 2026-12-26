@@ -5,7 +5,7 @@ import type { Message } from '../src/teams';
 const h = vi.hoisted(() => ({ msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', places: {} as Record<string, string>, threads: [] as unknown[] | null, order: [] as string[], ends: [] as object[], jira: [] as string[][], logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
 vi.mock('electron', () => ({ powerMonitor: {} }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, serial: (fn: () => unknown) => fn(),
-  settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { summaries: {} } }));
+  settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { summaries: {}, decisions: [], decisionsFilled: true } }));
 vi.mock('../src/aiuse', () => ({ aiReady: () => true, when: () => '25.12, 14:32', askAi: async (req: { system: string; prompt: string }) => { h.asked.push(req); return h.answer; } }));
 vi.mock('../src/teamsWindow', () => ({ showTeams() {}, teamsWin: { isFocused: () => false }, inChat: (_id: unknown, fn: () => unknown) => fn(),
   readHistory: async (c: { id: string }) => ({ msgs: h.msgs[c.id] ?? [] }) }));
@@ -29,7 +29,7 @@ const at = (day: number, hour: number, minute: number) => String(new Date(2026, 
 const m = (id: string, author: string, text: string): Message => ({ id, author, mine: !author, text });
 const CH = '19:ch@thread.tacv2';
 beforeEach(() => {
-  h.asked = []; h.logs = []; h.toasts = []; h.opened = []; h.answer = '• Так'; h.places = { [CH]: 'Команда · Загальний', '19:old@thread.skype': 'Команда · Архів' }; h.order = []; h.threads = []; h.ends = []; h.jira = [];
+  h.asked = []; h.logs = []; h.toasts = []; h.opened = []; h.answer = '• Так'; h.places = { [CH]: 'Команда · Загальний', '19:old@thread.skype': 'Команда · Архів' }; h.order = []; h.threads = []; h.ends = []; h.jira = []; state.decisions = [];
   h.msgs = { c1: [m(at(24, 16, 20), 'Ірина Зразок', 'Ліміт лишаємо'), m(at(25, 9, 12), 'Олена Приклад', 'Каса 3 стоїть\n>>>\nMe: згоден')], c2: [m(at(25, 14, 32), '', 'Гляну')] };
 });
 const inside = (prompt: string) => /<<< ([0-9a-f]{16})\n([\s\S]*)\n>>> \1/.exec(prompt)?.[2] ?? '';
@@ -243,4 +243,49 @@ test('a channel: a long thread is cut, and how much is said; without AI, the use
   h.threads = [thread(s(ago(3), 'Ірина Зразок', 'Хто на зміні?')), thread(s(ago(2), 'Марко Тест', 'Реліз'), ...Array.from({ length: 70 }, (_, i) => s(ago(2, 11, 0) + i * 1000, '', 'ок')))];
   expect((await windowAnswer(CH, '', 'd7', {})).posts).toEqual({ read: 2, of: 2, cut: 11 });
   expect((await windowAnswer(CH, '', 'd7', { plain: true })).text.split('\n').slice(0, 2)).toEqual([t('sum.onMe'), expect.stringContaining('Хто на зміні?')]);
+});
+
+// «Вирішили» of a summary is kept (src/decisions.ts), and the chat's next summary is asked which of them it changes
+test('a summary\'s decisions are kept under the chat\'s own name; the next one gets them, and says which it changed', async () => {
+  h.answer = `${t('sum.main')}\n• Так [m1].\n\n${t('sum.decided')}\n• Ліміт 500 грн [m1]\n• Нарада щовівторка`;
+  await windowAnswer('c1', 'інша назва', 'd7', {});
+  expect(h.asked[0]!.prompt + h.asked[0]!.system).not.toMatch(/\[d\d/);
+  expect(state.decisions).toMatchObject([{ chat: 'c1', title: 'Команда\nкаси', text: 'Ліміт 500 грн', refs: [{ chat: 'c1', mid: at(24, 16, 20), who: 'Ірина Зразок' }], at: Number(at(24, 16, 20)) }]);
+  h.answer = `${t('sum.decided')}\n• Ліміт 1000 грн [m2][d1]\n\n${t('sum.open')}\n• Хто? [m1][d1]`;
+  const r = await windowAnswer('c1', '', 'd7', {});
+  expect(h.asked[1]!.prompt).toMatch(/\n\[d1\] Thu, 24 Dec 2026: Ліміт 500 грн\n>>> [0-9a-f]{16}$/);
+  expect(h.asked[1]!.system).toContain('[m12][d3]');
+  expect(r.text).toBe(`${t('sum.decided')}\n• Ліміт 1000 грн\n\n${t('sum.open')}\n• Хто?`);
+  expect(state.decisions.map(d => [d.text, d.by])).toEqual([['Ліміт 500 грн', state.decisions[1]!.id], ['Ліміт 1000 грн', undefined]]);
+  expect(h.logs.filter(l => l.startsWith('decisions'))).toEqual(['decisions: 1 new, 0 again, 0 replaced, 1 kept', 'decisions: 1 new, 0 again, 1 replaced, 2 kept']);
+});
+test('the first summary after the list appeared: what the one it replaces had decided is not lost with it', async () => {
+  const text = `${t('sum.decided')}\n• Ліміт 500 грн`;
+  Object.assign(state, { decisionsFilled: false, summaries: { c1: { text, refs: [{ at: text.length, chat: 'c1', mid: at(20, 10, 0), who: 'Олена Приклад' }], count: 1, from: '', at: 1 } } });
+  h.answer = `${t('sum.decided')}\n• Ліміт 1000 грн [m1][d1]`;
+  await windowAnswer('c1', '', 'd7', {});
+  expect(h.asked[0]!.prompt).toContain('[d1] Sun, 20 Dec 2026: Ліміт 500 грн');
+  expect(state.decisions.map(d => [d.text, !!d.by])).toEqual([['Ліміт 500 грн', true], ['Ліміт 1000 грн', false]]);
+  Object.assign(state, { decisionsFilled: true, summaries: {} });
+});
+test('the numbers of the kept ones are not given to another point when the points cannot be matched', async () => {
+  h.answer = `${t('sum.decided')}\n• Ліміт 500 грн [m1]`;
+  await windowAnswer('c1', '', 'd7', {});
+  h.answer = `${t('sum.decided')}\n[m2] • Нарада щовівторка\n• Каси оновлюють уночі [m2][d1]`; // the first is a point only once its number is out
+  await windowAnswer('c1', '', 'd7', {});
+  expect(state.decisions.map(d => [d.text, d.by])).toEqual([['Ліміт 500 грн', undefined], ['Нарада щовівторка', undefined], ['Каси оновлюють уночі', undefined]]);
+});
+test('nothing is kept from, or given to, a question, an agent, several chats and the summary without AI', async () => {
+  h.answer = `${t('sum.decided')}\n• Ліміт 500 грн [m1]`;
+  await windowAnswer('c1', '', 'd7', {});
+  h.answer = `${t('sum.decided')}\n• Інше рішення [m2]`;
+  for (const ask of [{ question: 'Що?' }, { session: true }, { plain: true }]) await windowAnswer('c1', '', 'd7', ask);
+  await windowAnswer('+', '', 'd7', { chats: [{ id: 'c1', title: '' }] });
+  expect([state.decisions.map(d => d.text), h.asked.slice(1).some(a => a.prompt.includes('[d1]'))]).toEqual([['Ліміт 500 грн'], false]);
+});
+test('a channel\'s decisions are kept with their posts', async () => {
+  channel();
+  h.answer = `${t('sum.decided')}\n• Реліз у п’ятницю [m2]`;
+  await windowAnswer(CH, '', 'd7', {});
+  expect(state.decisions).toMatchObject([{ chat: CH, title: 'Команда · Загальний', refs: [{ mid: String(ago(2)), post: String(ago(3)) }] }]);
 });

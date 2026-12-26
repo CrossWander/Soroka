@@ -35,7 +35,7 @@ const ready = async () => { h.go(); await new Promise(r => setTimeout(r)); };
 const card = (title: string, over = {}) => ({ chatId: 'c1', title, text: 'Глянь касу 3', status: 'pending', kind: 'incoming', at: Date.now(), ...over });
 const call = (title: string, start = Date.now() - 1000) => ({ start, end: start + 1, title });
 const TEXTS = { drafts: { 1: card('Олена Приклад') }, seen: { c1: '10:00|Глянь' }, asked: { c1: { title: 'Марко Тест', text: 'Де звіт?', at: 1 } },
-  summaries: { c1: { text: 'Каса стоїть', count: 2, from: '', at: 1 } }, calls: [call('Планерка')], autoSend: [{ chatId: 'c1', title: 'Олена Приклад', project: 'x', until: 1, sent: [] }] };
+  summaries: { c1: { text: 'Каса стоїть', count: 2, from: '', at: 1 } }, calls: [call('Планерка')], decisions: [{ id: 'x', chat: 'c1', title: 'Команда', text: 'Каса до 21', refs: [], at: 1 }], autoSend: [{ chatId: 'c1', title: 'Олена Приклад', project: 'x', until: 1, sent: [] }] };
 const KEYS = Object.keys(TEXTS);
 
 test('the first start after 0.37.0: the texts go from state.json into texts.bin, encrypted; the rest stays', async () => {

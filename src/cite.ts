@@ -19,7 +19,7 @@ export const DAYS = 'Every message has its time under its day: "tomorrow" or "on
 export const CITE = 'Every message has its number, as [m12]. End each point, or each statement of an answer, with the numbers of the messages it comes from, '
   + 'one to three, as [m12] or [m12][m15]; only numbers the messages have. ';
 
-const dayOf = (at: Date) => at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+export const dayOf = (at: Date) => at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const timeOf = (at: Date) => at.toTimeString().slice(0, 5);
 export const today = (now = new Date()) => `Today is ${dayOf(now)}, ${timeOf(now)}.`;
 // A number as the AIs write it: [m12], [m12, m13], [m12–m14] (both ends), [m12 та m13], «м» of either alphabet
@@ -83,13 +83,11 @@ export function linked(text: string, refs: Ref[]) {
 }
 // How a line begins a point: its spaces and its mark, a number's being «1»; not a point: undefined. The AIs are asked for «• », some write others
 const markOf = (l: string) => { const p = /^(\s*)(•|[*–—-](?=\s)|\d+[.)](?=\s))/.exec(l); return p ? { indent: p[1]!.length, sign: /\d/.test(p[2]!) ? '1' : p[2]! } : undefined; };
-// A summary's open questions (the section named head) by age, the oldest first, those with no link last; the first link of each, the message
-// that asks it, gets the days it waits, by the calendar as they are now. The AI judges what is open; the days are not left to it. others: the
-// other sections' names, which end this one; settled: messages answered by somebody the AI must not see, no open questions. Points that
-// cannot be told apart stay as they are, numbered ones in their order.
-export function aged(text: string, refs: Ref[], head: string, { now = new Date(), others = [], settled = [] }: { now?: Date; others?: string[]; settled?: string[] } = {}): { text: string; refs: Ref[] } {
+// The section named head: the line its name stands on, its points and where they begin, and how they are marked (undefined: not at all, by lines). It
+// ends at a blank line with no point after it, or at another section's name (others)
+function sectionOf(text: string, head: string, others: string[]) {
   const lines = text.split('\n'), name = (s: string) => s.replace(/[\s:]+$/, '').trim().toLocaleLowerCase(), top = lines.findIndex(l => name(l) === name(head));
-  if (top < 0) return { text, refs };
+  if (top < 0) return undefined;
   const rest = lines.slice(top + 1), first = rest.findIndex(l => l.trim()), names = others.map(name), next = (i: number) => rest.slice(i).find(x => x.trim());
   const stop = rest.findIndex((l, i) => names.includes(name(l)) || (i > first && !l.trim() && !markOf(next(i) ?? '')));
   const section = stop < 0 ? rest : rest.slice(0, stop), mark = section.map(markOf).find(Boolean), points: { from: number; text: string }[] = [];
@@ -100,12 +98,41 @@ export function aged(text: string, refs: Ref[], head: string, { now = new Date()
     else if (open && l.trim()) open.text = text.slice(open.from, at + l.length); // a point's second line, or its smaller points
     at += l.length + 1;
   }
-  const all = points.map(p => ({ ...p, refs: refs.filter(r => r.at >= p.from && r.at <= p.from + p.text.length) }));
+  return { above: lines.slice(0, top).join('\n'), mark, points };
+}
+const within = (refs: Ref[], p: { from: number; text: string }) => refs.filter(r => r.at >= p.from && r.at <= p.from + p.text.length);
+// The points of a section with their messages, each in one line without its mark; one with no message is empty: it cannot be checked
+export const pointsIn = (text: string, refs: Ref[], head: string, others: string[]): { text: string; refs: Omit<Ref, 'at' | 'wait'>[] }[] => (sectionOf(text, head, others)?.points ?? []).map(p => {
+  const own = within(refs, p).map(({ at, wait, ...r }) => r);
+  return own.length ? { text: p.text.replace(/^\s*(?:[•*–—-]|\d+[.)])\s*/, '').replace(/\s*\n\s*/g, ' ').trim(), refs: own } : { text: '', refs: [] };
+});
+// The numbers of the kept decisions (decisions.ts), as [d3], taken out of an answer; over: of the section's points, which ones stood at each. Numbers alone
+// on a line are the line above's, as in cited: the points stay the same ones after it
+const D_ONE = `\\[${SPACE}[mмdд]\\d(?:[mмdд]?\\d|[ \\t\\u00a0,;/–—-]|${AND})*\\]`;
+export function replacing(answer: string, head: string, others: string[]): { answer: string; over: number[][] } {
+  answer = answer.replace(new RegExp(`\\n[ \\t]*(?=(?:\\(?${D_ONE}\\)?[ \\t,;]*)+(?:\\n|$))`, 'gi'), ' ');
+  const points = sectionOf(answer, head, others)?.points ?? [], over: number[][] = points.map(() => []);
+  const bare = answer.replace(new RegExp(`(?:[ \\t]*[,;])?[ \\t]*(?:\\(${SPACE}${D_ONE}${SPACE}\\)|${D_ONE})`, 'gi'), (s: string, at: number) => {
+    const ids = [...s.matchAll(/[dд](\d+)/gi)].map(m => Number(m[1]));
+    over[points.findIndex(p => at >= p.from && at < p.from + p.text.length)]?.push(...ids);
+    return /[mм]\d/i.test(s) ? s.replace(new RegExp(`(?:[ \\t\\u00a0,;/–—-]|${AND})*[dд]\\d+`, 'gi'), '').replace(/\[[\s,;/–—-]+/, '[') : '';
+  });
+  return { answer: bare, over };
+}
+// A summary's open questions (the section named head) by age, the oldest first, those with no link last; the first link of each, the message
+// that asks it, gets the days it waits, by the calendar as they are now. The AI judges what is open; the days are not left to it. others: the
+// other sections' names, which end this one; settled: messages answered by somebody the AI must not see, no open questions. Points that
+// cannot be told apart stay as they are, numbered ones in their order.
+export function aged(text: string, refs: Ref[], head: string, { now = new Date(), others = [], settled = [] }: { now?: Date; others?: string[]; settled?: string[] } = {}): { text: string; refs: Ref[] } {
+  const found = sectionOf(text, head, others);
+  if (!found) return { text, refs };
+  const { above, mark, points } = found;
+  const all = points.map(p => ({ ...p, refs: within(refs, p) }));
   if (!all.length || (!mark && all.some(p => !p.refs.length))) return { text, refs };
   const midnight = (d: Date) => new Date(d).setHours(0, 0, 0, 0), start = all[0]!.from, end = all.at(-1)!.from + all.at(-1)!.text.length;
   const left = all.filter(p => !p.refs[0] || !settled.includes(p.refs[0].mid));
   if (mark?.sign !== '1') left.sort((a, b) => Number(a.refs[0]?.mid ?? Infinity) - Number(b.refs[0]?.mid ?? Infinity) || 0);
-  const before = left.length ? text.slice(0, start) : lines.slice(0, top).join('\n').trimEnd(), out = refs.filter(r => r.at < start); // nothing left: its name goes too
+  const before = left.length ? text.slice(0, start) : above.trimEnd(), out = refs.filter(r => r.at < start); // nothing left: its name goes too
   let to = before.length;
   for (const p of left) {
     p.refs.forEach((r, i) => {

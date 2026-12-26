@@ -1,7 +1,7 @@
 // The messages an AI gets (src/cite.ts): the mark round them, one message kept from posing as the next, their times and numbers;
 // and the numbers in its answer taken back as links to the messages.
 import { expect, test } from 'vitest';
-import { aged, cited, fenced, line, linked, today, transcript } from '../src/cite';
+import { aged, pointsIn, replacing, cited, fenced, line, linked, today, transcript } from '../src/cite';
 import type { Message } from '../src/teams';
 
 test('fenced: one code round the text, another one every time', () => {
@@ -157,4 +157,20 @@ test('aged: a question settled where the AI does not see it is taken out, with t
   const text = 'Головне\n• Так.\n\nВідкриті питання\n• Б?\n• А?\n\nКінець.', refs = [ref(text, 'Так.', at(10, 9, 0)), ref(text, 'Б?', at(10, 9, 0)), ref(text, 'А?', at(9, 9, 0)), ref(text, 'Кінець.', at(1, 9, 0))];
   expect(put(aged(text, refs, 'Відкриті питання', { now: NOW, settled: [at(10, 9, 0)] }))).toBe('Головне\n• Так.{10}\n\nВідкриті питання\n• А?{9 17d}\n\nКінець.{1}');
   expect(put(aged(text, refs, 'Відкриті питання', { now: NOW, settled: [at(10, 9, 0), at(9, 9, 0)] }))).toBe('Головне\n• Так.{10}\n\nКінець.{1}');
+});
+
+// The decisions of a summary (src/decisions.ts): the section's points in one line each, and the numbers of the kept ones they replace
+test('pointsIn: a section\'s points without their marks, a second line in the same line, each with its messages; none without the section', () => {
+  const text = 'Головне\n• Так.\n\nВирішили:\n• Ліміт 1000 грн.\n  Більше з керівником.\n• Без посилання\n• Нарада щовівторка.\nВідкриті питання\n• Хто?', refs = [ref(text, 'Так.', at(1, 9, 0)), ref(text, 'керівником.', at(2, 9, 0)), ref(text, 'керівником.', at(3, 9, 0)), { ...ref(text, 'щовівторка.', at(4, 9, 0)), post: '5', wait: 2 }, ref(text, 'Хто?', at(5, 9, 0))];
+  const src = (mid: string) => ({ chat: 'c', mid, who: 'Ірина' });
+  expect(pointsIn(text, refs, 'Вирішили', ['Відкриті питання'])).toEqual([{ text: 'Ліміт 1000 грн. Більше з керівником.', refs: [src(at(2, 9, 0)), src(at(3, 9, 0))] }, { text: '', refs: [] }, { text: 'Нарада щовівторка.', refs: [{ ...src(at(4, 9, 0)), post: '5' }] }]);
+  expect(pointsIn('Вирішили\n1. Так', [ref('Вирішили\n1. Так', 'Так', at(1, 9, 0))], 'Вирішили', [])).toEqual([{ text: 'Так', refs: [src(at(1, 9, 0))] }]);
+  expect([pointsIn(text, refs, 'Чекають', []), pointsIn('Вирішили', [], 'Вирішили', [])]).toEqual([[], []]);
+});
+test('replacing: the numbers of the kept decisions taken out of the answer, whatever their brackets, by the section\'s point', () => {
+  const answer = 'Головне\n• Ліміт змінили [m1][d1].\n\nВирішили\n• Ліміт 1000 грн [m1][d3].\n• Нарада [m2]\n• Звіт [d2, m4, d5]\n• Каси\n[m6][D7]\n• Реліз ([m8], [д1])\n\nВідкриті питання\n• Хто? [m9] [d2]';
+  expect(replacing(answer, 'Вирішили', ['Відкриті питання'])).toEqual({ over: [[3], [], [2, 5], [7], [1]],
+    answer: 'Головне\n• Ліміт змінили [m1].\n\nВирішили\n• Ліміт 1000 грн [m1].\n• Нарада [m2]\n• Звіт [m4]\n• Каси [m6]\n• Реліз ([m8])\n\nВідкриті питання\n• Хто? [m9]' });
+  const own = '• Стелаж [D-3] і файл [data1.csv]';
+  expect(replacing(own, 'Вирішили', [])).toEqual({ answer: own, over: [] });
 });
