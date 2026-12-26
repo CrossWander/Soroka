@@ -16,6 +16,13 @@ const loaded = (sel: string) => `(i => !!i && i.checkVisibility() && i.complete 
 const ask = `input[placeholder="${T('summary.askPh')}"]`;
 // a summary with its points' messages: one of today, one of the user's own of another day
 const at = (d: Date) => String(d.getTime()), TODAY = new Date().toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
+const CHANNELS = [{ id: '19:ch@thread.tacv2', title: 'Команда · Загальний', type: 'channel' }, { id: '19:old@thread.skype', title: 'Команда · Архів', type: 'channel' }], CH = CHANNELS[0].id;
+const WITH = [...fixture.chats, ...CHANNELS];
+const asker = (days: number) => at(new Date(new Date().setHours(10, 5, 0, 0) - days * 86_400_000)), dayAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
+const POSTS = { text: 'Відкриті питання\n• Хто оновлює інструкцію?\n• Коли сканери?', count: 63, from: '19.12', posts: { read: 14, of: 14 }, refs: [
+  { at: 41, chat: CH, mid: asker(22), who: 'Ірина Зразок', post: asker(22), wait: 22 }, { at: 57, chat: CH, mid: asker(1), who: 'Марко Тест', post: asker(1), wait: 1 }] };
+const statusLine = () => js(`document.getElementById('status').textContent`);
+const periods = () => js(`[...document.querySelectorAll('#period option')].map(o => o.value).join()`);
 const SOURCED = { text: 'Головне\n• Каса стоїть.\n• Гляну ввечері', count: 2, from: '03.12', refs: [
   { at: 22, chat: 'c1', mid: at(new Date(new Date().setHours(14, 32, 0, 0))), who: 'Приклад Олена Іванівна' }, { at: 38, chat: 'c1', mid: at(new Date(2026, 11, 3, 16, 20)), who: '' }] };
 
@@ -38,6 +45,68 @@ return {
     const options = await js(`[...document.querySelector('select').options].map(o => o.textContent)`);
     const want = [T('summary.digest'), T('summary.missed'), T('summary.several'), T('summary.all'), T('summary.nest'), ...fixture.chats.map(c => c.title)];
     check('picker: today, the unread, several, a question over all of them, the nest, then the chats; the newest picked', JSON.stringify(options) === JSON.stringify(want) && (await chat()) === 'c1', JSON.stringify(options));
+  },
+  async channels() {
+    await load(undefined, { chats: WITH, summary: POSTS });
+    const list = await js(`(s => ({ group: [...s.querySelectorAll('optgroup')].map(g => g.label), inside: [...s.querySelectorAll('optgroup option')].map(o => o.textContent), last: [...s.children].at(-1).tagName, before: [...s.querySelectorAll(':scope > option')].map(o => o.value) }))(document.querySelector('select'))`);
+    check('channels: a group of their own after the chats; a chat is still the one picked', JSON.stringify([list.group, list.inside, list.last]) === JSON.stringify([[T('summary.channels')], CHANNELS.map(c => c.title), 'OPTGROUP'])
+      && list.before.length === 5 + fixture.chats.length && (await chat()) === 'c1', JSON.stringify(list));
+    await js(`(s => { s.value = 'n50'; s.dispatchEvent(new Event('change')); })(document.querySelector('#period'))`);
+    await pick(CH);
+    await sleep(200);
+    const shown = [await periods(), await js(`document.querySelector('#period').value`), await seen(T('summary.go')), await seen(T('summary.plain')), await seen(T('summary.handoff')), await js(`!!document.querySelector('${ask}')`)];
+    check('channels: picked, the periods by days alone, a week; the summary, the one without AI, the AI chat and a question stay', JSON.stringify(shown) === JSON.stringify(['d0,d1,d7,d30', 'd7', true, true, true, true]), JSON.stringify(shown));
+    check('channels: no agent, no code; the hint says nothing is opened', !(await seen(T('summary.agent'))) && !(await js(`document.querySelector('#codeBox').checkVisibility()`)) && (await statusLine()) === T('summary.channelHint'), await statusLine());
+    await js(`(s => { s.value = 'd30'; s.dispatchEvent(new Event('change')); })(document.querySelector('#period'))`);
+    await click(T('summary.go'));
+    await sleep(1200);
+    const [args] = await called('summary:run');
+    check('channels: the run has the channel, its name and the period; the status has the posts', args?.[0] === CH && args?.[1] === 'Команда · Загальний' && args?.[2] === 'd30' && (await statusLine()) === '«Команда · Загальний» · 14 постів, 63 повідомлення з 19.12', JSON.stringify([args, await statusLine()]));
+    const labels = await js(`[...document.querySelectorAll('#out .src')].map(b => [b.textContent, b.title, b.getAttribute('aria-label')])`);
+    check('channels: an open question says how long it waits, in its link and to a screen reader', labels[0][0] === `↗ Ірина, ${dayAgo(22)} 10:05 · чекає 22 дні` && labels[1][0] === `↗ Марко, ${dayAgo(1)} 10:05 · чекає 1 день`
+      && labels[0][1].endsWith(' · чекає 22 дні') && labels[0][1] === labels[0][2], JSON.stringify(labels));
+    await click(labels[0][0]);
+    check('channels: the link opens the post', JSON.stringify(await called('summary:open')) === JSON.stringify([[CH, POSTS.refs[0].mid, POSTS.refs[0].post]]));
+    await pick('c2');
+    await sleep(200);
+    const back = await js(`document.querySelector('#period').value`);
+    await pick(CHANNELS[1].id); // an older channel's id looks like an old group's
+    await sleep(200);
+    check('channels: the period of the chats and that of the channels are each kept', back === 'n50' && (await js(`document.querySelector('#period').value`)) === 'd30' && (await periods()) === 'd0,d1,d7,d30', back);
+    await pick('+');
+    await sleep(100);
+    const ticks = await js(`[...document.querySelectorAll('#picklist input')].map(i => i.value)`);
+    check('channels: none among the chats to tick', ticks.length === fixture.chats.length && !ticks.includes(CH), JSON.stringify(ticks));
+    await js(`localStorage.clear()`);
+  },
+  async channelMore() { // more posts than are read; asked; the chats' own list without a channel
+    await load(undefined, { chats: WITH, summary: { ...POSTS, posts: { read: 40, of: 57 } } });
+    await pick(CH);
+    await sleep(100);
+    await click(T('summary.go'));
+    await sleep(1200);
+    check('channelMore: the status says how many of the posts were read', (await statusLine()) === '«Команда · Загальний» · останні пости: 40 із 57, 63 повідомлення з 19.12', await statusLine());
+    await typeIn(ask, 'Хто чекає?');
+    await click(T('summary.ask'));
+    await sleep(1200);
+    const args = (await called('summary:run')).at(-1);
+    check('channelMore: a question about it, with no reply into a chat', args?.[0] === CH && args?.[3]?.question === 'Хто чекає?' && args?.[3]?.code === undefined && await has('Хто чекає?') && !(await seen(T('summary.reply'))) && await seen(T('summary.copy')), JSON.stringify(args));
+    await load();
+    check('channelMore: no channels, no group', !(await js(`!!document.querySelector('optgroup')`)));
+    await load(undefined, { chats: CHANNELS });
+    check('channelMore: channels alone: the digest is picked, not one of them', (await chat()) === '*', await chat());
+  },
+  async channelOpened() { // from the toast of one that ended unseen, over a chat with a period the channels have not
+    await load(undefined, { chats: WITH });
+    await js(`(s => { s.value = 'n50'; s.dispatchEvent(new Event('change')); })(document.querySelector('#period'))`);
+    await emit('summary:preset', { chatId: CH, title: 'Команда · Загальний', result: POSTS });
+    await sleep(200);
+    const got = [await chat(), await js(`document.querySelector('#period').value`), await statusLine()];
+    check('channelOpened: the channel with its result and a period of its own', JSON.stringify(got) === JSON.stringify([CH, 'd7', '«Команда · Загальний» · 14 постів, 63 повідомлення з 19.12']), JSON.stringify(got));
+    await emit('summary:preset', { chatId: '19:gone@thread.tacv2', title: 'Команда · Кадри', result: POSTS }); // no longer in the list
+    await sleep(200);
+    check('channelOpened: one the list has not is a channel too', (await js(`document.querySelector('optgroup').lastElementChild.textContent`)) === 'Команда · Кадри' && (await periods()) === 'd0,d1,d7,d30' && !(await seen(T('summary.agent'))), await periods());
+    await js(`localStorage.clear()`);
   },
   async nest() {
     await load(undefined, { answers: { 'summary:nest': fixture.nest } });

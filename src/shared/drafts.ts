@@ -62,7 +62,7 @@ export type Talk = { q: string; a: string; refs?: Ref[]; found?: Found };
 export type Card = Omit<Draft, 'context'> & { n: string };
 // The mark on ▤ and on the "Replies" tab (src/badge.ts): red with the count, or a dot
 export type Badge = { red: number; dot: boolean };
-// A chat to pick in the summary tab (chats:list)
+// A chat to pick in the summary tab (chats:list), the channels after them (type 'channel')
 export type ChatItem = { id: string; title: string; type: string };
 // What the summary tab asks for besides the chat and the period: the ticked chats, a question, without AI, the talk so far;
 // code: «дивитись код» ticked — Claude Code answers with the project's code

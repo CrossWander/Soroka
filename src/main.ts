@@ -124,7 +124,8 @@ handle('notify:test', () => toast({ title: t('toast.test'), message: t('toast.te
 handle('teams:show', () => showTeams());
 handle('style:learn', logged('learn style', (_e, work: unknown) => learnStyle(work === true)));
 handle('drafts:badge', () => badgeNow());
-handle('chats:list', async () => recentChats((await serial(store.readChats)).filter(c => c.type !== 'self'), Date.now()).map(({ id, title, type }) => ({ id, title, type })));
+handle('chats:list', async () => [...recentChats((await serial(store.readChats)).filter(c => c.type !== 'self'), Date.now()).map(({ id, title, type }) => ({ id, title, type })),
+  ...(await store.channelList()).map(c => ({ ...c, type: 'channel' }))]);
 handle('summary:run', (e, chatId: string, title: string, period: string, ask: unknown) => windowSummary(e.sender, String(chatId), String(title), String(period), askFrom(ask)));
 handle('summary:handoff', logged('summary handoff', async (_e: unknown, chatId: string, title: string, period: string, ask: unknown) => {
   const req = await windowRequest(String(chatId), String(title), String(period), { ...askFrom(ask), plain: false }); // goes to an AI site: never the "Not to AI" chats

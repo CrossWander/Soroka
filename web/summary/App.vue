@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The panel's "Summary" tab: a chat (or today's, the unread, several ticked) and a period; the AI's summary or the one
+// The panel's "Summary" tab: a chat or a channel (or today's, the unread, several ticked) and a period; the AI's summary or the one
 // without AI, a question about it, AI chat and the agent. The summary is text about Teams messages: text only, never HTML.
 // Or a question alone over every chat and channel (askAll.ts).
 // One component: every part follows the same run (what is disabled, what the buttons say), so it stays in one place.
@@ -14,16 +14,21 @@ import type { ChatItem, Found, Ref, Summary, SummaryAsk, Talk } from '../../src/
 
 const props = defineProps<{ jiraUrl: string; summaryBackground: boolean }>();
 const magpie = new URLSearchParams(location.search).get('magpie') ?? undefined; // the empty screen's picture, from main
-type Choice = Pick<ChatItem, 'id' | 'title'>;
+type Choice = Pick<ChatItem, 'id' | 'title'> & { type?: string };
 const DIGEST = { id: '*', title: t('summary.digest') }; // every chat with a message today
 const MISSED = { id: '!', title: t('summary.missed') }; // the unread chats, each since the user's last message
 const SEVERAL = { id: '+', title: t('summary.several') }; // the chats ticked below
 const ALL = { id: '?', title: t('summary.all') }; // a question over every chat and channel: no period, no summary
 const NEST = { id: '#', title: t('summary.nest') }; // the links, files and issues of the week (Nest.vue)
 const PERIODS = ['d0', 'd1', 'd7', 'd30', 'n20', 'n50', 'n100', 'me', 'q'];
-const stored = () => { try { return localStorage.getItem('period') || 'd7'; } catch { return 'd7'; } }; // storage unavailable: the default
-
-const list = ref<ChatItem[]>([]), chats = ref<Choice[]>([]), chat = ref(''), period = ref(stored()), ticked = ref<string[]>([]);
+const list = ref<ChatItem[]>([]), chats = ref<Choice[]>([]), chat = ref(''), ticked = ref<string[]>([]);
+// A channel is posts, each with a talk of its own: periods by days alone, the one picked for channels kept apart; an agent gets a post by its
+// own «↗», and an answer belongs into a thread
+const channel = computed(() => chats.value.find(c => c.id === chat.value)?.type === 'channel');
+const periods = computed(() => (channel.value ? PERIODS.filter(p => p.startsWith('d')) : PERIODS));
+const periodKey = () => (channel.value ? 'channelPeriod' : 'period');
+const stored = () => { try { return localStorage.getItem(periodKey()) || 'd7'; } catch { return 'd7'; } }; // storage unavailable: the default
+const period = ref(stored());
 const running = ref(false), mine = ref<'go' | 'plain' | null>(null);
 // the spinner: while any run is on — a side one (AI chat, the agent, a reply) ending during a summary put it out (2026-12-16)
 const spin = computed(() => running.value || handoffBusy.value || agentBusy.value || replyBusy.value);
@@ -53,8 +58,8 @@ const jiraKeys = computed(() => (props.jiraUrl ? [...new Set(jiraText.value.matc
 // several chats at once: today's and the unread ones have their own period; the ticked ones show their list
 const goDisabled = computed(() => (running.value ? mine.value !== 'go' : !ready.value));
 const askDisabled = computed(() => running.value || goDisabled.value);
-const agentHidden = computed(() => aiOff.value || !agentsFound.value || chat.value.length < 2); // one chat only
-const codeShown = computed(() => codeOk.value && ready.value && chat.value.length > 1); // one chat, as the agent
+const agentHidden = computed(() => aiOff.value || !agentsFound.value || chat.value.length < 2 || channel.value); // one chat only
+const codeShown = computed(() => codeOk.value && ready.value && chat.value.length > 1 && !channel.value); // one chat, as the agent
 
 const picked = () => list.value.filter(c => ticked.value.includes(c.id)).map(({ id, title }) => ({ id, title }));
 function tick(e: Event, id: string) { // the app reads at most 10
@@ -65,8 +70,8 @@ function tick(e: Event, id: string) { // the app reads at most 10
 }
 
 void invoke('chats:list').then(l => {
-  list.value = l; chats.value = [DIGEST, MISSED, SEVERAL, ALL, NEST, ...l];
-  chat.value = l.length ? l[0].id : '*';
+  list.value = l.filter(c => c.type !== 'channel'); chats.value = [DIGEST, MISSED, SEVERAL, ALL, NEST, ...l];
+  chat.value = list.value[0]?.id ?? '*';
   if (!apply()) void showLast();
 });
 watch(preset, apply);
@@ -74,9 +79,9 @@ watch(preset, apply);
 const chatChanged = () => { talk.value = []; resume.value = ''; period.value = stored(); void showLast(); };
 const periodChanged = () => {
   if (talk.value.length) { talk.value = []; resume.value = ''; setOut(''); }
-  try { localStorage.setItem('period', period.value); } catch { /* not remembered */ }
+  try { localStorage.setItem(periodKey(), period.value); } catch { /* not remembered */ }
 };
-const hint = (id?: string) => t(id === '?' ? (ready.value ? 'summary.allHint' : 'summary.allNoAi') : id === '!' ? 'summary.missedHint' : 'summary.hint');
+const hint = (id?: string) => t(id === '?' ? (ready.value ? 'summary.allHint' : 'summary.allNoAi') : id === '!' ? 'summary.missedHint' : channel.value ? 'summary.channelHint' : 'summary.hint');
 watch(ready, () => { if (chat.value === '?' && !talk.value.length && !running.value) say(hint('?')); }); // an AI signed in, or gone, meanwhile
 // What a question over all the chats found and where; found nothing: where it looked
 function foundLine(f: Found) {
@@ -102,9 +107,10 @@ function apply() {
   const p = preset.value; preset.value = null;
   // a chat the list has not (older than its 14 days, the self-chat, new since the page loaded) joins it: unpicked, every
   // button did nothing (2026-12-16)
-  if (p.chatId && !chats.value.some(c => c.id === p.chatId)) chats.value.push({ id: p.chatId, title: p.title || p.chatId });
+  if (p.chatId && !chats.value.some(c => c.id === p.chatId)) chats.value.push({ id: p.chatId, title: p.title || p.chatId, ...(p.chatId.endsWith('@thread.tacv2') ? { type: 'channel' } : {}) });
   if (p.chatId) chat.value = p.chatId;
   if (p.period) period.value = p.period; // by question, not remembered as the user's choice
+  else if (!periods.value.includes(period.value)) period.value = stored(); // a channel's after a chat's
   // the talk as the app gives it back has the last answer's links alone, and long answers cut: the page's own are whole
   talk.value = (p.history ?? []).map(x => (x.refs ? x : talk.value.find(o => o.q === x.q && o.a.startsWith(x.a)) ?? x));
   resume.value = p.resume ?? '';
@@ -119,6 +125,7 @@ function show(r: Summary, c: Choice, asked?: string) {
   say(r.found ? foundLine(r.found) : asked ? t('summary.answer', { title: c.title })
     : c.id === '*' ? t('summary.digestDone', { n: r.count || '' }).replace(/:\s*$/, '')
     : c.id.length === 1 ? (r.count ? t('summary.chatsDone', { title: c.title.replace(/^★\s*|…$/g, ''), n: r.count }) : '')
+    : r.posts ? t('summary.channelDone', { title: c.title, count: plural(r.count), from: r.from, posts: r.posts.read < r.posts.of ? t('summary.channelRead', r.posts) : plural(r.posts.of, 'posts') })
     : r.count ? t('summary.done', { title: c.title, count: plural(r.count), from: r.from }) : t('summary.quoted', { title: c.title }));
   copyShown.value = !!r.text && !calm.value; // the magpie on watch: only «nothing missed» to copy (2026-12-16)
   agentHot.value = !!r.marks?.length;
@@ -182,7 +189,7 @@ async function agent() {
 // «Продовжити в Claude»: the code answer's session in a terminal, in the project folder
 async function carryOn() { try { await invoke('summary:resume', resume.value); } catch (e) { say(errorText(e), true); } }
 // «Відповісти в чат»: the last answer about this one chat becomes reply variants in «Відповіді»
-const replyShown = computed(() => talkShown.value && talk.value.length > 0 && chat.value.length > 1 && !aiOff.value);
+const replyShown = computed(() => talkShown.value && talk.value.length > 0 && chat.value.length > 1 && !channel.value && !aiOff.value);
 const replyBusy = ref(false); // one run at a time: a second click would make a second card or a second AI run
 async function reply() {
   if (replyBusy.value) return;
@@ -204,10 +211,11 @@ async function copy() {
     <div class="row">
       <select id="chat" :aria-label="t('summary.chat')" v-model="chat" :disabled="running" @change="chatChanged">
         <option v-if="!chats.length" value="">{{ t('summary.loading') }}</option>
-        <option v-for="c in chats" :key="c.id" :value="c.id">{{ c.title }}</option>
+        <option v-for="c in chats.filter(x => x.type !== 'channel')" :key="c.id" :value="c.id">{{ c.title }}</option>
+        <optgroup v-if="chats.some(x => x.type === 'channel')" :label="t('summary.channels')"><option v-for="c in chats.filter(x => x.type === 'channel')" :key="c.id" :value="c.id">{{ c.title }}</option></optgroup>
       </select>
       <select id="period" :hidden="chat === '?'" :title="t('summary.period')" v-model="period" :disabled="running || chat === '*' || chat === '!' || chat === '#'" @change="periodChanged">
-        <option v-for="p in PERIODS" :key="p" :value="p">{{ t(`summary.${p}`) }}</option>
+        <option v-for="p in periods" :key="p" :value="p">{{ t(`summary.${p}`) }}</option>
       </select>
     </div>
     <Nest v-if="chat === '#'" :jira-url="jiraUrl" />

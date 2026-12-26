@@ -45,6 +45,14 @@ const ANSWER: Line[] = [['Оновлення ставлять у п’ятниц
 const FOUND: Line[] = [['Вирішили у «Команда каси»: повернення без чека приймаємо до 1000 грн, більше тільки з керівником зміни. Причина: довго шукати чек у пікові години.', ['Ірина Зразок', 24, '16:20'], ['Марко Тест', 24, '16:31']], [''],
   ['Раніше, у каналі «Команда · Загальний», домовлялися про 500 грн; це рішення змінили.', ['Олена Приклад', 11, '10:05']]];
 const ALL = `(s => { s.value = '?'; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))`;
+// a channel's summary: its open questions wait since days counted back from now
+const CH = '19:ch@thread.tacv2', CHANNELS = [...fixture.chats, { id: CH, title: 'Команда · Загальний', type: 'channel' }, { id: '19:k@thread.tacv2', title: 'Команда · Кадри', type: 'channel' }];
+const waiting = (r: ReturnType<typeof sourced>, days: number[]) => ({ ...r, count: 63, from: '19.12', posts: { read: 14, of: 14 },
+  refs: r.refs.map((x, i) => { const wait = days[i - r.refs.length + days.length]; return { ...x, chat: CH, post: x.mid, ...(wait ? { wait, mid: String(new Date().setHours(10, 5, 0, 0) - wait * 86_400_000) } : {}) }; }) });
+const CHANNEL: Line[] = [['Головне'], ['• Чек повернення не друкувався на касах 3 і 7: винен новий драйвер, його відкотили всюди, крім магазину 12.', ['Марко Тест', 21, '09:40'], ['Марко Тест', 22, '11:00']], [''],
+  ['Вирішили'], ['• Реліз 2.91 переносять на понеділок, 28.12: не встигли перевірити оплату частинами.', ['Ірина Взірець', 23, '14:00']], [''],
+  ['Чекають від мене'], ['• Перевірити сценарій із кредитом до п’ятниці; я пообіцяв.', ['Ірина Взірець', 23, '14:00'], ['', 23, '14:30']], [''],
+  ['Відкриті питання'], ['• Хто тепер відповідає за інструкцію для касирів? Стара з літа.', ['Ірина Взірець', 4, '10:05']], ['• Чи замінять сканери в 5-му магазині до свят?', ['Марко Тест', 14, '17:20']], ['• Хто дасть Марку доступ до магазину 12?', ['Олена Приклад', 24, '16:00']]];
 const PLAIN: Line[] = [['Чекають від мене'], ['• Олена Приклад 25.12, 14:32: Глянеш DEMO-12 до п’ятниці?', [undefined, 0, '14:32']], ['• Марко Тест 25.12, 15:10: А магазини хто попередить?', [undefined, 0, '15:10']]];
 const PAGES: Record<string, Spec> = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
@@ -89,6 +97,8 @@ const PAGES: Record<string, Spec> = {
     all: { act: ALL }, allNoAi: { over: { status: { ready: false } }, act: ALL },
     allAnswer: { over: { summary: { ...sourced(FOUND), found: { talks: 9, read: 9, chats: 4, channels: 1, words: 'повернен / возврат, чек', skipped: 0 } } }, act: `(async () => { ${ALL}; const wait = ms => new Promise(r => setTimeout(r, ms)); await wait(50);
       const q = document.getElementById('question'); q.value = 'Де ми вирішили про повернення без чека?'; q.dispatchEvent(new Event('input')); await wait(20); document.getElementById('ask').click(); await wait(1300); })()` },
+    channel: { over: { chats: CHANNELS }, act: `(s => { s.value = '${CH}'; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))` },
+    channelDone: { over: { chats: CHANNELS, preset: { chatId: CH, result: waiting(sourced(CHANNEL), [22, 12, 1]) } } },
     code: { over: { preset: { chatId: 'c1', period: 'q', history: [{ q: 'Де рахується підсумок звіту?', a: 'У src/report/total.ts:42: сума береться з рядків звіту без повернень; повернення віднімаються в src/report/returns.ts:17.' }], resume: '0b1c2d3e-0000-4000-8000-000000000001' } }, act: "document.querySelector('#code').click()" } } },
 };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
