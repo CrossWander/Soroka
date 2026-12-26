@@ -147,7 +147,7 @@ test('a channel: its posts of the period with their replies, the older ones nobo
   expect(posts.map(p => p.split('\n')[0])).toEqual(['Channel post in: Команда · Загальний', 'Channel post in: Команда · Загальний', 'Channel post in: Команда · Загальний (older, nobody answered)']);
   expect(posts[0]).toMatch(/\[m1\] 10:00 Олена Приклад: Реліз у п’ятницю\?\n— [^\n]+ —\n\[m2\] 10:00 Me: Так, о 18:00$/);
   for (const rule of [HOW, DAYS, CITE, FENCED, 'a channel of the user\'s', `"older, nobody answered" are for the section "${t('sum.open')}" alone`, 'the first of its numbers']) expect(system).toContain(rule);
-  expect(r).toMatchObject({ count: 3, posts: { read: 2, of: 2 } });
+  expect(r).toMatchObject({ count: 3, posts: { read: 2, of: 2, cut: 0 } });
   expect(r.text.split('\n').slice(-2)).toEqual(['• Хто оновлює інструкцію?', '• Хто ставить касу?']); // the oldest first
   expect(r.refs!.map(({ chat, mid, post, wait }) => [chat, Number(mid), Number(post), wait])).toEqual([[CH, ago(2), ago(3), undefined], [CH, ago(3), ago(3), undefined], [CH, ago(12, 10, 5), ago(12, 10, 5), 12], [CH, ago(2, 11), ago(2, 11), 2]]);
   expect(h.jira[0]).toEqual(['Реліз у п’ятницю?', 'Так, о 18:00', 'Нова каса', 'Хто оновлює інструкцію?']);
@@ -155,7 +155,7 @@ test('a channel: its posts of the period with their replies, the older ones nobo
 });
 test('a channel with nothing old left: nothing said of such posts; more posts than are read: the AI and the user are told', async () => {
   h.threads = Array.from({ length: 45 }, (_, i) => thread(s(ago(1, 9, i), 'Олена Приклад', `Пост ${i}`), s(ago(1, 10, i), 'Ірина Зразок', 'ок')));
-  expect((await windowAnswer(CH, '', 'd7', {})).posts).toEqual({ read: 40, of: 45 });
+  expect((await windowAnswer(CH, '', 'd7', {})).posts).toEqual({ read: 40, of: 45, cut: 0 });
   expect(h.asked[0]!.system).not.toContain('nobody answered');
   expect(h.asked[0]!.prompt).toContain(' Posts: the latest 40 of 45, messages: 80\n');
 });
@@ -177,7 +177,7 @@ test('a channel without AI: one list by time, the older posts not in it, each li
   expect(new Set(r.refs!.map(x => `${x.mid} in ${x.post}`))).toEqual(new Set([`${ago(2, 11)} in ${ago(2, 11)}`, `${ago(1)} in ${ago(2, 11)}`, `${ago(1, 12)} in ${ago(3)}`]));
 });
 test('a channel: nothing in the period; no local data, or a channel Teams has not here: said, never opened on the screen', async () => {
-  h.threads = [thread(s(ago(12), 'Ірина Зразок', 'Хто?'))];
+  h.threads = [thread(s(ago(12), 'Ірина Зразок', 'Хто?'), s(ago(11), 'Марко Тест', 'я'))];
   expect(await windowAnswer(CH, '', 'd1', {})).toEqual({ text: t('sum.none'), count: 0, from: '' });
   h.threads = null;
   await expect(windowAnswer(CH, '', 'd1', {})).rejects.toThrow(t('err.channelNoData'));
@@ -186,10 +186,13 @@ test('a channel: nothing in the period; no local data, or a channel Teams has no
 });
 test('a channel of the older kind of id is a channel too; an older chat the list has not is still a chat', async () => {
   channel();
-  expect((await windowAnswer('19:old@thread.skype', '', 'd7', {})).posts).toEqual({ read: 2, of: 2 });
+  expect((await windowAnswer('19:old@thread.skype', '', 'd7', {})).posts).toEqual({ read: 2, of: 2, cut: 0 });
   h.msgs['19:x@thread.skype'] = [m(at(25, 9, 0), 'Олена Приклад', 'стара група')];
   expect((await windowAnswer('19:x@thread.skype', 'Стара група', 'd7', {})).posts).toBeUndefined();
   expect(h.asked[1]!.prompt).toContain('стара група');
+  h.places = {}; // Teams' data gone since the list: the page says what it is
+  h.msgs['19:old@thread.skype'] = [m(at(25, 9, 0), 'Олена Приклад', 'з екрана')];
+  await expect(windowAnswer('19:old@thread.skype', '', 'd7', askFrom({ channel: true }))).rejects.toThrow(t('err.channelNoData'));
 });
 test('«Не в ШІ»: such a channel goes to no AI, by its real name; without AI it is read', async () => {
   channel();
@@ -220,4 +223,24 @@ test('a channel: since when its messages are; Teams keeps it here only since lat
   stop.abort();
   await expect(windowAnswer(CH, '', 'd7', {}, stop.signal)).rejects.toThrow(t('err.stopped'));
   expect(h.asked).toHaveLength(2);
+});
+test('a question only a hidden person answered: the AI may call it open, the summary does not; nothing is told to the AI of it', async () => {
+  settings.aiSkip = 'Петро Тест';
+  h.threads = [thread(s(ago(3), 'Ірина Зразок', 'Хто на зміні?'), s(ago(3, 11), 'Петро Тест', 'я')), thread(s(ago(2), 'Марко Тест', 'Де ключ?'))];
+  h.answer = `${t('sum.open')}\n• Хто на зміні? [m1]\n• Де ключ? [m2]`;
+  const r = await windowAnswer(CH, '', 'd7', {});
+  expect([r.text, r.refs!.map(x => x.wait)]).toEqual([`${t('sum.open')}\n• Де ключ?`, [2]]);
+  expect(h.asked[0]!.prompt + h.asked[0]!.system).not.toMatch(/Петро|left out|settled/);
+});
+test('the sections do not run into each other; several chats have no section of that name of their own: as the AI wrote it', async () => {
+  h.msgs.c1 = [m(String(ago(9)), 'Ірина Зразок', 'Хто?'), m(String(ago(4)), 'Олена Приклад', 'Коли?')];
+  h.answer = `${t('sum.open')}\n• Коли? [m2]\n• Хто? [m1]\n${t('sum.onMe')}\n• Звіт [m1]`;
+  expect((await windowAnswer('c1', '', 'd30', {})).text).toBe(`${t('sum.open')}\n• Хто?\n• Коли?\n${t('sum.onMe')}\n• Звіт`);
+  const r = await windowAnswer('+', '', 'd30', { chats: [{ id: 'c1', title: '' }] });
+  expect([r.text.split('\n')[1], r.refs!.some(x => x.wait)]).toEqual(['• Коли?', false]);
+});
+test('a channel: a long thread is cut, and how much is said; without AI, the user\'s word in one thread is no answer in another', async () => {
+  h.threads = [thread(s(ago(3), 'Ірина Зразок', 'Хто на зміні?')), thread(s(ago(2), 'Марко Тест', 'Реліз'), ...Array.from({ length: 70 }, (_, i) => s(ago(2, 11, 0) + i * 1000, '', 'ок')))];
+  expect((await windowAnswer(CH, '', 'd7', {})).posts).toEqual({ read: 2, of: 2, cut: 11 });
+  expect((await windowAnswer(CH, '', 'd7', { plain: true })).text.split('\n').slice(0, 2)).toEqual([t('sum.onMe'), expect.stringContaining('Хто на зміні?')]);
 });

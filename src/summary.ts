@@ -68,8 +68,9 @@ export async function windowSummary(page: Electron.WebContents, chatId: string, 
 // it is AI too. local: never the screen, no chat opened — the morning card, which nobody asked for
 // cite: the messages get numbers for the AI to name, sources what each stands for (cite.ts); only for an answer that comes back here
 type Range = { n?: number; since?: number; afterMine?: boolean; signal?: AbortSignal; plain?: boolean; session?: boolean; gap?: number; local?: boolean; cite?: boolean }; // gap: "by question" (handoff.byQuestion)
-// parts: the messages read, for the summary without AI; posts, postOf: a channel's, how many posts were read and which post a message is in
-type Found = Request & { count: number; from: string; parts: digest.Part[]; sources: Source[]; posts?: { read: number; of: number }; postOf?: Map<Message, string> };
+// parts: the messages read, for the summary without AI; posts, postOf: a channel's, how many posts were read and which post a message is in;
+// settled: messages that are no open questions, whatever the AI says (channelSummary.ts)
+type Found = Request & { count: number; from: string; parts: digest.Part[]; sources: Source[]; posts?: Summary['posts']; postOf?: Map<Message, string>; settled?: string[] };
 // «Запитати»: the user's own question about the chats instead of a summary, answered from the transcripts only.
 // history: this talk's earlier questions and answers, so a follow-up ("and who does it?") is understood; more: rules for messages with
 // times or numbers (a card's have none).
@@ -115,8 +116,8 @@ async function channelRequest(id: string, title: string, { since = 0, signal, pl
   if (!got) return undefined;
   const { parts, old, of } = got, msgs = parts.flatMap(p => p.msgs), day = new Date(got.from).toLocaleDateString(i18n.current().locale, { day: '2-digit', month: '2-digit' });
   const { text, sources } = transcript([...parts, ...old], !!cite), rules = DAYS + (cite ? CITE : '');
-  const found = { count: msgs.length, sources, from: got.short ? t('sum.cacheFrom', { when: day }) : day, posts: { read: parts.length, of },
-    parts: [{ id, title, msgs: [...msgs].sort((a, b) => Number(a.id) - Number(b.id)) }], postOf: new Map(parts.flatMap(p => p.msgs.map(m => [m, p.post] as const))) };
+  const found = { count: msgs.length, sources, from: got.short ? t('sum.cacheFrom', { when: day }) : day, posts: { read: parts.length, of, cut: got.cut }, settled: got.settled,
+    parts: [{ id, title, msgs: [...msgs].sort((a, b) => Number(a.id) - Number(b.id)), threads: parts.map(p => p.msgs) }], postOf: new Map(parts.flatMap(p => p.msgs.map(m => [m, p.post] as const))) };
   const prompt = `${today()} Posts: ${parts.length < of ? `the latest ${parts.length} of ${of}` : of}, messages: ${msgs.length}\n${text}`
     + (plain ? '' : await jiraBrief([...parts, ...old].flatMap(p => p.msgs.map(m => m.text))));
   if (question) return { ...found, ...asked(question, prompt, history, rules) };
@@ -167,10 +168,10 @@ async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain
 // ("what did I miss"), '+' the chats the user picked, '?' every chat and channel (a question alone: askAll.ts), otherwise one chat.
 // plain: the summary without AI; local: never the screen (the morning card's, Range)
 // history: the talk so far in the summary tab, for a follow-up question; code: Claude Code answers with the project's code; cite: Range's
-type Ask = { chats?: Picked[]; question?: string; plain?: boolean; session?: boolean; local?: boolean; history?: Talk[]; code?: boolean; cite?: boolean };
+type Ask = { chats?: Picked[]; question?: string; plain?: boolean; session?: boolean; local?: boolean; history?: Talk[]; code?: boolean; cite?: boolean; channel?: boolean };
 export const NONE: Record<string, string> = { '*': 'sum.noneToday', '!': 'sum.noneMissed' };
-export async function windowRequest(chatId: string, title: string, period: string, { chats = [], question, plain, session, local, history, cite }: Ask, signal?: AbortSignal) {
-  const channel = chatId.endsWith('@thread.tacv2'); // an older one's id looks like an old group's: Teams' data tells them apart
+export async function windowRequest(chatId: string, title: string, period: string, { chats = [], question, plain, session, local, history, cite, channel: said }: Ask, signal?: AbortSignal) {
+  const channel = said || chatId.endsWith('@thread.tacv2'); // an older one's id looks like an old group's: the page, or Teams' data, tells them apart
   if (channel) await pageBack(signal);
   const all = (await serial(store.readChats)).filter(c => c.type !== 'self');
   // today's chats show a clock time ("16:33"), older ones a date; ponytail: 15 chats, raise for busier days
@@ -199,7 +200,7 @@ export const windowAnswer = (chatId: string, title: string, period: string, ask:
     if (ask.plain) return { ...await plainSummary(req.parts, chatId.length === 1, req.postOf), ...about };
     const { text, refs, unknown } = cited(await askAi(req, 'summaryModel', signal), req.sources), n = linked(text, refs);
     if (!ask.session) log(`summary sources: ${n.points} points, ${n.linked} with a link, ${unknown} unknown numbers`);
-    return { ...(ask.question ? { text, refs } : aged(text, refs, t('sum.open'))), ...about };
+    return { ...(ask.question || chatId.length === 1 ? { text, refs } : aged(text, refs, t('sum.open'), { others: ['sum.main', 'sum.decided', 'sum.onMe'].map(k => t(k)), settled: req.settled })), ...about };
   });
 // The summary without AI (digest.ts): the user's name, from the self-chat's title, finds their mentions. A line has its message's link, with no
 // author: it names them.
@@ -214,11 +215,11 @@ async function plainSummary(parts: digest.Part[], several: boolean, postOf?: Map
 // The window sends what the user picked: strings only, at most 10 chats. Without AI the summary is always the plain one.
 // The talk: the last 10 questions and answers at most, strings only.
 export const askFrom = (a: unknown): Ask => {
-  const { chats, question, plain, history, code } = (a ?? {}) as { chats?: unknown; question?: unknown; plain?: unknown; history?: unknown; code?: unknown };
+  const { chats, question, plain, history, code, channel } = (a ?? {}) as { chats?: unknown; question?: unknown; plain?: unknown; history?: unknown; code?: unknown; channel?: unknown };
   const q = typeof question === 'string' && question.trim() ? question.trim().slice(0, 500) : undefined, p = plain === true || !aiReady();
   return { chats: Array.isArray(chats) ? chats.slice(0, 10).map(c => ({ id: String(c?.id), title: String(c?.title) })) : [], question: q, plain: p,
     history: Array.isArray(history) ? history.slice(-10).map(x => ({ q: String(x?.q ?? '').slice(0, 2000), a: String(x?.a ?? '').slice(0, 2000) })) : [],
-    code: code === true && !!q && !p }; // «дивитись код»: a question, with AI
+    channel: channel === true, code: code === true && !!q && !p }; // «дивитись код»: a question, with AI
 };
 // «★ Сорочине гніздо»: the issue keys, files and links of the last 7 days in every chat and meeting, the user's own and the
 // self-chat too, from Teams' local data only: null without it — the screen is never read for it (every chat would become read).

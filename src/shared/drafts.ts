@@ -48,8 +48,8 @@ export type Answer = { id: string; who: string; text: string; hidden?: boolean; 
 // resume: the Claude Code session a code question ran, which «Продовжити в Claude» opens; refs: the messages its points come from
 // found: an answer over all the chats (src/askAll.ts): the talks found and how many of them the AI read, in how many chats and channels
 // (none found: how many were searched), the words, the days when the question named them, how many could not be read
-// posts: of a channel (src/channelSummary.ts), how many of its period's posts the summary is made from; count: their messages
-export type Summary = { text: string; count: number; from: string; marks?: string[]; resume?: string; refs?: Ref[]; found?: Found; posts?: { read: number; of: number } };
+// posts: of a channel (src/channelSummary.ts), how many of its period's posts the summary is made from, and how many early replies of long threads were left out; count: their messages
+export type Summary = { text: string; count: number; from: string; marks?: string[]; resume?: string; refs?: Ref[]; found?: Found; posts?: { read: number; of: number; cut: number } };
 export type Found = { talks: number; read: number; chats: number; channels: number; words: string; days?: number; skipped: number };
 // A message a point of a summary comes from (src/cite.ts). at: where in the text its link stands, after the point's full stop; chat, mid:
 // the message in Teams, its id being its time (ms); who: its author, '' the user, none where the line names them itself (without AI);
@@ -65,8 +65,8 @@ export type Badge = { red: number; dot: boolean };
 // A chat to pick in the summary tab (chats:list), the channels after them (type 'channel')
 export type ChatItem = { id: string; title: string; type: string };
 // What the summary tab asks for besides the chat and the period: the ticked chats, a question, without AI, the talk so far;
-// code: «дивитись код» ticked — Claude Code answers with the project's code
-export type SummaryAsk = { chats?: { id: string; title: string }[]; question?: string; plain?: boolean; history?: Talk[]; code?: boolean };
+// code: «дивитись код» ticked — Claude Code answers with the project's code; channel: what is picked is one
+export type SummaryAsk = { chats?: { id: string; title: string }[]; question?: string; plain?: boolean; history?: Talk[]; code?: boolean; channel?: boolean };
 // What the summary tab opens with (summary:preset): the chat, a result made already, or a card's question with its talk;
 // resume: a code answer's session, for «Продовжити в Claude»; title: the chat's name, for one not in chats:list
 export type Preset = { chatId?: string; title?: string; result?: Summary; period?: string; history?: Talk[]; resume?: string };

@@ -47,7 +47,7 @@ const FOUND: Line[] = [['Вирішили у «Команда каси»: пов
 const ALL = `(s => { s.value = '?'; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))`;
 // a channel's summary: its open questions wait since days counted back from now
 const CH = '19:ch@thread.tacv2', CHANNELS = [...fixture.chats, { id: CH, title: 'Команда · Загальний', type: 'channel' }, { id: '19:k@thread.tacv2', title: 'Команда · Кадри', type: 'channel' }];
-const waiting = (r: ReturnType<typeof sourced>, days: number[]) => ({ ...r, count: 63, from: '19.12', posts: { read: 14, of: 14 },
+const waiting = (r: ReturnType<typeof sourced>, days: number[]) => ({ ...r, count: 63, from: '19.12', posts: { read: 14, of: 14, cut: 0 },
   refs: r.refs.map((x, i) => { const wait = days[i - r.refs.length + days.length]; return { ...x, chat: CH, post: x.mid, ...(wait ? { wait, mid: String(new Date().setHours(10, 5, 0, 0) - wait * 86_400_000) } : {}) }; }) });
 const CHANNEL: Line[] = [['Головне'], ['• Чек повернення не друкувався на касах 3 і 7: винен новий драйвер, його відкотили всюди, крім магазину 12.', ['Марко Тест', 21, '09:40'], ['Марко Тест', 22, '11:00']], [''],
   ['Вирішили'], ['• Реліз 2.91 переносять на понеділок, 28.12: не встигли перевірити оплату частинами.', ['Ірина Взірець', 23, '14:00']], [''],

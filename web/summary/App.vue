@@ -108,9 +108,10 @@ function apply() {
   // a chat the list has not (older than its 14 days, the self-chat, new since the page loaded) joins it: unpicked, every
   // button did nothing (2026-12-16)
   if (p.chatId && !chats.value.some(c => c.id === p.chatId)) chats.value.push({ id: p.chatId, title: p.title || p.chatId, ...(p.chatId.endsWith('@thread.tacv2') ? { type: 'channel' } : {}) });
+  const was = channel.value;
   if (p.chatId) chat.value = p.chatId;
   if (p.period) period.value = p.period; // by question, not remembered as the user's choice
-  else if (!periods.value.includes(period.value)) period.value = stored(); // a channel's after a chat's
+  else if (channel.value !== was) period.value = stored(); // each kind has its own
   // the talk as the app gives it back has the last answer's links alone, and long answers cut: the page's own are whole
   talk.value = (p.history ?? []).map(x => (x.refs ? x : talk.value.find(o => o.q === x.q && o.a.startsWith(x.a)) ?? x));
   resume.value = p.resume ?? '';
@@ -125,7 +126,7 @@ function show(r: Summary, c: Choice, asked?: string) {
   say(r.found ? foundLine(r.found) : asked ? t('summary.answer', { title: c.title })
     : c.id === '*' ? t('summary.digestDone', { n: r.count || '' }).replace(/:\s*$/, '')
     : c.id.length === 1 ? (r.count ? t('summary.chatsDone', { title: c.title.replace(/^★\s*|…$/g, ''), n: r.count }) : '')
-    : r.posts ? t('summary.channelDone', { title: c.title, count: plural(r.count), from: r.from, posts: r.posts.read < r.posts.of ? t('summary.channelRead', r.posts) : plural(r.posts.of, 'posts') })
+    : r.posts ? t('summary.channelDone', { title: c.title, count: plural(r.count), from: r.from, posts: r.posts.read < r.posts.of ? t('summary.channelRead', r.posts) : plural(r.posts.of, 'posts') }) + (r.posts.cut ? ` · ${t('summary.channelCut', { n: r.posts.cut })}` : '')
     : r.count ? t('summary.done', { title: c.title, count: plural(r.count), from: r.from }) : t('summary.quoted', { title: c.title }));
   copyShown.value = !!r.text && !calm.value; // the magpie on watch: only «nothing missed» to copy (2026-12-16)
   agentHot.value = !!r.marks?.length;
@@ -133,7 +134,7 @@ function show(r: Summary, c: Choice, asked?: string) {
 // The picked chat, or the ticked ones under "Several chats" (their names make the title of the toast and the status line)
 function target(): (Choice & { ask: SummaryAsk }) | undefined {
   const c = chats.value.find(x => x.id === chat.value);
-  if (c?.id !== '+') return c && { id: c.id, title: c.title, ask: {} };
+  if (c?.id !== '+') return c && { id: c.id, title: c.title, ask: channel.value ? { channel: true } : {} };
   const several = picked();
   if (!several.length) { say(t('summary.pickNone'), true); return; }
   return { id: c.id, title: several.map(x => x.title).join(', ').slice(0, 80), ask: { chats: several } };

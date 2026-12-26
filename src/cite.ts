@@ -81,33 +81,39 @@ export function linked(text: string, refs: Ref[]) {
   const bullets = lines.filter(x => x.l.startsWith('•')), points = bullets.length ? bullets : lines;
   return { points: points.length, linked: points.filter(x => x.link).length };
 }
+// How a line begins a point: its spaces and its mark, a number's being «1»; not a point: undefined. The AIs are asked for «• », some write others
+const markOf = (l: string) => { const p = /^(\s*)(•|[*–—-](?=\s)|\d+[.)](?=\s))/.exec(l); return p ? { indent: p[1]!.length, sign: /\d/.test(p[2]!) ? '1' : p[2]! } : undefined; };
 // A summary's open questions (the section named head) by age, the oldest first, those with no link last; the first link of each, the message
-// that asks it, gets the days it waits, by the calendar as they are now. The AI judges what is open; the days are not left to it.
-export function aged(text: string, refs: Ref[], head: string, now = new Date()): { text: string; refs: Ref[] } {
+// that asks it, gets the days it waits, by the calendar as they are now. The AI judges what is open; the days are not left to it. others: the
+// other sections' names, which end this one; settled: messages answered by somebody the AI must not see, no open questions. Points that
+// cannot be told apart stay as they are, numbered ones in their order.
+export function aged(text: string, refs: Ref[], head: string, { now = new Date(), others = [], settled = [] }: { now?: Date; others?: string[]; settled?: string[] } = {}): { text: string; refs: Ref[] } {
   const lines = text.split('\n'), name = (s: string) => s.replace(/[\s:]+$/, '').trim().toLocaleLowerCase(), top = lines.findIndex(l => name(l) === name(head));
   if (top < 0) return { text, refs };
-  const rest = lines.slice(top + 1), first = rest.findIndex(l => l.trim()), stop = rest.findIndex((l, i) => i > first && !l.trim() && !rest.slice(i).find(x => x.trim())?.startsWith('•'));
-  const section = stop < 0 ? rest : rest.slice(0, stop), dots = section.some(l => l.startsWith('•')), points: { from: number; text: string }[] = [];
+  const rest = lines.slice(top + 1), first = rest.findIndex(l => l.trim()), names = others.map(name), next = (i: number) => rest.slice(i).find(x => x.trim());
+  const stop = rest.findIndex((l, i) => names.includes(name(l)) || (i > first && !l.trim() && !markOf(next(i) ?? '')));
+  const section = stop < 0 ? rest : rest.slice(0, stop), mark = section.map(markOf).find(Boolean), points: { from: number; text: string }[] = [];
   let at = lines.slice(0, top + 1).join('\n').length + 1;
   for (const l of section) {
-    const open = points.at(-1);
-    if (dots ? l.startsWith('•') : l.trim()) points.push({ from: at, text: l });
-    else if (open && l.trim()) open.text = text.slice(open.from, at + l.length); // a point's second line
+    const open = points.at(-1), own = markOf(l);
+    if (mark ? own?.sign === mark.sign && own.indent <= mark.indent : l.trim()) points.push({ from: at, text: l });
+    else if (open && l.trim()) open.text = text.slice(open.from, at + l.length); // a point's second line, or its smaller points
     at += l.length + 1;
   }
-  if (!points.length) return { text, refs };
-  const midnight = (d: Date) => new Date(d).setHours(0, 0, 0, 0), start = points[0]!.from, end = points.at(-1)!.from + points.at(-1)!.text.length;
-  const sorted = points.map(p => ({ ...p, refs: refs.filter(r => r.at >= p.from && r.at <= p.from + p.text.length) }))
-    .sort((a, b) => Number(a.refs[0]?.mid ?? Infinity) - Number(b.refs[0]?.mid ?? Infinity) || 0);
-  const out = refs.filter(r => r.at < start);
-  let to = start;
-  for (const p of sorted) {
+  const all = points.map(p => ({ ...p, refs: refs.filter(r => r.at >= p.from && r.at <= p.from + p.text.length) }));
+  if (!all.length || (!mark && all.some(p => !p.refs.length))) return { text, refs };
+  const midnight = (d: Date) => new Date(d).setHours(0, 0, 0, 0), start = all[0]!.from, end = all.at(-1)!.from + all.at(-1)!.text.length;
+  const left = all.filter(p => !p.refs[0] || !settled.includes(p.refs[0].mid));
+  if (mark?.sign !== '1') left.sort((a, b) => Number(a.refs[0]?.mid ?? Infinity) - Number(b.refs[0]?.mid ?? Infinity) || 0);
+  const before = left.length ? text.slice(0, start) : lines.slice(0, top).join('\n').trimEnd(), out = refs.filter(r => r.at < start); // nothing left: its name goes too
+  let to = before.length;
+  for (const p of left) {
     p.refs.forEach((r, i) => {
       const wait = i ? 0 : Math.round((midnight(now) - midnight(new Date(Number(r.mid)))) / 86_400_000); // round: a day the clocks change on has 23 or 25 hours
       out.push({ ...r, at: r.at - p.from + to, ...(wait > 0 ? { wait } : {}) });
     });
     to += p.text.length + 1;
   }
-  const body = sorted.map(p => p.text).join('\n');
-  return { text: text.slice(0, start) + body + text.slice(end), refs: [...out, ...refs.filter(r => r.at > end).map(r => ({ ...r, at: r.at + start + body.length - end }))] };
+  const body = before + left.map(p => p.text).join('\n');
+  return { text: body + text.slice(end), refs: [...out, ...refs.filter(r => r.at > end).map(r => ({ ...r, at: r.at + body.length - end }))] };
 }

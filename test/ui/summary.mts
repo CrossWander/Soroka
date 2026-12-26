@@ -19,7 +19,7 @@ const at = (d: Date) => String(d.getTime()), TODAY = new Date().toLocaleDateStri
 const CHANNELS = [{ id: '19:ch@thread.tacv2', title: 'Команда · Загальний', type: 'channel' }, { id: '19:old@thread.skype', title: 'Команда · Архів', type: 'channel' }], CH = CHANNELS[0].id;
 const WITH = [...fixture.chats, ...CHANNELS];
 const asker = (days: number) => at(new Date(new Date().setHours(10, 5, 0, 0) - days * 86_400_000)), dayAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
-const POSTS = { text: 'Відкриті питання\n• Хто оновлює інструкцію?\n• Коли сканери?', count: 63, from: '19.12', posts: { read: 14, of: 14 }, refs: [
+const POSTS = { text: 'Відкриті питання\n• Хто оновлює інструкцію?\n• Коли сканери?', count: 63, from: '19.12', posts: { read: 14, of: 14, cut: 0 }, refs: [
   { at: 41, chat: CH, mid: asker(22), who: 'Ірина Зразок', post: asker(22), wait: 22 }, { at: 57, chat: CH, mid: asker(1), who: 'Марко Тест', post: asker(1), wait: 1 }] };
 const statusLine = () => js(`document.getElementById('status').textContent`);
 const periods = () => js(`[...document.querySelectorAll('#period option')].map(o => o.value).join()`);
@@ -61,7 +61,7 @@ return {
     await click(T('summary.go'));
     await sleep(1200);
     const [args] = await called('summary:run');
-    check('channels: the run has the channel, its name and the period; the status has the posts', args?.[0] === CH && args?.[1] === 'Команда · Загальний' && args?.[2] === 'd30' && (await statusLine()) === '«Команда · Загальний» · 14 постів, 63 повідомлення з 19.12', JSON.stringify([args, await statusLine()]));
+    check('channels: the run has the channel, its name and the period; the status has the posts', args?.[0] === CH && args?.[1] === 'Команда · Загальний' && args?.[2] === 'd30' && args?.[3]?.channel === true && (await statusLine()) === '«Команда · Загальний» · 14 постів, 63 повідомлення з 19.12', JSON.stringify([args, await statusLine()]));
     const labels = await js(`[...document.querySelectorAll('#out .src')].map(b => [b.textContent, b.title, b.getAttribute('aria-label')])`);
     check('channels: an open question says how long it waits, in its link and to a screen reader', labels[0][0] === `↗ Ірина, ${dayAgo(22)} 10:05 · чекає 22 дні` && labels[1][0] === `↗ Марко, ${dayAgo(1)} 10:05 · чекає 1 день`
       && labels[0][1].endsWith(' · чекає 22 дні') && labels[0][1] === labels[0][2], JSON.stringify(labels));
@@ -80,12 +80,12 @@ return {
     await js(`localStorage.clear()`);
   },
   async channelMore() { // more posts than are read; asked; the chats' own list without a channel
-    await load(undefined, { chats: WITH, summary: { ...POSTS, posts: { read: 40, of: 57 } } });
+    await load(undefined, { chats: WITH, summary: { ...POSTS, posts: { read: 40, of: 57, cut: 141 } } });
     await pick(CH);
     await sleep(100);
     await click(T('summary.go'));
     await sleep(1200);
-    check('channelMore: the status says how many of the posts were read', (await statusLine()) === '«Команда · Загальний» · останні пости: 40 із 57, 63 повідомлення з 19.12', await statusLine());
+    check('channelMore: the status says how many of the posts were read', (await statusLine()) === '«Команда · Загальний» · останні пости: 40 із 57, 63 повідомлення з 19.12 · ранніх відповідей у довгих гілках пропущено: 141', await statusLine());
     await typeIn(ask, 'Хто чекає?');
     await click(T('summary.ask'));
     await sleep(1200);
@@ -103,6 +103,15 @@ return {
     await sleep(200);
     const got = [await chat(), await js(`document.querySelector('#period').value`), await statusLine()];
     check('channelOpened: the channel with its result and a period of its own', JSON.stringify(got) === JSON.stringify([CH, 'd7', '«Команда · Загальний» · 14 постів, 63 повідомлення з 19.12']), JSON.stringify(got));
+    await js(`(s => { s.value = 'd30'; s.dispatchEvent(new Event('change')); })(document.querySelector('#period'))`);
+    await emit('summary:preset', { chatId: 'c2' }); // a card's «Summarize»
+    await sleep(200);
+    const own = [await js(`document.querySelector('#period').value`)];
+    await js(`(s => { s.value = 'd0'; s.dispatchEvent(new Event('change')); })(document.querySelector('#period'))`);
+    await emit('summary:preset', { chatId: CH, result: POSTS });
+    await sleep(200);
+    own.push(await js(`document.querySelector('#period').value`));
+    check('channelOpened: a chat gets the chats\' period back, and a channel the channels\'', own.join() === 'n50,d30', own.join());
     await emit('summary:preset', { chatId: '19:gone@thread.tacv2', title: 'Команда · Кадри', result: POSTS }); // no longer in the list
     await sleep(200);
     check('channelOpened: one the list has not is a channel too', (await js(`document.querySelector('optgroup').lastElementChild.textContent`)) === 'Команда · Кадри' && (await periods()) === 'd0,d1,d7,d30' && !(await seen(T('summary.agent'))), await periods());

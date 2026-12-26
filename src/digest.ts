@@ -7,7 +7,7 @@ import { TEAMS_PAGE } from './teams';
 import { t } from './i18n';
 import { unmarked } from './cite';
 
-export type Part = { id: string; title: string; msgs: Message[]; direct?: boolean; preview?: string }; // preview: an unread chat left unopened
+export type Part = { id: string; title: string; msgs: Message[]; direct?: boolean; preview?: string; threads?: Message[][] }; // preview: an unread chat left unopened; threads: a channel's, each a talk of its own
 type Opts = { me: string; when: (id: string) => string; several: boolean; mark?: (m: Message) => string }; // me: the user's name as Teams shows it; mark: the message's number, for its link (cite.ts cited)
 
 // JS \b knows ASCII letters only: Cyrillic words start where no letter or digit stands before them
@@ -37,10 +37,13 @@ const item = (m: Message, o: Opts, at = 0) => `• ${m.mine ? t('dg.me') : m.aut
 
 // What waits for the user: in a personal chat everything after their last message; in a group, since then, a reply to
 // them, their name, or a question that is not a reply to someone else
+// (in a channel's thread, one nobody else wrote after: others' questions there are many)
 function waiting(p: Part, o: Opts, named: RegExp) {
-  const last = p.msgs.map(m => m.mine).lastIndexOf(true);
-  const after = p.msgs.slice(last + 1).filter(m => !m.mine && m.text);
-  return (p.direct ? after : after.filter(m => named.test(m.replyTo ?? '') || named.test(m.text) || (!m.replyTo && m.text.replace(LINK, '').includes('?')))).slice(-6);
+  return (p.threads ?? [p.msgs]).flatMap(msgs => {
+    const last = msgs.map(m => m.mine).lastIndexOf(true), after = msgs.slice(last + 1).filter(m => !m.mine && m.text);
+    const answered = (m: Message) => !!p.threads && msgs.slice(msgs.indexOf(m) + 1).some(x => x.author !== m.author);
+    return p.direct ? after : after.filter(m => named.test(m.replyTo ?? '') || named.test(m.text) || (!m.replyTo && m.text.replace(LINK, '').includes('?') && !answered(m)));
+  }).sort((a, b) => Number(a.id) - Number(b.id)).slice(-6);
 }
 function links(msgs: Message[]) {
   const all = msgs.map(m => m.text).join('\n');

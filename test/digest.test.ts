@@ -89,3 +89,14 @@ test('nest: issue keys in the text; at most 40 issues, the newest', () => {
   expect(many).toHaveLength(40);
   expect(many[0]).toMatchObject({ kind: 'task', label: 'DEMO-45', url: '', n: 1 });
 });
+
+// A channel's threads are talks of their own (2026-12-26): what the user wrote in one is no answer in another
+test('without AI, a channel: what waits for the user is looked for in every thread; a question others answered does not wait', () => {
+  const m = (id: string, author: string, body: string) => ({ id, author, mine: !author, text: body }), I = 'Ірина Зразок', T = 'Марко Тест';
+  const threads = [[m('1', I, 'Звіт готовий'), m('7', I, 'Олено, глянеш?')], [m('2', T, 'Хто на зміні?'), m('5', I, 'я')], [m('3', T, 'Де ключ?')], [m('4', T, 'Олено, все?'), m('6', '', 'ок')]];
+  const part = { id: 'ch', title: 'Команда · Загальний', msgs: threads.flat().sort((a, b) => a.id.localeCompare(b.id)), threads };
+  const lines = text([part], { me: 'Олена Приклад', when: id => id, several: false }).split('\n');
+  expect(lines.slice(0, lines.indexOf(t('dg.who')))).toEqual([t('sum.onMe'), `• ${T} 3: Де ключ?`, `• ${I} 7: Олено, глянеш?`]);
+  const chat = text([{ id: 'c', title: 'Команда', msgs: threads[1]! }], { me: 'Олена Приклад', when: id => id, several: false }).split('\n');
+  expect(chat.slice(0, 2)).toEqual([t('sum.onMe'), `• ${T} 2: Хто на зміні?`]); // a group's chat as before
+});
