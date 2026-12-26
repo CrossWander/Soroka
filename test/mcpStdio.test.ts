@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { expect, test } from 'vitest';
 import { forward, lineReader, mcpPort, timeoutFor, watch } from '../src/mcpStdio';
-import type { PostAnswer } from '../src/channelRead';
+import type { NewsAnswer, PostAnswer } from '../src/channelRead';
 
 test('mcpPort: SOROKA_PORT, never PORT — an agent\'s environment often sets PORT for its own dev server', () => {
   expect(mcpPort({ PORT: '3000' })).toBe(8765);
@@ -80,9 +80,9 @@ test('forward: no body is a GET, signed as one, the query in the signed path', a
 // `--watch-post`: what the looks give, one after another (the last one goes on), and the time asked of sleep
 const said = (text: string, over: Partial<PostAnswer['messages'][0]> = {}) => ({ at: new Date(2026, 11, 26, 11, 2).getTime(), author: 'Олена Приклад', text, images: 0, files: [], ...over });
 const news = (...messages: PostAnswer['messages']): PostAnswer => ({ channel: 'Команда · Загальний', total: messages.length, messages });
-async function watched(...looks: (PostAnswer | Error)[]) {
+async function watched(...looks: (NewsAnswer | Error)[]) {
   let n = 0, slept = 0;
-  const text = await watch(async () => { const r = looks[Math.min(n++, looks.length - 1)]!; if (r instanceof Error) throw r; return r; }, async ms => { slept += ms; });
+  const text = await watch(async q => { if (q.told) return news(); const r = looks[Math.min(n++, looks.length - 1)]!; if (r instanceof Error) throw r; return r; }, async ms => { slept += ms; });
   return { text, n, slept };
 }
 const failed = (status?: number, message = 'Soroka is not running') => Object.assign(new Error(message), { status });
@@ -112,5 +112,20 @@ test('watch: Soroka closed for less than 10 minutes, or a failure of its own: go
 });
 test.each([403, 404, 400])('watch: refused (%i): ends at once with the reason', async status => {
   const { text, n } = await watched(failed(status, 'доступ агентів вимкнено'));
-  expect([n, text]).toEqual([1, expect.stringMatching(/^Soroka refused: доступ агентів вимкнено\./)]);
+  expect([n, text]).toEqual([1, expect.stringMatching(/^Soroka refused, the watch is over\. [^\n]*\n<<< ([0-9a-f]{16})\nдоступ агентів вимкнено\n>>> \1$/)]);
+});
+test('watch: asks from where it last looked; says what it prints only when it is about to', async () => {
+  const asked: unknown[] = [];
+  await watch(async q => { asked.push(q); return asked.length === 1 ? { ...news(), since: 5 } : asked.length === 5 ? { ...news(said('Так')), since: 9 } : asked.length === 7 ? { ...news(said('Ні')), since: 11 } : news(); }, // the second in a call: nothing read
+    async ms => { asked.push(ms); });
+  expect(asked).toEqual([{ since: undefined }, 15_000, { since: 5 }, 15_000, { since: 5 }, 20_000, { since: 9 }, { told: 11 }]);
+});
+test('watch: the session that started it is gone: no more looks, not a word, nothing marked as told', async () => {
+  const asked: unknown[] = [];
+  let left = 3;
+  expect(await watch(async q => { asked.push(q); return news(); }, async () => {}, () => left-- > 0)).toBe('');
+  expect(asked).toHaveLength(3);
+  left = 1; asked.length = 0; // closed while the command gathered
+  expect(await watch(async q => { asked.push(q); return { ...news(said('Так')), since: 9 }; }, async () => {}, () => left-- > 0)).toBe('');
+  expect(asked).toEqual([{ since: undefined }, { since: 9 }]);
 });

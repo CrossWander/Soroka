@@ -15,7 +15,7 @@ vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'О�
   thread: async () => h.post,
   place: async (conv: string) => (conv === '19:pos@thread.tacv2' ? 'POS 2.0 · General' : '') }));
 vi.mock('../src/channelRead', () => ({ readChannels: async (o: unknown) => { h.channels.push(o); if (h.refuse) throw h.refuse; return { channels: [], skipped: 0 }; },
-  postNews: async (key: string) => { h.channels.push(['news', key]); return { channel: 'Команда · Загальний', total: 0, messages: [] }; },
+  postNews: async (key: string, q: object) => { h.channels.push(['news', key, q]); return { channel: 'Команда · Загальний', total: 0, messages: [] }; },
   readPost: async (...a: unknown[]) => { h.channels.push(a); return { channel: 'Команда · Загальний', total: 1, messages: [] }; } }));
 vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: (who: string) => who === 'Прихований', authorOf: () => '', skipDraft: () => false,
   wanted: () => true, notToAi: () => {}, forAi: (m: unknown) => m }));
@@ -199,7 +199,11 @@ test('GET /post-news: what is new; Teams not ready: nothing yet, nothing woken f
   h.status = 'call';
   expect(await get(path)).toEqual(none);
   h.status = 'ready';
-  expect([h.channels, h.back]).toEqual([[['news', key]], 0]);
+  expect(await get(`${path}&since=1766000000000&told=x`)).toMatchObject({ status: 200 });
+  expect([h.channels, h.back]).toEqual([[['news', key, { since: undefined, told: undefined }], ['news', key, { since: 1766000000000, told: undefined }]], 0]);
+  h.status = 'login'; // for hours, maybe: the command must end and say why, not «nothing new»
+  expect(await get(path)).toMatchObject({ status: 503, error: 'teams is not ready: login' });
+  h.status = 'ready';
   expect(await get('/post-news?via=mcp')).toMatchObject({ status: 400 });
   const { settings } = await import('../src/base');
   settings.agentAccess = false;

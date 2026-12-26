@@ -105,13 +105,12 @@ test('readPost: the post always and its last n replies, files by name, pictures 
   const post = m(1000, 'Сервіс не відповідає', { subject: 'Тема' }), key = `post:${MAIN}/1000`;
   h.threads = { [MAIN]: [th(post, m(1001, 'перша'), m(1002, 'друга', { mine: true, images: ['a', 'b'] }), m(1003, 'тс', HIDDEN),
     m(1004, 'третя', { replyTo: 'Марко Тест', quote: 'тс', files: [{ name: 'log.txt', url: 'https://example.test/l' }] }))] };
-  const before = Date.now(), r = await readPost(key, 2);
+  const r = await readPost(key, 2);
   expect(r).toEqual({ channel: 'Команда · Загальний', total: 4, messages: [
     { at: 1000, author: 'Олена Приклад', text: 'Сервіс не відповідає', subject: 'Тема', images: 0, files: [] },
     { at: 1002, author: 'Me', text: 'друга', images: 2, files: [] },
     { at: 1004, author: 'Олена Приклад', text: 'третя', images: 0, files: ['log.txt'] }] }); // no quote of a hidden person's
-  expect(h.read.map(a => a.slice(0, 2))).toEqual([[key, { chatId: MAIN, post: '1000' }]]); // later.ts: a hidden person's reply stays news
-  expect(h.read[0][2]).toBeGreaterThanOrEqual(before);
+  expect(h.read).toEqual([[key, { chatId: MAIN, post: '1000' }, 1004]]); // up to its last message, not to now: one on its way comes later
   expect(h.logs).toEqual(['post read: 4 messages']);
 });
 test('readPost: a deleted post stands empty before its replies; a wrong key, a channel not the user\'s, nothing kept: 404; a hidden channel: 403', async () => {
@@ -157,8 +156,10 @@ test('postNews: the replies after the agent got the post, the user\'s own too; n
   h.gave = 1002;
   h.threads = { [MAIN]: [th(m(1000, 'Каса 3 стоїть'), m(1002, 'вже читане'), m(1003, 'Взяв у роботу', { mine: true }), m(1004, 'лише на ній', { files: [{ name: 'log.txt', url: 'https://example.test/l' }] }),
     m(1005, 'і на касі 5', { mine: true }), m(1006, 'Перевірив: зв’язок', { mine: true, ai: true }), m(1007, 'тс', HIDDEN))] };
-  expect(await postNews(key)).toEqual({ channel: 'Команда · Загальний', total: 2, messages: [
+  expect(await postNews(key)).toEqual({ channel: 'Команда · Загальний', total: 2, since: 1005, messages: [
     { at: 1004, author: 'Олена Приклад', text: 'лише на ній', images: 0, files: ['log.txt'] }, { at: 1005, author: 'Me', text: 'і на касі 5', images: 0, files: [] }] });
+  expect(h.read).toEqual([]); // the command has not printed it yet
+  await postNews(key, { told: 1005 });
   expect(h.read).toEqual([[key, { chatId: MAIN, post: '1000' }, 1005]]); // told up to there: no news to the agent's reply any more
   expect(h.logs).toEqual(['post watched', 'post news: 2 messages']);
 });
@@ -166,10 +167,10 @@ test('postNews: nothing new, or a hidden person\'s alone: nothing is counted as 
   const key = `post:${MAIN}/1000`;
   h.gave = 1002;
   h.threads = { [MAIN]: [th(m(1000, 'a'), m(1002, 'b'), m(1007, 'тс', HIDDEN))] };
-  expect(await postNews(key)).toEqual({ channel: 'Команда · Загальний', total: 0, messages: [] });
+  expect(await postNews(key, { since: 1002 })).toEqual({ channel: 'Команда · Загальний', total: 0, since: 1002, messages: [] });
   expect(h.read).toEqual([]);
   h.threads = { [MAIN]: [th(m(1000, 'a'), ...Array.from({ length: 25 }, (_, i) => m(1010 + i, `${i}`)))] };
-  const r = await postNews(key);
+  const r = await postNews(key, { since: 1002 });
   expect([r.total, r.messages.length, r.messages[0]!.text, r.messages.at(-1)!.text]).toEqual([25, 20, '5', '24']);
   expect(h.logs.filter(l => l === 'post watched').length).toBeLessThan(2); // each 15 s: said once
 });

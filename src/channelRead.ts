@@ -96,33 +96,38 @@ const told = (m: StoreMessage) => ({ at: m.at, author: who(m), text: m.text, ...
 
 // The post with its last n replies; what is written there after this is news to the agent's reply (later.ts)
 export async function readPost(key: string, n: number): Promise<PostAnswer> {
-  const at = Date.now(), ref = await postAt(key);
-  const got = await store.thread(ref.conv, ref.mid);
+  const ref = await postAt(key), got = await store.thread(ref.conv, ref.mid);
   if (!got) throw noData();
   const msgs = forAi(got), replies = msgs.filter(m => m.id !== ref.mid);
   if (!msgs.length) throw fail(404, 'nothing of this post to read on this computer');
   // a deleted post, or a hidden person's: an empty one in its place
   const post = msgs.find(m => m.id === ref.mid) ?? { id: ref.mid, at: Number(ref.mid), author: '', from: '', mine: false, text: '', images: [] };
-  await readBy(ref.key, { chatId: ref.conv, post: ref.mid }, at);
+  await readBy(ref.key, { chatId: ref.conv, post: ref.mid }, got.at(-1)!.at); // by the messages' own clock, as below
   log(`post read: ${replies.length + 1} messages`);
   return { channel: ref.channel, total: replies.length + 1, messages: [post, ...replies.slice(-n)].map(told) };
 }
 
-// What came there since an agent got it, for one that watches the post (mcpStdio.ts watchPost asks every 15 s): the user's own replies too, not
-// the «taken» mark nor an agent's (🤖). Told once: after that it is no news to the agent's reply either. ponytail: one mark a post, not one
-// an agent, so of two agents on it the first to ask gets it
-const watched = new Map<string, number>(); // the post → the last look, for the log
-export async function postNews(key: string): Promise<PostAnswer> {
-  const at = Date.now(), ref = await postAt(key);
+// What came there since an agent got it, for the command that watches the post (mcpStdio.ts watch asks every 15 s): the user's own replies
+// too, not the «taken» mark nor their agent's (🤖). since: how far the command has looked, which it keeps itself, so that a restart of
+// Soroka loses nothing and one command takes nothing from another; none on its first look: where the agent got the post, or what a
+// command has told. told: the command prints up to there now; only then is that no news to the agent's reply either (api.ts agentReply)
+export type NewsAnswer = PostAnswer & { since?: number };
+const watched = new Map<string, number>(), toldTo = new Map<string, number>(); // the post → the last look, for the log; how far it was told
+export async function postNews(key: string, { since, told: upTo }: { since?: number; told?: number } = {}): Promise<NewsAnswer> {
+  const at = Date.now(), ref = await postAt(key), none = { channel: ref.channel, total: 0, messages: [] };
+  if (upTo) {
+    toldTo.set(ref.key, Math.max(upTo, toldTo.get(ref.key) ?? 0));
+    await readBy(ref.key, { chatId: ref.conv, post: ref.mid }, upTo);
+    return none;
+  }
   if (at - (watched.get(ref.key) ?? 0) > 60_000) log('post watched');
   watched.set(ref.key, at);
-  firstGiven(ref.key, at);
-  const since = sinceFor(ref.key), got = await store.thread(ref.conv, ref.mid);
+  firstGiven(ref.key, since ?? at);
+  const from = since ?? Math.max(sinceFor(ref.key), toldTo.get(ref.key) ?? 0), got = await store.thread(ref.conv, ref.mid);
   if (!got) throw noData();
-  const news = forAi(got).filter(m => m.at > since && m.id !== ref.mid && !m.ai && !isMark(m));
-  if (news.length) {
-    await readBy(ref.key, { chatId: ref.conv, post: ref.mid }, news.at(-1)!.at); // by the messages' own clock: one on its way at this look comes with the next
-    log(`post news: ${news.length} messages`);
-  }
-  return { channel: ref.channel, total: news.length, messages: news.slice(-20).map(told) };
+  const news = forAi(got).filter(m => m.at > from && m.id !== ref.mid && !(m.mine && m.ai) && !isMark(m));
+  if (!news.length) return { ...none, since: from };
+  log(`post news: ${news.length} messages`);
+  // by the messages' own clock: one on its way at this look comes with the next
+  return { channel: ref.channel, total: news.length, messages: news.slice(-20).map(told), since: news.at(-1)!.at };
 }

@@ -317,7 +317,7 @@ export function postTool(get: (post: string, n: number) => Promise<PostAnswer>, 
     name: 'read_post',
     description: 'Read one channel post with its replies, oldest first; the user\'s own are "Me". Only when the user asks. '
       + 'To answer in its thread, call draft_reply with the same key. When the user asks to watch the post and you can run a command in the background '
-      + `that wakes you when it ends (Claude Code's Bash), run: ${watch} "<key>". It ends when something new is written there and prints it.`,
+      + `that wakes you when it ends (Claude Code's Bash), run: ${watch} "<key>". It ends when something new is written there and prints it. Only Bash: PowerShell does not wait for it; without Bash read the post again between your steps.`,
     inputSchema: { type: 'object', properties: {
       post: { type: 'string', description: 'The post:… key from read_channel or the hand-off' },
       n: { type: 'number', description: 'How many of its last replies (default 50, up to 200)' },
