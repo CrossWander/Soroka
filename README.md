@@ -149,7 +149,7 @@ node tb.mts calls [YYYY-MM-DD]            # calls held in Soroka that day: start
 
 ## How it works
 
-Soroka is an Electron app written in TypeScript. Teams runs as a web page in Soroka's window. Soroka reads the chat list and messages from that page and types and clicks in it through the Chrome DevTools protocol, so it works even while the window is hidden. A watcher in the page reports new messages at once.
+Soroka is an Electron app written in TypeScript. Teams runs as a web page in Soroka's window. Soroka reads the chat list and messages from that page and types and clicks in it through the Chrome DevTools protocol, so it works even while the window is hidden. A plain reply goes out by the page's own send command, without opening its chat. A watcher in the page reports new messages at once.
 
 AI programs run as separate processes. A chat's text reaches them on standard input, or as an argument only when no shell is involved, so a message cannot inject commands.
 

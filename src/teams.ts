@@ -4,6 +4,7 @@ import type { WebContents } from 'electron';
 import { storePage, type StoreArg } from './storePage';
 import { statusPage } from './statusPage';
 import type { StatusCategory } from './schedule';
+import { chatKey } from './channelPost';
 
 export const TEAMS_URL = 'https://teams.cloud.microsoft/';
 // preview: the last message as the chat list shows it ("Author: text" in group chats, cut by Teams); time: "16:33" today, a date before
@@ -365,10 +366,13 @@ export async function watchSignIn(onChange: (what: 'shown' | 'gone' | 'click') =
 export const trimMemory = () => cdp('Memory.simulatePressureNotification', { level: 'critical' }).then(() => cdp('HeapProfiler.collectGarbage'));
 
 // The chat a Claude session names by its title or a part of it, in chats newest first (store.readChats): one titled exactly
-// so (the newest of those), else the only one whose title has it; several: 409 with the 5 newest, never one picked.
-export function findChat(part: string, chats: Chat[]) {
-  const exact = chats.find(c => c.title === part);
-  if (exact) return exact;
+// so (the newest of those), else the only one whose title has it; several: 409 with the 5 newest, never one picked. By its key
+// (the hand-off gives it) always that chat. one: to write into — of several with this very title none is picked either.
+export function findChat(part: string, chats: Chat[], one = false) {
+  const byKey = chats.find(c => chatKey(c.id) === part), same = chats.filter(c => c.title === part);
+  if (byKey) return byKey;
+  if (one && same.length > 1) throw fail(409, `${same.length} chats are titled so: ask the user which one, then give its key instead of the title: ${same.slice(0, 5).map(c => `${chatKey(c.id)} (last message ${c.time})`).join(' | ')}`);
+  if (same[0]) return same[0];
   const hits = chats.filter(c => c.title.includes(part));
   if (!hits.length) throw fail(404, `no chat matches "${part}"`);
   if (hits.length > 1) throw fail(409, `ambiguous "${part}": ${hits.slice(0, 5).map(c => c.title).join(' | ')}${hits.length > 5 ? ` | … ${hits.length - 5} more` : ''}`);

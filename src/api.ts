@@ -3,6 +3,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
+import { sendTo } from './sendDirect';
 import * as store from './store';
 import { TOKEN, log, errorText, serial, settings, state, saveState, type Draft } from './base';
 import { aiSkipped, skippedAuthor, authorOf, skipDraft, wanted, notToAi, forAi } from './filters';
@@ -42,7 +43,7 @@ const body = (req: http.IncomingMessage) => new Promise<any>((ok, no) => {
   req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch { no(Object.assign(new Error('bad json'), { status: 400 })); } });
 });
 const need = (ok: unknown, what: string) => { if (!ok) throw Object.assign(new Error(`${what} required`), { status: 400 }); };
-const find = (part: string) => serial(async () => teams.findChat(part, await store.readChats())); // in all chats, not only the drawn
+const find = (part: string, one = false) => serial(async () => teams.findChat(part, await store.readChats(), one)); // in all chats, not only the drawn; one: to write into
 // The request's nonce when it is signed, fresh (30 s) and not seen before (a request cannot be played again), else ''.
 // The request from this computer's programs only, checked before: no browser page (it sends an Origin) and no other host
 // name pointed at 127.0.0.1 (a site's own DNS name, to reach the API through the user's browser).
@@ -179,9 +180,10 @@ export function startApi() {
       if (route === 'POST /send') { // goes out once the user confirms it in the app's card (confirmSend)
         const { chat, text } = await body(req);
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
-        const c = await find(chat);
+        const c = await find(chat, true);
         if (!(await confirmSend(c.title, withLabel(text)))) return json(res, 403, { error: 'not sent: the user did not confirm it' });
-        return json(res, 200, await inChat(c.id, () => teamsSend.send(c, withLabel(text))));
+        await sendTo(c, withLabel(text));
+        return json(res, 200, { chat: c.title, sent: withLabel(text) });
       }
       if (route === 'POST /draft') { // an agent's reply: a card the user sends or rejects, or sent as agentReply and the leave allow
         const { chat, text, note, project, send } = await body(req); // from tb.mts and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
@@ -200,7 +202,7 @@ export function startApi() {
           return json(res, 200, await agentReply({ chatId: post.conv, post: post.mid, title, note: `${t('drafts.thread', { title })}${typeof note === 'string' && note.trim() ? `: ${note.trim()}` : ''}`, last, text,
             kind: 'request', from: 'ai', project: who, direct: false, ...after }, key, send === true, named));
         }
-        const c = await find(chat);
+        const c = await find(chat, true);
         notToAi(c.title); // an AI session does not get round «Не в ШІ»
         // but where the user let this agent write by itself today (src/autoSend.ts): at once, a card after it says so
         const direct = c.type === 'direct';
@@ -211,7 +213,7 @@ export function startApi() {
         const leave = after.later ? undefined : allowed;
         if (leave && takeSlot(leave, Date.now())) {
           saveState();
-          await inChat(c.id, () => teamsSend.send(c, withLabel(text)));
+          await sendTo(c, withLabel(text));
           log(`auto-send: ${who} wrote into a chat it has leave for`);
           toast({ title: t('toast.agentSent', { project: who }), message: `${c.title}: ${text}`, long: true, click: () => openInTeams(c.id),
             actions: [{ label: t('act.openTeams'), run: () => openInTeams(c.id) }, { label: t('act.revoke'), run: () => {
@@ -232,7 +234,7 @@ export function startApi() {
       if (route === 'POST /ask') { // an agent's question to a colleague: a card the user sends (asks.ts)
         const { chat, question, project } = await body(req);
         need(typeof chat === 'string' && typeof question === 'string' && question.trim() && question.length <= 5000 && typeof project === 'string' && project, 'chat, question (at most 5000) and project');
-        const c = await find(chat);
+        const c = await find(chat, true);
         notToAi(c.title); // an AI session does not get round «Не в ШІ»
         return json(res, 200, { question: asks.ask(c, question.trim(), project) });
       }
@@ -244,7 +246,7 @@ export function startApi() {
       if (route === 'POST /send-gif') {
         const { chat, query, src, text } = await body(req); // text: sent in the same message, before the GIF
         need(typeof chat === 'string' && typeof query === 'string' && query.trim(), 'chat and query');
-        const c = await find(chat), said = typeof text === 'string' && text.trim() ? withLabel(text) : undefined;
+        const c = await find(chat, true), said = typeof text === 'string' && text.trim() ? withLabel(text) : undefined;
         if (!(await confirmSend(c.title, `${said ? `${said}\n` : ''}GIF: ${query.trim()}`))) return json(res, 403, { error: 'not sent: the user did not confirm it' });
         return json(res, 200, await inChat(c.id, () => teamsSend.sendGif(c, query.trim(), typeof src === 'string' ? src : undefined, said)));
       }

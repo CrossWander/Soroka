@@ -2,6 +2,7 @@
 import { BrowserWindow, screen } from 'electron';
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
+import { sendTo } from './sendDirect';
 import { t } from './i18n';
 import * as i18n from './i18n';
 import { built, log, errorText, forLog, handle, logged, state, saveState, pending, serial, settings, preload, APP_ICON, type Draft, type Msg } from './base';
@@ -194,7 +195,8 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
       }
     }
     if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
-    else await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));
+    else if (quote || d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));
+    else await sendTo({ id: d.chatId, title: d.title }, out);
     d.status = 'sent';
     if (d.from === 'ai') d.sentAt = Date.now(); // an agent's message: a new one in its chat answers it (askAnswers.ts agentReplyTo)
     if (d.ask) d.ask.sent = Date.now(); // an agent's question: its answers count from now (asks.ts)

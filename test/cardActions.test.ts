@@ -22,6 +22,7 @@ vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => 
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
 vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); },
   replyInThread: async (...a: unknown[]) => { h.sentTo.push(['thread', ...a]); } }));
+vi.mock('../src/sendDirect', () => ({ sendTo: async (...a: unknown[]) => { h.sentTo.push(['direct', ...a]); } }));
 for (const m of ['teams', 'store']) vi.doMock(`../src/${m}`, () => ({}));
 const { sendDraft, suggestThenShow } = await import('../src/drafts');
 const { FENCED } = await import('../src/cite');
@@ -120,4 +121,17 @@ test('no reply for a chat kept from the AI: the card says whose, the log does no
   await suggestThenShow('1');
   h.fail = undefined;
   expect([h.drafts['1'].error, h.logs]).toEqual([expect.stringContaining('Олена'), ['suggest: a chat on the list']]);
+});
+
+// 2026-12-26: «а не то что открылся интересующий чат, потом текст набирается…»: a card's text goes without its chat opened (sendDirect.ts);
+// a quote and «Покращити текст» need the compose box, so they are typed as before
+test('a card\'s reply goes without opening its chat; with a quote, or in place of the text in the box, it is typed there', async () => {
+  h.sentTo.length = 0;
+  h.drafts['1'] = card({ chatId: 'c1' }); h.drafts['2'] = card({ chatId: 'c2' }); h.drafts['3'] = card({ chatId: 'c3', kind: 'improve', last: 'було' }); h.drafts['4'] = card({ chatId: 'c4', kind: 'improve', last: 'було' });
+  await sendDraft('1', 'Так');
+  await sendDraft('2', 'Так', true);
+  await sendDraft('3', 'Стало', true); // «Покращити текст» quotes nothing
+  await sendDraft('4', 'Стало');
+  expect(h.sentTo).toEqual([['direct', { id: 'c1', title: 'Команда' }, 'Так'], ['chat', { id: 'c2', title: 'Команда' }, 'Так', { quote: true }], 
+    ['chat', { id: 'c3', title: 'Команда' }, 'Стало', { replace: 'було' }], ['chat', { id: 'c4', title: 'Команда' }, 'Стало', { replace: 'було' }]]);
 });

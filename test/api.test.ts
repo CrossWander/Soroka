@@ -4,13 +4,14 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { afterAll, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ status: 'ready', back: 0, signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
+const h = vi.hoisted(() => ({ found: [] as unknown[][], status: 'ready', back: 0, signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
   drafts: [] as any[], sent: [] as string[], given: [] as string[], looked: [] as unknown[][], newer: [] as unknown[],
   read: [] as unknown[][], post: null as null | { id: string; author: string; mine: boolean; text: string; subject?: string }[], channels: [] as unknown[], refuse: null as Error | null, may: false, go: true, confirm: [] as unknown[][], sendErr: null as Error | null }));
 vi.mock('../src/base', () => ({ TOKEN: 'k', log: () => {}, errorText: (e: Error) => e.message, serial: (f: () => unknown) => f(),
   settings: { agentAccess: true, aiOff: false }, saveState() {}, state: { calls: [], drafts: {}, get autoSend() { return h.autoSend; }, set autoSend(v) { h.autoSend = v; } } }));
-vi.mock('../src/teams', () => ({ findChat: (_p: string, chats: unknown[]) => chats[0] }));
+vi.mock('../src/teams', () => ({ findChat: (p: string, chats: unknown[], one?: boolean) => { h.found.push([p, !!one]); return chats[0]; } }));
 vi.mock('../src/teamsSend', () => ({}));
+vi.mock('../src/sendDirect', () => ({ sendTo: async (c: { id: string }) => { h.sent.push(c.id); } }));
 vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: '', type: h.type }],
   thread: async () => h.post,
   place: async (conv: string) => (conv === '19:pos@thread.tacv2' ? 'POS 2.0 · General' : '') }));
@@ -20,7 +21,7 @@ vi.mock('../src/channelRead', () => ({ readChannels: async (o: unknown) => { h.c
 vi.mock('../src/chatSearch', () => ({ findTalks: async (o: unknown) => { h.channels.push(o); if (h.refuse) throw h.refuse; return { chats: 2, total: 0, skipped: 0, talks: [] }; } }));
 vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: (who: string) => who === 'Прихований', authorOf: () => '', skipDraft: () => false,
   wanted: () => true, notToAi: () => {}, forAi: (m: unknown) => m }));
-vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.push(id); }, readHistory: vi.fn(), openInTeams() {} }));
+vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.push(`opened ${id}`); }, readHistory: vi.fn(), openInTeams() {} }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, chatsBack: async () => { h.back++; } }));
 vi.mock('../src/panel', () => ({ showDrafts: () => {} }));
 vi.mock('../src/drafts', () => ({ withLabel: (x: string) => x, addDraft: (d: unknown) => { h.drafts.push(d); return '7'; },
@@ -245,4 +246,19 @@ test('GET /search: the parameters within their limits; no query and a refusal wi
   h.channels.length = 0;
   expect([(await get('/search?query=x&via=mcp')).status, h.channels]).toEqual([403, []]);
   settings.agentAccess = true;
+});
+
+// 2026-12-26: «чтобы не оказалось что ответ попадет не тому»: a chat to write into is never picked of several with one title
+test('what writes into a chat asks for the one chat, what reads takes the newest of a title; POST /send goes without opening the chat', async () => {
+  const answer = (req: http.ClientRequest) => new Promise<any>(r => req.on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r(JSON.parse(b))); }));
+  h.found.length = h.sent.length = 0; h.go = true;
+  expect(await answer(request('POST', '/send', { chat: 'Олена', text: 'Так' }))).toEqual({ chat: 'Олена', sent: 'Так' });
+  expect(h.sent).toEqual(['c1']);
+  await answer(request('POST', '/draft', { chat: 'chat:c1', text: 'Так' }));
+  await answer(request('POST', '/ask', { chat: 'Олена', question: 'Так?', project: 'p' }));
+  await answer(request('POST', '/send-gif', { chat: 'Олена', query: 'так' }));
+  expect(h.found).toEqual([['Олена', true], ['chat:c1', true], ['Олена', true], ['Олена', true]]);
+  h.found.length = 0;
+  await answer(request('GET', '/messages?chat=%D0%9E&n=5'));
+  expect(h.found).toEqual([['О', false]]);
 });

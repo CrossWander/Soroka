@@ -7,6 +7,8 @@ type ThreadMsg = { author: string; mine: boolean; text: string };
 // post:<channel id>/<post id> — the channel's id as Teams names it, the post's id its time in ms (teamsUi.postRef)
 const KEY = /^post:(19:[\w.-]{1,200}@thread\.(?:tacv2|skype))\/(\d{1,20})$/;
 export const postKey = (conv: string, mid: string) => `post:${conv}/${mid}`;
+// a chat's, as the hand-off gives it to the agent: two chats may have one title (teams.findChat)
+export const chatKey = (id: string) => `chat:${id}`;
 export const fromPostKey = (s: string): { conv: string; mid: string } | null => {
   const m = KEY.exec(s.trim());
   return m ? { conv: m[1], mid: m[2] } : null;

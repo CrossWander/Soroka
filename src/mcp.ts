@@ -57,7 +57,7 @@ export function draftTool(make: (chat: string, text: string, note: string | unde
       + 'Nothing is sent: the user reads it, may edit it, and sends it with the card\'s Send button. '
       + 'With send: true, and where the user let this agent write into this one-on-one today, Soroka sends it itself; the answer says what happened.',
     inputSchema: { type: 'object', properties: {
-      chat: { type: 'string', description: 'The chat\'s title, as chat.md names it; for a channel post, the post:… key read_channel or the hand-off gave' },
+      chat: { type: 'string', description: 'The chat:… or post:… key the hand-off or read_channel gave; without a key, the chat\'s title' },
       text: { type: 'string', description: 'The reply, as it should appear in the chat' },
       note: { type: 'string', description: 'Optional: one line for the card, e.g. what the reply answers' },
       send: { type: 'boolean', description: 'true only when the user has seen its text here and told you, in their own words, to send it (not to draft or prepare it); '

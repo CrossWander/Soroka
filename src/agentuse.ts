@@ -18,7 +18,7 @@ import { skippedAuthor, notToAi, forAi } from './filters';
 import { toast, toastDraft, keepCard } from './toast';
 import * as teamsUi from './teamsUi';
 import * as teamsSend from './teamsSend';
-import { markDue, postKey, threadSeen } from './channelPost';
+import { chatKey, markDue, postKey, threadSeen } from './channelPost';
 import { given, handed, takenMark } from './later';
 import { when } from './aiuse';
 import { askFrom, range } from './summary';
@@ -152,9 +152,10 @@ export async function toAgent(src: AgentSource): Promise<string> {
     // with «Доступ агентів» on, an agent that has Soroka's MCP server is told how the reply comes back into the chat; no title
     // here: the chat's members set it, so it stays inside chat.md's fence (handoff.ts), not among the user's own words
     // Claude in a terminal starts in plan mode (agents.ts), which bars a card: the agent says how to leave it
-    // a channel post's reply goes back into its thread by the post's key (channelPost.ts)
+    // the reply goes back by the chat's or the post's key (channelPost.ts)
+    const key = 'post' in src ? postKey(src.post.conv, src.post.mid) : 'chatId' in src ? chatKey(src.chatId) : '';
     const back = !reply ? ''
-      : ` ${replyBack('post' in src ? src.post : undefined)}${agent.id === 'claude-terminal' ? ` ${t('agent.mcpPlan')}` : ''}`;
+      : ` ${replyBack(key)}${agent.id === 'claude-terminal' ? ` ${t('agent.mcpPlan')}` : ''}`;
     const template = t(h.task ? 'agent.promptTask' : 'agent.prompt', { file: '{file}' }) + back;
     await agents.launch(agent.id, h.dir, agentPrompt(template, h.file), h.pictures);
   } catch (e) { fs.rmSync(h.folder, { recursive: true, force: true }); throw e; }

@@ -2,13 +2,12 @@
 // «(вы)», sent at once; a question to a colleague as a card the user sends; the colleague's answers, read from the chat and
 // kept in the card (askAnswers.ts has the rules). The log gets numbers and projects, never a text.
 import * as teams from './teams';
-import * as teamsSend from './teamsSend';
-import { sendDirect } from './sendDirect';
+import { sendTo } from './sendDirect';
 import * as store from './store';
 import { log, errorText, saveState, serial, state } from './base';
 import { t } from './i18n';
 import { aiSkipped, skippedAuthor, quiet, screenBusy } from './filters';
-import { inChat, readHistory, openInTeams, readsChat } from './teamsWindow';
+import { readHistory, openInTeams, readsChat } from './teamsWindow';
 import { status } from './pageLoad';
 import { addDraft } from './drafts';
 import { toast, ding } from './toast';
@@ -21,8 +20,7 @@ export async function note(text: string, project: string) {
   if (!notes.take(now)) throw Object.assign(new Error(t('err.noteLimit')), { status: 429 });
   try {
     const self = (await store.chats())?.find(c => c.type === 'self') ?? await teams.selfChat();
-    const out = t('mcp.note', { project, text });
-    if (!(await sendDirect(self, out))) await inChat(self.id, () => teamsSend.send(self, out));
+    await sendTo(self, t('mcp.note', { project, text }));
   } catch (e) { notes.giveBack(now); throw e; }
   log(`note from ${project}`);
 }

@@ -3,7 +3,7 @@
 // its VS Code extension; vscode is Copilot in VS Code, which has a command to add a server and none to remove one: Soroka
 // takes its own entry out of VS Code's mcp.json (withoutSoroka). Node only: it loads in vitest; accessRun.ts runs the commands.
 import { t } from './i18n';
-import { postKey } from './channelPost';
+import { fromPostKey } from './channelPost';
 
 export type AccessAgent = 'claude' | 'codex' | 'gemini' | 'vscode';
 export const ACCESS_AGENTS: AccessAgent[] = ['claude', 'codex', 'gemini', 'vscode'];
@@ -64,6 +64,6 @@ export const tellsAgent = (agentId: string, on: boolean, results: Record<string,
   const p = PROGRAM[agentId];
   return chat && on && !!p && p in results && !results[p];
 };
-// How the reply comes back: into the chat (chat.md names it), or into a channel post's thread by the post's key, which
-// Soroka makes from Teams' ids: no colleague's words in it (channelPost.ts, 2026-12-17)
-export const replyBack = (post?: { conv: string; mid: string }) => (post ? t('agent.mcpPost', { key: postKey(post.conv, post.mid) }) : t('agent.mcp'));
+// How the reply comes back: into the chat or a channel post's thread by its key, which Soroka makes from Teams' ids: no
+// colleague's words in it, and no other chat with the same title (channelPost.ts)
+export const replyBack = (key: string) => t(fromPostKey(key) ? 'agent.mcpPost' : 'agent.mcp', { key });

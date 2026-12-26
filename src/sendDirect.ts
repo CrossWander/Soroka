@@ -2,8 +2,8 @@
 // client told `sendMessage` with the chat's id and the text as HTML (Teams' code, 2026-12-26). Teams sends it, no request and no
 // token of Soroka's. ponytail: an inner API of Teams, as teams.openAt's: without it the caller types the message as before.
 import { run, plain, sleep, fail, type ChatRef } from './teams';
-import { TEAMS_EMOJI } from './teamsSend';
-import { withTeams } from './teamsWindow';
+import { TEAMS_EMOJI, send } from './teamsSend';
+import { withTeams, inChat } from './teamsWindow';
 import * as store from './store';
 import { log, errorText } from './base';
 import { t } from './i18n';
@@ -86,3 +86,5 @@ export const sendDirect = async (c: ChatRef, text: string): Promise<boolean> => 
   offUntil = Date.now() + 10 * 60_000;
   throw fail(502, t('err.sentUnsure'));
 });
+// A message into a chat: by Teams' own command, else typed in it as before (a quote and the text in the box in sight: teamsSend.send)
+export const sendTo = async (c: ChatRef, text: string) => { if (!(await sendDirect(c, text))) await inChat(c.id, () => send(c, text)); };

@@ -37,6 +37,9 @@ No request of Soroka's own to Microsoft's services and no token taken from the p
   1. An agent's note into the user's own chat «(ви)».
   2. The reply cards, the agents' replies in chats, the snoozed ones. To see first: whether the chat turns read, as it does now.
   3. The threads of channel posts and «Взяв у роботу»: the thread's address is written another way.
+- **Which chat**: always its id, kept in the card. An agent named a chat by its title, and two chats may have one (a meeting held again):
+  the hand-off now gives the chat's key `chat:<id>`, as a post's; of several chats with the very title an agent gives, none is picked to
+  write into, it is told their keys to ask the user (the user, 2026-12-26: «чтобы не оказалось что ответ попадет не тому»).
 - **As before**: GIFs, a reply with a quote, «Покращити текст» (its text is in the compose box in sight), pictures.
 - **The log**: how long it took, whether the chat's data has the message as written; Teams' error without the text.
 

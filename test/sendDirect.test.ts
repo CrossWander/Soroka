@@ -3,24 +3,25 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 type Vars = { convId: string; action: string; message: { clientMessageId: string; messageType: string; content: string } };
-const h = vi.hoisted(() => ({ logs: [] as string[], calls: [] as any[], data: [] as { id: string; at: number; mine: boolean; text: string }[] | null, answer: undefined as unknown as (v: any) => unknown, fiber: null as unknown, queued: 0 }));
+const h = vi.hoisted(() => ({ logs: [] as string[], calls: [] as any[], data: [] as { id: string; at: number; mine: boolean; text: string }[] | null, answer: undefined as unknown as (v: any) => unknown, fiber: null as unknown, queued: 0, typed: [] as unknown[][] }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: (e: Error) => e.message }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
-vi.mock('../src/teamsWindow', () => ({ withTeams: (fn: () => unknown) => { h.queued++; return fn(); } }));
+vi.mock('../src/teamsWindow', () => ({ withTeams: (fn: () => unknown) => { h.queued++; return fn(); }, inChat: (id: string, fn: () => unknown) => { h.typed.push(['opened', id]); return fn(); } }));
+vi.mock('../src/teamsSend', async () => ({ ...(await vi.importActual<object>('../src/teamsSend')), send: async (c: { id: string }, text: string) => { h.typed.push(['typed', c.id, text]); } }));
 vi.mock('../src/store', () => ({ latest: async () => h.data && [...h.data] }));
 vi.mock('../src/teams', async () => ({ ...(await vi.importActual<object>('../src/teams')), sleep: async (ms: number) => { vi.advanceTimersByTime(ms); },
   run: async (fn: (arg: unknown) => unknown, arg: unknown) => {
     vi.stubGlobal('document', { querySelector: (s: string) => (s === '[data-tid="app-bar-wrapper"]' && h.fiber ? { __reactFiber$x: h.fiber } : null) });
     return JSON.parse(JSON.stringify(await fn(JSON.parse(JSON.stringify(arg)))));
   } }));
-const { sendDirect, asHtml } = await import('../src/sendDirect');
+const { sendDirect, sendTo, asHtml } = await import('../src/sendDirect');
 
 const CHAT = { id: '48:notes', title: 'Я' }, TEXT = '🤖 Готово <b>\nдруге';
 const client = (name: string) => ({ query() {}, mutate: (o: { mutation: unknown; variables: Vars }) => { h.calls.push([name, o]); return h.answer(o.variables); } });
 const sent = (text = TEXT) => { h.data!.push({ id: `m${h.data!.length + 1}`, at: Date.now(), mine: true, text }); };
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(Date.now() + 3_600_000), toFake: ['Date', 'setTimeout'] }); // an hour on: no pause after a failure left from the test before
-  h.logs.length = h.calls.length = h.queued = 0; h.data = [];
+  h.logs.length = h.calls.length = h.typed.length = h.queued = 0; h.data = [];
   h.answer = async () => { sent(); return { data: { sendMessage: { id: 'm1' } } }; };
   // a part of the page with a client of its own under the app's
   h.fiber = { memoizedProps: { value: { client: { off: 1 } } }, return: { memoizedProps: { value: { client: client('part') } }, return: { memoizedProps: {}, return: { memoizedProps: { value: { client: client('app') } }, return: null } } } };
@@ -96,4 +97,16 @@ test('the local data read only after the command: an older message with the same
 test('an answer without the message is no success', async () => {
   h.answer = async () => ({ data: { sendMessage: null } });
   await expect(sendDirect(CHAT, TEXT)).rejects.toThrow('err.sentUnsure');
+});
+
+test('sendTo: the command there, no chat opened; not there, typed in the chat as before; not confirmed, an error and nothing typed', async () => {
+  await sendTo(CHAT, TEXT);
+  expect([h.calls.length, h.typed]).toEqual([1, []]);
+  const fiber = h.fiber;
+  h.fiber = null;
+  await sendTo(CHAT, TEXT);
+  expect(h.typed).toEqual([['opened', '48:notes'], ['typed', '48:notes', TEXT]]);
+  Object.assign(h, { fiber, typed: [], answer: async () => { throw new Error('refused'); } });
+  await expect(sendTo(CHAT, TEXT)).rejects.toThrow('err.sentUnsure');
+  expect(h.typed).toEqual([]);
 });
