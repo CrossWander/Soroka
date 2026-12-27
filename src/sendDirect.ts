@@ -9,11 +9,11 @@ import { log, errorText } from './base';
 import { t } from './i18n';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-// an address without the stop or the bracket after it, or an emoji
-const PART = /(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]'»])|\p{Extended_Pictographic}\uFE0F?/gu;
+// an address without the stop or the bracket after it (one with its pair inside stays), or an emoji
+const PART = /(https?:\/\/(?:\([^\s<>"()]*\)|[^\s<>"()])*(?:\([^\s<>"()]*\)|[^\s<>".,;:!?()\]'»]))|\p{Extended_Pictographic}\uFE0F?/gu;
 const lineHtml = (line: string) => {
   let out = '', at = 0;
-  const s = line.replace(/^ +| {2,}/g, x => '\u00a0'.repeat(x.length)); // HTML draws several spaces as one, and none at a line's start
+  const s = line.replace(/\t/g, '    ').replace(/^ +| {2,}/g, x => '\u00a0'.repeat(x.length)); // HTML draws several spaces as one, and none at a line's start
   for (const m of s.matchAll(PART)) {
     out += esc(s.slice(at, m.index)); at = m.index + m[0].length;
     const emoji = TEAMS_EMOJI[m[0]]?.[1], x = esc(m[0]);
@@ -84,7 +84,7 @@ export const sendDirect = async (c: ChatRef, text: string): Promise<boolean> => 
   log(`send: Teams' own command: ${wordless(r.error)}, ${took}; in the chat's data: ${how}`);
   if (how === 'as written') return true;
   offUntil = Date.now() + 10 * 60_000;
-  throw fail(502, t('err.sentUnsure'));
+  throw Object.assign(fail(502, t('err.sentUnsure')), { unsure: true });
 });
 // A message into a chat: by Teams' own command, else typed in it as before (a quote and the text in the box in sight: teamsSend.send)
 export const sendTo = async (c: ChatRef, text: string) => { if (!(await sendDirect(c, text))) await inChat(c.id, () => send(c, text)); };

@@ -191,7 +191,7 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
       if (fresh?.length) {
         d.later = [...(d.later ?? []), ...fresh].slice(-10);
         log(`send held: ${fresh.length} new in the chat since the card showed it`);
-        throw Object.assign(new Error(t('drafts.laterNew')), { held: true });
+        throw Object.assign(new Error(t('drafts.laterNew')), { held: true, later: d.later });
       }
     }
     if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
@@ -212,13 +212,19 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
     // a held send is a look, not a failure (2026-12-17: «сделай удержание спокойнее»): its line stays on the card (d.error, the
     // card shows it in the strip's amber), no «Не надіслано», not marked failed
     if ((e as { held?: boolean }).held) { d.error = (e as Error).message; throw e; }
-    // the user's own words wait in this app's Teams window, not the Teams app they look at: the window opens on them
-    const taken = !!(e as { boxTaken?: boolean }).boxTaken, err = taken ? new Error(t('err.boxTaken')) : e;
-    if (taken) { log('send refused:', errorText(e)); openInTeams(d.chatId); } // which check: the shown text covers them all
-    d.error = errorText(err); d.failed = true;
-    toast({ title: t('toast.notSent'), message: `${d.title}: ${d.error}`, tone: 'error', long: true, click: () => showDrafts(true) });
-    throw err;
+    throw sendFailed(n, e);
   } finally { sending.delete(n); draftsChanged(); }
+}
+// A send that failed, on its card and in a toast; the error as the user reads it. unsure: it may have gone (sendDirect.ts)
+export function sendFailed(n: string, e: unknown) {
+  const d = state.drafts[n];
+  // the user's own words wait in this app's Teams window, not the Teams app they look at: the window opens on them
+  const taken = !!(e as { boxTaken?: boolean }).boxTaken, err = taken ? new Error(t('err.boxTaken')) : e;
+  if (taken) { log('send refused:', errorText(e)); openInTeams(d.chatId); } // which check: the shown text covers them all
+  d.error = errorText(err); d.failed = true;
+  toast({ title: t((e as { unsure?: boolean }).unsure ? 'toast.sentUnsure' : 'toast.notSent'), message: `${d.title}: ${d.error}`, tone: 'error', long: true, click: () => showDrafts(true) });
+  draftsChanged();
+  return err;
 }
 
 handle('drafts:get', () => pending());

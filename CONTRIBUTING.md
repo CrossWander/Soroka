@@ -33,7 +33,7 @@ npm run dist       # check the pages, build the installer into release/
 
 ## Safety rules the code keeps
 
-- Nothing is sent to a chat without the user's click.
+- Nothing is sent to a chat without the user's click: in Soroka's window, or on its question in the agent's own session.
 - What the app asks an AI on its own goes only to an AI without tools.
 - Chats and people on «Not to AI» never reach any AI.
 - No telemetry, and no server of the project's own.

@@ -21,21 +21,26 @@ into the flag.
   chat still holds it, and words of someone on «Не в ШІ» still make a card.
 - Anywhere else, when the client says at `initialize` that it can ask (`capabilities.elicitation` with `form`, or with no modes named),
   `--mcp` passes `asks: true` with the draft. Soroka makes no card: it keeps the draft in memory and answers with the question, in the
-  app's language: where it goes (one-on-one, group or a post's thread, with its title) and the whole text as it will be sent.
-- In a one-on-one the form has a checkbox: until the end of the day, send to this chat without asking. It is the leave of
+  app's language: where it goes (one-on-one, group or a post's thread, with its title) and the whole text as it will be sent. A post is
+  named by its author and first words; a title several chats share comes with how many they are and when the last message in this one was.
+- In a one-on-one the form has a checkbox: until the end of the day, send to this chat without asking what comes with `send: true`. It is the leave of
   `src/autoSend.ts`: this agent, this chat, 10 an hour, taken back in the settings.
 - The answer goes to `POST /draft-answer` with the question's id. **Send**: that very text goes as a card's would (`sendDraft`, all its
   checks), and Soroka's card after it says where it went. **Decline**: a card in «Відповіді», quietly. Anything else (closed, or the client
   could not show it): a card with its toast, as before.
-- A question is answered once. The text and the chat are Soroka's own from when it asked: the answer only carries yes or no.
+- A question is answered once. The text and the chat are Soroka's own from when it asked: the answer only carries yes or no. With no answer
+  in 10 minutes it becomes a card, and a later yes sends nothing. A call the agent's program gives up on (`notifications/cancelled`) takes
+  its question down: a card too.
+- A send Teams did not confirm is «maybe sent», never «not sent»: the agent is told to have the user look before it tries again.
 - The agent now passes `send: true` when the user told it to send, seen or not; in a chat that sends at once it shows the text first.
 
 ## What it does not protect from
 
 Until now nothing on the local API sent a text without a click in Soroka's window, except where the user gave leave there. The new
 route takes the click from `Soroka.exe --mcp`. A program with `token.txt` could answer for the user: any program run by the user already
-reaches the token, the Teams session and the screen, so this is no new border. An agent with only its tools cannot. The card after each
-send stays, so none goes unseen.
+reaches the token, the Teams session and the screen, so this is no new border. The same goes for an agent with a shell: it could start
+`Soroka.exe --mcp` itself and answer its own question. An agent with Soroka's tools alone cannot. The card after each send stays, so none
+goes unseen.
 
 ## Not now
 

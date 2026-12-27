@@ -24,14 +24,20 @@ export function answerLines(reply: (msg: unknown) => Promise<unknown | undefined
   };
 }
 
-// The server's own requests to the client, each answered by its id: the result, undefined for an error.
+// The server's own requests to the client, each answered by its id: the result, undefined for an error. signal: no longer needed, the
+// client takes it down, and an answer after that goes nowhere.
 export function asker(write: (o: unknown) => void) {
   const waiting = new Map<string, (result: unknown) => void>();
   let n = 0;
   return {
-    request: (method: string, params?: object) => new Promise<unknown>(r => {
+    request: (method: string, params?: object, signal?: AbortSignal) => new Promise<unknown>(r => {
+      if (signal?.aborted) return r(undefined);
       const id = `soroka-${++n}`;
       waiting.set(id, r);
+      signal?.addEventListener('abort', () => {
+        if (waiting.delete(id)) write({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } });
+        r(undefined);
+      });
       write({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) });
     }),
     onResponse: (msg: unknown) => {
@@ -48,9 +54,9 @@ export const canAsk = (capabilities: unknown) => {
   const e = (capabilities as { elicitation?: { form?: unknown; url?: unknown } } | undefined)?.elicitation;
   return !!e && typeof e === 'object' && (!!e.form || !e.url);
 };
-export async function askUser(request: (method: string, params: object) => Promise<unknown>, { id, message, today }: SendAsk) {
+export async function askUser(request: (method: string, params: object, signal?: AbortSignal) => Promise<unknown>, { id, message, today }: SendAsk, signal?: AbortSignal) {
   const r = await request('elicitation/create', { message, requestedSchema: { type: 'object',
-    properties: today ? { today: { type: 'boolean', title: today, default: false } } : {} } }) as { action?: unknown; content?: { today?: unknown } } | undefined;
+    properties: today ? { today: { type: 'boolean', title: today, default: false } } : {} } }, signal) as { action?: unknown; content?: { today?: unknown } } | undefined;
   const answer = r?.action === 'accept' || r?.action === 'decline' ? r.action : 'cancel';
   return { ask: id, answer, today: !!today && answer === 'accept' && r?.content?.today === true };
 }
@@ -173,10 +179,10 @@ export function serve() {
   const look = async (n: string, ms: number) => ((await call('/answers', { q: n }, ms)).questions as Question[])[0];
   const wait = (n: string, budgetMs: number) => waitAnswer(n, budgetMs, look);
   const tools = [
-    draftTool(async (chat, text, note, send) => {
+    draftTool(async (chat, text, note, send, signal) => {
       let r: DraftAnswer = await call('/draft', { chat, text, note, send, asks });
       if (r.ask) {
-        const answer = await askUser(request, r.ask);
+        const answer = await askUser(request, r.ask, signal);
         log(`asked here: ${answer.answer}${answer.today ? ', until the end of the day' : ''}`);
         r = await call('/draft-answer', answer);
       }
@@ -203,12 +209,16 @@ export function serve() {
     gifsTool((query, n) => call('/gif-search', { query, n })),
     sendGifTool(async (chat, query, src, text) => { await call('/send-gif', { chat, query, src, text }); log('gif sent'); }),
   ];
+  const calls = new Map<unknown, AbortController>(); // the client may give up on a call while the user is asked
   const reply = (msg: unknown) => {
-    const m = msg as { method?: unknown; params?: { clientInfo?: { name?: unknown }; capabilities?: { roots?: unknown; elicitation?: unknown } } };
+    const m = msg as { id?: unknown; method?: unknown; params?: { requestId?: unknown; clientInfo?: { name?: unknown }; capabilities?: { roots?: unknown; elicitation?: unknown } } };
     if (typeof m?.method === 'string') log(m.method);
     if (m?.method === 'initialize') { client = String(m.params?.clientInfo?.name ?? ''); canRoots = !!m.params?.capabilities?.roots; asks = canAsk(m.params?.capabilities); }
     if (canRoots && (m?.method === 'notifications/initialized' || m?.method === 'notifications/roots/list_changed')) askRoots();
-    return mcpReply(msg, tools, app.getVersion());
+    if (m?.method === 'notifications/cancelled') calls.get(m.params?.requestId)?.abort();
+    const call = new AbortController();
+    if (m?.method === 'tools/call') calls.set(m.id, call);
+    return mcpReply(msg, tools, app.getVersion(), call.signal).finally(() => { if (calls.get(m?.id) === call) calls.delete(m.id); });
   };
   const onLine = answerLines(reply, write, onResponse);
   const input = fs.createReadStream('', { fd: 0, encoding: 'utf8', autoClose: false });

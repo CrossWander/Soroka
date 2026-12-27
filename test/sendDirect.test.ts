@@ -32,6 +32,9 @@ test('the text as Teams\' HTML: lines, spaces, signs of HTML, a link, Teams\' ow
   expect(asHtml('див. (https://example.com/a?b=1&c=2).')).toBe('<p>див. (<a href="https://example.com/a?b=1&amp;c=2" title="https://example.com/a?b=1&amp;c=2">https://example.com/a?b=1&amp;c=2</a>).</p>');
   expect(asHtml('🤖 так 🎉')).toBe('<p><img itemtype="http://schema.skype.com/Emoji" itemid="smilerobot" alt="🤖" title="🤖"> так 🎉</p>');
   expect(asHtml('a\n\nb')).toBe('<p>a<br><br>b</p>');
+  const link = (u: string) => `<a href="${u}" title="${u}">${u}</a>`, wiki = 'https://example.com/Foo_(bar)';
+  expect(asHtml(`(${wiki}), ${wiki}/a.`), 'a bracket with its pair in the address').toBe(`<p>(${link(wiki)}), ${link(`${wiki}/a`)}.</p>`);
+  expect(asHtml('\tb\tc')).toBe('<p>\u00a0\u00a0\u00a0\u00a0b\u00a0\u00a0\u00a0\u00a0c</p>');
 });
 
 test('sent by the app\'s own client, the chat not opened: its id, a new message, the text as HTML; in the queue of the work with Teams', async () => {
@@ -59,7 +62,8 @@ test('no such command in the page: false, for the caller to type it as before', 
 // Typed again after a call that may have worked, the message would go twice
 test('the command failed and the chat has no such message: said so, never typed; the next 10 minutes go the old way', async () => {
   h.answer = async () => { throw new Error(`Variable "$message" got invalid value { content: "<p>Готово; друге</p>" }; Field "x" is not defined`); };
-  await expect(sendDirect(CHAT, TEXT)).rejects.toThrow('err.sentUnsure');
+  const err = await sendDirect(CHAT, TEXT).catch(e => e);
+  expect([err.message, err.unsure], 'told apart from not sent').toEqual(['err.sentUnsure', true]);
   expect(h.logs.join('\n')).toContain('Field "x" is not defined');
   expect(h.logs.join('\n')).not.toMatch(/Готово|друге/);
   expect(await sendDirect(CHAT, TEXT)).toBe(false);

@@ -2,7 +2,7 @@
 // hidden, "Ask" about a group's messages with someone on «Не в ШІ» among them.
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ logs: [] as string[], fail: undefined as unknown, sentTo: [] as unknown[][], copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
+const h = vi.hoisted(() => ({ logs: [] as string[], fail: undefined as unknown, sentTo: [] as unknown[][], sendErr: undefined as unknown, copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
   shown: [] as unknown[], ai: [] as { system: string; prompt: string }[], jira: [] as string[][], st: { autoSend: [] as any[] }, newer: [] as unknown[][], looked: [] as unknown[][] }));
 vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {}, clipboard: { writeText: (x: string) => { h.copied.push(x); } } }));
 vi.mock('../src/later', () => ({ newer: async (d: { chatId: string }, after: number) => { h.looked.push([d.chatId, after]); return h.newer.shift() ?? []; },
@@ -22,7 +22,7 @@ vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => 
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
 vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); },
   replyInThread: async (...a: unknown[]) => { h.sentTo.push(['thread', ...a]); } }));
-vi.mock('../src/sendDirect', () => ({ sendTo: async (...a: unknown[]) => { h.sentTo.push(['direct', ...a]); } }));
+vi.mock('../src/sendDirect', () => ({ sendTo: async (...a: unknown[]) => { if (h.sendErr) throw h.sendErr; h.sentTo.push(['direct', ...a]); } }));
 for (const m of ['teams', 'store']) vi.doMock(`../src/${m}`, () => ({}));
 const { sendDraft, suggestThenShow } = await import('../src/drafts');
 const { FENCED } = await import('../src/cite');
@@ -105,7 +105,8 @@ test('send, an agent\'s card: a message newer than the card shows holds the firs
   h.sentTo.length = 0; h.looked.length = 0;
   h.drafts['5'] = card({ kind: 'request', from: 'ai', project: 'soroka', text: 'Так', since: 100, later: [{ who: 'Іван', text: 'а', at: 150 }] });
   h.newer = [[{ who: 'Іван', text: 'Вже не треба', at: 300 }], []];
-  await expect(h.handlers['draft:send']({}, '5', 'Так', false, false)).rejects.toThrow('drafts.laterNew');
+  const held = await h.handlers['draft:send']({}, '5', 'Так', false, false).catch((e: unknown) => e);
+  expect([held.message, held.later.map((m: { text: string }) => m.text)], 'and what came, for the agent told to send').toEqual(['drafts.laterNew', ['а', 'Вже не треба']]);
   expect([h.sentTo, h.drafts['5'].later.map((m: { text: string }) => m.text), h.looked]).toEqual([[], ['а', 'Вже не треба'], [['c1', 150]]]);
   // a look, not a failure (the user, 2026-12-17: «сделай удержание спокойнее»): no «Не надіслано» toast, not marked failed
   expect([h.toasts.map(x => x.title), h.drafts['5'].failed, h.drafts['5'].error]).toEqual([[], undefined, 'drafts.laterNew']);
@@ -134,4 +135,16 @@ test('a card\'s reply goes without opening its chat; with a quote, or in place o
   await sendDraft('4', 'Стало');
   expect(h.sentTo).toEqual([['direct', { id: 'c1', title: 'Команда' }, 'Так'], ['chat', { id: 'c2', title: 'Команда' }, 'Так', { quote: true }], 
     ['chat', { id: 'c3', title: 'Команда' }, 'Стало', { replace: 'було' }], ['chat', { id: 'c4', title: 'Команда' }, 'Стало', { replace: 'було' }]]);
+});
+
+// The review of 2026-12-27: «Не надіслано» over a message that may be in the chat led to a second one
+test('Teams did not confirm the send: the toast does not say it was not sent; another failure does', async () => {
+  h.drafts['1'] = card(); h.drafts['2'] = card();
+  h.sendErr = Object.assign(new Error('look in the chat'), { unsure: true });
+  await expect(sendDraft('1', 'Так')).rejects.toThrow('look in the chat');
+  h.sendErr = new Error('no chat');
+  await expect(sendDraft('2', 'Так')).rejects.toThrow('no chat');
+  h.sendErr = undefined;
+  expect(h.toasts.map(x => x.title)).toEqual(['toast.sentUnsure', 'toast.notSent']);
+  expect([h.drafts['1'].failed, h.drafts['1'].error, h.drafts['1'].status]).toEqual([true, expect.stringContaining('look in the chat'), 'pending']);
 });

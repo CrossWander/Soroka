@@ -34,6 +34,21 @@ test('asker: each answer goes to the request that asked for it, by its id; one t
   expect(await form).toEqual({ action: 'decline' });
   expect(await roots, 'an error: no result').toBeUndefined();
 });
+test('asker: the call given up on takes its question back from the client; a late answer goes nowhere', async () => {
+  const out: any[] = [], { request, onResponse } = asker(o => out.push(o)), gone = new AbortController();
+  const form = askUser(request, { id: 'q1', message: 'm' }, gone.signal);
+  gone.abort();
+  expect(await form).toEqual({ ask: 'q1', answer: 'cancel', today: false });
+  expect(out[1]).toEqual({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: out[0].id } });
+  onResponse({ jsonrpc: '2.0', id: out[0].id, result: { action: 'accept' } });
+  expect(await askUser(request, { id: 'q2', message: 'm' }, gone.signal), 'given up on before it was asked').toEqual({ ask: 'q2', answer: 'cancel', today: false });
+  expect(out).toHaveLength(2);
+  const later = new AbortController(), answered = askUser(request, { id: 'q3', message: 'm' }, later.signal);
+  onResponse({ jsonrpc: '2.0', id: out[2].id, result: { action: 'accept' } });
+  expect((await answered).answer).toBe('accept');
+  later.abort();
+  expect(out, 'answered already: nothing to take back').toHaveLength(3);
+});
 test('canAsk: a client that shows forms; one with links only, or silent about it, does not', () => {
   expect([{ elicitation: {} }, { elicitation: { form: {}, url: {} } }, { elicitation: { form: {} } }].map(canAsk)).toEqual([true, true, true]);
   expect([undefined, {}, { elicitation: { url: {} } }, { elicitation: true }].map(canAsk)).toEqual([false, false, false, false]);
