@@ -2,7 +2,7 @@
 // Types only: the preload is sandboxed and cannot import at run time, so it keeps its literal lists, which tsc checks
 // against these names both ways (Same). A result the page does not use is `unknown`.
 import type { Settings } from './settings';
-import type { AutoSend, Badge, Card, ChatItem, Decision, JiraIssue, Msg, NestItem, Preset, Summary, SummaryAsk, Talk } from './drafts';
+import type { AutoSend, Badge, Card, ChatItem, Decision, JiraIssue, Msg, NestItem, Preset, SendFile, Summary, SummaryAsk, Talk } from './drafts';
 import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SignInState, StripState, ToastView } from './windows';
 import type { MotionMsg } from './motion';
 import type { Month } from './calendar';
@@ -61,7 +61,7 @@ export interface Invoke {
   'calendar:join': (id: string) => unknown;
   'drafts:get': () => Card[];
   'drafts:badge': () => Badge;
-  'draft:send': (n: string, text: string, quote: boolean, allow?: boolean) => unknown; // allow: the agent's leave for today (autoSend.ts)
+  'draft:send': (n: string, text: string, quote: boolean, allow?: boolean, files?: SendFile[]) => unknown; // allow: the agent's leave for today (autoSend.ts); files: those the card shows
   'draft:suggest': (n: string, hint: string) => { variants: string[]; error?: string }; // hint: what the reply must say
   'draft:open': (n: string) => unknown;
   'draft:reject': (n: string) => unknown;

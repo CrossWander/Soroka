@@ -39,7 +39,7 @@ const h = vi.hoisted(() => {
   const page = () => ({ closed: false, on() {}, off() {}, close() { this.closed = true; }, isDestroyed: () => false, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
     executeJavaScript: (code: string) => (code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null)) });
   const makeView = () => ({ webContents: page(), setBounds() {}, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
-  const h = { AREA, Win, makeView, view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
+  const h = { AREA, Win, makeView, view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, forUser: 0, pressed: null as null | (() => void), status: 'ready',
     handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], waits: [] as boolean[], more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '' } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
@@ -69,7 +69,7 @@ vi.mock('../src/teamsCalls', () => ({
   ringClick: async () => { h.pressed?.(); }, joinById: async () => false, joinMeeting: async () => false, earlyWindow: () => false,
   joins: (label: string) => /^(прийняти|приєднатися|accept|join)/i.test(label) }));
 vi.mock('../src/base', () => ({ built: (n: string) => n, handle: (c: string, f: (...a: any[]) => unknown) => { h.handlers[c] = f; }, logged: (_w: string, f: unknown) => f,
-  log: (...a: unknown[]) => h.logs.push(a.join(' ')), errorText: String, serial: (f: () => unknown) => f(), state: h.state, saveState() {}, settings: h.settings,
+  log: (...a: unknown[]) => h.logs.push(a.join(' ')), errorText: String, serial: (f: () => unknown) => f(), serialForUser: (f: () => unknown) => (h.forUser++, f()), state: h.state, saveState() {}, settings: h.settings,
   APP_ICON: {}, preload: '' }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/toast', () => ({ cardWindow: () => new h.Win(), setMini() {}, raiseMini() {}, setRingCard() {}, toast: (o: { title: string }) => { h.toasts.push(o.title); h.cards.push(o); }, ding() { h.dings++; } }));
@@ -469,6 +469,25 @@ test('the mail meeting\'s card over a call window: stays for another call, goes 
 
 // 2026-12-23 review: a colleague in the recurring meeting's chat minutes early, Soroka's own card then, gone before the start:
 // the start itself was told of by nothing
+// A long upload with an agent's reply holds the queue up to two minutes: Join does not wait for it (2026-12-27)
+test('Join on a meeting\'s card, Teams\' toast gone or Soroka\'s own card: the user\'s turn in the queue', async () => {
+  h.forUser = 0;
+  calls.onRing(MEETING); calls.onRing(null);
+  await h.handlers['ring:click']({}, 0, calls.ring?.title);
+  expect(h.forUser).toBe(1);
+  await vi.advanceTimersByTimeAsync(10_000);
+  vi.setSystemTime(new Date(2027, 0, 20, 9, 30, 20));
+  h.settings.meetingCard = true;
+  h.state.calls = [{ start: Date.now() - 86_400_000, end: Date.now() - 86_000_000, title: 'Звіт' }];
+  h.meetings = [{ id: CHAT, title: 'Звіт', meeting: { startTime: new Date(2026, 11, 1, 9, 30).toISOString(), endTime: new Date(2026, 11, 1, 9, 45).toISOString(),
+    eventType: 'RecurringMaster', patternType: 'Weekly', days: ['Tuesday', 'Wednesday'] } }];
+  h.events = [{ at: Date.now() - 10_000, ended: false }];
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(calls.ring?.chatId).toBe(CHAT);
+  await h.handlers['ring:click']({}, 0, calls.ring?.title);
+  expect(h.forUser).toBe(2);
+  Object.assign(h, { meetings: [], events: [] });
+});
 test('Soroka\'s own card of the meeting shown before its start: the mail\'s comes at the start, unless that one is still up', async () => {
   const at = (m: number, s = 0) => new Date(2027, 0, 12, 9, m, s).getTime();
   vi.setSystemTime(at(17));

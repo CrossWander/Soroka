@@ -1,6 +1,7 @@
 // What writes into the chats in Teams' page: typing (with Teams' own emoji), the compose box, reactions, sending, GIFs.
 import { run, cdp, click, press, CTRL, SHIFT, waitFor, exists, openChat, openAt, openPost, isOpen, lastMessages, selfChat, plain, fail, sleep, BOX, type ChatRef } from './teams';
 import type { SendFile } from './shared/drafts';
+import { fileName } from './shared/files';
 
 const insertText = (text: string) => cdp('Input.insertText', { text });
 const typeChar = async (ch: string) => {
@@ -58,48 +59,77 @@ export const boxText = (): Promise<string> => run(b => {
 const boxQuote = () => exists(`${BOX} card`, 0); // "Reply with quote" puts the quoted message in the box as a card
 // A picture (or an emoji: Teams draws them as pictures too) in the box, or a file attached under it: the user's, not to go along.
 // emojiOk: the box's text gives way to a new one (send's replace), and its emoji with it.
-const boxHasFiles = (emojiOk = false): Promise<boolean> => run(([b, files, emojiOk]) => [...document.querySelector(b)?.querySelectorAll('img') ?? []]
-  .some(i => !emojiOk || !(/\/emoticons\//.test(i.src) || /Emoji/i.test(i.getAttribute('itemtype') || ''))) || !!document.querySelector(files), [BOX, ATTACHED, emojiOk]);
+const boxPicture = (emojiOk = false): Promise<boolean> => run(([b, emojiOk]) => [...document.querySelector(b)?.querySelectorAll('img') ?? []]
+  .some(i => !emojiOk || !(/\/emoticons\//.test(i.src) || /Emoji/i.test(i.getAttribute('itemtype') || ''))), [BOX, emojiOk]);
+const boxHasFiles = async (emojiOk = false) => await boxPicture(emojiOk) || exists(ATTACHED, 0);
 // ponytail: Teams' bundle names its file cards "file-chiclet" and "attachments-…"; not yet seen with a file attached live
 const CLOSE = '[data-tid="file-chiclet-close"]'; // a card's ✕: only a card not sent yet has one
 const ATTACHED = `[data-tid="chat-pane-compose-message-footer"] :is([data-tid*="chiclet" i], [data-tid*="attachment" i]), ${CLOSE}`;
 
 // ---------- files with an agent's reply ----------
+// same: throws once a file is not the one the user was shown (drafts.ts); stop: the user waits for the page (base.ts userWaits)
+export type Attach = { files: SendFile[]; same: () => Promise<void>; stop: () => boolean };
+const UPLOAD = '[data-tid="file-upload-from-pc"] input[type="file"]', GOING = '[data-tid="file-chiclet-in-progress"]';
+const boxTaken = (why: string) => Object.assign(fail(409, `${why}, not sent`), { boxTaken: true });
+const cardCount = (): Promise<{ cards: number; going: number }> => run(([close, going]) => ({ cards: document.querySelectorAll(close).length, going: document.querySelectorAll(going).length }), [CLOSE, GOING]);
+// What Teams calls the things of a file it shows, for the log: its own names only, others are counted (a card's has the file's name in it)
+const fileThings = (): Promise<string> => run(own => {
+  const seen = [...new Set([...document.querySelectorAll('[data-tid*="file" i], [data-testid*="file" i]')].map(e => e.getAttribute('data-tid') ?? e.getAttribute('data-testid') ?? ''))];
+  return `${seen.filter(n => own.includes(n)).join(' ')}, ${seen.filter(n => !own.includes(n)).length} more`;
+}, ['file-chiclet-in-progress', 'file-chiclet-close', 'file-chiclet-container', 'file-attachment', 'file-upload-from-pc', 'file-name-conflict-hover']);
 // Given to the input of Teams' own 📎 menu, as the dialog would (2026-12-27): Teams uploads them and shows a card for each. No token of
-// the page is used. True to its end: every card there and none uploading, twice in a row.
-const UPLOAD = '[data-tid="file-upload-from-pc"] input[type="file"]';
-async function attachFiles(files: SendFile[], here: () => Promise<boolean>) {
-  const refused = (why: string) => Object.assign(fail(502, `Teams did not take the files (${why}), not sent`), { fileNotTaken: true });
+// the page is used. To its end: every card there and none uploading, twice in a row. The box is empty all that time, so anything in
+// it, or one card more, is the user's: that stays, Soroka's own goes.
+async function attachFiles({ files, same, stop }: Attach, here: () => Promise<boolean>) {
+  const refused = (why: string) => Object.assign(fail(502, `Teams did not take the files (${why}), not sent`), { say: 'err.fileNotTaken' });
   const PICKER = '[data-tid$="MessageCommands-FilePicker"]'; // a menu button, as the GIF one in searchGifs
   for (let attempt = 1; !(await exists(UPLOAD, 0)); attempt++) {
-    if (attempt > 3) throw refused('no 📎 menu');
+    if (attempt > 3) throw refused(`no 📎 menu, the button ${await exists(PICKER, 0) ? 'there' : 'not there'}`);
     if (!(await exists(PICKER, 5000))) continue;
     await click(PICKER);
     await exists(UPLOAD, 3000);
   }
-  const { result } = await cdp('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(UPLOAD)})` });
-  if (!result?.objectId) throw refused('the 📎 menu closed');
-  await cdp('DOM.setFileInputFiles', { files: files.map(f => f.path), objectId: result.objectId });
-  if (await exists(UPLOAD, 0)) await press('Escape');
+  try {
+    const { result } = await cdp('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(UPLOAD)})` });
+    if (!result?.objectId) throw refused('the 📎 menu closed');
+    await same(); // looked at before too, but the page may have been long in coming
+    if (!(await here())) throw switched(); // the box they would go under is another chat's now
+    await cdp('DOM.setFileInputFiles', { files: files.map(f => f.path), objectId: result.objectId });
+  } finally { if (await exists(UPLOAD, 0)) await press('Escape'); }
   // a minute and a second more for each MB, two at most: the agent's call waits for it (mcpStdio.ts timeoutFor)
-  // ponytail: the page is this send's all that time, the chat list is not read; an upload before the page's turn if big files are common
+  // ponytail: the page is this send's all that time: the chat list is not read, only the user's own clicks cut it short (stop)
   const end = Date.now() + Math.min(60 + files.reduce((sum, f) => sum + f.size, 0) / 1024 ** 2, 120) * 1000;
-  for (let good = 0; ;) {
-    if (!(await here())) throw fail(409, 'chat switched before send, not sent');
-    // names: what Teams calls the things of a file it shows, for the log; a card's own name has the file's in it
-    const { cards, going, names } = await run(close => ({ cards: document.querySelectorAll(close).length, going: document.querySelectorAll('[data-tid="file-chiclet-in-progress"]').length,
-      names: [...new Set([...document.querySelectorAll(':is([data-tid], [data-testid]):is([data-tid*="file" i], [data-testid*="file" i])')].map(e => e.getAttribute('data-tid') ?? e.getAttribute('data-testid') ?? '')
-        .map(n => (/^file-chiclet-(?!close$|container$|in-progress$)/.test(n) || !/^[a-z-]+$/i.test(n) ? n.slice(0, 12).replace(/[^a-z-]/gi, '') + '…' : n)))].join(' ') }), CLOSE) as { cards: number; going: number; names: string };
-    good = cards >= files.length && !going ? good + 1 : 0;
+  for (let good = 0, seen = false, none = 0; ;) {
+    const { cards, going } = await cardCount(), theirs = plain(await boxText()) || await boxQuote() || await boxPicture();
+    if (!(await here())) throw switched(); // asked after the look: what it saw may be another chat's box
+    if (cards > files.length) throw boxTaken('the compose box has a file of yours');
+    if (theirs) { await dropFiles(); throw boxTaken('the compose box has your unsent text or picture'); }
+    seen ||= cards > 0;
+    none = seen && !cards && !going ? none + 1 : 0;
+    if (none === 2) throw notSure('the files went from the compose box'); // Enter pressed there by the user, or ✕
+    good = cards === files.length && !going ? good + 1 : 0;
     if (good === 2) return;
-    if (Date.now() > end) throw refused(`${cards} of ${files.length}, ${going} uploading; ${names}`);
+    if (stop()) { await dropFiles(); throw Object.assign(fail(409, 'the user went on, not sent'), { say: 'err.sendStopped' }); }
+    if (Date.now() > end) { const things = await fileThings(); await dropFiles(); throw refused(`${cards} of ${files.length}, ${going} uploading; ${things}`); }
     await sleep(250);
   }
 }
-// The cards out of the box: all of them are Soroka's, the user's own would have stopped the send (boxFree)
+const notSure = (why: string) => Object.assign(fail(502, `${why}, not confirmed`), { unsure: true, say: 'err.sentUnsure' });
+// The cards out of the box: all of them are Soroka's, the user's own would have stopped the send
 async function dropFiles() {
   await run(close => { for (const b of [...document.querySelectorAll(close)]) (b as HTMLElement).click(); }, CLOSE);
   await waitFor(close => !document.querySelector(close), CLOSE, 3000);
+}
+// What a send cut short by a chat switch left in its chat's box, by the chat: the next send there takes it out, while it is exactly
+// that — the text as typed and a card for each file by its name. Else it is the user's now.
+const left = new Map<string, { text: string; files: string[] }>();
+async function takeLeft(id: string) {
+  const l = left.get(id);
+  left.delete(id);
+  if (!l || plain(await boxText()) !== plain(l.text) || await boxQuote() || await boxPicture() || (await cardCount()).cards !== l.files.length) return;
+  if (!(await run(names => names.every((n: string) => [...document.querySelectorAll('[data-tid^="file-chiclet-"]')].some(e => e.getAttribute('data-tid') === `file-chiclet-${n}`)), l.files))) return;
+  if (l.files.length) await dropFiles();
+  await clearBox();
 }
 
 // ---------- a message's hover bar: reactions and quoted replies ----------
@@ -162,11 +192,11 @@ export async function react(c: ChatRef, emoticon: string, tab: number) {
 // read it) it gives way to the new one, otherwise sending stops. quote: as "Reply with quote" to the other side's latest message.
 // A chat not in sight opens by its id, as Teams' notifications open one (openAt): the list draws ~25 chats, and the self-chat
 // or an older chat is not among them (an agent's note, 2026-12-13); without Teams' inner API, the list as before.
-// files: with an agent's reply, the user asked about each (agentFiles.ts); then the text may be empty.
-export async function send(c: ChatRef, text: string, { replace, quote, files }: { replace?: string; quote?: boolean; files?: SendFile[] } = {}) {
+// attach: files with an agent's reply, the user asked about each (agentFiles.ts); then the text may be empty.
+export async function send(c: ChatRef, text: string, { replace, quote, attach }: { replace?: string; quote?: boolean; attach?: Attach } = {}) {
   if (!(await isOpen(c))) await openAt(c);
-  await boxFree(replace);
-  if (!replace) return typeAndSend(c, text, quote, undefined, files);
+  await boxFree(replace, c.id);
+  if (!replace) return typeAndSend(c, text, quote, undefined, attach);
   await clearBox();
   try { return await typeAndSend(c, text, quote); } catch (e) {
     // the text it was to replace goes back in the box, in this chat only (seen 2026-12-03: wiped, and every retry refused)
@@ -176,8 +206,9 @@ export async function send(c: ChatRef, text: string, { replace, quote, files }: 
 }
 // The compose box in sight clicked and checked: the user's unsent text (or, with `replace`, a text other than it), a quote or a
 // file there stops it. Which check stops it goes to the log (never the text): a picture or a file would go along.
-async function boxFree(replace?: string) {
+async function boxFree(replace?: string, id = '') {
   await click(BOX);
+  if (!replace) await takeLeft(id);
   const had = plain(await boxText());
   const taken = had !== plain(replace ?? '') ? (replace ? 'the text in the compose box has changed' : 'the compose box has your unsent text')
     : !replace && await boxQuote() ? 'the compose box has a quote' : await boxHasFiles(!!replace) ? 'the compose box has a picture or a file' : '';
@@ -202,13 +233,18 @@ export async function replyInThread(p: { conv: string; mid: string; title: strin
     await run(() => (document.querySelector('[data-tid="close-l2-view-button"]') as HTMLElement | null)?.click()).catch(() => {});
   }
 }
+const switched = () => Object.assign(fail(409, 'chat switched before send, not sent'), { say: 'err.sendStopped' });
 // the user's text as "Improve my text" read it, typed back plain, line by line (a new line is Shift+Enter, never Enter)
 async function putBack(text: string) {
   if (!(await clearBox())) return; // the focus elsewhere (a dialog of Teams): the keys would land there
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) { if (i) await press('Enter', SHIFT); if (lines[i]) await insertText(lines[i]); }
 }
-async function typeAndSend(c: ChatRef, text: string, quote?: boolean, here = () => isOpen(c), files: SendFile[] = []) {
+async function typeAndSend(c: ChatRef, text: string, quote?: boolean, at = () => isOpen(c), attach?: Attach) {
+  const here = () => at().catch(() => false), files = attach?.files ?? [], names = files.map(f => fileName(f.path));
+  // Soroka's own out of the box, in this chat only: another chat's is the user's
+  const wipe = async () => { if (files.length && await here()) await dropFiles(); if (await here()) await clearBox(); };
+  if (attach) { left.set(c.id, { text: '', files: names }); await attachFiles(attach, here); }
   if (quote) {
     const m = await theirLast();
     if (!m) throw fail(404, 'no message from the other side to quote, not sent');
@@ -219,27 +255,30 @@ async function typeAndSend(c: ChatRef, text: string, quote?: boolean, here = () 
     if (!(await ensureBoxFocus())) { await clearBox(); throw fail(500, 'compose box lost the focus, not sent'); }
   }
   const lines = text.split('\n');
+  left.set(c.id, { text, files: names });
   try {
     for (let i = 0; i < lines.length; i++) {
       if (i) await press('Enter', SHIFT);
       if (lines[i]) await typeLine(lines[i]);
     }
-  } catch (e) { await press('Escape'); await clearBox(); throw e; }
-  const wipe = async () => { if (files.length) await dropFiles(); await clearBox(); };
-  if (files.length) try { await attachFiles(files, here); } catch (e) { if (await here().catch(() => false)) await wipe(); throw e; }
+  } catch (e) { await press('Escape'); await wipe(); throw e; }
+  if (!(await here())) throw switched();
   if (plain(await boxText()) !== plain(text)) { // never the text itself in the error: errors go to the log
     await wipe();
     throw fail(500, 'the compose box does not hold the text as typed, not sent');
   }
-  if (!(await here())) throw fail(409, 'chat switched before send, not sent');
+  if (attach && (await cardCount()).cards !== files.length) { await clearBox(); throw boxTaken('the files under the compose box have changed'); }
   if (!(await ensureBoxFocus())) { await wipe(); throw fail(500, 'compose box lost the focus, not sent'); } // not left there as "the user's"
+  if (!(await here())) throw switched();
   await press('Enter');
   // Teams empties the box as the message goes: then it went, however long the chat takes to show it. Still there: Teams did not
   // take the Enter, and the text (the app's own) is wiped, so sending again cannot double it. The files' cards go with it.
-  if (!(await waitFor(([b, close]) => !(document.querySelector(b) as HTMLElement | null)?.innerText.trim() && !document.querySelector(close), [BOX, CLOSE], 15_000))) {
-    await wipe();
-    throw fail(500, 'Teams did not take the message, not sent');
+  // Another chat in sight by then: its box says nothing of this message, and is the user's.
+  for (const end = Date.now() + 15_000; !(await run(([b, close]) => !(document.querySelector(b) as HTMLElement | null)?.innerText.trim() && !document.querySelector(close), [BOX, CLOSE]).catch(() => false)); await sleep(250)) {
+    if (!(await here())) throw notSure('chat switched as the message went');
+    if (Date.now() > end) { await wipe(); throw fail(500, 'Teams did not take the message, not sent'); }
   }
+  left.delete(c.id);
   return { chat: c.title, sent: text };
 }
 

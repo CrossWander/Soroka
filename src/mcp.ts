@@ -69,7 +69,7 @@ export function draftTool(make: (chat: string, text: string, note: string | unde
         + 'Soroka asks the user here, with the whole text, before it goes. Into a chat or post they handed to you with ↗, or let you write into today, it goes at once '
         + 'and cannot be stopped: show them the text first' },
       files: { type: 'array', items: { type: 'string' }, maxItems: 5, description: 'Optional: full paths of files on this computer (C:\\…) to attach, at most 5, 50 MB each; text may then be empty (""). '
-        + 'Only files the user asked you to send. Soroka shows the user each path and size and sends them on their yes. Not into a channel post\'s thread' },
+        + 'Only files the user asked you to send, and written to the end: one that changes after the user saw it is not sent. Soroka shows the user each path and size and sends them on their yes. Not into a channel post\'s thread' },
     }, required: ['chat', 'text'] },
     async run({ chat, text, note, send, files }, signal) {
       const some = Array.isArray(files) && !files.length ? undefined : files, words = typeof text === 'string' ? text.trim() : ''; // Soroka looks at them (agentFiles.ts)
@@ -80,6 +80,7 @@ export function draftTool(make: (chat: string, text: string, note: string | unde
       const fence = crypto.randomBytes(8).toString('hex'); // as chat.md's (handoff.ts): a message cannot close the block
       const news = r.later?.length ? [`${r.later.length} new there since you got it ${DATA}:`, `<<< ${fence}`,
         ...r.later.map(m => `${m.mine ? 'Me' : m.who}: ${m.text}`), `>>> ${fence}`, 'Tell the user what is new and whether the reply is still needed as it is.'] : [];
+      if (!r.draft && r.why === 'unsure') return 'It may have been sent, or still be on its way: Soroka did not answer in time. Ask the user to look in the chat, and do not call again before that.';
       if (!r.draft) return ['Not sent, and no card made: the chat moved on. Call again only once the user says so.', ...news].join('\n');
       const unsure = r.why === 'unsure', why = unsure ? 'It may have been sent: Teams did not confirm it. Ask the user to look in the chat, and do not call again before that. '
         : r.why ? `Not sent: ${r.why === 'failed' ? r.error : WHY[r.why as keyof typeof WHY]}. ` : '';

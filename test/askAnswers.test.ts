@@ -67,6 +67,7 @@ test('replyCard: a card that answers the chat — not «Improve my text», not a
   expect(replyCard({ kind: 'incoming' })).toBe(true);
   expect(replyCard({ kind: 'improve' })).toBe(false);
   expect(replyCard({ kind: 'request', ask: { project: 'p', question: 'q', at: 1 } })).toBe(false);
+  expect(replyCard({ kind: 'request', files: [{ path: 'C:\\a.txt', size: 1, at: 1 }] }), 'a toast would send the file unseen').toBe(false);
 });
 
 test('agentRefused: the new routes asked through `--mcp` are refused while «Доступ агентів» is off', () => {
@@ -108,6 +109,8 @@ test('askToast: a snoozed question comes back as a plain toast that opens «Ві
   const t = askToast(card({}, { question: 'Коли реліз?' }));
   expect(t).toEqual({ title: card({}).note, message: 'Коли реліз?', tone: 'accent', long: true });
   expect('reply' in t).toBe(false);
+  const f = askToast({ ...card({}), ask: undefined, text: 'Ось лог', files: [{ path: 'C:\\Звіти\\каса.log', size: 1, at: 1 }] });
+  expect([f.message, 'reply' in f], 'a reply with files the same').toEqual(['Ось лог\n📎 каса.log', false]);
 });
 
 // A reaction to the question (Teams' local data; store.history names who put it): an answer too, in time order with the

@@ -3,7 +3,7 @@
 import { expect, test, vi } from 'vitest';
 import type { Draft } from '../src/shared/drafts';
 
-const h = vi.hoisted(() => ({ chats: [] as any[], drafts: {} as Record<string, any> }));
+const h = vi.hoisted(() => ({ chats: [] as any[], drafts: {} as Record<string, any>, toasts: [] as any[] }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, file: (n: string) => n,
   settings: { activity: false, aiSkip: '', muteFrom: '', onlyFrom: '', keywords: '', groups: false },
   state: { drafts: h.drafts, seen: {}, asked: {}, activitySeen: [] },
@@ -11,7 +11,7 @@ vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, fil
 vi.mock('../src/filters', async () => ({ ...(await vi.importActual<object>('../src/filters')), quiet: () => false, screenBusy: () => false, setDnd() {} }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/handoff', () => ({ marksOf: () => [] }));
-vi.mock('../src/toast', () => ({ toast() {}, ding() {}, carded: () => false, intoCard: () => false, toastQueue: [], toastWin: null, toastDraft: undefined }));
+vi.mock('../src/toast', () => ({ toast: (x: unknown) => { h.toasts.push(x); }, ding() {}, carded: () => false, intoCard: () => false, toastQueue: [], toastWin: null, toastDraft: undefined }));
 vi.mock('../src/memory', () => ({ trimRam() {}, trimmedAt: Date.now() }));
 vi.mock('../src/aiuse', () => ({ mode: () => 'notify', aiReady: () => false }));
 vi.mock('../src/agentuse', () => ({ pickAgent: () => null }));
@@ -40,6 +40,21 @@ test("an agent's draft: the other side's new message keeps its text and red mark
   h.chats = [chat('Вы: зараз', '10:06', false)]; // the user wrote there before sending it (requestDone)
   await tick();
   expect(agent).toMatchObject({ status: 'pending', text: 'Так, гляну до обіду' });
+});
+
+// A toast's Reply shows no files: from there one left the computer unseen (review of 2026-12-27)
+test("an agent's draft with files: a new message in its chat gets a card of its own; back from a snooze, its toast has nothing to send with", async () => {
+  const files = [{ path: 'C:\\Звіти\\каса.log', size: 12, at: 1 }];
+  const agent: Partial<Draft> = { chatId: 'c3', title: 'Ірина Зразок', note: 'Ірина Зразок', last: '', text: 'Ось лог', kind: 'request', status: 'pending', at: Date.now(), from: 'ai', files };
+  h.drafts['3'] = agent;
+  h.chats = [{ ...chat('Є лог?', '10:08'), id: 'c3', title: 'Ірина Зразок' }];
+  await tick();
+  expect([agent.last, agent.kind]).toEqual(['', 'request']);
+  h.toasts.length = 0; h.chats = [];
+  agent.remindAt = Date.now() - 1;
+  await tick();
+  expect(h.toasts.map(x => [x.message, x.reply])).toEqual([['Ось лог\n📎 каса.log', undefined]]);
+  delete h.drafts['3'];
 });
 
 // A card marked «No answer needed», the user typing in it (kept): a new message in its chat keeps the mark, so the card does

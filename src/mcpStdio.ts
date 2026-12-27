@@ -88,13 +88,16 @@ export async function forward(urlPath: string, body: unknown, { token, port, fet
   const method = body === undefined ? 'GET' : 'POST';
   const res = await fetchFn(`http://127.0.0.1:${port}${urlPath}`, { method, body: body === undefined ? undefined : JSON.stringify(body), signal,
     headers: { 'content-type': 'application/json', 'x-nonce': nonce, 'x-ts': ts, 'x-sig': sign(method, urlPath, ts, nonce) } }).catch(() => null);
-  if (!res) throw new Error(signal.aborted ? `Soroka did not answer in ${Math.round(timeoutMs / 1000)} s` : 'Soroka is not running');
+  if (!res) throw signal.aborted ? Object.assign(new Error(`Soroka did not answer in ${Math.round(timeoutMs / 1000)} s`), { late: true }) : new Error('Soroka is not running');
   const text = await res.text();
   if (res.headers.get('x-sig') !== sign(nonce, String(res.status), crypto.createHash('sha256').update(text).digest('hex'))) throw new Error('the answer was not signed by Soroka');
   const answer = JSON.parse(text);
   if (!res.ok) throw Object.assign(new Error(String(answer.error ?? res.status)), { status: res.status });
   return answer;
 }
+
+// A reply told to go and no answer in time: Soroka may still be sending it (an upload takes minutes), so it is not «not sent»
+export const maybeSent = (told: boolean) => (e: Error & { late?: boolean }): DraftAnswer => { if (told && e.late) return { why: 'unsure' }; throw e; };
 
 // The API's port: SOROKA_PORT, never PORT — an agent hands its own environment to the servers it starts, and PORT there is
 // usually its project's dev server.
@@ -180,11 +183,11 @@ export function serve() {
   const wait = (n: string, budgetMs: number) => waitAnswer(n, budgetMs, look);
   const tools = [
     draftTool(async (chat, text, note, send, signal, files) => {
-      let r: DraftAnswer = await call('/draft', { chat, text, note, send, asks, files });
+      let r: DraftAnswer = await call('/draft', { chat, text, note, send, asks, files }).catch(maybeSent(send));
       if (r.ask) {
         const answer = await askUser(request, r.ask, signal);
         log(`asked here: ${answer.answer}${answer.today ? ', until the end of the day' : ''}`);
-        r = await call('/draft-answer', answer);
+        r = await call('/draft-answer', answer).catch(maybeSent(answer.answer === 'accept'));
       }
       log(r.sent ? 'draft sent' : `draft ${r.draft ? `#${r.draft}` : 'held'}${r.why ? `, not sent: ${r.why}` : ''}${r.later ? `, ${r.later.length} new` : ''}`);
       return r;

@@ -1,7 +1,7 @@
 // `Soroka.exe --mcp` over stdio: the lines read from fd 0, and the call forwarded to the running Soroka signed as tb.mts signs it.
 import crypto from 'node:crypto';
 import { expect, test } from 'vitest';
-import { asker, askUser, canAsk, forward, lineReader, mcpPort, timeoutFor, watch } from '../src/mcpStdio';
+import { asker, askUser, canAsk, forward, lineReader, maybeSent, mcpPort, timeoutFor, watch } from '../src/mcpStdio';
 import type { NewsAnswer, PostAnswer } from '../src/channelRead';
 
 test('mcpPort: SOROKA_PORT, never PORT — an agent\'s environment often sets PORT for its own dev server', () => {
@@ -12,7 +12,11 @@ test('mcpPort: SOROKA_PORT, never PORT — an agent\'s environment often sets PO
 
 test('forward: a stand-in that never answers ends in a timeout, not a wait forever', async () => {
   const silent = ((_u: string, init: RequestInit) => new Promise((_ok, no) => init.signal?.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch;
-  await expect(forward('/draft', {}, { token: 'ab'.repeat(24), port: 8765, fetchFn: silent, timeoutMs: 50 })).rejects.toThrow('Soroka did not answer');
+  await expect(forward('/draft', {}, { token: 'ab'.repeat(24), port: 8765, fetchFn: silent, timeoutMs: 50 })).rejects.toMatchObject({ message: expect.stringContaining('Soroka did not answer'), late: true });
+  const late = Object.assign(new Error('Soroka did not answer'), { late: true });
+  expect(maybeSent(true)(late), 'told to go: it may go still').toEqual({ why: 'unsure' });
+  expect(() => maybeSent(false)(late)).toThrow('did not answer');
+  expect(() => maybeSent(true)(new Error('Soroka is not running'))).toThrow('not running');
 });
 
 // chat_summary of 300–500 messages takes the AI past a minute: it was cut at 60 s with «Soroka did not answer» (review of Q56)

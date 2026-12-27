@@ -28,14 +28,22 @@
 1. `draft_reply` gets `files`: up to 5 full paths, 50 MB each. With them `text` may be empty.
 2. **Always asked.** Neither «↗» nor the leave until the end of the day sends a file by itself: a file leaving the computer is more than a
    text. The question names each file by its full path and size, and has no checkbox. No question in that program: a card with the same.
-3. What was shown is what goes: size and time of change are kept from the question and compared before the send. Changed: nothing is sent, the
-   card shows the file as it is now, and the next «Надіслати» sends that.
+3. What was shown is what goes: size and time of change are kept from the question and compared before the send, and once more right before Teams gets
+   the file. Changed: nothing is sent, the card shows the file as it is now, and the next «Надіслати» sends that. Only a place that shows the
+   files can send them: a toast of such a card has no Reply, and a new message in the chat gets a card of its own.
 4. Refused before asking, with the reason to the agent: not a full path, not there, a folder, empty, a network path (`\\server\…`; not even
-   looked at, a look would hand that server the user's Windows sign-in), a name with a line break or a right-to-left mark, anything of
-   Soroka's own data folder. A link is followed: the file it leads to is what the question names and what goes.
-5. Sent the opened way: the user's unsent text or attachment in that chat stops it, as it stops a GIF. The file's card not ready in a minute (a second more
-   for each MB, two minutes at most: the agent's call waits for it), or
-   Teams refusing it (its size, the company's rules): the card is taken out of the box, nothing is sent, the answer card says why.
+   looked at, a look would hand that server the user's Windows sign-in), a name with a line break, a right-to-left mark or a character
+   that is not drawn, anything of Soroka's own data folder. A link is followed: the file it leads to is what the question names and what goes.
+5. Sent the opened way: the user's unsent text or attachment in that chat stops it, as it stops a GIF. The files
+   go in first and the text after them, so anything written there meanwhile is the user's: it stays and nothing is sent. The file's card not
+   ready in a minute (a second more for each MB, two minutes at most: the agent's call waits for it), or Teams refusing it (its size, the
+   company's rules): the card is taken out of the box, nothing is sent, the answer card says why.
+   - The page is Soroka's own all that time. The user's click that needs it (Join, a link, a card's chat) cuts the upload short: nothing is sent,
+     the card says to press again.
+   - Another chat opened meanwhile: nothing is given, typed or cleared there. What stayed in the first chat's box is taken out by the next send
+     there, while it is exactly what Soroka left.
+   - Not certain whether it went (the box emptied by itself, another chat in sight right after Enter, no answer to the agent in time): «maybe
+     sent», never «not sent», so nobody sends it twice.
 6. The log has the number of files and their total size, never a name or a path.
 
 One-on-one, group and the user's own chat. Not in a channel's thread at first: a file there goes into the whole team's files.

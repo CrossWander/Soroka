@@ -4,12 +4,12 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ logs: [] as string[], fail: undefined as unknown, sentTo: [] as unknown[][], sendErr: undefined as unknown, copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
   shown: [] as unknown[], ai: [] as { system: string; prompt: string }[], jira: [] as string[][], st: { autoSend: [] as any[] }, newer: [] as unknown[][], looked: [] as unknown[][],
-  files: null as null | ((paths: string[]) => { path: string; size: number; at: number }[]) }));
+  typing: undefined as undefined | ((attach: { same: () => Promise<void> }) => Promise<void>), files: null as null | ((paths: string[]) => { path: string; size: number; at: number }[]) }));
 vi.mock('../src/agentFiles', () => ({ lookAt: async (paths: string[]) => h.files!(paths) }));
 vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {}, clipboard: { writeText: (x: string) => { h.copied.push(x); } } }));
 vi.mock('../src/later', () => ({ newer: async (d: { chatId: string }, after: number) => { h.looked.push([d.chatId, after]); return h.newer.shift() ?? []; },
   shownTo: (d: { since?: number; later?: { at: number }[] }) => Math.max(d.since ?? 0, ...(d.later ?? []).map(m => m.at)) }));
-vi.mock('../src/base', () => ({ data: '', log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, built: String, preload: '', APP_ICON: '', serial: (fn: () => unknown) => fn(),
+vi.mock('../src/base', () => ({ userWaits: () => true, data: '', log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, built: String, preload: '', APP_ICON: '', serial: (fn: () => unknown) => fn(),
   handle: (ch: string, fn: (...a: any[]) => any) => { h.handlers[ch] = fn; }, logged: (_w: string, fn: unknown) => fn,
   settings: { aiSkip: 'Петро Тест', aiOff: false, quickReplies: '' }, state: Object.assign(h.st, { drafts: h.drafts, nextDraft: 1 }), pending: () => [] }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k, current: () => ({ name: 'Ukrainian' }) }));
@@ -22,7 +22,7 @@ vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: s
 vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean) => h.shown.push(show), toPanel() {} }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
-vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); },
+vi.mock('../src/teamsSend', () => ({ send: async (...a: any[]) => { await h.typing?.(a[2].attach); h.sentTo.push(['chat', ...a]); },
   replyInThread: async (...a: unknown[]) => { h.sentTo.push(['thread', ...a]); } }));
 vi.mock('../src/sendDirect', () => ({ sendTo: async (...a: unknown[]) => { if (h.sendErr) throw h.sendErr; h.sentTo.push(['direct', ...a]); } }));
 for (const m of ['teams', 'store']) vi.doMock(`../src/${m}`, () => ({}));
@@ -156,12 +156,14 @@ test('files: sent in the opened chat, with or without a text; no day\'s leave co
   const file = { path: 'C:\\Звіти\\каса.log', size: 12, at: 5 };
   h.files = paths => paths.map(path => ({ ...file, path })); h.sentTo.length = 0;
   const own = { kind: 'request', from: 'ai', project: 'soroka', direct: true }, { settings } = await import('../src/base');
+  const attach = { files: [file], same: expect.any(Function), stop: expect.any(Function) };
   settings.label = true;
   h.drafts['1'] = card({ ...own, text: 'Ось лог', files: [file] });
-  await h.handlers['draft:send']({}, '1', 'Ось лог', false, true);
+  await h.handlers['draft:send']({}, '1', 'Ось лог', false, true, [file]);
   h.drafts['2'] = card({ ...own, text: '', files: [file] });
   await sendDraft('2', '  ', false, false, true);
-  expect(h.sentTo).toEqual([['chat', { id: 'c1', title: 'Команда' }, '🤖 Ось лог', { quote: false, files: [file] }], ['chat', { id: 'c1', title: 'Команда' }, '', { quote: false, files: [file] }]]);
+  expect(h.sentTo).toEqual([['chat', { id: 'c1', title: 'Команда' }, '🤖 Ось лог', { quote: false, attach }], ['chat', { id: 'c1', title: 'Команда' }, '', { quote: false, attach }]]);
+  expect((h.sentTo[0] as any)[3].attach.stop(), 'gives way to the user\'s own click').toBe(true);
   expect(h.toasts.map(x => x.message)).toEqual(['Команда: Ось лог\n📎 каса.log', '📎 каса.log']);
   expect([h.st.autoSend, h.drafts['1'].status, h.drafts['2'].status]).toEqual([[], 'sent', 'sent']);
   h.drafts['3'] = card(own);
@@ -173,16 +175,26 @@ test('files changed since they were shown: nothing sent, the card shows them ane
   h.sentTo.length = 0;
   h.drafts['1'] = card({ kind: 'request', from: 'ai', project: 'soroka', direct: true, text: 'Так', files: [file] });
   h.files = () => { throw new Error('files: not there: C:\\a.txt'); };
-  await expect(sendDraft('1', 'Так')).rejects.toThrow('err.fileGone');
+  const press = (seen?: unknown) => h.handlers['draft:send']({}, '1', 'Так', false, false, seen);
+  await expect(press([file])).rejects.toThrow('err.fileGone');
   h.files = () => [now];
-  await expect(sendDraft('1', 'Так')).rejects.toThrow('err.fileChanged');
+  await expect(press([file])).rejects.toThrow('err.fileChanged');
   expect([h.sentTo, h.drafts['1'].files, h.drafts['1'].error, h.drafts['1'].status]).toEqual([[], [now], 'Error: err.fileChanged', 'pending']);
-  await sendDraft('1', 'Так');
-  expect((h.sentTo[0] as any)[3].files).toEqual([now]);
+  for (const old of [undefined, [file], []]) await expect(press(old), 'a page that does not show these files').rejects.toThrow('err.fileChanged');
+  expect(h.sentTo).toEqual([]);
+  // changed while Teams was coming up, right before it would get them
+  h.typing = async a => { h.files = () => [file]; await a.same(); };
+  await expect(press([now])).rejects.toThrow('err.fileChanged');
+  expect([h.sentTo, h.drafts['1'].files]).toEqual([[], [file]]);
+  h.typing = undefined;
+  await press([file]);
+  expect((h.sentTo[0] as any)[3].attach.files).toEqual([file]);
 });
 test('files Teams did not take: the card says it in the user\'s language, the log says how far it got', async () => {
   const { sendFailed } = await import('../src/drafts');
   h.drafts['1'] = card();
-  expect(String(sendFailed('1', Object.assign(new Error('Teams did not take the files (0 of 1)'), { fileNotTaken: true })))).toContain('err.fileNotTaken');
+  expect(String(sendFailed('1', Object.assign(new Error('Teams did not take the files (0 of 1)'), { say: 'err.fileNotTaken' })))).toContain('err.fileNotTaken');
   expect([h.drafts['1'].error, h.logs.at(-1)]).toEqual(['Error: err.fileNotTaken', 'send refused: Error: Teams did not take the files (0 of 1)']);
+  const maybe = sendFailed('1', Object.assign(new Error('chat switched as the message went'), { say: 'err.sentUnsure', unsure: true }));
+  expect([maybe, h.toasts.at(-1).title], 'the agent hears it as not sure too (api.ts notSent)').toMatchObject([{ message: 'err.sentUnsure', unsure: true }, 'toast.sentUnsure']);
 });

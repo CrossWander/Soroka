@@ -69,7 +69,7 @@ function announce(n: string, why?: string) {
   const queued = toastQueue.find(x => x.reply?.n === n);
   // a newer message clears the mark (scan) and is not sorted while its card waits: a mark it had leaves with it, as on screen
   if (queued?.reply) { queued.message = d.last; queued.reply.msgs = msgs; queued.reply.marks = marksOf(msgs); queued.reply.noAnswer = mark; queued.long = long; return; }
-  if (d.ask) return toast({ ...askToast(d), click: () => showDrafts(true) }); // an agent's question: nothing on the toast answers the chat
+  if (d.ask || d.files) return toast({ ...askToast(d), click: () => showDrafts(true) }); // an agent's question, or its reply with files: nothing on the toast answers the chat
   const ready = !!d.variants?.length;
   // the card itself opens the chat; replying, Teams' quick reactions and the rest are in the card (web/toast)
   // an answer to an agent's message says so first, before the card's own state

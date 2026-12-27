@@ -6,7 +6,7 @@ import * as teamsSend from './teamsSend';
 import { sendTo } from './sendDirect';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { built, log, errorText, forLog, handle, logged, state, saveState, pending, serial, settings, preload, APP_ICON, data, type Draft, type Msg } from './base';
+import { built, log, errorText, forLog, handle, logged, state, saveState, pending, serial, userWaits, settings, preload, APP_ICON, data, type Draft, type Msg } from './base';
 import * as store from './store';
 import { skippedAuthor, notToAi, keptFromAi, forAi } from './filters';
 import { replyCard } from './askAnswers';
@@ -174,7 +174,8 @@ const flat = (s: string) => s.replace(/\s+/g, '');
 const sending = new Set<string>();
 // allow: «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: the agent may write there by itself today.
 // told: the user told the agent to send it, no card before it (api.ts agentReply): the one after says where it went and shows the whole text
-export async function sendDraft(n: string, text: string, quote = false, allow = false, told = false) {
+// seen: the files the card pressed shows; a page that shows others, or none (a toast), sends nothing
+export async function sendDraft(n: string, text: string, quote = false, allow = false, told = false, seen?: unknown) {
   const d = state.drafts[n];
   if (d?.status !== 'pending') throw new Error(t('err.handled'));
   if (!text.trim()) { if (!d.files) throw new Error(t('err.empty')); text = ''; } // files can go with no text
@@ -197,13 +198,19 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
         throw Object.assign(new Error(t('drafts.laterNew')), { held: true, later: d.later });
       }
     }
-    if (d.files) { // what was shown is what goes: changed since, the card shows it anew and the next click sends that
-      const now = await lookAt(d.files.map(f => f.path), data).catch(() => null);
+    // what was shown is what goes: changed since, the card shows it anew and the next click sends that
+    const files = d.files, same = async () => {
+      const now = await lookAt(files!.map(f => f.path), data).catch(() => null);
       if (!now) throw new Error(t('err.fileGone'));
-      if (!isDeepStrictEqual(now, d.files)) { d.files = now; throw new Error(t('err.fileChanged')); }
+      if (!isDeepStrictEqual(now, files)) { d.files = now; throw new Error(t('err.fileChanged')); }
+    };
+    if (files) {
+      if (!told && !isDeepStrictEqual(seen, files)) throw new Error(t('err.fileChanged'));
+      await same();
     }
     if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
-    else if (quote || d.files || d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote, files: d.files }));
+    else if (quote || files || d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out,
+      d.kind === 'improve' ? { replace: d.last } : { quote, ...(files ? { attach: { files, same, stop: userWaits } } : {}) }));
     else await sendTo({ id: d.chatId, title: d.title }, out);
     d.status = 'sent';
     if (d.from === 'ai') d.sentAt = Date.now(); // an agent's message: a new one in its chat answers it (askAnswers.ts agentReplyTo)
@@ -223,16 +230,17 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
     throw sendFailed(n, e);
   } finally { sending.delete(n); draftsChanged(); }
 }
-// A send that failed, on its card and in a toast; the error as the user reads it. unsure: it may have gone (sendDirect.ts)
+// A send that failed, on its card and in a toast; the error as the user reads it. unsure: it may have gone (sendDirect.ts);
+// say: the text for the user, the error's own one is for the log (teamsSend.ts)
 export function sendFailed(n: string, e: unknown) {
   const d = state.drafts[n];
   // the user's own words wait in this app's Teams window, not the Teams app they look at: the window opens on them
-  const { boxTaken: taken, fileNotTaken } = e as { boxTaken?: boolean; fileNotTaken?: boolean };
-  const err = taken ? new Error(t('err.boxTaken')) : fileNotTaken ? new Error(t('err.fileNotTaken')) : e;
+  const { boxTaken: taken, say, unsure } = e as { boxTaken?: boolean; say?: string; unsure?: boolean };
+  const err = taken ? new Error(t('err.boxTaken')) : say ? Object.assign(new Error(t(say)), { unsure }) : e;
   if (err !== e) log('send refused:', errorText(e)); // which check, how far the files got: the shown text covers them all
   if (taken) openInTeams(d.chatId);
   d.error = errorText(err); d.failed = true;
-  toast({ title: t((e as { unsure?: boolean }).unsure ? 'toast.sentUnsure' : 'toast.notSent'), message: `${d.title}: ${d.error}`, tone: 'error', long: true, click: () => showDrafts(true) });
+  toast({ title: t(unsure ? 'toast.sentUnsure' : 'toast.notSent'), message: `${d.title}: ${d.error}`, tone: 'error', long: true, click: () => showDrafts(true) });
   draftsChanged();
   return err;
 }
@@ -250,7 +258,7 @@ handle('autosend:revoke', (_e, chatId: string, project: string) => {
 // A card stays up while the user is at it, and its chat may be read meanwhile elsewhere (the phone, the Teams window):
 // "read" only closes a card nobody asked anything of. Asked on the card after all, the message waits for its answer again.
 const askedOnCard = (n: unknown) => { const k = String(n), d = state.drafts[k]; if (d?.status === 'read') d.status = 'pending'; return k; };
-handle('draft:send', logged('send', (_e, n: string, text: string, quote: unknown, allow: unknown) => sendDraft(askedOnCard(n), text, quote === true, allow === true)));
+handle('draft:send', logged('send', (_e, n: string, text: string, quote: unknown, allow: unknown, files: unknown) => sendDraft(askedOnCard(n), text, quote === true, allow === true, false, files)));
 handle('react:open', (_e, n: string) => showReactions(String(n)));
 handle('react:get', (_e, n: string) => ({ title: state.drafts[String(n)]?.title ?? '', recent: state.reactions }));
 handle('react:pick', logged('react', (_e, n: string, id: string, tab: number, quiet: unknown) => {

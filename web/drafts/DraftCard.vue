@@ -59,12 +59,13 @@ function suggest() {
   if (hint) text.value = '';
   void invoke('draft:suggest', n, hint);
 }
+// after a failure the buttons wait a moment: a double click would answer what the card has just said (a changed file) unread
 async function act(fn: () => Promise<unknown>) {
   sending.value = true;
-  try { await fn(); } catch (e) { err.value = errorText(e); sending.value = false; }
+  try { await fn(); } catch (e) { err.value = errorText(e); setTimeout(() => { sending.value = false; }, 700); }
 }
-const send = (allow = false) => { clearTimeout(keep); void act(() => invoke('draft:send', n, text.value, quote.value, allow)); };
-const enter = (e: KeyboardEvent) => { if (e.shiftKey) return; e.preventDefault(); if (!sending.value) send(); }; // as in Teams: Shift+Enter is a new line
+const send = (allow = false) => { clearTimeout(keep); void act(() => invoke('draft:send', n, text.value, quote.value, allow, props.d.files?.map(f => ({ ...f })))); }; // the files it shows, plain copies
+const enter = (e: KeyboardEvent) => { if (e.shiftKey) return; e.preventDefault(); if (!sending.value && !e.repeat) send(); }; // as in Teams: Shift+Enter is a new line
 const handoff = () => invoke('draft:handoff', n).then(() => { err.value = t('summary.handoffDone'); errOk.value = true; }, e => { err.value = errorText(e); errOk.value = false; });
 const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(later.value)); }; // the card leaves and comes back as a notification
 </script>

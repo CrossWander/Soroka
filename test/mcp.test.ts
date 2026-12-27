@@ -93,6 +93,9 @@ test('draftTool: send only when it is true; not gone by itself, the answer says 
   const unsure = await tool({ draft: '7', why: 'unsure', error: 'x' }).run({ chat: 'x', text: 'a', send: true });
   expect(unsure).toMatch(/^It may have been sent.*look in the chat.*#7.*Nothing more is sent/s);
   expect(unsure).not.toMatch(/not sent/i);
+  const late = await tool({ why: 'unsure' }).run({ chat: 'x', text: 'a', send: true }); // no answer from Soroka in time: a long upload may still go
+  expect(late).toMatch(/^It may have been sent.*look in the chat/s);
+  expect(late).not.toMatch(/not sent|no card|#/i);
 });
 test('draftTool: the agent is told when to send, that Soroka asks the user in the session, and where it goes at once', () => {
   const { description } = (draftTool(async () => ({})).inputSchema as any).properties.send;

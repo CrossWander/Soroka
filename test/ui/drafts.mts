@@ -77,7 +77,19 @@ return {
     const [sent] = (await called('draft:send')).slice(-1);
     check('files: an agent\'s card lists each file with its size and whole path, sends with no text, and gives no leave for the day; none on other cards',
       one.length === 2 && one[0].includes('каса-300-2026-12-27.log') && one[0].includes(files[0].path) && one[0].includes(size(12.5, 'kilobyte')) && one[1].includes(size(3.1, 'megabyte'))
-      && !two.length && wide && !leave && sent?.[0] === '1' && sent?.[1] === '' && !sent?.[3], JSON.stringify({ one, two, wide, leave, sent }));
+      && !two.length && wide && !leave && sent?.[0] === '1' && sent?.[1] === '' && !sent?.[3] && JSON.stringify(sent?.[4]) === JSON.stringify(files), JSON.stringify({ one, two, wide, leave, sent }));
+  },
+  async sendAgain() { // a card that has just said why it did not send (a file changed, say): neither a double click nor a held Enter answers it
+    await load(undefined, { fail: ['draft:send'] });
+    await typeIn('article textarea', 'Дякую, гляну');
+    const click = () => js(`${button('1', T('drafts.send'))}.click()`), count = async () => (await called('draft:send')).length;
+    await click(); await sleep(150); await click();
+    await js(`${card('1')}.querySelector('textarea').focus()`);
+    const twice = await count(), said = await js(`${card('1')}.querySelector('.err').innerText`);
+    await sleep(800); await key('Enter', ['isautorepeat']); await sleep(100);
+    const heldOn = await count();
+    await click(); await sleep(100);
+    check('sendAgain: after a failure a second press at once, or a held Enter, sends nothing; a press a moment later does', twice === 1 && !!said && heldOn === 1 && await count() === 2, JSON.stringify({ twice, said, heldOn, end: await count() }));
   },
   async marked() {
     const mark = { triage: { day: 'Fri Dec 04 2026', answer: false } };
@@ -140,7 +152,7 @@ return {
     await key('Enter');
     await sleep(200);
     const sent = JSON.stringify(await called('draft:send')); // a key event alone types nothing: no new line from Shift+Enter
-    check('enterSends: Enter sends (with the quote box), Shift+Enter does not', none === 0 && sent === JSON.stringify([['1', 'Дякую, гляну', false, false]]), sent); // the last: no leave for an agent
+    check('enterSends: Enter sends (with the quote box), Shift+Enter does not', none === 0 && sent === JSON.stringify([['1', 'Дякую, гляну', false, false, null]]), sent); // the last two: no leave for an agent, no files
   },
   async keepTyped() {
     await load();

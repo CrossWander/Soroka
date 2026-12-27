@@ -33,7 +33,7 @@ test('refused, with the reason to the agent: not a list, none, over 5, not a ful
 
 // A network path would hand the user's Windows sign-in to that server before anyone is asked: not even looked at
 test('refused: a network path, a device path, a stream of a file, a name that draws as another', async () => {
-  for (const p of ['\\\\server\\share\\a.txt', '//server/share/a.txt', `\\\\?\\${report}`, `${report}:hidden`, `${report}::$DATA`, `${dir}\\зв\u202Etxt.exe`, `${dir}\\a\n📎 b.txt`])
+  for (const p of ['\\\\server\\share\\a.txt', '//server/share/a.txt', `\\\\?\\${report}`, `${report}:hidden`, `${report}::$DATA`, `${dir}\\зв\u202Etxt.exe`, `${dir}\\зв\u200Bіт.txt`, `${dir}\\зв\u00ADіт.txt`, `${dir}\\a\n📎 b.txt`])
     expect(await refused([p]), p).toMatch(/^400 .*full path/);
 });
 

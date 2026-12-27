@@ -1,6 +1,7 @@
 // An agent's question to a colleague (MCP ask_colleague) and the colleague's answers: what the API gives the agent, and the
 // rules that find the answers in the chat. Node only: it loads in vitest; asks.ts reads the chat and keeps the card.
 import type { AgentReply, Answer, Asked, Draft } from './shared/drafts';
+import { withFiles } from './shared/files';
 
 // unsent: the card waits for the user's «Надіслати»; rejected: the user turned it down, or it went after a day untouched;
 // sent: no answer yet; answered: one or more. fresh: younger than FRESH_MS, the agent may keep waiting. inCall: Soroka
@@ -84,8 +85,9 @@ export function questionView(n: string, d: Draft, now: number, inCall?: boolean,
 }
 
 // A snoozed question back on time: a plain toast with the question, which opens «Відповіді» (watcher.ts announce) — no
-// Reply, quick replies, ✨ or reactions: whatever went from there would go instead of the question
-export const askToast = (d: Draft) => ({ title: d.note, message: d.ask!.question, tone: 'accent' as const, long: true });
+// Reply, quick replies, ✨ or reactions: whatever went from there would go instead of the question. An agent's reply with files
+// the same: a toast's Reply does not show them, and they would leave the computer unseen (review of 2026-12-27)
+export const askToast = (d: Draft) => ({ title: d.note, message: d.ask?.question ?? withFiles(d.text, d.files), tone: 'accent' as const, long: true });
 
-// A card that answers its chat — what a new message joins, what "Suggest a reply" fills: not «Improve my text», not an agent's question
-export const replyCard = (d: Pick<Draft, 'kind' | 'ask'>) => d.kind !== 'improve' && !d.ask;
+// A card that answers its chat — what a new message joins, what "Suggest a reply" fills: not «Improve my text», not an agent's question, nor its reply with files
+export const replyCard = (d: Pick<Draft, 'kind' | 'ask' | 'files'>) => d.kind !== 'improve' && !d.ask && !d.files;
