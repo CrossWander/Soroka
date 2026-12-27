@@ -6,8 +6,13 @@ import { afterAll, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ found: [] as unknown[][], status: 'ready', back: 0, signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
   drafts: [] as any[], sent: [] as string[], given: [] as string[], looked: [] as unknown[][], newer: [] as unknown[],
-  read: [] as unknown[][], post: null as null | { id: string; author: string; mine: boolean; text: string; subject?: string }[], channels: [] as unknown[], refuse: null as Error | null, may: false, go: true, confirm: [] as unknown[][], sendErr: null as Error | null, twins: [] as object[], failed: [] as string[] }));
-vi.mock('../src/base', () => ({ TOKEN: 'k', log: () => {}, errorText: (e: Error) => e.message, serial: (f: () => unknown) => f(),
+  read: [] as unknown[][], post: null as null | { id: string; author: string; mine: boolean; text: string; subject?: string }[], channels: [] as unknown[], refuse: null as Error | null, may: false, go: true, confirm: [] as unknown[][], sendErr: null as Error | null, twins: [] as object[], failed: [] as string[], mayAsked: 0, seen: [] as unknown[][], logs: [] as string[] }));
+vi.mock('../src/agentFiles', () => ({ lookAt: async (files: unknown, own: string) => {
+  h.seen.push([files, own]);
+  if (!Array.isArray(files) || files.includes('bad')) throw Object.assign(new Error('files: not there: bad'), { status: 400 });
+  return files.map(path => ({ path, size: 2048, at: 5 }));
+} }));
+vi.mock('../src/base', () => ({ TOKEN: 'k', data: 'C:\\own', log: (s: string) => { h.logs.push(s); }, errorText: (e: Error) => e.message, serial: (f: () => unknown) => f(),
   settings: { agentAccess: true, aiOff: false }, saveState() {}, state: { calls: [], drafts: {}, get autoSend() { return h.autoSend; }, set autoSend(v) { h.autoSend = v; } } }));
 vi.mock('../src/teams', () => ({ findChat: (p: string, chats: unknown[], one?: boolean) => { h.found.push([p, !!one]); return chats[0]; } }));
 vi.mock('../src/teamsSend', () => ({}));
@@ -34,7 +39,7 @@ vi.mock('../src/toast', () => ({ toast: h.toast, confirmSend: async (...a: unkno
 vi.mock('../src/callTimes', () => ({ callsOn: () => [], dayOf: () => '' }));
 vi.mock('../src/asks', () => ({}));
 vi.mock('../src/askAnswers', () => ({ hideAnswers: (a: unknown) => a }));
-vi.mock('../src/later', () => ({ readBy: async (...a: unknown[]) => { h.read.push(a); }, given: (k: string, at?: number) => { h.given.push(at === undefined ? k : `${k} ${at}`); }, sinceFor: () => 1000, maySend: () => h.may, firstGiven: (k: string, at: number) => { h.given.push(`first ${k} ${at}`); },
+vi.mock('../src/later', () => ({ readBy: async (...a: unknown[]) => { h.read.push(a); }, given: (k: string, at?: number) => { h.given.push(at === undefined ? k : `${k} ${at}`); }, sinceFor: () => 1000, maySend: () => { h.mayAsked++; return h.may; }, firstGiven: (k: string, at: number) => { h.given.push(`first ${k} ${at}`); },
   newer: async (d: { chatId: string; post?: string }, after: number) => { h.looked.push([d.chatId, d.post, after]); return h.newer; } }));
 
 const PORT = 40_000 + Math.floor(Math.random() * 10_000);
@@ -43,7 +48,7 @@ let server: http.Server | undefined;
 const create = http.createServer.bind(http);
 vi.spyOn(http, 'createServer').mockImplementation(((...a: Parameters<typeof http.createServer>) => (server = create(...a))) as typeof http.createServer);
 const { startApi } = await import('../src/api');
-const { t } = await import('../src/i18n');
+const { t, current } = await import('../src/i18n');
 startApi();
 await new Promise(r => server!.once('listening', r));
 afterAll(() => server?.close());
@@ -210,6 +215,39 @@ test('POST /draft-answer: yes sends that very text, with the day\'s leave where 
   expect(failed.got).toEqual({ status: 200, draft: '7', why: 'failed', error: 'no chat' });
   h.sent.length = 0;
   expect([(await say('/draft-answer', { ask: failed.id, answer: 'accept' })).status, h.sent], 'answered once').toEqual([404, []]);
+});
+
+// 2026-12-27: «почему файл не скинул?»: a file goes only on the user's own yes, whatever leave there is
+const LOG = 'C:\\Звіти\\каса.log', FILES = [{ path: LOG, size: 2048, at: 5 }];
+test('POST /draft with files: always asked, with each file\'s path and size above the text, no leave for the day; a card where it cannot be asked', async () => {
+  h.drafts.length = h.sent.length = h.mayAsked = 0; h.toast.mockClear(); h.newer = []; h.may = true;
+  h.autoSend = [{ chatId: 'c1', title: 'Олена', project: 'soroka', until: Date.now() + 3_600_000, sent: [] }];
+  const line = `📎 ${LOG} · ${new Intl.NumberFormat(current().locale, { style: 'unit', unit: 'kilobyte' }).format(2)}`, head = t('agent.sendAsk', { where: t('agent.toOne', { title: 'Олена' }) });
+  h.logs.length = 0;
+  const { ask } = await told({ files: [LOG] });
+  expect(h.logs.join()).toMatch(/^draft: with files: 1, 2 KB,(?!.*каса)/);
+  expect([ask.message, ask.today, h.seen.at(-1)]).toEqual([`${head}\n${line}\n\n🤖 Так`, undefined, [[LOG], 'C:\\own']]);
+  expect((await told({ files: [LOG], text: '' })).ask.message).toBe(`${head}\n${line}`);
+  expect([h.sent, h.drafts, h.mayAsked], 'the ↗ leave is not even spent').toEqual([[], [], 0]);
+  expect(await told({ files: [LOG], asks: false })).toEqual({ status: 200, draft: '7', why: 'files' });
+  expect(await told({ files: [LOG], send: false, text: ' ' })).toEqual({ status: 200, draft: '7' });
+  expect(h.drafts.map(d => [d.text, d.files])).toEqual([['Так', FILES], ['', FILES]]);
+  expect(h.toast.mock.calls.map(c => c[0].message)).toEqual(['Олена: Так\n📎 каса.log', 'Олена: 📎 каса.log']);
+  h.autoSend = []; h.may = false;
+});
+test('POST /draft-answer to a question with files: yes sends them with no leave for the day, whatever the answer says; unanswered, a card', async () => {
+  const answer = async (o: object) => { const { ask } = await told({ files: [LOG] }); h.drafts.length = h.sent.length = 0; return say('/draft-answer', { ask: ask.id, ...o }); };
+  expect([await answer({ answer: 'accept', today: true }), h.sent, h.drafts[0].files]).toEqual([{ status: 200, sent: true }, ['7: Так (told)'], FILES]);
+  expect([await answer({ answer: 'cancel' }), h.sent]).toEqual([{ status: 200, draft: '7', why: 'files' }, []]);
+});
+test('POST /draft with files refused: a bad one, a channel post\'s thread, neither text nor files; nothing asked, no card', async () => {
+  h.drafts.length = h.sent.length = h.logs.length = 0;
+  expect(await told({ files: ['bad'] })).toEqual({ status: 400, error: 'files: not there: bad' });
+  expect(h.logs, 'the log has the reason, never a path').toEqual(['draft: files refused: not there']);
+  expect(await told({ files: 'C:\\a.txt' })).toMatchObject({ status: 400 });
+  expect(await told({ files: [LOG], chat: 'post:19:pos@thread.tacv2/1766000000000' })).toEqual({ status: 400, error: expect.stringMatching(/channel/) });
+  expect(await told({ text: '' })).toMatchObject({ status: 400, error: 'chat and text required' });
+  expect([h.drafts, h.sent]).toEqual([[], []]);
 });
 
 // An agent reads the channels (channelRead.ts): the two routes hand its parameters on and its refusals back

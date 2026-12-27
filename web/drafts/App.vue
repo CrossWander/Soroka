@@ -72,6 +72,9 @@ blockquote { margin: 6px 0; padding-left: 8px; border-left: 3px solid var(--line
 .quick:empty { display: none; }
 .quick button { font-size: 12px; padding: 2px 9px; border-radius: 10px; }
 .busy { color: var(--muted); font-size: 13px; margin: 6px 0; display: flex; align-items: center; gap: 8px; }
+.files { list-style: none; margin: 6px 0; padding: 0; font-size: 13px; }
+.files li { padding: 5px 8px; margin-bottom: 4px; border-radius: 6px; background: var(--chip); }
+.files span { display: block; font-size: 12px; color: var(--muted); }
 textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
 article.ask textarea { field-sizing: content; height: auto; max-height: 50vh; } /* an agent's question: the whole of it in sight, its signature too */
 textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }

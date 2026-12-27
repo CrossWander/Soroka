@@ -65,6 +65,20 @@ return {
     check('allow: an agent\'s one-on-one card sends with leave for today; a group\'s card and the user\'s own have no such button',
       JSON.stringify(seen) === JSON.stringify([true, false, false]) && sent?.[0] === '1' && sent?.[3] === true, JSON.stringify({ seen, sent }));
   },
+  async files() { // what an agent's reply takes along (src/agentFiles.ts): each file's name, size and whole path, as text; no leave for the day
+    const files = [{ path: 'C:\\Звіти\\<b>каса</b>\\каса-300-2026-12-27.log', size: 12_800, at: 1 }, { path: 'C:\\Звіти\\чеки.xlsx', size: 3_250_000, at: 1 }];
+    const agent = { kind: 'request', from: 'ai', project: 'soroka', direct: true, last: '', text: '', files };
+    await load(undefined, { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, ...agent } : d)) });
+    const list = (n: string) => js(`(e => e && e.checkVisibility() ? [...e.children].map(l => l.innerText) : [])(${card(n)}.querySelector('.files'))`);
+    const [one, two] = [await list('1'), await list('2')], size = (v: number, unit: string) => new Intl.NumberFormat('uk-UA', { style: 'unit', unit, maximumFractionDigits: 1 }).format(v);
+    const wide = await js(`(e => e.scrollWidth <= e.clientWidth)(${card('1')}.querySelector('.files'))`), leave = await visible(button('1', T('drafts.allow')));
+    await js(`${button('1', T('drafts.send'))}.click()`);
+    await sleep(100);
+    const [sent] = (await called('draft:send')).slice(-1);
+    check('files: an agent\'s card lists each file with its size and whole path, sends with no text, and gives no leave for the day; none on other cards',
+      one.length === 2 && one[0].includes('каса-300-2026-12-27.log') && one[0].includes(files[0].path) && one[0].includes(size(12.5, 'kilobyte')) && one[1].includes(size(3.1, 'megabyte'))
+      && !two.length && wide && !leave && sent?.[0] === '1' && sent?.[1] === '' && !sent?.[3], JSON.stringify({ one, two, wide, leave, sent }));
+  },
   async marked() {
     const mark = { triage: { day: 'Fri Dec 04 2026', answer: false } };
     const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...mark } : d.n === '2' ? { ...d, ...mark, text: 'Гляну ввечері', kept: true } : d));

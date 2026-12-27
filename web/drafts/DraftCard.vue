@@ -6,7 +6,8 @@
 // too (draft:keep): the chat's next message, or the panel closed, does not lose it.
 import { computed, ref, watch } from 'vue';
 import { invoke, errorText } from '../shared/bridge';
-import { t } from '../shared/i18n';
+import { t, locale } from '../shared/i18n';
+import { fileName, fileSize } from '../../src/shared/files';
 import type { Card, JiraIssue } from '../../src/shared/drafts';
 
 const props = defineProps<{ d: Card; ready: boolean; aiOff: boolean; phrases: string[]; jiraUrl: string }>();
@@ -30,7 +31,7 @@ const asks = computed(() => !!props.d.ask);
 const noChat = computed(() => asks.value || !!props.d.post);
 const quick = computed(() => (answersNoOne.value || noChat.value ? [] : props.phrases));
 // an agent's reply into a one-on-one: sent, the agent may write there by itself till midnight (src/autoSend.ts)
-const allowable = computed(() => props.d.from === 'ai' && !!props.d.direct && !asks.value);
+const allowable = computed(() => props.d.from === 'ai' && !!props.d.direct && !asks.value && !props.d.files); // never with files
 
 // issue keys in the message or the variants open in Jira, with their name and status from Jira as the user; the same keys:
 // Jira is not asked again (a sign-in asked for: asked again after it)
@@ -83,6 +84,8 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
     <div class="variants"><button v-for="v in noChat ? [] : d.variants ?? []" :key="v" :class="{ on: text === v }" @click="pick(v)">{{ v }}</button></div>
     <div class="quick"><button v-for="q in quick" :key="q" @click="pick(q)">{{ q }}</button></div>
     <div class="busy" :hidden="!d.busy"><span class="spin"></span>{{ t('drafts.busy') }}</div>
+    <!-- what goes along with an agent's reply: the whole path, as the user must see what leaves the computer -->
+    <ul class="files" v-if="d.files"><li v-for="f in d.files" :key="f.path">📎 <b>{{ fileName(f.path) }}</b> · {{ fileSize(f.size, locale()) }}<span>{{ f.path }}</span></li></ul>
     <textarea ref="field" v-model="text" :placeholder="t('drafts.placeholder')" @input="typed" @keydown.enter="enter"></textarea>
     <label class="quote" :hidden="answersNoOne || noChat"><input type="checkbox" v-model="quote">{{ t('drafts.quote') }}</label>
     <div :class="['err', { ok: errOk, warn: held }]">{{ err }}</div>

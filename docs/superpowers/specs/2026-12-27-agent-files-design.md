@@ -28,11 +28,13 @@
 1. `draft_reply` gets `files`: up to 5 full paths, 50 MB each. With them `text` may be empty.
 2. **Always asked.** Neither «↗» nor the leave until the end of the day sends a file by itself: a file leaving the computer is more than a
    text. The question names each file by its full path and size, and has no checkbox. No question in that program: a card with the same.
-3. What was shown is what goes: size and time of change are kept from the question and compared before the send. Changed: nothing is sent, and it
-   is asked anew.
-4. Refused before asking, with the reason to the agent: not a full path, not there, a folder, empty, a network path (`\\server\…`), a link
-   to another file, anything of Soroka's own data folder.
-5. Sent the opened way: the user's unsent text or attachment in that chat stops it, as it stops a GIF. The file's card not ready in 60 s, or
+3. What was shown is what goes: size and time of change are kept from the question and compared before the send. Changed: nothing is sent, the
+   card shows the file as it is now, and the next «Надіслати» sends that.
+4. Refused before asking, with the reason to the agent: not a full path, not there, a folder, empty, a network path (`\\server\…`; not even
+   looked at, a look would hand that server the user's Windows sign-in), a name with a line break or a right-to-left mark, anything of
+   Soroka's own data folder. A link is followed: the file it leads to is what the question names and what goes.
+5. Sent the opened way: the user's unsent text or attachment in that chat stops it, as it stops a GIF. The file's card not ready in a minute (a second more
+   for each MB, two minutes at most: the agent's call waits for it), or
    Teams refusing it (its size, the company's rules): the card is taken out of the box, nothing is sent, the answer card says why.
 6. The log has the number of files and their total size, never a name or a path.
 

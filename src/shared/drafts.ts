@@ -18,7 +18,7 @@ export type Draft = { chatId: string; title: string; note: string; last: string;
   context?: string[]; kind: 'incoming' | 'fyi' | 'request' | 'improve' | 'nudge'; status: 'pending' | 'sent' | 'rejected' | 'answered' | 'read'; at: number;
   remindAt?: number; reminded?: boolean; urgent?: boolean; triage?: { day: string; answer: boolean }; hushed?: boolean; preview?: string; msgs?: Msg[]; kept?: boolean;
   from?: 'ai'; project?: string; direct?: boolean; back?: boolean; failed?: boolean; ready?: number; opened?: boolean; ask?: Asked; post?: string;
-  since?: number; later?: Later[]; sentAt?: number; agentReply?: AgentReply };
+  since?: number; later?: Later[]; sentAt?: number; agentReply?: AgentReply; files?: SendFile[] };
 // from: an AI session's draft (POST /draft), project: whose (tb.mts: «Claude»), direct: into a one-on-one (its card may give the
 // agent leave to write there by itself today: src/autoSend.ts); post: a reply into this channel post's thread (chatId: the channel;
 // src/channelPost.ts), from an agent the post was handed to; back: came back by a reminder (its snooze ended, or "still no answer");
@@ -30,6 +30,9 @@ export type Msg = { who?: string; text: string; time: string; me?: boolean };
 // sentAt: when an agent's card was sent; agentReply: a new message's card in a chat where an agent's message went (a question
 // or a reply, within 3 days before it: src/askAnswers.ts agentReplyTo) — its project, its send, whether it asked
 export type AgentReply = { project: string; at: number; question: boolean };
+// files: what an agent's reply takes along (src/agentFiles.ts), as the user was shown it: size, at: its time of change; another by the send, it is
+// shown anew instead
+export type SendFile = { path: string; size: number; at: number };
 // since: when the agent got the chat or the post (a hand-off, a read through the local API), later: what was written there after
 // it, newest last, 10 at most — on the agent's card, and Send looks again before it goes (src/later.ts); at: Teams' time in ms
 export type Later = { who: string; text: string; at: number; mine?: boolean };

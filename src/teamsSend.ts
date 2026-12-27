@@ -1,5 +1,6 @@
 // What writes into the chats in Teams' page: typing (with Teams' own emoji), the compose box, reactions, sending, GIFs.
 import { run, cdp, click, press, CTRL, SHIFT, waitFor, exists, openChat, openAt, openPost, isOpen, lastMessages, selfChat, plain, fail, sleep, BOX, type ChatRef } from './teams';
+import type { SendFile } from './shared/drafts';
 
 const insertText = (text: string) => cdp('Input.insertText', { text });
 const typeChar = async (ch: string) => {
@@ -60,7 +61,46 @@ const boxQuote = () => exists(`${BOX} card`, 0); // "Reply with quote" puts the 
 const boxHasFiles = (emojiOk = false): Promise<boolean> => run(([b, files, emojiOk]) => [...document.querySelector(b)?.querySelectorAll('img') ?? []]
   .some(i => !emojiOk || !(/\/emoticons\//.test(i.src) || /Emoji/i.test(i.getAttribute('itemtype') || ''))) || !!document.querySelector(files), [BOX, ATTACHED, emojiOk]);
 // ponytail: Teams' bundle names its file cards "file-chiclet" and "attachments-…"; not yet seen with a file attached live
-const ATTACHED = '[data-tid="chat-pane-compose-message-footer"] :is([data-tid*="chiclet" i], [data-tid*="attachment" i])';
+const CLOSE = '[data-tid="file-chiclet-close"]'; // a card's ✕: only a card not sent yet has one
+const ATTACHED = `[data-tid="chat-pane-compose-message-footer"] :is([data-tid*="chiclet" i], [data-tid*="attachment" i]), ${CLOSE}`;
+
+// ---------- files with an agent's reply ----------
+// Given to the input of Teams' own 📎 menu, as the dialog would (2026-12-27): Teams uploads them and shows a card for each. No token of
+// the page is used. True to its end: every card there and none uploading, twice in a row.
+const UPLOAD = '[data-tid="file-upload-from-pc"] input[type="file"]';
+async function attachFiles(files: SendFile[], here: () => Promise<boolean>) {
+  const refused = (why: string) => Object.assign(fail(502, `Teams did not take the files (${why}), not sent`), { fileNotTaken: true });
+  const PICKER = '[data-tid$="MessageCommands-FilePicker"]'; // a menu button, as the GIF one in searchGifs
+  for (let attempt = 1; !(await exists(UPLOAD, 0)); attempt++) {
+    if (attempt > 3) throw refused('no 📎 menu');
+    if (!(await exists(PICKER, 5000))) continue;
+    await click(PICKER);
+    await exists(UPLOAD, 3000);
+  }
+  const { result } = await cdp('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(UPLOAD)})` });
+  if (!result?.objectId) throw refused('the 📎 menu closed');
+  await cdp('DOM.setFileInputFiles', { files: files.map(f => f.path), objectId: result.objectId });
+  if (await exists(UPLOAD, 0)) await press('Escape');
+  // a minute and a second more for each MB, two at most: the agent's call waits for it (mcpStdio.ts timeoutFor)
+  // ponytail: the page is this send's all that time, the chat list is not read; an upload before the page's turn if big files are common
+  const end = Date.now() + Math.min(60 + files.reduce((sum, f) => sum + f.size, 0) / 1024 ** 2, 120) * 1000;
+  for (let good = 0; ;) {
+    if (!(await here())) throw fail(409, 'chat switched before send, not sent');
+    // names: what Teams calls the things of a file it shows, for the log; a card's own name has the file's in it
+    const { cards, going, names } = await run(close => ({ cards: document.querySelectorAll(close).length, going: document.querySelectorAll('[data-tid="file-chiclet-in-progress"]').length,
+      names: [...new Set([...document.querySelectorAll(':is([data-tid], [data-testid]):is([data-tid*="file" i], [data-testid*="file" i])')].map(e => e.getAttribute('data-tid') ?? e.getAttribute('data-testid') ?? '')
+        .map(n => (/^file-chiclet-(?!close$|container$|in-progress$)/.test(n) || !/^[a-z-]+$/i.test(n) ? n.slice(0, 12).replace(/[^a-z-]/gi, '') + '…' : n)))].join(' ') }), CLOSE) as { cards: number; going: number; names: string };
+    good = cards >= files.length && !going ? good + 1 : 0;
+    if (good === 2) return;
+    if (Date.now() > end) throw refused(`${cards} of ${files.length}, ${going} uploading; ${names}`);
+    await sleep(250);
+  }
+}
+// The cards out of the box: all of them are Soroka's, the user's own would have stopped the send (boxFree)
+async function dropFiles() {
+  await run(close => { for (const b of [...document.querySelectorAll(close)]) (b as HTMLElement).click(); }, CLOSE);
+  await waitFor(close => !document.querySelector(close), CLOSE, 3000);
+}
 
 // ---------- a message's hover bar: reactions and quoted replies ----------
 // The other side's latest message in the open chat: the one a toast announced, or a newer one.
@@ -122,10 +162,11 @@ export async function react(c: ChatRef, emoticon: string, tab: number) {
 // read it) it gives way to the new one, otherwise sending stops. quote: as "Reply with quote" to the other side's latest message.
 // A chat not in sight opens by its id, as Teams' notifications open one (openAt): the list draws ~25 chats, and the self-chat
 // or an older chat is not among them (an agent's note, 2026-12-13); without Teams' inner API, the list as before.
-export async function send(c: ChatRef, text: string, { replace, quote }: { replace?: string; quote?: boolean } = {}) {
+// files: with an agent's reply, the user asked about each (agentFiles.ts); then the text may be empty.
+export async function send(c: ChatRef, text: string, { replace, quote, files }: { replace?: string; quote?: boolean; files?: SendFile[] } = {}) {
   if (!(await isOpen(c))) await openAt(c);
   await boxFree(replace);
-  if (!replace) return typeAndSend(c, text, quote);
+  if (!replace) return typeAndSend(c, text, quote, undefined, files);
   await clearBox();
   try { return await typeAndSend(c, text, quote); } catch (e) {
     // the text it was to replace goes back in the box, in this chat only (seen 2026-12-03: wiped, and every retry refused)
@@ -167,7 +208,7 @@ async function putBack(text: string) {
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) { if (i) await press('Enter', SHIFT); if (lines[i]) await insertText(lines[i]); }
 }
-async function typeAndSend(c: ChatRef, text: string, quote?: boolean, here = () => isOpen(c)) {
+async function typeAndSend(c: ChatRef, text: string, quote?: boolean, here = () => isOpen(c), files: SendFile[] = []) {
   if (quote) {
     const m = await theirLast();
     if (!m) throw fail(404, 'no message from the other side to quote, not sent');
@@ -184,17 +225,19 @@ async function typeAndSend(c: ChatRef, text: string, quote?: boolean, here = () 
       if (lines[i]) await typeLine(lines[i]);
     }
   } catch (e) { await press('Escape'); await clearBox(); throw e; }
+  const wipe = async () => { if (files.length) await dropFiles(); await clearBox(); };
+  if (files.length) try { await attachFiles(files, here); } catch (e) { if (await here().catch(() => false)) await wipe(); throw e; }
   if (plain(await boxText()) !== plain(text)) { // never the text itself in the error: errors go to the log
-    await clearBox();
+    await wipe();
     throw fail(500, 'the compose box does not hold the text as typed, not sent');
   }
   if (!(await here())) throw fail(409, 'chat switched before send, not sent');
-  if (!(await ensureBoxFocus())) { await clearBox(); throw fail(500, 'compose box lost the focus, not sent'); } // not left there as "the user's"
+  if (!(await ensureBoxFocus())) { await wipe(); throw fail(500, 'compose box lost the focus, not sent'); } // not left there as "the user's"
   await press('Enter');
   // Teams empties the box as the message goes: then it went, however long the chat takes to show it. Still there: Teams did not
-  // take the Enter, and the text (the app's own) is wiped, so sending again cannot double it.
-  if (!(await waitFor(b => !(document.querySelector(b) as HTMLElement | null)?.innerText.trim(), BOX, 15_000))) {
-    await clearBox();
+  // take the Enter, and the text (the app's own) is wiped, so sending again cannot double it. The files' cards go with it.
+  if (!(await waitFor(([b, close]) => !(document.querySelector(b) as HTMLElement | null)?.innerText.trim() && !document.querySelector(close), [BOX, CLOSE], 15_000))) {
+    await wipe();
     throw fail(500, 'Teams did not take the message, not sent');
   }
   return { chat: c.title, sent: text };

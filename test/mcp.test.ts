@@ -53,7 +53,7 @@ test('draftTool: chat and text required, text at most 5000; the card number in t
   const t = draftTool(async (...a) => { made.push(a); return { draft: '7' }; });
   expect(t.name).toBe('draft_reply');
   const { signal } = new AbortController(), answer = await t.run({ chat: 'Техсинк', text: ' Привіт ' }, signal);
-  expect(made).toEqual([['Техсинк', 'Привіт', undefined, false, signal]]);
+  expect(made).toEqual([['Техсинк', 'Привіт', undefined, false, signal, undefined]]);
   expect(answer).toContain('#7');
   expect(answer).toMatch(/nothing is sent/i);
   for (const s of [answer, t.description]) expect(s, 'the app speaks the user\'s language: no Ukrainian button names here').not.toMatch(/[а-яіїєґ]/i);
@@ -62,6 +62,17 @@ test('draftTool: chat and text required, text at most 5000; the card number in t
   expect(made).toHaveLength(1);
 });
 
+test('draftTool with files: the text may be empty, the files go on as given for Soroka to look at; not sent, the answer says a file is always asked about', async () => {
+  const made: unknown[][] = [], t = draftTool(async (...a) => { made.push(a); return { draft: '7', why: 'files' }; }), files = ['C:\\a.txt'];
+  const answer = await t.run({ chat: 'Олена', text: ' ', files, send: true });
+  await t.run({ chat: 'Олена', files });
+  await t.run({ chat: 'Олена', text: ' Ось ', files: 'C:\\a.txt' });
+  expect(made.map(a => [a[1], a[3], a[5]])).toEqual([['', true, files], ['', false, files], ['Ось', false, 'C:\\a.txt']]);
+  expect(answer).toMatch(/^Not sent.*file.*asked.*#7/s);
+  await expect(t.run({ chat: 'Олена', text: '', files: [] })).rejects.toThrow('chat and text required');
+  const { properties, required } = t.inputSchema as any;
+  expect([properties.files.type, properties.files.maxItems, required, `${t.description}${properties.files.description}`.match(/[а-яіїєґ]/i)]).toEqual(['array', 5, ['chat', 'text'], null]);
+});
 test('draftTool: sent at once where the user let this agent write today: the answer says so, no card', async () => {
   const answer = await draftTool(async () => ({ sent: true })).run({ chat: 'Олена', text: 'Готово' });
   expect(answer).toMatch(/^Sent/);

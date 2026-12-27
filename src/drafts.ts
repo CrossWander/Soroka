@@ -1,11 +1,12 @@
 // What a card can do: suggest, improve, send, react, snooze, reject, brief, ask, its whole texts, the hand-off to an AI site; the IPC that serves it
+import { isDeepStrictEqual } from 'node:util';
 import { BrowserWindow, screen } from 'electron';
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
 import { sendTo } from './sendDirect';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { built, log, errorText, forLog, handle, logged, state, saveState, pending, serial, settings, preload, APP_ICON, type Draft, type Msg } from './base';
+import { built, log, errorText, forLog, handle, logged, state, saveState, pending, serial, settings, preload, APP_ICON, data, type Draft, type Msg } from './base';
 import * as store from './store';
 import { skippedAuthor, notToAi, keptFromAi, forAi } from './filters';
 import { replyCard } from './askAnswers';
@@ -20,6 +21,8 @@ import { working } from './titleBar';
 import { refreshTray } from './tray';
 import { newer, shownTo } from './later';
 import { allow as allowAgent, live, revoke } from './autoSend';
+import { lookAt } from './agentFiles';
+import { withFiles } from './shared/files';
 
 // Quick replies: a click puts one into the reply field, the user sends it. None set: the built-in ones of the app's language.
 export const quickReplies = () => (settings.quickReplies.trim() || t('quick.default')).split('\n').map(s => s.trim()).filter(Boolean).slice(0, 5);
@@ -174,7 +177,7 @@ const sending = new Set<string>();
 export async function sendDraft(n: string, text: string, quote = false, allow = false, told = false) {
   const d = state.drafts[n];
   if (d?.status !== 'pending') throw new Error(t('err.handled'));
-  if (!text.trim()) throw new Error(t('err.empty'));
+  if (!text.trim()) { if (!d.files) throw new Error(t('err.empty')); text = ''; } // files can go with no text
   if (sending.has(n)) throw new Error(t('err.sending'));
   sending.add(n);
   try {
@@ -194,20 +197,25 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
         throw Object.assign(new Error(t('drafts.laterNew')), { held: true, later: d.later });
       }
     }
+    if (d.files) { // what was shown is what goes: changed since, the card shows it anew and the next click sends that
+      const now = await lookAt(d.files.map(f => f.path), data).catch(() => null);
+      if (!now) throw new Error(t('err.fileGone'));
+      if (!isDeepStrictEqual(now, d.files)) { d.files = now; throw new Error(t('err.fileChanged')); }
+    }
     if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
-    else if (quote || d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));
+    else if (quote || d.files || d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote, files: d.files }));
     else await sendTo({ id: d.chatId, title: d.title }, out);
     d.status = 'sent';
     if (d.from === 'ai') d.sentAt = Date.now(); // an agent's message: a new one in its chat answers it (askAnswers.ts agentReplyTo)
     if (d.ask) d.ask.sent = Date.now(); // an agent's question: its answers count from now (asks.ts)
-    if (allow && d.from === 'ai' && d.direct && d.project && !d.ask && !d.post) {
+    if (allow && d.from === 'ai' && d.direct && d.project && !d.ask && !d.post && !d.files) {
       state.autoSend = allowAgent(state.autoSend, { chatId: d.chatId, title: d.title, project: d.project }, Date.now());
       saveState();
       log(`auto-send: ${d.project} may write into a one-on-one by itself today`);
     }
     delete d.error; delete d.context; delete d.msgs;
-    toast(told ? { title: t('toast.agentSentTo', { title: d.title }), message: out, long: true, full: true, click: () => (d.post ? openPostInTeams(d.chatId, d.post) : openInTeams(d.chatId)) }
-      : { title: t('toast.sent'), message: `${d.title}: ${text}` });
+    toast(told ? { title: t('toast.agentSentTo', { title: d.title }), message: withFiles(out, d.files), long: true, full: true, click: () => (d.post ? openPostInTeams(d.chatId, d.post) : openInTeams(d.chatId)) }
+      : { title: t('toast.sent'), message: `${d.title}: ${withFiles(text, d.files)}` });
   } catch (e) {
     // a held send is a look, not a failure (2026-12-17: «сделай удержание спокойнее»): its line stays on the card (d.error, the
     // card shows it in the strip's amber), no «Не надіслано», not marked failed
@@ -219,8 +227,10 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
 export function sendFailed(n: string, e: unknown) {
   const d = state.drafts[n];
   // the user's own words wait in this app's Teams window, not the Teams app they look at: the window opens on them
-  const taken = !!(e as { boxTaken?: boolean }).boxTaken, err = taken ? new Error(t('err.boxTaken')) : e;
-  if (taken) { log('send refused:', errorText(e)); openInTeams(d.chatId); } // which check: the shown text covers them all
+  const { boxTaken: taken, fileNotTaken } = e as { boxTaken?: boolean; fileNotTaken?: boolean };
+  const err = taken ? new Error(t('err.boxTaken')) : fileNotTaken ? new Error(t('err.fileNotTaken')) : e;
+  if (err !== e) log('send refused:', errorText(e)); // which check, how far the files got: the shown text covers them all
+  if (taken) openInTeams(d.chatId);
   d.error = errorText(err); d.failed = true;
   toast({ title: t((e as { unsure?: boolean }).unsure ? 'toast.sentUnsure' : 'toast.notSent'), message: `${d.title}: ${d.error}`, tone: 'error', long: true, click: () => showDrafts(true) });
   draftsChanged();

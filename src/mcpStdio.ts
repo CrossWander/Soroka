@@ -179,8 +179,8 @@ export function serve() {
   const look = async (n: string, ms: number) => ((await call('/answers', { q: n }, ms)).questions as Question[])[0];
   const wait = (n: string, budgetMs: number) => waitAnswer(n, budgetMs, look);
   const tools = [
-    draftTool(async (chat, text, note, send, signal) => {
-      let r: DraftAnswer = await call('/draft', { chat, text, note, send, asks });
+    draftTool(async (chat, text, note, send, signal, files) => {
+      let r: DraftAnswer = await call('/draft', { chat, text, note, send, asks, files });
       if (r.ask) {
         const answer = await askUser(request, r.ask, signal);
         log(`asked here: ${answer.answer}${answer.today ? ', until the end of the day' : ''}`);
