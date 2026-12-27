@@ -10,9 +10,9 @@ vi.mock('../src/teamsWindow', () => ({ withTeams: (fn: () => unknown) => { h.que
 vi.mock('../src/teamsSend', async () => ({ ...(await vi.importActual<object>('../src/teamsSend')), send: async (c: { id: string }, text: string) => { h.typed.push(['typed', c.id, text]); } }));
 vi.mock('../src/store', () => ({ latest: async () => h.data && [...h.data] }));
 vi.mock('../src/teams', async () => ({ ...(await vi.importActual<object>('../src/teams')), sleep: async (ms: number) => { vi.advanceTimersByTime(ms); },
-  run: async (fn: (arg: unknown) => unknown, arg: unknown) => {
+  run: async (fn: unknown, arg: unknown) => {
     vi.stubGlobal('document', { querySelector: (s: string) => (s === '[data-tid="app-bar-wrapper"]' && h.fiber ? { __reactFiber$x: h.fiber } : null) });
-    return JSON.parse(JSON.stringify(await fn(JSON.parse(JSON.stringify(arg)))));
+    return JSON.parse(JSON.stringify(await (0, eval)(`(${fn})(${JSON.stringify(arg)})`)));
   } }));
 const { sendDirect, sendTo, asHtml } = await import('../src/sendDirect');
 

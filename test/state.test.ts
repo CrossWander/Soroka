@@ -178,18 +178,3 @@ test('a run that failed leaves why in the log, without a name the user sees in i
   await expect(run('agent', () => { throw new Error('no agent'); })()).rejects.toThrow('no agent');
   expect(fs.readFileSync(at('soroka.log'), 'utf8').split('\n').map(l => l.slice(25))).toEqual(['agent: a chat on the list', 'agent: no agent', '']);
 });
-
-// A long upload with an agent's reply holds the queue up to two minutes: it gives way once the user waits for the page (2026-12-27)
-test('the user\'s own turn in the queue: known as waiting until it comes', async () => {
-  const { serial, serialForUser, userWaits } = await start();
-  const seen: unknown[] = [];
-  let free!: () => void;
-  void serial(() => new Promise<void>(r => { free = r; }));
-  const theirs = serialForUser(async () => { seen.push(userWaits()); throw new Error('no'); }), after = serial(async () => { seen.push('after'); });
-  await Promise.resolve();
-  seen.push(userWaits());
-  free();
-  await expect(theirs).rejects.toThrow('no');
-  await after;
-  expect([seen, userWaits()]).toEqual([[true, false, 'after'], false]);
-});

@@ -6,7 +6,7 @@ import * as teamsSend from './teamsSend';
 import { sendTo } from './sendDirect';
 import { t } from './i18n';
 import * as i18n from './i18n';
-import { built, log, errorText, forLog, handle, logged, state, saveState, pending, serial, userWaits, settings, preload, APP_ICON, data, type Draft, type Msg } from './base';
+import { built, log, errorText, forLog, handle, logged, state, saveState, pending, serial, settings, preload, APP_ICON, data, type Draft, type Msg } from './base';
 import * as store from './store';
 import { skippedAuthor, notToAi, keptFromAi, forAi } from './filters';
 import { replyCard } from './askAnswers';
@@ -209,8 +209,8 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
       await same();
     }
     if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
-    else if (quote || files || d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out,
-      d.kind === 'improve' ? { replace: d.last } : { quote, ...(files ? { attach: { files, same, stop: userWaits } } : {}) }));
+    else if (files) await sendTo({ id: d.chatId, title: d.title }, out, { files, same }); // no quote with them: it needs the chat opened
+    else if (quote || d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));
     else await sendTo({ id: d.chatId, title: d.title }, out);
     d.status = 'sent';
     if (d.from === 'ai') d.sentAt = Date.now(); // an agent's message: a new one in its chat answers it (askAnswers.ts agentReplyTo)

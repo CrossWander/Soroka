@@ -88,7 +88,7 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
     <!-- what goes along with an agent's reply: the whole path, as the user must see what leaves the computer -->
     <ul class="files" v-if="d.files"><li v-for="f in d.files" :key="f.path">📎 <b>{{ fileName(f.path) }}</b> · {{ fileSize(f.size, locale()) }}<span>{{ f.path }}</span></li></ul>
     <textarea ref="field" v-model="text" :placeholder="t('drafts.placeholder')" @input="typed" @keydown.enter="enter"></textarea>
-    <label class="quote" :hidden="answersNoOne || noChat"><input type="checkbox" v-model="quote">{{ t('drafts.quote') }}</label>
+    <label class="quote" :hidden="answersNoOne || noChat || !!d.files"><input type="checkbox" v-model="quote">{{ t('drafts.quote') }}</label>
     <div :class="['err', { ok: errOk, warn: held }]">{{ err }}</div>
     <footer>
       <button class="suggest" :hidden="aiOff || noChat" :disabled="!!d.busy || !ready" :title="ready ? '' : t('ai.needed')" @click="suggest">{{ t(d.variants?.length ? 'drafts.more' : 'drafts.suggest') }}</button>

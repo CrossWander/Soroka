@@ -76,10 +76,10 @@ const HIDE = (hidden: boolean) => {
 let telling: Promise<unknown> = Promise.resolve();
 export const pageHidden = (hidden: boolean): Promise<boolean> => (telling = telling.then(() => run(HIDE, hidden), () => run(HIDE, hidden))) as Promise<boolean>;
 
-// Runs fn inside the page. fn is serialized: it must not use anything from this module and must return plain data.
+// Runs fn inside the page. fn is serialized (or its text: teamsClient.ts): it must not use anything from this module and must return plain data.
 // A page that never loaded anything waits for a load to run a script, for ever: the fresh page a call leaves behind (popOutCall)
 // loads in its turn in the app's queue, so a task already in it would wait for itself. There it fails at once.
-export const run = (fn: (arg: any) => unknown, arg: unknown = null, page = wc): Promise<any> => !page.getURL() ? Promise.reject(fail(503, 'Teams page not loaded yet'))
+export const run = (fn: ((arg: any) => unknown) | string, arg: unknown = null, page = wc): Promise<any> => !page.getURL() ? Promise.reject(fail(503, 'Teams page not loaded yet'))
   : within(page.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true), 30_000, 'a script');
 // The page Teams' local data is read in when it is not the main one: the call window's during a call (calls.ts), while the
 // chats page waits unloaded; null: the main page. A page gone counts as none.

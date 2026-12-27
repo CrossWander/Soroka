@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, visi
   // where the user stopped in the view's chat (quickView.ts quickSpot), and Teams' scrolls back to a place (teams.backTo)
   spot: undefined as undefined | { chat: string; mid: string; at: number }, backs: [] as string[],
   // how far Teams moved the place after it was put there (teams.backTo's moved), and the log
-  forUser: 0, moves: [] as number[], logs: [] as string[] }));
+  moves: [] as number[], logs: [] as string[] }));
 vi.mock('electron', () => {
   class BrowserWindow {
     handlers: Record<string, () => void> = {};
@@ -26,8 +26,7 @@ vi.mock('electron', () => {
   return { BrowserWindow, WebContentsView, nativeTheme: { on() {} }, session: { fromPartition: () => ({}) } };
 });
 vi.mock('../src/base', () => ({ built: () => '', log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, settings: {}, preload: '', APP_ICON: '', APP_ICON_URL: '',
-  serial: (fn: () => unknown) => { const r = h.queue.then(fn); h.queue = r.catch(() => {}); return r; },
-  serialForUser: (fn: () => unknown) => { h.forUser++; const r = h.queue.then(fn); h.queue = r.catch(() => {}); return r; } }));
+  serial: (fn: () => unknown) => { const r = h.queue.then(fn); h.queue = r.catch(() => {}); return r; } }));
 vi.mock('../src/teams', () => ({
   TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft\//, channelInSight: '', onChannelShown() {}, attach() {}, ownPress: () => false, ownPressAt: 0,
   get ownNavAt() { return h.navAt; },
@@ -185,7 +184,6 @@ test('during a call the window opens on the quick view of the chat before the ca
   tw.showTeams();
   expect(opened()).toEqual(['L']);
   await h.queue;
-  expect(h.forUser, 'a look at Teams cuts no send short').toBe(0);
 });
 
 test("a card's chat comes first", async () => {
@@ -193,8 +191,6 @@ test("a card's chat comes first", async () => {
   tw.openInTeams('C');
   expect(opened()).toEqual(['C']);
   await h.queue;
-  expect(h.forUser).toBe(1);
-  h.forUser = 0;
 });
 
 test('an Activity item, a post or a link opens no quick view', async () => {

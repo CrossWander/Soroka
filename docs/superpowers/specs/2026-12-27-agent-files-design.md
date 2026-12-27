@@ -9,18 +9,18 @@
 
 ## What exists (built on, not rebuilt)
 
-- Sending into the opened chat (`teamsSend.ts`): the chat opened, the compose box checked, the text typed, Enter, the message waited for. GIFs go
-  this way already. The quick way without opening the chat (`sendDirect.ts`) takes text only.
+- Texts go without the chat opened, by Teams' own command (`sendDirect.ts`): the page's Apollo client told `sendMessage`. Teams sends, with no
+  request and no token of Soroka's.
 - The question in the agent's own session, and the card in «Відповіді» for a program that cannot ask.
-- Teams' web client has a file input behind «Upload from this device»; Chromium's `DOM.setFileInputFiles` gives a file to it as the user's
-  choice in the dialog would. **Not tried yet in Teams.**
+- Teams' own upload is a command of the same client: `uploadFile`, with the file in the call's context. `sendMessage` takes `files`, and Teams
+  opens them to the chat's people before it sends (its code, 2026-12-27).
 
 ## Approaches
 
 | | What | Trade-off |
 |---|---|---|
-| **A. Teams' own upload in the opened chat (recommended)** | the file given to Teams' input, its card in the compose box waited for, then sent | The chat is opened for it, seconds more; a change of Teams' page can break it |
-| B. The file pasted into the compose box | a paste event with the file in it | The same opened chat; the whole file goes through the page's script first |
+| **A. Teams' own upload command, then `sendMessage` with the files (chosen)** | the file given to an input of Soroka's own that is never shown, uploaded by Teams into the user's OneDrive, sent as a text is | An inner API of Teams: a change of it can break it, and then nothing is sent |
+| B. Teams' own input under the compose box of the opened chat | the card waited for there, then Enter | Built first and tried on 2026-12-27: Teams took the file, but its card was not known by its marks, so nothing was sent and the file stayed under the box. The user: «мы же уходили от того чтобы в чат сообщение вписывалось как таковое». Removed |
 | C. An upload of Soroka's own to OneDrive | a request with a token taken from the page | Against the rule of 2026-12-02: no calls to Microsoft with the page's tokens |
 
 ## The change
@@ -34,27 +34,29 @@
 4. Refused before asking, with the reason to the agent: not a full path, not there, a folder, empty, a network path (`\\server\…`; not even
    looked at, a look would hand that server the user's Windows sign-in), a name with a line break, a right-to-left mark or a character
    that is not drawn, anything of Soroka's own data folder. A link is followed: the file it leads to is what the question names and what goes.
-5. Sent the opened way: the user's unsent text or attachment in that chat stops it, as it stops a GIF. The files
-   go in first and the text after them, so anything written there meanwhile is the user's: it stays and nothing is sent. The file's card not
-   ready in a minute (a second more for each MB, two minutes at most: the agent's call waits for it), or Teams refusing it (its size, the
-   company's rules): the card is taken out of the box, nothing is sent, the answer card says why.
-   - The page is Soroka's own all that time. The user's click that needs it (Join, a link, a card's chat) cuts the upload short: nothing is sent,
-     the card says to press again.
-   - Another chat opened meanwhile: nothing is given, typed or cleared there. What stayed in the first chat's box is taken out by the next send
-     there, while it is exactly what Soroka left.
-   - Not certain whether it went (the box emptied by itself, another chat in sight right after Enter, no answer to the agent in time): «maybe
-     sent», never «not sent», so nobody sends it twice.
-6. The log has the number of files and their total size, never a name or a path.
+5. Sent with no chat opened and nothing put into a compose box; what the user has open or half-typed does not matter.
+   - Teams uploads each file into the folder of the user's OneDrive where it keeps chat files; a name already there gets a number from Teams,
+     and # or % in a name becomes _ (Teams puts the name into the upload's address as it is).
+     While it uploads, other work with Teams goes on. Up to a minute, a second more for each MB, two at most: the agent's call waits for it.
+   - Then one message with the text and all the files. The chat's local data is looked at as for a text: the words and as many files.
+   - Not all uploaded, no such command in the page, the page loaded anew: nothing is sent, the card says why. What did get up stays in the OneDrive.
+   - Not certain whether the message went: «maybe sent», never «not sent», so nobody sends it twice. It has no other way, so it is never typed.
+   - No quote on such a card: a quote needs the chat opened.
+6. The log has the number of files and their total size, never a name, an address or a path. An error of Teams' gets there without them.
+7. The preview card a file of the user's own gets under the compose box is known now: it stops a quote or a GIF there, as any file of theirs.
 
 One-on-one, group and the user's own chat. Not in a channel's thread at first: a file there goes into the whole team's files.
 
 ## What the user should know
 
-Teams puts such a file into the user's OneDrive of the company («Microsoft Teams Chat Files») and opens it to the people of the chat, as when it
+Teams puts such a file into the user's OneDrive of the company (the folder of chat files, named in Teams' language) and opens it to the people of the chat, as when it
 is attached by hand. Taking the message back does not remove the file from there.
 
 ## How it is checked
 
-First a trial in the user's own chat «(ви)» with a small made-up text file: whether Teams takes a file given this way, how its card is told ready,
-whether the hidden window is enough. If Teams does not take it, B is tried in the same trial; if neither works, nothing is built and the
-user is told. Then the code, each part by a test that fails first, and a live send into «(ви)».
+Each part by a test that fails first; the page's scripts run in the tests against a stand-in of Teams' client. That a file input never put into a
+page takes files through the debugger, and that a file changed after that is not read: seen in Electron on 2026-12-27.
+
+Then live, in the user's own chat «(ви)», with made-up files: a small text one first (whether the upload command answers when Soroka calls it,
+whether the folder is the one Teams uses, whether the message comes with its file), then one of about 20 MB, which goes in parts, and a picture. Access for another person can only be seen on the first file the user decides
+to send to a colleague.

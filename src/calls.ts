@@ -4,7 +4,7 @@ import * as teams from './teams';
 import { TEAMS_PAGE } from './teams';
 import * as teamsUi from './teamsUi';
 import * as teamsCalls from './teamsCalls';
-import { built, handle, logged, log, errorText, serialForUser, state, saveState, settings, APP_ICON, preload } from './base';
+import { built, handle, logged, log, errorText, serial, state, saveState, settings, APP_ICON, preload } from './base';
 import { t } from './i18n';
 import { cardWindow, setMini, raiseMini, setRingCard, toast, ding } from './toast';
 import { settledNow, onNetChange, online } from './network';
@@ -112,9 +112,9 @@ async function ringAction(i: number) {
     else if (r.chatId) {
       if (!b.reject) {
         log('meeting card: join');
-        joined = await serialForUser(async () => { before = await teams.leftOff().catch(() => undefined); return teams.keepLeft(() => teamsCalls.joinById(r.chatId!)); });
+        joined = await serial(async () => { before = await teams.leftOff().catch(() => undefined); return teams.keepLeft(() => teamsCalls.joinById(r.chatId!)); });
       }
-    } else if (!b.reject) joined = await serialForUser(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
+    } else if (!b.reject) joined = await serial(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
   } catch (e) { showTeams(); throw e; } // the card stays and says why; Teams' own buttons are in its window
 
   // Taken or joined here: the call window at once, Teams joining in it, not when its call screen shows (a meeting started in

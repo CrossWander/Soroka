@@ -177,11 +177,6 @@ export const TOKEN = fs.readFileSync(tokenFile, 'utf8').trim();
 // (serial(store.readChats) took it for its onDiffer).
 let chain: Promise<unknown> = Promise.resolve();
 export const serial = <T>(fn: () => Promise<T>): Promise<T> => { const r = chain.then(() => fn()); chain = r.catch(() => {}); return r; };
-// The user's own click that waits for the page (Join, a link, a card's chat): a long upload with an agent's reply gives way to
-// it (teamsSend.ts attachFiles), other work goes on to its end
-let users = 0;
-export const userWaits = () => users > 0;
-export const serialForUser = <T>(fn: () => Promise<T>) => { users++; return serial(() => { users--; return fn(); }); };
 
 export const preload = path.join(__dirname, 'preload.js');
 

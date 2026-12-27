@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({
   queue: [] as (() => Promise<unknown>)[], connect: [] as string[], cards: [] as string[], shown: 0,
 }));
 vi.mock('electron', () => ({ app: { isPackaged: false }, clipboard: { writeText() {} } }));
-vi.mock('../src/base', () => ({ log() {}, errorText: String, serialForUser: (fn: () => Promise<unknown>) => new Promise(ok => h.queue.push(() => fn().then(ok))) }));
+vi.mock('../src/base', () => ({ log() {}, errorText: String, serial: (fn: () => Promise<unknown>) => new Promise(ok => h.queue.push(() => fn().then(ok))) }));
 vi.mock('../src/teams', () => ({ TEAMS_URL: 'https://teams.cloud.microsoft/' }));
 vi.mock('../src/store', () => ({ signedTenant: async () => 't1' }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));

@@ -5,7 +5,7 @@ import { app, clipboard } from 'electron';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { log, errorText, serialForUser } from './base';
+import { log, errorText, serial } from './base';
 import { linkKeys, linkPage, linkVerdict, takesCall, teamsLink, type TeamsLink } from './teamsLinks';
 import { TEAMS_URL } from './teams';
 import * as store from './store';
@@ -49,7 +49,7 @@ export function takeLink(arg: string) {
 // call is on (its window, or still the chats page) or a ring is; anything else waits while Teams is not there (starting,
 // signing in, the chats page unloaded for a call) or the chats page rings or holds a call (a load would drop it): the
 // newest link, opened by linkReady
-const openLink = (arg: string, link: TeamsLink, at: number) => serialForUser(async () => {
+const openLink = (arg: string, link: TeamsLink, at: number) => serial(async () => {
   const here = await calling();
   if (!(takesCall(link) && (callWin || here)) && (status !== 'ready' || here)) {
     pending = { arg, link, at };

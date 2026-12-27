@@ -6,7 +6,7 @@ import * as teamsUi from './teamsUi';
 import * as store from './store';
 import { pickPicture } from './icon';
 import { t } from './i18n';
-import { built, log, errorText, serial, serialForUser, settings, preload, APP_ICON, APP_ICON_URL, type Msg } from './base';
+import { built, log, errorText, serial, settings, preload, APP_ICON, APP_ICON_URL, type Msg } from './base';
 import { toast, dropChannel } from './toast';
 import { teamsSession, flushSession } from './session';
 import { trimRam, memoryBack } from './memory';
@@ -157,7 +157,7 @@ function show(quick: boolean) {
 // What a card opens, or back to the chat a call took the page from; otherwise the user's chat is still open, as in Teams.
 // In the queue, after a load asked before; a second call is a no-op. Teams loaded and on the quick view's chat: the view goes.
 function comeBack() {
-  (opening ? serialForUser : serial)(async () => {
+  serial(async () => {
     try {
       if (quickUp() && status === 'ready') return await handOver();
       if (!leftChat && !opening) return;
