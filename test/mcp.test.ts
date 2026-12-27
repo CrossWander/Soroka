@@ -70,11 +70,13 @@ test('draftTool: send only when it is true; not gone by itself, the answer says 
   for (const send of [true, 'true', 1, undefined]) await tool({ sent: true }).run({ chat: 'x', text: 'a', send });
   expect(asked).toEqual([true, false, false, false]);
   expect(await tool({ draft: '7', why: 'leave' }).run({ chat: 'x', text: 'a', send: true })).toMatch(/^Not sent.*handed.*#7/s);
+  expect(await tool({ draft: '7', why: 'declined' }).run({ chat: 'x', text: 'a', send: true })).toMatch(/^Not sent.*declined.*#7/s);
+  expect(await tool({ sent: true, today: true }).run({ chat: 'x', text: 'a', send: true })).toMatch(/^Sent.*end of the day/s);
   expect(await tool({ draft: '7', why: 'failed', error: 'no chat' }).run({ chat: 'x', text: 'a', send: true })).toMatch(/^Not sent: no chat.*#7/s);
 });
-test('draftTool: the agent is told that a send goes at once, and only a text the user has seen', () => {
+test('draftTool: the agent is told when to send, that Soroka asks the user in the session, and where it goes at once', () => {
   const { description } = (draftTool(async () => ({})).inputSchema as any).properties.send;
-  expect(description).toMatch(/seen its text.*at once/s);
+  expect(description).toMatch(/told you.*never because.*asks the user.*at once.*show them the text first/s);
   expect(description).not.toMatch(/10 seconds|cancel/i);
 });
 test('draftTool: what came after the agent got the chat is given as data between fence lines, and it asks whether the reply is still needed', async () => {

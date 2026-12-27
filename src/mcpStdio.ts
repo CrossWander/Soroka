@@ -6,14 +6,14 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { answersText, answersTool, askTool, channelTool, chatsTool, draftTool, gifsTool, launch, mcpReply, newsText, noteTool, notifyTool, postTool, projectName, readTool, searchTool, sendGifTool, summaryTool, waitAnswer, watchCommand } from './mcp';
-import type { DraftAnswer } from './mcp';
+import type { DraftAnswer, SendAsk } from './mcp';
 import type { NewsAnswer } from './channelRead';
 import { fenced } from './cite';
 import type { Question } from './askAnswers';
 
 // Each line answered on its own, as soon as its answer is ready: a question waiting up to 50 s for a colleague holds no other
 // call (JSON-RPC pairs answers to calls by id). A line that is not JSON gets the parse error. The client's answer to the
-// server's own request (roots/list) goes to onResponse and is never answered back.
+// server's own request (asker) goes to onResponse and is never answered back.
 export function answerLines(reply: (msg: unknown) => Promise<unknown | undefined>, write: (o: unknown) => void, onResponse?: (msg: unknown) => void) {
   return (line: string) => {
     let msg: unknown;
@@ -22,6 +22,37 @@ export function answerLines(reply: (msg: unknown) => Promise<unknown | undefined
     if (m && typeof m === 'object' && !('method' in m) && 'id' in m && ('result' in m || 'error' in m)) return onResponse?.(msg);
     void reply(msg).then(answer => { if (answer !== undefined) write(answer); }, () => { /* mcpReply turns a tool's failure into its answer */ });
   };
+}
+
+// The server's own requests to the client, each answered by its id: the result, undefined for an error.
+export function asker(write: (o: unknown) => void) {
+  const waiting = new Map<string, (result: unknown) => void>();
+  let n = 0;
+  return {
+    request: (method: string, params?: object) => new Promise<unknown>(r => {
+      const id = `soroka-${++n}`;
+      waiting.set(id, r);
+      write({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) });
+    }),
+    onResponse: (msg: unknown) => {
+      const { id, result } = msg as { id: string; result?: unknown };
+      waiting.get(id)?.(result);
+      waiting.delete(id);
+    },
+  };
+}
+
+// A reply told to go, where Soroka asks first (api.ts sendQuestion): the client shows the question to the user, who answers it; the
+// agent has no part in it. Clients of 2025-06-18 name no modes: forms.
+export const canAsk = (capabilities: unknown) => {
+  const e = (capabilities as { elicitation?: { form?: unknown; url?: unknown } } | undefined)?.elicitation;
+  return !!e && typeof e === 'object' && (!!e.form || !e.url);
+};
+export async function askUser(request: (method: string, params: object) => Promise<unknown>, { id, message, today }: SendAsk) {
+  const r = await request('elicitation/create', { message, requestedSchema: { type: 'object',
+    properties: today ? { today: { type: 'boolean', title: today, default: false } } : {} } }) as { action?: unknown; content?: { today?: unknown } } | undefined;
+  const answer = r?.action === 'accept' || r?.action === 'decline' ? r.action : 'cancel';
+  return { ask: id, answer, today: !!today && answer === 'accept' && r?.content?.today === true };
 }
 
 // One JSON-RPC message per line: chunks joined and split, a "\r\n" ending trimmed, blank lines skipped.
@@ -43,7 +74,7 @@ export function lineReader(onLine: (line: string) => void) {
 // No body: a GET (the reading routes), its query in the signed path.
 // chat_summary makes the AI read up to 500 messages: minutes (cut at 60 s, review of Q56). A client with a shorter limit of its
 // own (Codex: 60 s) cuts the call, and Soroka stops the summary with it (api.ts).
-// a summary has minutes; a GIF waits for the user's click on its confirm card up to 3 minutes, a reply told to go for its countdown
+// a summary has minutes; a GIF waits for the user's click on its confirm card up to 3 minutes; a reply told to go for its sending
 export const timeoutFor = (urlPath: string) => (urlPath.startsWith('/summary') ? 170_000 : /^\/(send-gif|draft)\b/.test(urlPath) ? 190_000 : 60_000);
 export async function forward(urlPath: string, body: unknown, { token, port, fetchFn = fetch, timeoutMs = timeoutFor(urlPath) }: { token: string; port: number; fetchFn?: typeof fetch; timeoutMs?: number }) {
   const sign = (...parts: string[]) => crypto.createHmac('sha256', token).update(parts.join('\n')).digest('hex');
@@ -125,13 +156,13 @@ export function serve() {
   const write = (o: unknown) => fs.writeSync(1, `${JSON.stringify(o)}\n`);
   // project: the name its notes and questions are signed with (projectName): the client's roots, asked once it is initialized
   // and again when they change; a call waits for them up to 2 s
-  let client = '', canRoots = false, roots: string[] = [], asked = 0, gotRoots: () => void = () => {};
-  let rootsReady = new Promise<void>(r => { gotRoots = r; });
-  const askRoots = () => { rootsReady = new Promise<void>(r => { gotRoots = r; }); write({ jsonrpc: '2.0', id: `roots-${++asked}`, method: 'roots/list' }); };
-  const onResponse = (msg: unknown) => {
-    const r = (msg as { result?: { roots?: { uri?: unknown }[] } }).result?.roots;
-    if (Array.isArray(r)) roots = r.map(x => String(x.uri ?? ''));
-    gotRoots();
+  const { request, onResponse } = asker(write);
+  let client = '', canRoots = false, asks = false, roots: string[] = [], rootsReady: Promise<void> = new Promise(() => {});
+  const askRoots = () => {
+    rootsReady = request('roots/list').then(r => {
+      const list = (r as { roots?: { uri?: unknown }[] } | undefined)?.roots;
+      if (Array.isArray(list)) roots = list.map(x => String(x.uri ?? ''));
+    });
   };
   const project = async () => {
     if (canRoots) await Promise.race([rootsReady, new Promise(r => setTimeout(r, 2000))]);
@@ -143,7 +174,12 @@ export function serve() {
   const wait = (n: string, budgetMs: number) => waitAnswer(n, budgetMs, look);
   const tools = [
     draftTool(async (chat, text, note, send) => {
-      const r: DraftAnswer = await call('/draft', { chat, text, note, send });
+      let r: DraftAnswer = await call('/draft', { chat, text, note, send, asks });
+      if (r.ask) {
+        const answer = await askUser(request, r.ask);
+        log(`asked here: ${answer.answer}${answer.today ? ', until the end of the day' : ''}`);
+        r = await call('/draft-answer', answer);
+      }
       log(r.sent ? 'draft sent' : `draft ${r.draft ? `#${r.draft}` : 'held'}${r.why ? `, not sent: ${r.why}` : ''}${r.later ? `, ${r.later.length} new` : ''}`);
       return r;
     }),
@@ -168,9 +204,9 @@ export function serve() {
     sendGifTool(async (chat, query, src, text) => { await call('/send-gif', { chat, query, src, text }); log('gif sent'); }),
   ];
   const reply = (msg: unknown) => {
-    const m = msg as { method?: unknown; params?: { clientInfo?: { name?: unknown }; capabilities?: { roots?: unknown } } };
+    const m = msg as { method?: unknown; params?: { clientInfo?: { name?: unknown }; capabilities?: { roots?: unknown; elicitation?: unknown } } };
     if (typeof m?.method === 'string') log(m.method);
-    if (m?.method === 'initialize') { client = String(m.params?.clientInfo?.name ?? ''); canRoots = !!m.params?.capabilities?.roots; }
+    if (m?.method === 'initialize') { client = String(m.params?.clientInfo?.name ?? ''); canRoots = !!m.params?.capabilities?.roots; asks = canAsk(m.params?.capabilities); }
     if (canRoots && (m?.method === 'notifications/initialized' || m?.method === 'notifications/roots/list_changed')) askRoots();
     return mcpReply(msg, tools, app.getVersion());
   };

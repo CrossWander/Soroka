@@ -1,7 +1,7 @@
 // `Soroka.exe --mcp` over stdio: the lines read from fd 0, and the call forwarded to the running Soroka signed as tb.mts signs it.
 import crypto from 'node:crypto';
 import { expect, test } from 'vitest';
-import { forward, lineReader, mcpPort, timeoutFor, watch } from '../src/mcpStdio';
+import { asker, askUser, canAsk, forward, lineReader, mcpPort, timeoutFor, watch } from '../src/mcpStdio';
 import type { NewsAnswer, PostAnswer } from '../src/channelRead';
 
 test('mcpPort: SOROKA_PORT, never PORT — an agent\'s environment often sets PORT for its own dev server', () => {
@@ -21,6 +21,33 @@ test('forward: a summary has minutes, the other calls a minute', () => {
   expect(timeoutFor('/messages?chat=x&via=mcp')).toBe(60_000);
   expect(timeoutFor('/send-gif?via=mcp'), 'the user has 3 minutes to confirm a GIF').toBeGreaterThanOrEqual(185_000);
   expect(timeoutFor('/draft?via=mcp'), 'its countdown card waits under the mouse, 3 minutes at most').toBeGreaterThanOrEqual(185_000);
+});
+
+// 2026-12-27: a reply told to go is asked about in the agent's own session, by the client's form
+test('asker: each answer goes to the request that asked for it, by its id; one to nothing is dropped', async () => {
+  const out: any[] = [], { request, onResponse } = asker(o => out.push(o));
+  const roots = request('roots/list'), form = request('elicitation/create', { message: 'm' });
+  expect(out.map(o => [o.jsonrpc, o.method, o.params])).toEqual([['2.0', 'roots/list', undefined], ['2.0', 'elicitation/create', { message: 'm' }]]);
+  onResponse({ jsonrpc: '2.0', id: 'other', result: { action: 'accept' } });
+  onResponse({ jsonrpc: '2.0', id: out[1].id, result: { action: 'decline' } });
+  onResponse({ jsonrpc: '2.0', id: out[0].id, error: { code: -1, message: 'no' } });
+  expect(await form).toEqual({ action: 'decline' });
+  expect(await roots, 'an error: no result').toBeUndefined();
+});
+test('canAsk: a client that shows forms; one with links only, or silent about it, does not', () => {
+  expect([{ elicitation: {} }, { elicitation: { form: {}, url: {} } }, { elicitation: { form: {} } }].map(canAsk)).toEqual([true, true, true]);
+  expect([undefined, {}, { elicitation: { url: {} } }, { elicitation: true }].map(canAsk)).toEqual([false, false, false, false]);
+});
+test('askUser: the whole question; the checkbox only where Soroka offers it; only a clear yes sends', async () => {
+  const asked: any[] = [];
+  const say = (result: unknown, today?: string) => askUser(async (method, params) => { asked.push([method, params]); return result; }, { id: 'q1', message: 'Кому: Олена\n\nТак', ...(today ? { today } : {}) });
+  expect(await say({ action: 'accept', content: { today: true } }, 'до кінця дня')).toEqual({ ask: 'q1', answer: 'accept', today: true });
+  expect(await say({ action: 'accept', content: { today: true } }), 'not offered: not taken').toEqual({ ask: 'q1', answer: 'accept', today: false });
+  expect(await say({ action: 'accept' }, 'до кінця дня')).toEqual({ ask: 'q1', answer: 'accept', today: false });
+  expect(await say({ action: 'decline', content: { today: true } }, 'до кінця дня')).toEqual({ ask: 'q1', answer: 'decline', today: false });
+  for (const odd of [undefined, {}, { action: 'cancel' }, { action: 'yes' }]) expect(await say(odd)).toEqual({ ask: 'q1', answer: 'cancel', today: false });
+  expect(asked[0]).toEqual(['elicitation/create', { message: 'Кому: Олена\n\nТак', requestedSchema: { type: 'object', properties: { today: { type: 'boolean', title: 'до кінця дня', default: false } } } }]);
+  expect(asked[1][1].requestedSchema).toEqual({ type: 'object', properties: {} });
 });
 
 test('lines: split, joined, blank skipped', () => {

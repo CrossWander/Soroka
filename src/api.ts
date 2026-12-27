@@ -65,30 +65,55 @@ async function news(d: Pick<Draft, 'chatId' | 'post'>, since: number): Promise<{
   return { since, ...(got?.length ? { later: got } : {}) };
 }
 // An agent's reply (POST /draft): an answer card the user sends. Told «надішли» by the user in the agent's session (send), it goes
-// at once, but only where the user handed the chat or post over with «↗» (maySend), and
+// at once, but only where the user handed the chat or post over with «↗» (maySend); elsewhere the user is asked first (asks). And
 // never past what came there meanwhile: the agent gets that instead of a card and says whether the reply is still needed
 // (2026-12-24). Words of someone kept from the AI it cannot weigh: then a card, for the user. key: the chat's or the post's
 // (later.ts). named: by a project, through --mcp.
-async function agentReply(d: Parameters<typeof addDraft>[0] & { since: number }, key: string, send: boolean, named: boolean): Promise<DraftAnswer> {
+// asks: the agent's program can put a question to the user in its own session (sendQuestion); one that cannot gets a card.
+async function agentReply(d: AgentDraft, key: string, { send, asks, named, where }: { send: boolean; asks: boolean; named: boolean; where: string }): Promise<DraftAnswer> {
   const seen = () => (d.later ?? []).filter(m => m.mine || !skippedAuthor(m.who));
   const hidden = () => seen().length < (d.later ?? []).length;
   const told = () => { if (d.later && !hidden()) given(key, d.later.at(-1)!.at); return d.later ? { later: seen() } : {}; }; // no news to it the next time
   let why: DraftAnswer['why'];
   if (send) {
-    if (!d.later && !maySend(key)) why = 'leave';
+    if (!d.later && !maySend(key)) { if (asks) return sendQuestion(d, named, where); why = 'leave'; }
     else if (hidden()) why = 'hidden';
     else if (d.later) { log('draft: told to send, held: the agent is told what is new'); return told(); }
     log(`draft: told to send, ${why ? `a card instead: ${why}` : 'at once'}`);
   }
+  if (send && !why) return sendTold(d);
+  return { draft: card(d, named), ...(why ? { why } : {}), ...told() };
+}
+type AgentDraft = Parameters<typeof addDraft>[0] & { since: number };
+async function sendTold(d: AgentDraft, today = false): Promise<DraftAnswer> {
   const n = addDraft(d);
-  if (send && !why) {
-    try { await sendDraft(n, d.text, false, false, true); return { sent: true }; }
-    catch (e) { return { draft: n, why: 'failed', error: errorText(e) }; } // sendDraft's own card has said it
-  }
-  // through --mcp any agent (Codex, Gemini, Copilot) with its project, as ask_colleague's toast; tb.mts is Claude's (2026-12-16)
+  try { await sendDraft(n, d.text, false, today, true); return { sent: true, ...(today ? { today } : {}) }; }
+  catch (e) { return { draft: n, why: 'failed', error: errorText(e) }; } // sendDraft's own card has said it
+}
+// through --mcp any agent (Codex, Gemini, Copilot) with its project, as ask_colleague's toast; tb.mts is Claude's (2026-12-16)
+function card(d: AgentDraft, named: boolean) {
   toast({ title: named ? t('toast.agentSuggests', { project: d.project! }) : t('toast.claudeSuggests'), message: `${d.title}: ${d.text}`,
     tone: 'accent', long: true, click: () => showDrafts(true) });
-  return { draft: n, ...(why ? { why } : {}), ...told() };
+  return addDraft(d);
+}
+// The user's yes in the agent's own session (2026-12-27: «может можно давать разрешение сразу из чата?»): Soroka gives `--mcp` the
+// question, whole text and all, and keeps what it is about; the answer (POST /draft-answer) brings only its id and yes or no, so
+// what was shown is what goes. The client draws it and takes the click (mcpStdio.ts askUser), never the agent.
+// ponytail: in memory, one never answered stays till the restart: a few KB each
+const questions = new Map<string, { d: AgentDraft; named: boolean }>();
+function sendQuestion(d: AgentDraft, named: boolean, where: string): DraftAnswer {
+  const id = crypto.randomUUID();
+  questions.set(id, { d, named });
+  log('draft: told to send, the user is asked in the agent\'s session');
+  return { ask: { id, message: `${t('agent.sendAsk', { where })}\n\n${withLabel(d.text)}`, ...(d.direct ? { today: t('agent.sendToday') } : {}) } };
+}
+async function answered(id: unknown, answer: unknown, today: boolean): Promise<DraftAnswer> {
+  const q = questions.get(String(id));
+  if (!q) throw Object.assign(new Error(t('err.agentAskGone')), { status: 404 });
+  questions.delete(String(id));
+  log(`draft: asked in the agent's session: ${answer === 'accept' ? 'send' : answer === 'decline' ? 'declined, a card' : 'not answered, a card'}`);
+  if (answer === 'accept') return sendTold(q.d, today && !!q.d.direct);
+  return answer === 'decline' ? { draft: addDraft(q.d), why: 'declined' } : { draft: card(q.d, q.named), why: 'leave' };
 }
 
 export function startApi() {
@@ -186,9 +211,9 @@ export function startApi() {
         return json(res, 200, { chat: c.title, sent: withLabel(text) });
       }
       if (route === 'POST /draft') { // an agent's reply: a card the user sends or rejects, or sent as agentReply and the leave allow
-        const { chat, text, note, project, send } = await body(req); // from tb.mts and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
+        const { chat, text, note, project, send, asks: canAsk } = await body(req); // from tb.mts and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
-        const named = typeof project === 'string' && !!project, who = named ? project : 'Claude';
+        const named = typeof project === 'string' && !!project, who = named ? project : 'Claude', how = { send: send === true, asks: canAsk === true, named };
         // a channel post handed over (channelPost.ts): a reply for its thread, never at once (the leave is for one-on-ones)
         const post = fromPostKey(chat);
         if (post) {
@@ -200,7 +225,7 @@ export function startApi() {
           const about = (await store.thread(post.conv, post.mid))?.find(m => m.id === post.mid), said = [about?.subject, about?.text].filter(Boolean).join(' — ');
           const last = about && said ? `${about.mine ? t('nest.you') : about.author}: ${said.length > 200 ? `${said.slice(0, 200)}…` : said}` : '';
           return json(res, 200, await agentReply({ chatId: post.conv, post: post.mid, title, note: `${t('drafts.thread', { title })}${typeof note === 'string' && note.trim() ? `: ${note.trim()}` : ''}`, last, text,
-            kind: 'request', from: 'ai', project: who, direct: false, ...after }, key, send === true, named));
+            kind: 'request', from: 'ai', project: who, direct: false, ...after }, key, { ...how, where: t('drafts.thread', { title }) }));
         }
         const c = await find(chat, true);
         notToAi(c.title); // an AI session does not get round «Не в ШІ»
@@ -223,7 +248,11 @@ export function startApi() {
         }
         if (leave) log(`auto-send: ${who} past 10 an hour, a card instead`);
         return json(res, 200, await agentReply({ chatId: c.id, title: c.title, note: typeof note === 'string' && note.trim() ? note : c.title, last: '', text, kind: 'request', preview: c.preview,
-          from: 'ai', project: who, direct, ...after }, c.id, send === true, named));
+          from: 'ai', project: who, direct, ...after }, c.id, { ...how, where: c.type === 'self' ? c.title : t(direct ? 'agent.toOne' : 'agent.toMany', { title: c.title }) }));
+      }
+      if (route === 'POST /draft-answer') { // the user's answer to a question in the agent's session (sendQuestion), from `Soroka.exe --mcp`
+        const { ask, answer, today } = await body(req);
+        return json(res, 200, await answered(ask, answer, today === true));
       }
       if (route === 'POST /note') { // an agent's note into «(вы)», sent at once: only the user reads it (asks.ts)
         const { text, project } = await body(req);

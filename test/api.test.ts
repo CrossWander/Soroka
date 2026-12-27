@@ -24,8 +24,8 @@ vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: (who: 
 vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.push(`opened ${id}`); }, readHistory: vi.fn(), openInTeams() {} }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, chatsBack: async () => { h.back++; } }));
 vi.mock('../src/panel', () => ({ showDrafts: () => {} }));
-vi.mock('../src/drafts', () => ({ withLabel: (x: string) => x, addDraft: (d: unknown) => { h.drafts.push(d); return '7'; },
-  sendDraft: async (n: string, text: string, _quote?: boolean, _allow?: boolean, told?: boolean) => { if (h.sendErr) throw h.sendErr; h.sent.push(`${n}: ${text}${told ? ' (told)' : ''}`); } }));
+vi.mock('../src/drafts', () => ({ withLabel: (x: string) => `🤖 ${x}`, addDraft: (d: unknown) => { h.drafts.push(d); return '7'; },
+  sendDraft: async (n: string, text: string, _quote?: boolean, allow?: boolean, told?: boolean) => { if (h.sendErr) throw h.sendErr; h.sent.push(`${n}: ${text}${allow ? ' (today)' : ''}${told ? ' (told)' : ''}`); } }));
 vi.mock('../src/summary', () => ({ windowAnswer: (_id: string, _t: string, _p: string, _a: unknown, signal?: AbortSignal) => {
   h.signal = signal; h.asked();
   return new Promise(() => {}); // the AI still thinking
@@ -164,6 +164,49 @@ test('POST /draft with send: news since the agent got the chat goes to the agent
   h.newer = []; h.may = false;
 });
 
+// 2026-12-27: «может можно давать разрешение сразу из чата?»: where a reply told to go would wait on a card, Soroka gives `--mcp` a
+// question for the agent's own session, and the answer sends it or leaves the card
+const say = (path: string, body: object) => new Promise<any>(r => request('POST', `${path}?via=mcp`, body)
+  .on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r({ status: res.statusCode, ...JSON.parse(b) })); }));
+const told = (over: object = {}) => say('/draft', { chat: 'Олена', text: 'Так', project: 'soroka', send: true, asks: true, ...over });
+test('POST /draft with asks: a question with the chat and the whole text, no card and nothing sent; not where it goes at once or has news', async () => {
+  h.drafts.length = h.sent.length = 0; h.toast.mockClear(); h.may = false; h.newer = [];
+  const { ask } = await told();
+  expect(ask).toEqual({ id: expect.stringMatching(/^[\w-]{20,}$/), message: `${t('agent.sendAsk', { where: t('agent.toOne', { title: 'Олена' }) })}\n\n🤖 Так`, today: t('agent.sendToday') });
+  h.type = 'group';
+  expect((await told()).ask).toEqual({ id: expect.any(String), message: `${t('agent.sendAsk', { where: t('agent.toMany', { title: 'Олена' }) })}\n\n🤖 Так` });
+  h.type = 'direct';
+  const post = (await told({ chat: 'post:19:pos@thread.tacv2/1766000000000' })).ask;
+  expect([post.message.includes(t('drafts.thread', { title: 'POS 2.0 · General' })), post.today]).toEqual([true, undefined]);
+  expect([h.sent, h.drafts, h.toast.mock.calls]).toEqual([[], [], []]);
+  expect(await told({ send: false }), 'only a reply told to go').toEqual({ status: 200, draft: '7' });
+  expect(await told({ asks: false }), 'a client that cannot ask').toEqual({ status: 200, draft: '7', why: 'leave' });
+  h.newer = [{ who: 'Прихований', text: 'секрет', at: 1400 }];
+  expect((await told()).why).toBe('hidden');
+  h.newer = []; h.may = true;
+  expect(await told()).toEqual({ status: 200, sent: true });
+  h.may = false;
+});
+test('POST /draft-answer: yes sends that very text, with the day\'s leave where offered; no leaves a quiet card; unanswered, a card with its toast', async () => {
+  const answer = async (o: object) => { const { ask } = await told(); h.drafts.length = h.sent.length = 0; h.toast.mockClear();
+    return { got: await say('/draft-answer', { ask: ask.id, ...o }), sent: h.sent.slice(), cards: h.drafts.length, toasts: h.toast.mock.calls.length, id: ask.id }; };
+  expect(await answer({ answer: 'accept', today: false, text: 'інше', chat: 'c2' })).toMatchObject({ got: { status: 200, sent: true }, sent: ['7: Так (told)'], cards: 1, toasts: 0 });
+  expect(await answer({ answer: 'accept', today: true })).toMatchObject({ got: { status: 200, sent: true, today: true }, sent: ['7: Так (today) (told)'] });
+  h.type = 'group';
+  const group = await answer({ answer: 'accept', today: true });
+  expect([group.got, group.sent], 'never the leave for a group').toEqual([{ status: 200, sent: true }, ['7: Так (told)']]);
+  h.type = 'direct';
+  expect(await answer({ answer: 'decline' })).toMatchObject({ got: { status: 200, draft: '7', why: 'declined' }, sent: [], cards: 1, toasts: 0 });
+  expect(await answer({ answer: 'cancel' })).toMatchObject({ got: { status: 200, draft: '7', why: 'leave' }, sent: [], cards: 1, toasts: 1 });
+  expect(await answer({ answer: 'yes' }), 'only accept sends').toMatchObject({ got: { status: 200, draft: '7', why: 'leave' }, sent: [] });
+  h.sendErr = new Error('no chat');
+  const failed = await answer({ answer: 'accept' });
+  h.sendErr = null;
+  expect(failed.got).toEqual({ status: 200, draft: '7', why: 'failed', error: 'no chat' });
+  h.sent.length = 0;
+  expect([(await say('/draft-answer', { ask: failed.id, answer: 'accept' })).status, h.sent], 'answered once').toEqual([404, []]);
+});
+
 // An agent reads the channels (channelRead.ts): the two routes hand its parameters on and its refusals back
 test('GET /posts and /post: the parameters, an empty one is none; an error with its status; nothing with the access off', async () => {
   const get = (path: string) => new Promise<any>(r => request('GET', path).on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r({ status: res.statusCode, ...JSON.parse(b) })); }));
@@ -252,7 +295,7 @@ test('GET /search: the parameters within their limits; no query and a refusal wi
 test('what writes into a chat asks for the one chat, what reads takes the newest of a title; POST /send goes without opening the chat', async () => {
   const answer = (req: http.ClientRequest) => new Promise<any>(r => req.on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r(JSON.parse(b))); }));
   h.found.length = h.sent.length = 0; h.go = true;
-  expect(await answer(request('POST', '/send', { chat: 'Олена', text: 'Так' }))).toEqual({ chat: 'Олена', sent: 'Так' });
+  expect(await answer(request('POST', '/send', { chat: 'Олена', text: 'Так' }))).toEqual({ chat: 'Олена', sent: '🤖 Так' });
   expect(h.sent).toEqual(['c1']);
   await answer(request('POST', '/draft', { chat: 'chat:c1', text: 'Так' }));
   await answer(request('POST', '/ask', { chat: 'Олена', question: 'Так?', project: 'p' }));
