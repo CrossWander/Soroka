@@ -57,6 +57,7 @@ is attached by hand. Taking the message back does not remove the file from there
 Each part by a test that fails first; the page's scripts run in the tests against a stand-in of Teams' client. That a file input never put into a
 page takes files through the debugger, and that a file changed after that is not read: seen in Electron on 2026-12-27.
 
-Then live, in the user's own chat «(ви)», with made-up files: a small text one first (whether the upload command answers when Soroka calls it,
-whether the folder is the one Teams uses, whether the message comes with its file), then one of about 20 MB, which goes in parts, and a picture. Access for another person can only be seen on the first file the user decides
-to send to a colleague.
+Live on 2026-12-27, in the user's own chat «(ви)», with made-up files, no chat opened: a small text one (uploaded in 1 s, sent in 0.5 s), then one of
+20 MB with # and % in its name together with a picture (uploaded in 6 s, sent in 0.3 s). The folder's name came from Teams' translation, each
+message was found in the chat with its files, and the files open. Not seen yet: whether another person can open them, which the first file the user decides to send
+to a colleague will show.
