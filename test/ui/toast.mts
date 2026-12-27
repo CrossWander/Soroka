@@ -565,10 +565,15 @@ return {
     await press('#actions button');
     await tick(60_000);
     const sent = [await locked(), await up(), await called('toast:click')];
+    await show({ ...ask, life: 10_000 }); // an agent's reply (src/drafts.ts agentCard) goes by itself, but not while it is being sent
+    await press('#actions button');
+    await js(`${q('#card')}.dispatchEvent(new MouseEvent('mouseleave'))`);
+    await tick(60_000);
+    const left = await up();
     await show(ask);
     await press('#actions button + button');
     const not = [await locked(), await up(), await called('toast:click')];
-    check('confirm: «Send» locks the card and keeps it up; «Don\'t send» slides it away', same(before, FREE) && same(sent, [LOCKED, true, [[0, null]]]) && same(not, [FREE, false, [[1, null]]]), JSON.stringify({ before, sent, not }));
+    check('confirm: «Send» locks the card and keeps it up; «Don\'t send» slides it away', same(before, FREE) && same(sent, [LOCKED, true, [[0, null]]]) && left && same(not, [FREE, false, [[1, null]]]), JSON.stringify({ before, sent, left, not }));
   },
   async escape() {
     await show(card(TWO, { quick: ['Дякую!'] }));

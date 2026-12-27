@@ -28,6 +28,14 @@ test('the list opened again, its page kept while the replies were on: it asks fo
   panel.showNotices();
   expect([panel.panelTab, h.sent, h.looks]).toEqual(['notices', ['notices open'], 2]); // open: the letters, whichever tab was left on
 });
+// a toast's click leads to its own card, not to the top of the list; the ▤ button after it to no card
+test('«Відповіді» opened for a card: the page takes its number once; opened from ▤, none', () => {
+  panel.showDrafts(true, '7');
+  expect([panel.cardAt(), panel.cardAt()]).toEqual(['7', undefined]);
+  panel.showDrafts(true, '7');
+  panel.showDrafts();
+  expect(panel.cardAt()).toBeUndefined();
+});
 // the window as narrow as desktop Teams' own (360): the panel's 360 left Teams' page no width at all
 test('the panel beside Teams, over it where that would leave Teams under 360', async () => {
   panel.showDrafts();

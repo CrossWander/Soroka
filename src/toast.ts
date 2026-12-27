@@ -16,7 +16,9 @@ import { refreshTray } from './tray';
 // full: the whole message, lines kept (a text to confirm)
 // sample: the guide's example card (src/guide.ts) — its buttons explain themselves instead of acting (web/toast)
 // first: it cannot wait (a meeting's reminder): next after the one on screen, never dropped
-// channel: a channel's card, its id: the channel opened in the active window takes it away (dropChannel)
+// channel: a channel's card, its id: the channel opened in the active window takes it away (dropChannel); an agent's: its
+// draft's (drafts.ts agentCard), gone once that is sent or dismissed
+// sends: its first action sends a message and returns when that is over: the card stays till then
 // The page gets the card as ToastView (src/shared/windows.ts): the click, the actions' runs and gone stay here
 type Toast = Omit<ToastView, 'actions' | 'icon' | 'life' | 'closeLabel'> & { long?: boolean; stay?: boolean; first?: boolean; click?: (msg?: number) => void; gone?: () => void;
   actions?: { label: string; run: () => unknown }[]; channel?: string };

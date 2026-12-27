@@ -7,7 +7,7 @@ import { marksOf } from './handoff';
 import { t } from './i18n';
 import { file, log, errorText, state, saveState, waiting, settings, type Draft, type Msg } from './base';
 import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft, requestDone } from './filters';
-import { agentReplyTo, askToast, replyCard } from './askAnswers';
+import { agentReplyTo, replyCard } from './askAnswers';
 import { toast, toastWin, toastDraft, carded, toastQueue, intoCard, ding } from './toast';
 import { trimRam, trimmedAt } from './memory';
 import { aiReady, mode, askAi, modelFor } from './aiuse';
@@ -15,7 +15,7 @@ import { line } from './cite';
 import { verdict, triageRequest, sameNewest, settle } from './triage';
 import { showSummary } from './summary';
 import { pickAgent, toAgent, postToAgent } from './agentuse';
-import { quickReplies, addDraft, draftsChanged, suggest, suggestThenShow } from './drafts';
+import { quickReplies, addDraft, agentCard, draftsChanged, suggest, suggestThenShow } from './drafts';
 import { teamsWin, windowInUse, tellHidden, inChat, openInTeams, openActivity, showTeams, readsChannel, noteChannel } from './teamsWindow';
 import { status, reloadIfNeeded } from './pageLoad';
 import { showDrafts } from './panel';
@@ -69,7 +69,7 @@ function announce(n: string, why?: string) {
   const queued = toastQueue.find(x => x.reply?.n === n);
   // a newer message clears the mark (scan) and is not sorted while its card waits: a mark it had leaves with it, as on screen
   if (queued?.reply) { queued.message = d.last; queued.reply.msgs = msgs; queued.reply.marks = marksOf(msgs); queued.reply.noAnswer = mark; queued.long = long; return; }
-  if (d.ask || d.files) return toast({ ...askToast(d), click: () => showDrafts(true) }); // an agent's question, or its reply with files: nothing on the toast answers the chat
+  if (d.from === 'ai' && d.kind === 'request') return agentCard(n); // an agent's words waiting, no message in the chat: nothing to reply to
   const ready = !!d.variants?.length;
   // the card itself opens the chat; replying, Teams' quick reactions and the rest are in the card (web/toast)
   // an answer to an agent's message says so first, before the card's own state
@@ -93,7 +93,7 @@ function remind() {
   if (hushed.length) saveState();
   for (const { x, at } of heldToasts.splice(0)) if (settings.activity) void afterToast(x, at); // a channel's posts Teams toasted meanwhile
   for (const [n, d] of waiting()) {
-    if (d.remindAt && d.remindAt <= Date.now()) { delete d.remindAt; d.reminded = d.back = true; draftsChanged(); announce(n, t('toast.snoozed')); continue; } // not "awaiting" right after
+    if (d.remindAt && d.remindAt <= Date.now()) { delete d.remindAt; d.reminded = d.back = true; d.at = Date.now(); draftsChanged(); announce(n, t('toast.snoozed')); continue; } // not "awaiting" right after; at: a day anew, or one put off for longer went at once (requestDone)
     if (d.kind === 'incoming' && !d.reminded && !d.remindAt && settings.remindAfter && Date.now() - d.at >= Number(settings.remindAfter) * 60_000) {
       d.reminded = d.back = true; draftsChanged(); announce(n, t('toast.awaiting')); // draftsChanged: the red count on ▤
     }
@@ -111,7 +111,7 @@ async function nudge(chatId: string) {
   if (!a) return;
   const n = waiting().find(([, d]) => d.chatId === chatId && d.kind === 'nudge')?.[0]
     ?? addDraft({ chatId, title: a.title, note: t('drafts.nudgeNote', { title: a.title }), last: a.text, text: t('drafts.nudgeText'), kind: 'nudge' });
-  if (aiReady() && !skipDraft(state.drafts[n])) await suggestThenShow(n); else showDrafts(true);
+  if (aiReady() && !skipDraft(state.drafts[n])) await suggestThenShow(n); else showDrafts(true, n);
 }
 const mine = lastIsMine;
 // The user's own questions: the chat's last message is theirs and asks something (askedText: whole from Teams' local data).

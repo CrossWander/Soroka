@@ -1,6 +1,6 @@
 // An agent's question to a colleague: the notes' hourly limit, the answers found in the chat, the question's state.
 import { expect, test } from 'vitest';
-import { AGENT_WATCH_MS, agentReplyTo, agreed, answersIn, askToast, hideAnswers, mergeAnswers, newReactions, noteAllowed, noteGate, questionView, reactionTitle, readNow, replyCard, watched } from '../src/askAnswers';
+import { AGENT_WATCH_MS, agentReplyTo, agreed, answersIn, hideAnswers, mergeAnswers, newReactions, noteAllowed, noteGate, questionView, reactionTitle, readNow, replyCard, watched } from '../src/askAnswers';
 import { agentRefused } from '../src/agentAccess';
 import type { Draft } from '../src/shared/drafts';
 
@@ -103,14 +103,6 @@ test('hideAnswers / questionView: «Не в ШІ» decided when handed out — a
   expect(questionView('7', d, 2000, false, who => who === 'Петро').answers[1]).toEqual({ id: '2', who: 'Петро', text: '', hidden: true });
   expect(questionView('7', d, 2000, false, () => true).answers.every(a => a.hidden && !a.text)).toBe(true); // the whole chat on the list
   expect(questionView('7', d, 2000).answers).toEqual(answers);
-});
-
-test('askToast: a snoozed question comes back as a plain toast that opens «Відповіді» — no Reply, quick replies, ✨ or reactions', () => {
-  const t = askToast(card({}, { question: 'Коли реліз?' }));
-  expect(t).toEqual({ title: card({}).note, message: 'Коли реліз?', tone: 'accent', long: true });
-  expect('reply' in t).toBe(false);
-  const f = askToast({ ...card({}), ask: undefined, text: 'Ось лог', files: [{ path: 'C:\\Звіти\\каса.log', size: 1, at: 1 }] });
-  expect([f.message, 'reply' in f], 'a reply with files the same').toEqual(['Ось лог\n📎 каса.log', false]);
 });
 
 // A reaction to the question (Teams' local data; store.history names who put it): an answer too, in time order with the

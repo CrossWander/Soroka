@@ -11,18 +11,19 @@ import * as store from './store';
 import { skippedAuthor, notToAi, keptFromAi, forAi } from './filters';
 import { replyCard } from './askAnswers';
 import { jiraBrief } from './jira';
-import { toast, toastDraft, keepCard } from './toast';
+import { toast, toastDraft, keepCard, dropChannel } from './toast';
 import { variantsRequest, handoff, askAi, withContext, variants } from './aiuse';
 import { fenced, FENCED, chatLine, indented, line } from './cite';
 import { showSummary, asked } from './summary';
 import { inChat, readHistory, openInTeams, openPostInTeams, currentChat, windowInUse } from './teamsWindow';
-import { showDrafts, toPanel } from './panel';
+import { cardAt, showDrafts, toPanel } from './panel';
 import { working } from './titleBar';
 import { refreshTray } from './tray';
 import { newer, shownTo } from './later';
 import { allow as allowAgent, live, revoke } from './autoSend';
 import { lookAt } from './agentFiles';
-import { withFiles } from './shared/files';
+import { fileName, fileSize, withFiles } from './shared/files';
+import type { SendFile } from './shared/drafts';
 
 // Quick replies: a click puts one into the reply field, the user sends it. None set: the built-in ones of the app's language.
 export const quickReplies = () => (settings.quickReplies.trim() || t('quick.default')).split('\n').map(s => s.trim()).filter(Boolean).slice(0, 5);
@@ -57,7 +58,7 @@ export async function suggestThenShow(n: string, hint = '') {
   if (!windowInUse()) toast({ title: state.drafts[n]?.title ?? '', message: t('drafts.busy') });
   await suggest(n, { hint });
   showDrafts();
-  if (!windowInUse()) toast({ title: state.drafts[n]?.title ?? '', message: t(state.drafts[n]?.error ? 'toast.replyFailed' : 'toast.replyReady'), long: true, click: () => showDrafts(true) });
+  if (!windowInUse()) toast({ title: state.drafts[n]?.title ?? '', message: t(state.drafts[n]?.error ? 'toast.replyFailed' : 'toast.replyReady'), long: true, click: () => showDrafts(true, n) });
 }
 // «Відповісти в чат» (the summary tab): an answer about one chat becomes reply variants — on that chat's request card, or a
 // new one, with the answer as what the reply must say.
@@ -129,6 +130,37 @@ export function addDraft(d: Omit<Draft, 'status' | 'at'>) {
   return n;
 }
 
+// What an agent wrote for the user to send, its reply or its question to a colleague, in the corner: to whom, the words as they
+// go, each file's size and whole path, with «Надіслати» and «Відхилити» (2026-12-27: «неудобно, что нужно заходить, смотреть, а
+// потом подтверждать»). The card itself leads to the one in «Відповіді», where the words can be changed.
+const agentKey = (n: string) => `draft:${n}`;
+export function agentCard(n: string) {
+  const d = state.drafts[n], { text, files } = d, project = d.ask?.project ?? d.project ?? '', { locale } = i18n.current();
+  const words = text && !d.kept ? withLabel(text) : text, list = files?.map(f => `📎 ${fileName(f.path)} · ${fileSize(f.size, locale)}\n${f.path}`).join('\n');
+  const body = [words, list].filter(Boolean).join('\n\n'), rows = body.split('\n').reduce((sum, l) => sum + 1 + Math.floor(l.length / 36), 0);
+  toast({ title: t(d.ask ? 'toast.agentAsks' : project === 'Claude' ? 'toast.claudeSuggests' : 'toast.agentSuggests', { project }),
+    message: [d.post ? d.note : d.title, d.alike, d.post && d.last && `↩ ${d.last}`, rows > 11 && list && words ? `${list}\n\n${words}` : body].filter(Boolean).join('\n'), // some 13 rows are in sight: a long text would push the files out of it
+    tone: 'accent', long: true, full: true, sends: true, channel: agentKey(n), click: () => showDrafts(true, n),
+    actions: [{ label: t('act.send'), run: () => sendShown(n, text, files) }, { label: t('drafts.reject'), run: () => reject(n) }] });
+}
+// «Надіслати» there sends what that card showed. Something the user could not see on it (words changed in «Відповіді» since, a
+// new message in the chat, there too when it joined the card: watcher.ts scan; a send before that may have gone) sends nothing:
+// the card in «Відповіді» has it, and says why.
+async function sendShown(n: string, text: string, files?: SendFile[]) {
+  const d = state.drafts[n];
+  if (d?.status !== 'pending') return toast({ title: d?.title ?? '', message: t('err.handled') });
+  const why = d.later?.length || d.kind !== 'request' ? t('drafts.laterNew') : d.text !== text ? t('drafts.textNew') : d.failed && d.error;
+  if (why) { d.error = why; draftsChanged(); return showDrafts(true, n); }
+  // a failure has a toast of its own (sendFailed)
+  await sendDraft(n, text, false, false, false, files).catch(e => { if ((e as { held?: boolean }).held) showDrafts(true, n); else log('send from the corner:', forLog(e)); });
+}
+function reject(n: string) {
+  const d = state.drafts[n];
+  if (d?.status === 'pending') { d.status = 'rejected'; delete d.context; delete d.msgs; }
+  dropChannel(agentKey(n));
+  draftsChanged();
+}
+
 // A reaction from Teams' full set, from a toast or an answer card: a small picker window like a menu.
 function showReactions(n: string) {
   if (!state.drafts[n]) return;
@@ -165,6 +197,7 @@ function snooze(n: string, minutes: number) {
   d.remindAt = minutes < 0 ? morning.getTime() : Date.now() + minutes * 60_000;
   delete d.back; // put off again: it waits for its time, not for the user's click
   delete d.hushed; // nor for the quiet hours to end: it came at once after them, and again at its time (2026-12-16)
+  dropChannel(agentKey(n));
   draftsChanged();
 }
 
@@ -215,6 +248,7 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
     else if (quote || d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));
     else await sendTo({ id: d.chatId, title: d.title }, out);
     d.status = 'sent';
+    dropChannel(agentKey(n));
     if (d.from === 'ai') d.sentAt = Date.now(); // an agent's message: a new one in its chat answers it (askAnswers.ts agentReplyTo)
     if (d.ask) d.ask.sent = Date.now(); // an agent's question: its answers count from now (asks.ts)
     if (allow && d.from === 'ai' && d.direct && d.project && !d.ask && !d.post && !d.files) {
@@ -234,7 +268,7 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
 }
 // A send that failed, on its card and in a toast; the error as the user reads it
 export function sendFailed(n: string, e: unknown) {
-  const d = state.drafts[n], err = failedCard({ id: d.chatId, title: d.title }, e, () => showDrafts(true));
+  const d = state.drafts[n], err = failedCard({ id: d.chatId, title: d.title }, e, () => showDrafts(true, n));
   d.error = errorText(err); d.failed = true;
   draftsChanged();
   return err;
@@ -251,7 +285,7 @@ export function failedCard(c: { id: string; title: string }, e: unknown, click =
   return err;
 }
 
-handle('drafts:get', () => pending().map(d => (sending.has(d.n) ? { ...d, sending: true } : d)));
+handle('drafts:get', () => { const at = cardAt(); return pending().map(d => ({ ...d, ...(sending.has(d.n) && { sending: true }), ...(d.n === at && { here: true }) })); });
 // «Доступ агентів»: the agents' leaves for today, each taken back there (autoSend.ts)
 handle('autosend:list', () => live(state.autoSend, Date.now()));
 handle('autosend:revoke', (_e, chatId: string, project: string) => {
@@ -335,7 +369,7 @@ handle('draft:continue', (_e, n: string, talk: unknown) => {
 });
 handle('draft:open', (_e, n: string) => { const d = state.drafts[n]; if (d) void (d.post ? openPostInTeams(d.chatId, d.post) : openInTeams(d.chatId)); });
 handle('draft:snooze', (_e, n: string, minutes: number) => snooze(String(n), [30, 60, 180, -1].includes(Number(minutes)) ? Number(minutes) : 60));
-handle('draft:reject',(_e, n: string) => { const d = state.drafts[n]; if (d?.status === 'pending') { d.status = 'rejected'; delete d.context; delete d.msgs; } draftsChanged(); });
+handle('draft:reject', (_e, n: string) => reject(n));
 
 handle('draft:handoff', logged('reply handoff', async (_e: unknown, n: string) => {
   const d = state.drafts[n];

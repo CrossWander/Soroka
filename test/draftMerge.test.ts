@@ -3,7 +3,7 @@
 import { expect, test, vi } from 'vitest';
 import type { Draft } from '../src/shared/drafts';
 
-const h = vi.hoisted(() => ({ chats: [] as any[], drafts: {} as Record<string, any>, toasts: [] as any[] }));
+const h = vi.hoisted(() => ({ chats: [] as any[], drafts: {} as Record<string, any>, toasts: [] as any[], cards: [] as string[] }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, file: (n: string) => n,
   settings: { activity: false, aiSkip: '', muteFrom: '', onlyFrom: '', keywords: '', groups: false },
   state: { drafts: h.drafts, seen: {}, asked: {}, activitySeen: [] },
@@ -15,7 +15,7 @@ vi.mock('../src/toast', () => ({ toast: (x: unknown) => { h.toasts.push(x); }, d
 vi.mock('../src/memory', () => ({ trimRam() {}, trimmedAt: Date.now() }));
 vi.mock('../src/aiuse', () => ({ mode: () => 'notify', aiReady: () => false }));
 vi.mock('../src/agentuse', () => ({ pickAgent: () => null }));
-vi.mock('../src/drafts', () => ({ quickReplies: () => [], draftsChanged() {}, suggest: async () => {} }));
+vi.mock('../src/drafts', () => ({ quickReplies: () => [], agentCard: (n: string) => { h.cards.push(n); }, draftsChanged() {}, suggest: async () => {} }));
 vi.mock('../src/teamsWindow', () => ({ teamsWin: { isVisible: () => false, isFocused: () => false }, windowInUse: () => false, tellHidden() {},
   inChat: (_id: unknown, fn: (open?: string) => unknown) => fn(undefined), readsChannel: () => false }));
 vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () => false }));
@@ -43,17 +43,26 @@ test("an agent's draft: the other side's new message keeps its text and red mark
 });
 
 // A toast's Reply shows no files: from there one left the computer unseen (review of 2026-12-27)
-test("an agent's draft with files: a new message in its chat gets a card of its own; back from a snooze, its toast has nothing to send with", async () => {
+test("an agent's draft with files: a new message in its chat gets a card of its own; back from a snooze it is the agent's card again (drafts.ts agentCard), as a reply without files is till a message joins it", async () => {
   const files = [{ path: 'C:\\Звіти\\каса.log', size: 12, at: 1 }];
   const agent: Partial<Draft> = { chatId: 'c3', title: 'Ірина Зразок', note: 'Ірина Зразок', last: '', text: 'Ось лог', kind: 'request', status: 'pending', at: Date.now(), from: 'ai', files };
   h.drafts['3'] = agent;
   h.chats = [{ ...chat('Є лог?', '10:08'), id: 'c3', title: 'Ірина Зразок' }];
   await tick();
   expect([agent.last, agent.kind]).toEqual(['', 'request']);
-  h.toasts.length = 0; h.chats = [];
-  agent.remindAt = Date.now() - 1;
-  await tick();
-  expect(h.toasts.map(x => [x.message, x.reply])).toEqual([['Ось лог\n📎 каса.log', undefined]]);
+  h.chats = [];
+  const back = async (over: Partial<Draft> = {}) => {
+    h.toasts.length = h.cards.length = 0; Object.assign(agent, { remindAt: Date.now() - 1 }, over);
+    await tick();
+    return [h.cards.slice(), h.toasts.length];
+  };
+  expect(await back()).toEqual([['3'], 0]);
+  delete agent.files;
+  expect(await back()).toEqual([['3'], 0]);
+  expect(await back({ kind: 'incoming', last: 'Є лог?' })).toEqual([[], 1]);
+  // put off for longer than a card's day: back, it has a day again, not gone from under its own card (requestDone)
+  h.chats = [{ ...chat('Є лог?', '10:08', false), id: 'c3', title: 'Ірина Зразок' }];
+  expect([await back({ kind: 'request', last: '', at: Date.now() - 2 * 86_400_000 }), agent.status]).toEqual([[['3'], 0], 'pending']);
   delete h.drafts['3'];
 });
 

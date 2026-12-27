@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The panel's "Replies" tab: the cards waiting, refreshed whenever the app says they changed (the drafts event); a card per
 // number, kept and updated in place (DraftCard), so what is typed in one stays.
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { invoke, on } from '../shared/bridge';
 import { t } from '../shared/i18n';
 import PanelHead from '../shared/PanelHead.vue';
@@ -15,6 +15,18 @@ const ready = ref(false), aiOff = ref(false), quick = ref<string[]>([]);
 async function render() {
   const [list, s] = await Promise.all([invoke('drafts:get'), invoke('status:get')]);
   cards.value = list; ready.value = s.ready; aiOff.value = s.aiOff; quick.value = s.quick;
+  const at = list.find(d => d.here);
+  if (at) void lead(at);
+}
+// A toast led to this card: in view and lit for a moment. The panel may be only coming in, so again once it has its width.
+const here = ref('');
+async function lead(d: Card) {
+  if (marked(d)) showMarked.value = true;
+  here.value = d.n;
+  await nextTick();
+  const see = () => document.querySelector('article.here')?.scrollIntoView({ block: 'start' });
+  see(); addEventListener('resize', see);
+  setTimeout(() => { removeEventListener('resize', see); if (here.value === d.n) here.value = ''; }, 2000);
 }
 on('drafts', render);
 void render();
@@ -33,7 +45,7 @@ const showMarked = ref(false);
   <PanelHead tab="drafts" />
   <p class="hint">{{ t('drafts.hint') }}</p>
   <div id="list"><p class="empty" id="empty" :hidden="!cards || cards.length > 0"><img v-if="magpie" class="magpie" :src="magpie" alt=""><b>{{ t('teams.pickTitle') }}</b>{{ t('drafts.empty') }}</p><template v-for="d in list" :key="d.n"><p v-if="d.n === firstMarked" id="marked" class="group"><button type="button" class="fold" :aria-expanded="showMarked"
-    @click="showMarked = !showMarked">{{ t('card.noAnswer') }} · {{ markedCount }} {{ showMarked ? '▾' : '▸' }}</button></p><DraftCard v-show="showMarked || !marked(d)" :d="d" :ready="ready" :ai-off="aiOff" :phrases="quick"
+    @click="showMarked = !showMarked">{{ t('card.noAnswer') }} · {{ markedCount }} {{ showMarked ? '▾' : '▸' }}</button></p><DraftCard v-show="showMarked || !marked(d)" :class="{ here: d.n === here }" :d="d" :ready="ready" :ai-off="aiOff" :phrases="quick"
     :jira-url="props.jiraUrl" /></template></div>
 </template>
 
@@ -50,6 +62,8 @@ body { margin: 0; display: flex; flex-direction: column; background: var(--bg); 
 .group .fold:hover { background: var(--hover, var(--chip)); }
 #list { flex: 1; overflow-y: auto; padding: 0 10px 10px; }
 article { position: relative; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+article.here { scroll-margin-top: 4px; animation: here 2s ease-out; } /* a toast led to it */
+@keyframes here { from, 50% { box-shadow: 0 0 0 2px var(--accent); } }
 .note { font-weight: 600; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
 .note .link { font: 400 12px "Segoe UI", system-ui, sans-serif; color: var(--accent); cursor: pointer; white-space: nowrap; border: 0; padding: 0; background: none; }
 .note .link:hover { text-decoration: underline; }

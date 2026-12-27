@@ -8,6 +8,7 @@ run('dist/ui/drafts/index.html', `!!document.querySelector('[role="tablist"]') &
 const card = (n: string) => `[...document.querySelectorAll('article')].find(a => a.textContent.includes(${JSON.stringify(fixture.drafts.find(d => d.n === n)!.note)}))`;
 const field = (n: string) => `${card(n)}.querySelector('textarea')`;
 const button = (n: string, text: string) => `[...${card(n)}.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)})`;
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const visible = (expr: string) => js(`(e => !!e && e.checkVisibility())(${expr})`);
 const PIC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')}`;
 // the picture on screen and loaded: a picture the page's CSP blocks is there, with no size
@@ -114,6 +115,25 @@ return {
     check('sending: a card going out is covered whole and takes no click or key, its words always in sight; failed, it is free again with the field focused; the others are not touched',
       JSON.stringify(said) === JSON.stringify([T('card.sending'), '']) && tall && covered.every(Boolean) && lost && !taken && !free && inSight.every(Boolean)
       && JSON.stringify(after) === JSON.stringify(['', true, 'мережа']), JSON.stringify({ tall, said, covered, lost, taken, free, inSight, after }));
+  },
+  async led() { // a toast's click leads to its card (drafts:get marks it once): in view and lit for a moment, one folded under «AI marks» too
+    const variants = Array.from({ length: 60 }, (_, i) => `Варіант ${i}`);
+    const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, variants } : d));
+    await load(undefined, { drafts });
+    const at = (n: string) => js(`(r => { const l = document.getElementById('list').getBoundingClientRect(); return r.height > 0 && r.top >= l.top && r.top < l.bottom - 60; })(${card(n)}.getBoundingClientRect())`);
+    const lit = () => js(`[...document.querySelectorAll('article.here')].length`);
+    const before = [await at('4'), await lit()];
+    await set('drafts', drafts.map(d => (d.n === '4' ? { ...d, here: true } : d)));
+    await emit('drafts'); await sleep(200);
+    const there = [await at('4'), await lit()];
+    await set('drafts', drafts); await emit('drafts'); await sleep(200); // the next refresh does not put it out
+    const still = await lit();
+    await sleep(2000);
+    const after = await lit();
+    await set('drafts', drafts.map(d => (d.n === '2' ? { ...d, busy: false, triage: { answer: false }, here: true } : d)));
+    await emit('drafts'); await sleep(200);
+    check('led: the card a toast led to is in view and lit for two seconds, one folded under «AI marks» unfolded', same(before, [false, 0]) && same(there, [true, 1]) && still === 1 && after === 0 && await at('2'),
+      JSON.stringify({ before, there, still, after }));
   },
   async sendTyped() { // what was typed a moment ago reaches the app before the send: its refresh put a text the user had just removed back into the field
     await load();

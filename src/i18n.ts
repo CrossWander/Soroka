@@ -481,6 +481,7 @@ const S: Record<string, [string, string, string]> = {
   'drafts.laterChat': ['Поки агент думав, у чаті написали:', 'While the agent was thinking, the chat got:', 'Пока агент думал, в чате написали:'],
   'drafts.laterThread': ['Поки агент думав, у гілці написали:', 'While the agent was thinking, the thread got:', 'Пока агент думал, в ветке написали:'],
   'drafts.laterNew': ['З\'явились нові повідомлення — вони на картці вище. Натисніть «Надіслати» ще раз, щоб надіслати', 'New messages came — they are on the card above. Press Send again to send', 'Появились новые сообщения — они на карточке выше. Нажмите «Отправить» ещё раз, чтобы отправить'],
+  'drafts.textNew': ['Текст уже не той, що був на картці в кутку. Перевірте його й натисніть «Надіслати» тут', 'The text is not the one the corner card had. Check it and press Send here', 'Текст уже не тот, что был на карточке в углу. Проверьте его и нажмите «Отправить» здесь'],
   'post.taken': ['👀 Взяв у роботу, відповім у цій гілці', '👀 On it, I\'ll reply in this thread', '👀 Взял в работу, отвечу в этой ветке'],
   'post.takenFailed': ['«Взяв у роботу» не надіслано', '«On it» not sent', '«Взял в работу» не отправлено'],
   'drafts.thread': ['{title} · відповідь у гілку', '{title} · reply in the thread', '{title} · ответ в ветку'],

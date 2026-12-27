@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ logs: [] as string[], fail: undefined as unknown, sentTo: [] as unknown[][], sendErr: undefined as unknown, copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
   shown: [] as unknown[], ai: [] as { system: string; prompt: string }[], jira: [] as string[][], st: { autoSend: [] as any[] }, newer: [] as unknown[][], looked: [] as unknown[][],
-  panel: undefined as undefined | (() => void), coming: undefined as undefined | ((attach: { same: () => Promise<void> }) => Promise<void>), files: null as null | ((paths: string[]) => { path: string; size: number; at: number }[]) }));
+  panel: undefined as undefined | (() => void), at: '', gone: [] as string[], coming: undefined as undefined | ((attach: { same: () => Promise<void> }) => Promise<void>), files: null as null | ((paths: string[]) => { path: string; size: number; at: number }[]) }));
 vi.mock('../src/agentFiles', () => ({ lookAt: async (paths: string[]) => h.files!(paths) }));
 vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {}, clipboard: { writeText: (x: string) => { h.copied.push(x); } } }));
 vi.mock('../src/later', () => ({ newer: async (d: { chatId: string }, after: number) => { h.looked.push([d.chatId, after]); return h.newer.shift() ?? []; },
@@ -12,21 +12,21 @@ vi.mock('../src/later', () => ({ newer: async (d: { chatId: string }, after: num
 vi.mock('../src/base', () => ({ data: '', log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, built: String, preload: '', APP_ICON: '', serial: (fn: () => unknown) => fn(),
   handle: (ch: string, fn: (...a: any[]) => any) => { h.handlers[ch] = fn; }, logged: (_w: string, fn: unknown) => fn,
   settings: { aiSkip: 'Петро Тест', aiOff: false, quickReplies: '' }, state: Object.assign(h.st, { drafts: h.drafts, nextDraft: 1 }), pending: () => Object.entries(h.drafts).filter(([, d]) => d.status === 'pending').map(([n, d]) => ({ n, ...d })) }));
-vi.mock('../src/i18n', () => ({ t: (k: string) => k, current: () => ({ name: 'Ukrainian' }) }));
+vi.mock('../src/i18n', () => ({ t: (k: string, p?: { project?: string }) => (p?.project === undefined ? k : `${k} ${p.project}`), current: () => ({ name: 'Ukrainian' }) }));
 vi.mock('../src/jira', () => ({ jiraBrief: async (texts: string[]) => { h.jira.push(texts); return ''; } }));
-vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), toastDraft: undefined, keepCard() {} }));
+vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), toastDraft: undefined, keepCard() {}, dropChannel: (id: string) => { h.gone.push(id); } }));
 vi.mock('../src/aiuse', () => ({ askAi: async (r: { system: string; prompt: string }) => { h.ai.push(r); return 'відповідь'; }, withContext: async () => { if (h.fail) throw h.fail; }, variants: async () => ['Так'] }));
 vi.mock('../src/summary', () => ({ showSummary() {}, asked: (q: string, prompt: string) => ({ system: q, prompt }) }));
 vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: string, fn: () => unknown) => fn(),
   openPostInTeams: (...a: string[]) => { h.opened.push(a); }, openInTeams: (...a: string[]) => { h.opened.push(a); } }));
-vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean) => h.shown.push(show), toPanel: () => { h.panel?.(); } }));
+vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean, n?: string) => h.shown.push(n ? `card ${n}` : show), cardAt: () => { const n = h.at; h.at = ''; return n; }, toPanel: () => { h.panel?.(); } }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
 vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); },
   replyInThread: async (...a: unknown[]) => { h.sentTo.push(['thread', ...a]); } }));
 vi.mock('../src/sendDirect', () => ({ sendTo: async (...a: any[]) => { if (h.sendErr) throw h.sendErr; await h.coming?.(a[2]); h.sentTo.push(['direct', ...a]); } }));
 for (const m of ['teams', 'store']) vi.doMock(`../src/${m}`, () => ({}));
-const { sendDraft, suggestThenShow } = await import('../src/drafts');
+const { agentCard, sendDraft, suggestThenShow } = await import('../src/drafts');
 const { FENCED } = await import('../src/cite');
 
 afterEach(() => { for (const k of Object.keys(h.drafts)) delete h.drafts[k]; h.toasts.length = h.shown.length = h.jira.length = h.ai.length = 0; });
@@ -38,6 +38,7 @@ test('"Later" on a card held by the quiet hours: it waits for its time, not for 
   h.handlers['draft:snooze']({}, '1', 180);
   expect(h.drafts['1'].hushed).toBeUndefined();
   expect(h.drafts['1'].remindAt).toBeGreaterThan(Date.now());
+  expect(h.gone.splice(0), 'its corner card, on screen or waiting, goes with it').toEqual(['draft:1']);
 });
 
 // 2026-12-16: "Nudge" on a card with the window hidden said "writing…" and nothing after
@@ -46,7 +47,7 @@ test('variants made with the window hidden: a card says so, its click opens "Rep
   await suggestThenShow('1');
   expect(h.toasts.map(x => x.message)).toEqual(['drafts.busy', 'toast.replyReady']);
   h.toasts[1].click();
-  expect(h.shown.at(-1)).toBe(true);
+  expect(h.shown.at(-1)).toBe('card 1');
 });
 
 // 2026-12-16: the issues a person on «Не в ШІ» named went to the AI with "Ask", their words left out
@@ -213,4 +214,65 @@ test('a card being sent says so to the panel till it has gone or failed; the oth
   h.panel = undefined;
   expect([seen[0], seen.at(-1)]).toEqual(['1 sending,2', '2']);
   expect(h.toasts.map(x => [x.title, !!x.first])).toEqual([['toast.notSent', true], ['toast.sent', false]]); // a failure is not lost behind a burst of cards
+});
+
+// 2026-12-27: «может во всплывашке сделать отправить или отклонить, а то неудобно, что нужно заходить, смотреть, а потом подтверждать»
+const agents = (over: object = {}) => { h.drafts['1'] = card({ title: 'Олена', note: 'Олена', kind: 'request', from: 'ai', project: 'soroka', text: 'Так, гляну', ...over }); agentCard('1'); return h.toasts.pop(); };
+test('an agent\'s reply in the corner: to whom, the words as they go, each file whole; «Send» sends just that, the card itself leads to it in «Відповіді»', async () => {
+  const files = [{ path: 'C:\\Звіти\\каса.log', size: 2048, at: 5 }];
+  h.files = () => files; h.sentTo.length = h.gone.length = 0;
+  const a = agents({ files });
+  expect([a.title, a.full, a.sends, a.actions.map((x: { label: string }) => x.label)]).toEqual(['toast.agentSuggests soroka', true, true, ['act.send', 'drafts.reject']]);
+  expect(a.message).toMatch(/^Олена\nТак, гляну\n\n📎 каса\.log · .*2.*\nC:\\Звіти\\каса\.log$/);
+  for (const long of ['довго '.repeat(60).trim(), 'пункт\n'.repeat(12).trim()]) { // a long text, or one of many short lines, would push the files out of sight
+    expect(agents({ files, text: long }).message).toBe(`Олена\n${a.message.split('\n\n')[1]}\n\n${long}`);
+  }
+  expect(agents({ alike: 'Чатів із такою назвою 2' }).message).toBe('Олена\nЧатів із такою назвою 2\nТак, гляну');
+  agents({ files });
+  a.click();
+  expect(h.shown).toEqual(['card 1']);
+  await a.actions[0].run();
+  expect([h.sentTo.length, h.sentTo[0].slice(1, 3), h.drafts['1'].status, h.gone]).toEqual([1, [{ id: 'c1', title: 'Олена' }, 'Так, гляну'], 'sent', [a.channel]]);
+  h.toasts.length = 0;
+  await a.actions[0].run(); // handled already (gone after its day, say): nothing goes, and it says so
+  expect([h.sentTo.length, h.toasts.map(x => x.message)]).toEqual([1, ['err.handled']]);
+  h.files = null;
+});
+test('an agent\'s question and a reply into a post\'s thread say what they are; tb.mts\'s is «Claude»; «Dismiss» takes the card away', () => {
+  expect(agents({ project: undefined, ask: { project: 'soroka', question: '?', at: 1 }, note: 'Агент питає' })).toMatchObject({ title: 'toast.agentAsks soroka', message: 'Олена\nТак, гляну' }); // as asks.ts ask() makes it
+  expect(agents({ post: '17', note: 'Тред «Каси»', last: 'Ірина: не друкує' }).message).toBe('Тред «Каси»\n↩ Ірина: не друкує\nТак, гляну');
+  const mine = agents({ project: 'Claude' });
+  expect(mine.title).toBe('toast.claudeSuggests Claude');
+  h.gone.length = 0;
+  mine.actions[1].run();
+  expect([h.drafts['1'].status, h.gone]).toEqual(['rejected', [mine.channel]]);
+});
+test('«Send» in the corner sends nothing the user has not seen there: something new in the chat, or the words changed in «Відповіді» since, lead to the card instead; a failure keeps its own toast', async () => {
+  h.sentTo.length = 0;
+  const news = agents({ since: 1, later: [{ who: 'Олена', text: 'вже не треба', at: 2 }] });
+  await news.actions[0].run();
+  expect([h.sentTo, h.shown, h.drafts['1'].error, h.drafts['1'].status]).toEqual([[], ['card 1'], 'drafts.laterNew', 'pending']);
+  h.shown.length = 0; h.newer = [[{ who: 'Олена', text: 'стоп', at: 3 }]];
+  const came = agents({ since: 1 });
+  await came.actions[0].run();
+  expect([h.sentTo, h.shown, h.drafts['1'].later.length]).toEqual([[], ['card 1'], 1]);
+  // what changed on the draft while its corner card was up → what «Відповіді» says
+  for (const [change, says] of [[{ text: 'Ні' }, 'drafts.textNew'], [{ kind: 'incoming', last: 'вже не треба' }, 'drafts.laterNew'], [{ failed: true, error: 'err.sentUnsure' }, 'err.sentUnsure']] as const) {
+    h.shown.length = 0;
+    const old = agents();
+    Object.assign(h.drafts['1'], change);
+    await old.actions[0].run();
+    expect([h.sentTo, h.shown, h.drafts['1'].error]).toEqual([[], ['card 1'], says]);
+  }
+  h.shown.length = h.logs.length = 0; h.sendErr = new Error('no');
+  await agents().actions[0].run();
+  h.sendErr = undefined;
+  expect([h.shown, h.toasts.map(x => x.title), h.logs]).toEqual([[], ['toast.notSent'], [expect.stringContaining('Error: no')]]);
+  h.toasts[0].click();
+  expect(h.shown).toEqual(['card 1']);
+});
+test('drafts:get: the card a toast led to is marked once, for the panel to bring it into view', () => {
+  h.drafts['1'] = card(); h.drafts['2'] = card({ chatId: 'c2' }); h.at = '2';
+  const here = () => h.handlers['drafts:get']({}).filter((d: { here?: boolean }) => d.here).map((d: { n: string }) => d.n);
+  expect([here(), here()]).toEqual([['2'], []]);
 });

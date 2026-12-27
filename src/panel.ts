@@ -132,8 +132,12 @@ export function closePanel() {
 export const toPanel = (event: string) => { for (const page of Object.values(panelPages)) page.webContents.send(event); };
 handle('panel:tab', (_e, tab: string) => { if (tab === 'drafts' || tab === 'summary') openPanel(tab); });
 handle('panel:close', () => closePanel());
-// The answers. From the tray or a toast (show) the window comes up too.
-export function showDrafts(show = false) {
+// The answers. From the tray or a toast (show) the window comes up too; n: the card the toast is about, for the page to take
+// with its next drafts:get (it may be only loading now)
+let leadTo: string | undefined;
+export const cardAt = () => { const n = leadTo; leadTo = undefined; return n; };
+export function showDrafts(show = false, n?: string) {
+  leadTo = n;
   if (show) showTeams();
   openPanel('drafts').send('drafts');
 }

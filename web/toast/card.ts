@@ -58,7 +58,7 @@ export const hold = () => clearTimeout(timer);
 const lifeNow = () => (short && !reacted.value ? Math.min(life, 4000) : life);
 export const arm = () => {
   clearTimeout(timer);
-  if (replying || waiting || !life) return;
+  if (sending.value || replying || waiting || !life) return;
   armedAt = Date.now();
   timer = setTimeout(leave, lifeNow());
 };

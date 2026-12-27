@@ -9,9 +9,8 @@ import { t } from './i18n';
 import { aiSkipped, skippedAuthor, quiet, screenBusy } from './filters';
 import { readHistory, openInTeams, readsChat } from './teamsWindow';
 import { status } from './pageLoad';
-import { addDraft } from './drafts';
+import { addDraft, agentCard } from './drafts';
 import { toast, ding } from './toast';
-import { showDrafts } from './panel';
 import { answersIn, mergeAnswers, newReactions, noteGate, questionView, reactionTitle, readNow, watched, type Question } from './askAnswers';
 
 const notes = noteGate(); // 20 notes a rolling hour at most: a looping agent must not flood «(вы)»
@@ -27,10 +26,10 @@ export async function note(text: string, project: string) {
 
 // The question as an answer card, as the agent wrote it: the 🤖 mark by the label setting, as any AI text (no signature: the
 // user, 2026-12-13); the card's note says which agent asks
-export function ask(c: teams.Chat, question: string, project: string) {
+export function ask(c: teams.Chat, question: string, project: string, alike?: string) {
   const n = addDraft({ chatId: c.id, title: c.title, note: t('mcp.askNote', { project, title: c.title }), last: '', text: question,
-    kind: 'request', from: 'ai', preview: c.preview, ask: { project, question, at: Date.now() } });
-  toast({ title: t('toast.agentAsks', { project }), message: `${c.title}: ${question}`, tone: 'accent', long: true, click: () => showDrafts(true) });
+    kind: 'request', from: 'ai', preview: c.preview, since: Date.now(), alike, ask: { project, question, at: Date.now() } });
+  agentCard(n);
   log(`question #${n} from ${project}`);
   return n;
 }

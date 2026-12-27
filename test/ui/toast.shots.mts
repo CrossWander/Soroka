@@ -17,6 +17,7 @@ const TWO = [msg('Привіт!', undefined, '10:01'), msg('Глянеш зад�
 const GROUP = [msg('Хто бере реліз?', 'Андрій Коваль', '09:58'), msg('Я можу', 'Олена Приклад', '10:00'), msg('Але після обіду, зранку в мене дзвінки', 'Олена Приклад', '10:01'),
   msg('Добре, тоді о 14:00 @Сорока, підключишся?', 'Іван Петренко', '10:03'), msg('Домовились', 'Андрій Коваль', '10:04')];
 GROUP[3].me = true;
+const agentCard = (title: string, message: string) => ({ title, message, tone: 'accent', full: true, sends: true, actions: [T('act.send'), T('drafts.reject')], icon, life: 0, closeLabel: T('toast.close') });
 const at = (toast: object, over = {}) => ({ atLoad: [['toast', toast]], ...over });
 const caret = `document.head.append(Object.assign(document.createElement('style'), { textContent: 'input { caret-color: transparent !important; }' }))`;
 const click = (sel: string) => `document.querySelector(${lit(sel)}).click()`;
@@ -34,6 +35,10 @@ export default {
     hushed: { over: at({ title: T('toast.hushed', { n: 3 }), message: 'Олена Приклад, Реліз 2.4, Іван Петренко', tone: 'accent', actions: [`📝 ${T('act.summary')}`], icon, life: 0, closeLabel: T('toast.close') }) },
     confirm: { over: at({ title: T('toast.claudeSends', { title: 'Олена Приклад' }), message: 'Привіт!\nГляну задачу після обіду\nі напишу.', tone: 'accent', full: true,
       actions: [T('act.send'), T('act.dontSend')], icon, life: 0, closeLabel: T('toast.close') }) },
+    // an agent's reply waiting for the user, sent right there (src/drafts.ts agentCard): with files, long, and a question to a colleague
+    agentFiles: { over: at(agentCard(T('toast.agentSuggests', { project: 'Soroka' }), 'Олена Приклад\n🤖 Привіт! Ось звіт за тиждень і таблиця до нього.\n\n📎 звіт-тижня.pdf · 1,2 МБ\nC:\\Робота\\Звіти\\звіт-тижня.pdf\n📎 таблиця.xlsx · 48 КБ\nC:\\Робота\\Звіти\\таблиця.xlsx')) },
+    agentLong: { over: at(agentCard(T('toast.claudeSuggests'), `Команда · Загальний, гілка\n↩ Чому ціна 0 грн?\n🤖 ${'Чек створений ще до зміни цін, тому в ньому стара сума. Нові чеки рахуються вже з новою ціною. '.repeat(12)}`)) },
+    agentAsks: { over: at(agentCard(T('toast.agentAsks', { project: 'Soroka' }), 'Олена Приклад\n🤖 Коли реліз 2.4 — у четвер чи в пʼятницю?')) },
     // an agent's reply the user told it to send: it went (2026-12-26)
     agentSent: { over: at({ title: T('toast.agentSentTo', { title: 'Команда · Загальний' }), message: '🤖 Привіт! Ціна 0 грн там через старий чек: він створений ще до зміни цін, тому сума не підтягнулась. З новими чеками все гаразд.',
       full: true, actions: [], icon, life: 10_000, closeLabel: T('toast.close') }) },

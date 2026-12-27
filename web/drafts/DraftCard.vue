@@ -18,7 +18,7 @@ const LATER = [['', 'drafts.later'], ['30', 'drafts.later30'], ['60', 'drafts.la
 const field = ref<HTMLTextAreaElement>();
 const text = ref(''), later = ref(''), quote = ref(false), sending = ref(false);
 const err = ref(''), errOk = ref(false); // errOk: a result, not an error («Open in AI chat» done)
-const held = computed(() => err.value === t('drafts.laterNew')); // Send held for new messages (src/later.ts): a look, not a failure
+const held = computed(() => [t('drafts.laterNew'), t('drafts.textNew')].includes(err.value)); // Send held for new messages (src/later.ts) or a changed text: a look, not a failure
 let placed = '', keep: ReturnType<typeof setTimeout> | undefined; // placed: the text the app last put in the field
 watch(() => props.d, d => {
   err.value = d.error || '';
