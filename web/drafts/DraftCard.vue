@@ -4,9 +4,10 @@
 // The field is the user's: the app's text replaces only its own older one, never what the user typed or picked, and not
 // while the AI is at a new one — checked on every refresh (a refresh brings a new d). What the user types waits in the app
 // too (draft:keep): the chat's next message, or the panel closed, does not lose it.
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { invoke, errorText } from '../shared/bridge';
 import { t, locale } from '../shared/i18n';
+import Sending from '../shared/Sending.vue';
 import { fileName, fileSize } from '../../src/shared/files';
 import type { Card, JiraIssue } from '../../src/shared/drafts';
 
@@ -23,6 +24,12 @@ watch(() => props.d, d => {
   err.value = d.error || '';
   if (d.text && !d.busy && (!text.value || text.value === placed)) text.value = placed = d.text;
 }, { immediate: true });
+// locked while it goes, as the app says (a panel opened meanwhile too): that takes the focus, a failed send gives it back to the field
+let typing = false;
+watch(() => props.d.sending, on => {
+  if (on) typing = document.activeElement === field.value;
+  else if (typing) void nextTick(() => { if (document.activeElement === document.body) field.value?.focus(); });
+});
 
 const answersNoOne = computed(() => props.d.kind === 'improve' || props.d.kind === 'nudge'); // "Improve my text"; a nudge follows the user's own question
 // an agent's question to a colleague (MCP ask_colleague): nothing that answers the chat — no variants, ✨, 😊, quote, quick replies, ↗
@@ -49,7 +56,8 @@ const issueText = (k: string) => { const i = found(k); return i ? `${k} · ${i.s
 const issueTitle = (k: string) => { const i = found(k); return i && `${k} · ${i.status}\n${i.summary}`; };
 const openIssue = (k: string) => void (login(k) ? invoke('jira:login') : invoke('open:jira', k));
 
-const typed = () => { clearTimeout(keep); keep = setTimeout(() => invoke('draft:keep', n, text.value), 600); };
+const keepNow = () => { clearTimeout(keep); keep = undefined; void invoke('draft:keep', n, text.value); };
+const typed = () => { clearTimeout(keep); keep = setTimeout(keepNow, 600); };
 const pick = (v: string) => { text.value = v; field.value?.focus(); };
 function suggest() {
   clearTimeout(keep);
@@ -64,14 +72,15 @@ async function act(fn: () => Promise<unknown>) {
   sending.value = true;
   try { await fn(); } catch (e) { err.value = errorText(e); setTimeout(() => { sending.value = false; }, 700); }
 }
-const send = (allow = false) => { clearTimeout(keep); void act(() => invoke('draft:send', n, text.value, quote.value, allow, props.d.files?.map(f => ({ ...f })))); }; // the files it shows, plain copies
+// typed a moment ago: kept first, or the app's older text comes back into the field with its next refresh
+const send = (allow = false) => { if (keep) keepNow(); void act(() => invoke('draft:send', n, text.value, quote.value, allow, props.d.files?.map(f => ({ ...f })))); }; // the files it shows, plain copies
 const enter = (e: KeyboardEvent) => { if (e.shiftKey) return; e.preventDefault(); if (!sending.value && !e.repeat) send(); }; // as in Teams: Shift+Enter is a new line
 const handoff = () => invoke('draft:handoff', n).then(() => { err.value = t('summary.handoffDone'); errOk.value = true; }, e => { err.value = errorText(e); errOk.value = false; });
 const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(later.value)); }; // the card leaves and comes back as a notification
 </script>
 
 <template>
-  <article :class="{ ask: asks }">
+  <article :class="{ ask: asks }"><div class="all" :inert="d.sending">
     <div class="note"><span>{{ d.note }}</span><span class="links">
       <select class="later" v-model="later" :aria-label="t('drafts.later')" :hidden="d.kind === 'improve'" @change="snooze"><option v-for="[v, k] in LATER" :key="v" :value="v">{{ t(k) }}</option></select>
       <button class="link" :title="t('summary.handoffTip')" :hidden="aiOff || noChat" @click="handoff">{{ t('summary.handoff') }}</button>
@@ -96,5 +105,5 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
       <span class="decide"><button class="reject" :disabled="sending" @click="act(() => invoke('draft:reject', n))">{{ t('drafts.reject') }}</button><button class="send" :disabled="sending" @click="send()">{{ t('drafts.send') }}</button></span>
     </footer>
     <div class="allow" v-if="allowable"><button class="link" :disabled="sending" :title="t('drafts.allowTip', { project: d.project ?? '' })" @click="send(true)">{{ t('drafts.allow') }}</button></div>
-  </article>
+  </div><Sending v-if="d.sending" /></article>
 </template>

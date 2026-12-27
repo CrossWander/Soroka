@@ -49,7 +49,7 @@ body { margin: 0; display: flex; flex-direction: column; background: var(--bg); 
 .group .fold { background: none; border: 0; padding: 2px 4px; color: inherit; font: inherit; cursor: pointer; border-radius: 4px; } /* folds the marked cards */
 .group .fold:hover { background: var(--hover, var(--chip)); }
 #list { flex: 1; overflow-y: auto; padding: 0 10px 10px; }
-article { overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+article { position: relative; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
 .note { font-weight: 600; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
 .note .link { font: 400 12px "Segoe UI", system-ui, sans-serif; color: var(--accent); cursor: pointer; white-space: nowrap; border: 0; padding: 0; background: none; }
 .note .link:hover { text-decoration: underline; }
@@ -76,6 +76,7 @@ blockquote { margin: 6px 0; padding-left: 8px; border-left: 3px solid var(--line
 .files li { padding: 5px 8px; margin-bottom: 4px; border-radius: 6px; background: var(--chip); }
 .files span { display: block; font-size: 12px; color: var(--muted); }
 textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.all { display: contents; } /* the whole card, locked while it goes (Sending.vue) */
 article.ask textarea { field-sizing: content; height: auto; max-height: 50vh; } /* an agent's question: the whole of it in sight, its signature too */
 textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .err { color: var(--error); font-size: 12px; }

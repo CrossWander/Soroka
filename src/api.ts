@@ -11,7 +11,7 @@ import { t, current } from './i18n';
 import { inChat, readHistory, openInTeams } from './teamsWindow';
 import { status, chatsBack } from './pageLoad';
 import { showDrafts } from './panel';
-import { withLabel, addDraft, sendDraft, sendFailed } from './drafts';
+import { withLabel, addDraft, sendDraft, sendFailed, failedCard } from './drafts';
 import { windowAnswer } from './summary';
 import { toast, confirmSend } from './toast';
 import { callsOn, dayOf } from './callTimes';
@@ -73,6 +73,10 @@ function tell(key: string, later: Draft['later']) {
   if (!hidden) given(key, later.at(-1)!.at);
   return { hidden, later: seen };
 }
+// Sent once the user says yes on a card (confirmSend); failed after that, the user gets a card about it and the agent the error
+const UNCONFIRMED = { error: 'not sent: the user did not confirm it' };
+const confirmed = <T>(c: { id: string; title: string }, text: string, send: () => Promise<T>) =>
+  confirmSend(c.title, text, send).catch(e => { failedCard(c, e); throw e; });
 // An agent's reply (POST /draft): an answer card the user sends. Told «надішли» by the user in the agent's session (send), it goes
 // at once, but only where the user handed the chat or post over with «↗» (maySend); elsewhere the user is asked first (asks). And
 // never past what came there meanwhile: the agent gets that instead of a card and says whether the reply is still needed
@@ -234,8 +238,7 @@ export function startApi() {
         const { chat, text } = await body(req);
         need(typeof chat === 'string' && typeof text === 'string' && text.trim(), 'chat and text');
         const c = await find(chat, true);
-        if (!(await confirmSend(c.title, withLabel(text)))) return json(res, 403, { error: 'not sent: the user did not confirm it' });
-        await sendTo(c, withLabel(text));
+        if (!(await confirmed(c, withLabel(text), () => sendTo(c, withLabel(text))))) return json(res, 403, UNCONFIRMED);
         return json(res, 200, { chat: c.title, sent: withLabel(text) });
       }
       if (route === 'POST /draft') { // an agent's reply: a card the user sends or rejects, or sent as agentReply and the leave allow
@@ -314,8 +317,9 @@ export function startApi() {
         const { chat, query, src, text } = await body(req); // text: sent in the same message, before the GIF
         need(typeof chat === 'string' && typeof query === 'string' && query.trim(), 'chat and query');
         const c = await find(chat, true), said = typeof text === 'string' && text.trim() ? withLabel(text) : undefined;
-        if (!(await confirmSend(c.title, `${said ? `${said}\n` : ''}GIF: ${query.trim()}`))) return json(res, 403, { error: 'not sent: the user did not confirm it' });
-        return json(res, 200, await inChat(c.id, () => teamsSend.sendGif(c, query.trim(), typeof src === 'string' ? src : undefined, said)));
+        const gif = await confirmed(c, `${said ? `${said}\n` : ''}GIF: ${query.trim()}`,
+          () => inChat(c.id, () => teamsSend.sendGif(c, query.trim(), typeof src === 'string' ? src : undefined, said)));
+        return gif ? json(res, 200, gif.sent) : json(res, 403, UNCONFIRMED);
       }
       json(res, 404, { error: 'not found' });
     } catch (e) { json(res, (e as { status?: number }).status ?? 500, { error: errorText(e) }); }

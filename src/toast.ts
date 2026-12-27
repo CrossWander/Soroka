@@ -19,7 +19,7 @@ import { refreshTray } from './tray';
 // channel: a channel's card, its id: the channel opened in the active window takes it away (dropChannel)
 // The page gets the card as ToastView (src/shared/windows.ts): the click, the actions' runs and gone stay here
 type Toast = Omit<ToastView, 'actions' | 'icon' | 'life' | 'closeLabel'> & { long?: boolean; stay?: boolean; first?: boolean; click?: (msg?: number) => void; gone?: () => void;
-  actions?: { label: string; run: () => void }[]; channel?: string };
+  actions?: { label: string; run: () => unknown }[]; channel?: string };
 // The cards (a message, the sign-in, a call): transparent, the page draws the card with its shadow and asks for its height.
 const CARD = 392;
 // Out of a shared screen, as the call window: a message coming during a share showed its text to everyone in the call (Teams'
@@ -59,7 +59,7 @@ export function setRingCard(win: BrowserWindow | null, height = 0) {
 export let toastWin: BrowserWindow | null = null;
 export let toastDraft: string | undefined; // the message card on screen: its draft, or its channel's stack key
 export const carded = (n: string) => toastDraft === n || toastQueue.some(x => (x.reply?.n ?? x.stack?.key) === n); // its card is up, or waits its turn
-let toastHandlers: (((msg?: number) => void) | undefined)[] = [], toastGone: (() => void) | undefined;
+let toastHandlers: (((msg?: number) => unknown) | undefined)[] = [], toastGone: (() => void) | undefined;
 // One card at a time: a newer one waits its turn instead of wiping out the one on screen. A burst past 5 waiting comes as
 // one card counting the rest: they are in the tray's recent ones, and the messages in "Replies".
 export const toastQueue: Toast[] = [];
@@ -129,22 +129,29 @@ handle('toast:hidden', () => { toastDraft = undefined; toastWin?.close(); });
 handle('toast:click', (_e, action: number, msg?: unknown) => { // -1 = the card itself; msg: which of its messages, by index
   const run = toastHandlers[action + 1];
   if (run) toastGone = undefined; // answered: not "closed without an answer"
+  const card = toastNow;
+  if (card?.sends && action === 0) { // a message goes: the card stays up, locked (web/shared/Sending.vue), till that is over
+    if (!run) return; // pressed already
+    toastHandlers = []; keepCard();
+    const close = () => { clearTimeout(late); if (toastNow === card) toastWin?.close(); }; // closed by the user meanwhile: the one on screen is another
+    const late = setTimeout(close, 60_000); // Teams not loaded, say: the others wait behind it, its sign-in too; the message still goes
+    return void Promise.resolve(run()).then(close, close);
+  }
   toastDraft = undefined;
   toastWin?.close();
   run?.(typeof msg === 'number' && Number.isInteger(msg) && msg >= 0 ? msg : undefined);
 });
 // A Claude session sends only what the user confirms in the app too: a card with the chat and the text, and the request
-// waits for the click. No answer in 3 minutes, or the card closed: not sent.
-export function confirmSend(title: string, text: string) {
-  return new Promise<boolean>(ok => {
-    let done = false;
-    const answer = (yes: boolean) => { if (!done) { done = true; clearTimeout(timer); ok(yes); } };
-    const card: Toast = { title: t('toast.claudeSends', { title }), message: text, tone: 'accent', stay: true, full: true,
-      gone: () => answer(false), actions: [{ label: t('act.send'), run: () => answer(true) },
-        { label: t('act.dontSend'), run: () => answer(false) }] };
+// waits for the click. No answer in 3 minutes, or the card closed: not sent (null). «Send»: the card shows it going, as every
+// card does, and closes once send() is over.
+export function confirmSend<T>(title: string, text: string, send: () => Promise<T>) {
+  return new Promise<{ sent: T } | null>((ok, no) => {
+    const not = () => { clearTimeout(timer); ok(null); };
+    const card: Toast = { title: t('toast.claudeSends', { title }), message: text, tone: 'accent', stay: true, full: true, sends: true, gone: not,
+      actions: [{ label: t('act.send'), run: () => { clearTimeout(timer); return send().then(sent => ok({ sent }), no); } }, { label: t('act.dontSend'), run: not }] };
     // no answer in time: its card goes too, on screen or still waiting its turn (a click on it now would send nothing)
     const timer = setTimeout(() => {
-      answer(false);
+      not();
       const i = toastQueue.indexOf(card);
       if (i >= 0) toastQueue.splice(i, 1); else if (toastNow === card) toastWin?.close();
     }, 3 * 60_000);

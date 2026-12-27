@@ -92,6 +92,38 @@ return {
     await click(); await sleep(100);
     check('sendAgain: after a failure a second press at once, or a held Enter, sends nothing; a press a moment later does', twice === 1 && !!said && heldOn === 1 && await count() === 2, JSON.stringify({ twice, said, heldOn, end: await count() }));
   },
+  async sending() { // a card going out (drafts:get says it): the overlay on the whole of it, nothing on it to press or type in; the others stay live
+    const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, variants: Array.from({ length: 120 }, (_, i) => `Варіант ${i}`) } : d)); // several panels tall
+    await load(undefined, { drafts });
+    await js(`${field('1')}.focus()`);
+    await set('drafts', drafts.map(d => (d.n === '1' ? { ...d, sending: true } : d)));
+    await emit('drafts', undefined);
+    await sleep(150);
+    const over = (n: string) => js(`${card(n)}.querySelector('.sending')?.innerText ?? ''`);
+    const at = (expr: string) => js(`(e => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.sending'); })(${expr})`);
+    const tall = await js(`${card('1')}.offsetHeight > document.getElementById('list').clientHeight`), said = [await over('1'), await over('2')], covered = [await at(button('1', T('drafts.send'))), await at(button('1', T('drafts.reject'))), await at(`${card('1')}.querySelector('select')`), await at(field('1'))];
+    const lost = await js(`document.activeElement === document.body`);
+    await js(`${field('1')}.focus()`);
+    const taken = await js(`document.activeElement === ${field('1')}`), free = await at(field('2'));
+    const inSight = []; // the words are in the panel wherever the tall card is scrolled to
+    for (const block of ['start', 'end']) inSight.push(await js(`(c => { c.scrollIntoView({ block: '${block}' }); const b = c.querySelector('.sending b').getBoundingClientRect(), l = document.getElementById('list').getBoundingClientRect(); return b.top >= l.top && b.bottom <= l.bottom; })(${card('1')})`));
+    await set('drafts', drafts.map(d => (d.n === '1' ? { ...d, error: 'мережа' } : d))); // it failed: the card is the user's again, the field has the keyboard back
+    await emit('drafts', undefined);
+    await sleep(150);
+    const after = [await over('1'), await js(`document.activeElement === ${field('1')}`), await js(`${card('1')}.querySelector('.err').innerText`)];
+    check('sending: a card going out is covered whole and takes no click or key, its words always in sight; failed, it is free again with the field focused; the others are not touched',
+      JSON.stringify(said) === JSON.stringify([T('card.sending'), '']) && tall && covered.every(Boolean) && lost && !taken && !free && inSight.every(Boolean)
+      && JSON.stringify(after) === JSON.stringify(['', true, 'мережа']), JSON.stringify({ tall, said, covered, lost, taken, free, inSight, after }));
+  },
+  async sendTyped() { // what was typed a moment ago reaches the app before the send: its refresh put a text the user had just removed back into the field
+    await load();
+    await typeIn('article textarea', 'Дякую, гляну');
+    await js(`${field('1')}.focus()`);
+    await key('Enter');
+    await sleep(700);
+    const kept = await called('draft:keep'), order = (await js(`__stub.calls().map(c => c[0]).filter(c => c === 'draft:keep' || c === 'draft:send').join()`));
+    check('sendTyped: the text typed last is kept in the app, then sent, and not kept again', JSON.stringify(kept) === '[["1","Дякую, гляну"]]' && order === 'draft:keep,draft:send', JSON.stringify({ kept, order }));
+  },
   async marked() {
     const mark = { triage: { day: 'Fri Dec 04 2026', answer: false } };
     const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...mark } : d.n === '2' ? { ...d, ...mark, text: 'Гляну ввечері', kept: true } : d));

@@ -44,6 +44,10 @@ const text = (sel: string) => js(`${q(sel)}?.textContent`);
 const value = (sel: string) => js(`${q(sel)}.value`);
 const hint = () => js(`[${q('#hint')}.textContent, ${q('#hint')}.classList.contains('error')]`);
 const focused = () => js(`document.activeElement?.id ?? ''`);
+// a message going out (web/shared/Sending.vue): its words, and whether the card's texts and its rows are locked
+const locked = () => js(`[${q('.sending')}?.innerText ?? '', !!${q('#title')}.closest('[inert]'), !!${q('#actions')}.closest('[inert]')]`);
+const LOCKED = [T('card.sending'), true, true], FREE = ['', false, false];
+const CENTRE = (sel: string) => `...(r => [r.x + r.width / 2, r.y + r.height / 2])(${q(sel)}.getBoundingClientRect())`;
 const disabled = (sel: string) => js(`${q(sel)}.disabled`);
 // the messages on screen: per run its author (and colour class), its bubbles' texts, its time
 const runs = (): Promise<{ who: string; cls: string; texts: string[]; time: string }[]> => js(`[...document.querySelectorAll('#talk .run')].map(r => ({ who: r.querySelector('.who')?.textContent ?? '', cls: r.querySelector('.who')?.className ?? '',
@@ -514,11 +518,12 @@ return {
     await typeIn('#field', 'Гляну о 14:00');
     await key('Enter');
     await key('Enter');
-    const sending = [await hint(), await disabled('#send'), await js(`${q('#send')}.classList.contains('spin')`)];
+    const sending = [await locked(), await js(`document.elementFromPoint(${CENTRE('#close')})?.id`)];
+    await press('.sending'); // a click on it opens no chat
     await sleep(500);
     await tick(240);
-    check('send: Enter sends the text once (draft:send), the card goes; an empty field sends nothing',
-      same(await called('draft:send'), [['7', 'Гляну о 14:00', false]]) && same(sending, [[T('card.sending'), false], true, true]) && (await hidden()) === 1, JSON.stringify(sending));
+    check('send: Enter sends the text once (draft:send), the card locked meanwhile but for its ✕, then it goes; an empty field sends nothing',
+      same(await called('draft:send'), [['7', 'Гляну о 14:00', false]]) && same(sending, [LOCKED, 'close']) && !(await called('toast:click')).length && (await hidden()) === 1, JSON.stringify(sending));
   },
   async sendFails() {
     await show(card(TWO), { fail: ['draft:send'] });
@@ -526,13 +531,44 @@ return {
     await typeIn('#field', 'Гляну о 14:00');
     await press('#send');
     await sleep(300);
-    const failed = [await hint(), await disabled('#send'), await js(`${q('#send')}.classList.contains('spin')`), await value('#field')];
+    const failed = [await hint(), await locked(), await value('#field'), await focused()];
     await js(`__stub.set('fail', []); 0`);
     await press('#send');
     await sleep(200);
     await tick(240);
-    check('sendFails: a failed send shows its error, the text stays, and it can go again', same(failed, [['stub: failed', true], false, false, 'Гляну о 14:00'])
+    check('sendFails: a failed send shows its error, the text stays with the keyboard in it, and it can go again', same(failed, [['stub: failed', true], ['', false, false], 'Гляну о 14:00', 'field'])
       && (await called('draft:send')).length === 2 && (await hidden()) === 1, JSON.stringify(failed));
+  },
+  async sendLocks() { // what still ran under the lock (review of 2026-12-27): the open menu hid ✕, ✨ wrote over the text, the card left by its own timer
+    await show(card(TWO, { variants: ['Так, гляну'] }), { slow: { 'draft:send': 900 } });
+    await hover();
+    await press('[data-react="yes"]'); // the field with the variant, no keyboard in it
+    await press('#more');
+    await press('#send');
+    const menu = [await seen('.menu:not([hidden])'), await locked(), await js(`getComputedStyle(${q('#close')}).visibility`)];
+    await unhover();
+    await tick(15_000);
+    const stays = await hidden();
+    await show(card(TWO), { slow: { 'draft:suggest': 500 } });
+    await press('#open');
+    await typeIn('#field', 'так');
+    await press('#ai');
+    await key('Enter');
+    await sleep(200);
+    const thinking = await called('draft:send');
+    check('sendLocks: a send closes the open menu and holds the card; Enter waits for ✨, as ➤ does', same(menu, [false, LOCKED, 'visible']) && stays === 0 && !thinking.length, JSON.stringify({ menu, stays, thinking }));
+  },
+  async confirm() { // an agent's message asked about on a card (toast.ts confirmSend): «Send» keeps it, locked as any card that sends, till main closes it; «Don't send» does not
+    const ask = plain({ sends: true, full: true, life: 0, actions: [T('act.send'), T('act.dontSend')] }), up = () => js(`${q('#card')}.classList.contains('shown')`);
+    await show(ask);
+    const before = await locked();
+    await press('#actions button');
+    await tick(60_000);
+    const sent = [await locked(), await up(), await called('toast:click')];
+    await show(ask);
+    await press('#actions button + button');
+    const not = [await locked(), await up(), await called('toast:click')];
+    check('confirm: «Send» locks the card and keeps it up; «Don\'t send» slides it away', same(before, FREE) && same(sent, [LOCKED, true, [[0, null]]]) && same(not, [FREE, false, [[1, null]]]), JSON.stringify({ before, sent, not }));
   },
   async escape() {
     await show(card(TWO, { quick: ['Дякую!'] }));

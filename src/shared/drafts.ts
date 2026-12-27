@@ -64,8 +64,9 @@ export type Decision = { id: string; chat: string; title: string; text: string; 
 // The questions asked about a chat in Soroka, and the AI's answers
 export type Talk = { q: string; a: string; refs?: Ref[]; found?: Found };
 
-// A card as the panel gets it (drafts:get): with its number, without the transcript, which stays in the main process
-export type Card = Omit<Draft, 'context'> & { n: string };
+// A card as the panel gets it (drafts:get): with its number, without the transcript, which stays in the main process;
+// sending: it is going out now, the panel locks it (never saved with the card)
+export type Card = Omit<Draft, 'context'> & { n: string; sending?: boolean };
 // The mark on ▤ and on the "Replies" tab (src/badge.ts): red with the count, or a dot
 export type Badge = { red: number; dot: boolean };
 // A chat to pick in the summary tab (chats:list), the channels after them (type 'channel')

@@ -29,13 +29,13 @@ vi.mock('../src/filters', () => ({ aiSkipped: () => false, skippedAuthor: (who: 
 vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.push(`opened ${id}`); }, readHistory: vi.fn(), openInTeams() {} }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, chatsBack: async () => { h.back++; } }));
 vi.mock('../src/panel', () => ({ showDrafts: () => {} }));
-vi.mock('../src/drafts', () => ({ withLabel: (x: string) => `🤖 ${x}`, addDraft: (d: unknown) => { h.drafts.push(d); return '7'; }, sendFailed: (n: string, e: Error) => { h.failed.push(`${n}: ${e.message}`); },
+vi.mock('../src/drafts', () => ({ withLabel: (x: string) => `🤖 ${x}`, addDraft: (d: unknown) => { h.drafts.push(d); return '7'; }, sendFailed: (n: string, e: Error) => { h.failed.push(`${n}: ${e.message}`); }, failedCard: (c: { title: string }, e: Error) => { h.failed.push(`${c.title}: ${e.message}`); },
   sendDraft: async (n: string, text: string, _quote?: boolean, allow?: boolean, told?: boolean) => { if (h.sendErr) throw h.sendErr; h.sent.push(`${n}: ${text}${allow ? ' (today)' : ''}${told ? ' (told)' : ''}`); } }));
 vi.mock('../src/summary', () => ({ windowAnswer: (_id: string, _t: string, _p: string, _a: unknown, signal?: AbortSignal) => {
   h.signal = signal; h.asked();
   return new Promise(() => {}); // the AI still thinking
 } }));
-vi.mock('../src/toast', () => ({ toast: h.toast, confirmSend: async (...a: unknown[]) => { h.confirm.push(a); return h.go; } }));
+vi.mock('../src/toast', () => ({ toast: h.toast, confirmSend: async (title: string, text: string, send: () => Promise<unknown>) => { h.confirm.push([title, text]); return h.go ? { sent: await send() } : null; } }));
 vi.mock('../src/callTimes', () => ({ callsOn: () => [], dayOf: () => '' }));
 vi.mock('../src/asks', () => ({}));
 vi.mock('../src/askAnswers', () => ({ hideAnswers: (a: unknown) => a }));
@@ -347,6 +347,17 @@ test('what writes into a chat asks for the one chat, what reads takes the newest
   h.found.length = 0;
   await answer(request('GET', '/messages?chat=%D0%9E&n=5'));
   expect(h.found).toEqual([['О', false]]);
+});
+
+// the card goes the same way whether the message went or not: the one who pressed «Send» on it hears of a failure too
+test('POST /send: turned down on the card, nothing goes; failed after the yes, the user gets a card and the agent the error', async () => {
+  const answer = (req: http.ClientRequest) => new Promise<any>(r => req.on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r({ status: res.statusCode, ...JSON.parse(b) })); }));
+  const send = () => answer(request('POST', '/send', { chat: 'Олена', text: 'Так' }));
+  h.sent.length = h.failed.length = 0; h.go = false;
+  expect([(await send()).status, h.sent, h.failed]).toEqual([403, [], []]);
+  h.go = true; h.sendErr = new Error('no chat');
+  const r = await send(); h.sendErr = null;
+  expect([r.status, r.error, h.sent, h.failed]).toEqual([500, 'no chat', [], ['Олена: no chat']]);
 });
 
 // The review of 2026-12-27: what the user reads in the question, and what is left when it does not end in a plain yes or no

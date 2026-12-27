@@ -24,19 +24,68 @@ vi.mock('../src/panel', () => ({ showDrafts() {} }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
 const { cardWindow, confirmSend, corner, setMini, placeRing, toast, toastQueue, dropChannel } = await import('../src/toast');
 
+const settle = () => new Promise(r => setImmediate(r)); // the card closes once its message is over, a moment after the answer
 // what an agent asks to send on its own waits for the click
 test('confirmSend: a card with no end of its own; «Send», «Don\'t send», closed', async () => {
-  const card = () => { const sent = confirmSend('Олена', 'Так'), win = h.made.at(-1); return { sent, view: win.sent[0] }; };
+  const send = vi.fn(async () => 'gone');
+  const card = () => { const sent = confirmSend('Олена', 'Так', send), win = h.made.at(-1); return { sent, view: win.sent[0] }; };
   const a = card();
   expect([a.view.life, a.view.full, a.view.actions]).toEqual([0, true, ['act.send', 'act.dontSend']]);
   h.on['toast:click']({}, 0);
-  expect(await a.sent).toBe(true);
+  expect(await a.sent).toEqual({ sent: 'gone' });
+  await settle();
   const b = card();
   h.on['toast:click']({}, 1);
-  expect(await b.sent).toBe(false);
+  expect(await b.sent).toBeNull();
   const c = card();
   h.on['toast:hidden']();
-  expect(await c.sent).toBe(false);
+  expect(await c.sent).toBeNull();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+// 2026-12-27: the animation of a message going is one for every card, so this one stays up for it too (sends: its first button)
+test('confirmSend: «Send» leaves the card up till the message has gone, or failed; closed meanwhile, it still goes and the next card is left alone', async () => {
+  const ask = () => { let end!: (e?: Error) => void; const sent = confirmSend('Олена', 'Так', () => new Promise<number>((ok, no) => { end = e => (e ? no(e) : ok(1)); }));
+    const win = h.made.at(-1); h.on['toast:click']({}, 0); return { sent, win, end: (e?: Error) => end(e) }; };
+  const a = ask();
+  expect([a.win.sent[0].sends, a.win.closed]).toEqual([true, false]);
+  a.end();
+  expect(await a.sent).toEqual({ sent: 1 });
+  await settle();
+  expect(a.win.closed).toBe(true);
+  const b = ask();
+  b.end(new Error('no'));
+  await expect(b.sent).rejects.toThrow('no');
+  await settle();
+  expect(b.win.closed).toBe(true);
+  const c = ask();
+  h.on['toast:hidden']();
+  toast({ title: 'next', message: '' });
+  const next = h.made.at(-1);
+  c.end();
+  expect(await c.sent).toEqual({ sent: 1 });
+  await settle();
+  expect(next.closed).toBe(false);
+  h.on['toast:hidden']();
+});
+// Teams not loaded yet: the send waits for it, for the sign-in even, whose own card waited behind this one (review of 2026-12-27)
+test('confirmSend: a send that takes over a minute lets the other cards come; it goes on, and its failure is still told', async () => {
+  vi.useFakeTimers();
+  let fail!: (e: Error) => void;
+  const sent = confirmSend('Олена', 'Так', () => new Promise((_, no) => { fail = no; })), win = h.made.at(-1);
+  h.on['toast:click']({}, 0); h.on['toast:click']({}, 0); // a second press changes nothing
+  toast({ title: 'login', message: '' });
+  vi.advanceTimersByTime(59_000);
+  expect(win.closed).toBe(false);
+  vi.advanceTimersByTime(2000);
+  const next = h.made.at(-1);
+  expect([win.closed, next.sent[0].title]).toEqual([true, 'login']);
+  fail(new Error('no'));
+  await expect(sent).rejects.toThrow('no');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(next.closed).toBe(false);
+  h.on['toast:hidden']();
+  vi.useRealTimers();
 });
 
 test('cardWindow: out of a share and of screenshots', () => {

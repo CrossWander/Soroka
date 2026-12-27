@@ -60,6 +60,10 @@ export default {
     agent: { over: at(card(TWO, { agent: true, marks: ['stack'] })), act: click('#agent-more') },
     sample: { over: at({ title: T('guide.sample.title'), message: T('guide.sample.text'), hint: T('guide.sample.hint'), sample: true, actions: [], icon, life: 0,
       closeLabel: T('toast.close'), reply: { n: 'sample', variants: [], ai: true, quick: [], msgs: [msg(T('guide.sample.text'))], brief: true, agent: false, marks: [] } }), act: click('#ai') },
+    // a message going out: from the reply's field, from the card that asks about an agent's
+    sending: { over: at(card(TWO), { slow: { 'draft:send': 5000 } }), act: `${caret}; ${click('#open')}; ${later(150, `${type('#field', 'Гляну о 14:00')}; ${click('#send')}`)}` },
+    confirmSending: { over: at({ title: T('toast.claudeSends', { title: 'Олена Приклад' }), message: '🤖 Каси оновлено, перевірте, будь ласка, повернення.', tone: 'accent', full: true, sends: true,
+      actions: [T('act.send'), T('act.dontSend')], icon, life: 0, closeLabel: T('toast.close') }), act: click('#actions button') },
     error: { over: at(card(TWO), { fail: ['draft:send'] }), act: `${caret}; ${click('#open')}; ${later(150, `${type('#field', 'Гляну о 14:00')}; ${click('#send')}`)}` },
     channel: { over: at({ title: 'Загальний · 2 згадки', message: '', actions: ['📝 Підсумок'], icon, life: 0, closeLabel: T('toast.close'),
       stack: { key: 'chan:Загальний', msgs: [msg('@Сорока глянь реліз', 'Андрій Коваль', '09:40'), msg('@Сорока і тест теж', 'Іван Петренко', '09:52')] } }) },

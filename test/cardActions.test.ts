@@ -4,14 +4,14 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ logs: [] as string[], fail: undefined as unknown, sentTo: [] as unknown[][], sendErr: undefined as unknown, copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
   shown: [] as unknown[], ai: [] as { system: string; prompt: string }[], jira: [] as string[][], st: { autoSend: [] as any[] }, newer: [] as unknown[][], looked: [] as unknown[][],
-  coming: undefined as undefined | ((attach: { same: () => Promise<void> }) => Promise<void>), files: null as null | ((paths: string[]) => { path: string; size: number; at: number }[]) }));
+  panel: undefined as undefined | (() => void), coming: undefined as undefined | ((attach: { same: () => Promise<void> }) => Promise<void>), files: null as null | ((paths: string[]) => { path: string; size: number; at: number }[]) }));
 vi.mock('../src/agentFiles', () => ({ lookAt: async (paths: string[]) => h.files!(paths) }));
 vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {}, clipboard: { writeText: (x: string) => { h.copied.push(x); } } }));
 vi.mock('../src/later', () => ({ newer: async (d: { chatId: string }, after: number) => { h.looked.push([d.chatId, after]); return h.newer.shift() ?? []; },
   shownTo: (d: { since?: number; later?: { at: number }[] }) => Math.max(d.since ?? 0, ...(d.later ?? []).map(m => m.at)) }));
 vi.mock('../src/base', () => ({ data: '', log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, built: String, preload: '', APP_ICON: '', serial: (fn: () => unknown) => fn(),
   handle: (ch: string, fn: (...a: any[]) => any) => { h.handlers[ch] = fn; }, logged: (_w: string, fn: unknown) => fn,
-  settings: { aiSkip: 'Петро Тест', aiOff: false, quickReplies: '' }, state: Object.assign(h.st, { drafts: h.drafts, nextDraft: 1 }), pending: () => [] }));
+  settings: { aiSkip: 'Петро Тест', aiOff: false, quickReplies: '' }, state: Object.assign(h.st, { drafts: h.drafts, nextDraft: 1 }), pending: () => Object.entries(h.drafts).filter(([, d]) => d.status === 'pending').map(([n, d]) => ({ n, ...d })) }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k, current: () => ({ name: 'Ukrainian' }) }));
 vi.mock('../src/jira', () => ({ jiraBrief: async (texts: string[]) => { h.jira.push(texts); return ''; } }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), toastDraft: undefined, keepCard() {} }));
@@ -19,7 +19,7 @@ vi.mock('../src/aiuse', () => ({ askAi: async (r: { system: string; prompt: stri
 vi.mock('../src/summary', () => ({ showSummary() {}, asked: (q: string, prompt: string) => ({ system: q, prompt }) }));
 vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: string, fn: () => unknown) => fn(),
   openPostInTeams: (...a: string[]) => { h.opened.push(a); }, openInTeams: (...a: string[]) => { h.opened.push(a); } }));
-vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean) => h.shown.push(show), toPanel() {} }));
+vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean) => h.shown.push(show), toPanel: () => { h.panel?.(); } }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
 vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); },
@@ -196,4 +196,21 @@ test('files Teams did not take: the card says it in the user\'s language, the lo
   expect([h.drafts['1'].error, h.logs.at(-1)]).toEqual(['Error: err.fileNotTaken', 'send refused: Error: Teams did not take the files (0 of 1)']);
   const maybe = sendFailed('1', Object.assign(new Error('chat switched as the message went'), { say: 'err.sentUnsure', unsure: true }));
   expect([maybe, h.toasts.at(-1).title], 'the agent hears it as not sure too (api.ts notSent)').toMatchObject([{ message: 'err.sentUnsure', unsure: true }, 'toast.sentUnsure']);
+});
+
+// 2026-12-27: a file took seconds to go, and the card looked as if nothing were happening: its text could be changed, the card
+// dismissed. The app says it, so a panel closed and opened again meanwhile shows it too
+test('a card being sent says so to the panel till it has gone or failed; the others do not', async () => {
+  const seen: string[] = [], cards = () => h.handlers['drafts:get']({}).map((d: { n: string; sending?: boolean }) => `${d.n}${d.sending ? ' sending' : ''}`).join();
+  h.drafts['1'] = card(); h.drafts['2'] = card({ chatId: 'c2' });
+  h.panel = () => seen.push(cards());
+  h.sendErr = new Error('no');
+  await h.handlers['draft:send']({}, '1', 'Так', false, false).catch(() => {});
+  expect([seen[0], seen.at(-1)]).toEqual(['1 sending,2', '1,2']);
+  expect(h.drafts['1'].sending).toBeUndefined(); // nothing of it is saved: the app closed meanwhile leaves no card locked
+  h.sendErr = undefined; seen.length = 0;
+  await h.handlers['draft:send']({}, '1', 'Так', false, false);
+  h.panel = undefined;
+  expect([seen[0], seen.at(-1)]).toEqual(['1 sending,2', '2']);
+  expect(h.toasts.map(x => [x.title, !!x.first])).toEqual([['toast.notSent', true], ['toast.sent', false]]); // a failure is not lost behind a burst of cards
 });

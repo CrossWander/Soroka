@@ -28,10 +28,11 @@ export const came = ref(0);
 export const sum = shallowRef<{ head: string; text: string; talk?: Talk } | null>(null);
 export const marks = shallowRef<string[]>([]);
 export const askOpen = ref(false), askField = ref('');
-export const replyOpen = ref(false), field = ref(''), reacted = ref(false), aiSpin = ref(false), sendSpin = ref(false);
+export const replyOpen = ref(false), field = ref(''), reacted = ref(false), aiSpin = ref(false);
+export const sending = ref(false); // the message is going out: the card is locked but for its ✕ (Sending.vue)
 export const noAnswer = ref(false); // "AI marks…": the message waits for nothing from the user (the grey mark)
-// the reply being written: the AI's variants (✨ and the opened field take the next one), whether it is going out
-export const draft = { variants: [] as string[], next: 0, sending: false };
+// the reply being written: the AI's variants (✨ and the opened field take the next one)
+export const draft = { variants: [] as string[], next: 0 };
 export const nextVariant = () => draft.variants[draft.next++ % draft.variants.length];
 
 export const cut = (m: Msg) => m.text.length >= 50 && m.text.endsWith('…'); // as drafts.ts: a short one ending with "…" is whole
@@ -77,8 +78,13 @@ export function leave() {
   going.value = true; shown.value = false;
   leaving = setTimeout(() => void invoke('toast:hidden'), 230);
 }
-// -1 = the card itself; m: which of its messages Teams opens the chat at (the one clicked, else the first shown)
-export const act = (i: number, m?: number) => { clearTimeout(timer); shown.value = false; void invoke('toast:click', i, m); };
+// -1 = the card itself; m: which of its messages Teams opens the chat at (the one clicked, else the first shown). What sends
+// a message (confirmSend's «Send») keeps the card till that has gone: main closes it
+export const act = (i: number, m?: number) => {
+  clearTimeout(timer);
+  if (view.value?.sends && i === 0) sending.value = true; else shown.value = false;
+  void invoke('toast:click', i, m);
+};
 // the user is reading or reaching for it; the app does not take it for a dead card meanwhile
 export const enter = () => { clearTimeout(timer); void invoke('toast:hold'); };
 export const away = () => { if (!menu.value) arm(); };
@@ -145,7 +151,7 @@ function onToast(v: ToastView) {
   n.value = v.reply?.n ?? ''; key = v.reply?.n ?? v.stack?.key ?? null;
   showMsgs(v.reply?.msgs ?? v.stack?.msgs ?? []);
   hint.value = { text: v.hint || '', error: false }; // its height is the card's from the start
-  draft.variants = v.reply?.variants ?? []; draft.next = 0; draft.sending = false; replying = false; keys = false; clearTimeout(idle);
+  draft.variants = v.reply?.variants ?? []; draft.next = 0; sending.value = false; replying = false; keys = false; clearTimeout(idle);
   replyOpen.value = !!v.sample; menu.value = ''; field.value = ''; reacted.value = false; marks.value = v.reply?.marks ?? [];
   noAnswer.value = !!v.reply?.noAnswer; short = false;
   life = v.life; armedAt = Date.now(); // a mark before the first arm counts from now, not from 0 (gone at once)

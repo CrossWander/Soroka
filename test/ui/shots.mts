@@ -85,6 +85,7 @@ const PAGES: Record<string, Spec> = {
     ask: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, ask: { project: 'soroka', question: 'Коли реліз?', at: 1 }, from: 'ai', kind: 'request', last: '', note: 'Агент з soroka питає · Олена Приклад', text: 'Олено, коли плануєте реліз 2.4? Мені треба знати, чи встигаю з міграцією.' } : d)) } }, marked: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, triage: { day: 'Fri Dec 04 2026', answer: false } } : d)) } },empty: { over: { drafts: [] }, query: { magpie } }, dot: { over: { badge: { red: 0, dot: true } } },
     files: { over: { drafts: [{ n: '1', chatId: 'c1', title: 'Олена Приклад', note: 'Олена Приклад', kind: 'request', from: 'ai', project: 'soroka', direct: true, status: 'pending', at: 1, last: '', text: 'Ось лог каси за вчора, помилка о 14:20',
       files: [{ path: 'C:\\Projects\\kasa\\logs\\каса-300-2026-12-26.log', size: 12_800, at: 1 }, { path: 'C:\\Projects\\kasa\\чеки.xlsx', size: 3_250_000, at: 1 }] }] } },
+    sending: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, sending: true } : d)) } }, // going out (web/shared/Sending.vue), the others as they are
     framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` }, aiOff: { over: { status: { aiOff: true, quick: ['Дякую!', 'Гляну пізніше'] } } } } },
   summary: { widths: [360], height: 900, ready: PANEL, states: {
     idle: {}, several: { act: `(s => { s.value = '+'; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))` },

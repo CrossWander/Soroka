@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // A message card's reply: "Reply", Teams' three quick reactions and the menus in one row; "Reply" opens the field above it
 // (✨ the AI's variant, ➤ send), the quick replies under the field put theirs into it.
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import { errorText, invoke } from '../shared/bridge';
 import { t } from '../shared/i18n';
 import Menus from './Menus.vue';
-import { aiSpin, busy, closeField, draft, engage, field, focus, leave, lifeAtLeast, n, nextVariant, openField, reacted, replyOpen, say, sendSpin, touch, typing,
+import { aiSpin, busy, closeField, draft, engage, field, fit, focus, leave, lifeAtLeast, menu, n, nextVariant, openField, reacted, replyOpen, say, sending, touch, typing,
   view } from './card';
 
 // Teams' own pictures of its quick reactions by their ids, as in its hover bar; offline, the font's glyph
@@ -33,11 +33,11 @@ async function suggest() {
 }
 async function send() { // once: a second Enter while it goes out does nothing
   const text = field.value.trim();
-  if (draft.sending) return;
+  if (sending.value || busy.value) return;
   if (!text) return focus('field');
-  draft.sending = true; busy.value = true; sendSpin.value = true; void say(t('card.sending'));
+  sending.value = true; menu.value = ''; typing(); void fit(); // no open menu over the locked card; it stays till the message has gone
   try { await invoke('draft:send', n.value, text, false); leave(); }
-  catch (e) { draft.sending = false; busy.value = false; sendSpin.value = false; void say(errorText(e), true); }
+  catch (e) { sending.value = false; void say(errorText(e), true); await nextTick(); focus('field'); } // the lock took the focus
 }
 function key(e: KeyboardEvent) {
   if (e.key === 'Enter') void send();
@@ -64,7 +64,7 @@ async function react(r: { id: string; glyph: string }) {
   <div id="reply" class="reply" :hidden="!replyOpen" @click.stop>
     <input id="field" v-model="field" :placeholder="t('card.field')" @pointerdown="touch" @input="typing" @keydown="key">
     <button id="ai" :class="['tool', { spin: aiSpin }]" :title="t('card.ai')" :hidden="!view?.reply?.ai" :disabled="busy" @click.stop="suggest">✨</button>
-    <button id="send" :class="['send', { spin: sendSpin }]" :title="t('card.send')" :disabled="busy" @click.stop="send">➤</button>
+    <button id="send" class="send" :title="t('card.send')" :disabled="busy" @click.stop="send">➤</button>
   </div>
   <!-- under the open field (the sample card's stays without them) -->
   <div id="quick" class="quick" :hidden="!replyOpen || view?.sample || !view?.reply?.quick.length" @click.stop><button v-for="(q, i) in view?.reply?.quick" :key="i"

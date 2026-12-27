@@ -170,7 +170,8 @@ function snooze(n: string, minutes: number) {
 
 // A text with no whitespace: the card's one-line field drops a variant's line breaks
 const flat = (s: string) => s.replace(/\s+/g, '');
-// One send per card at a time: a second Enter or click while it goes out is turned down, never a second message.
+// One send per card at a time: a second Enter or click while it goes out is turned down, never a second message. The panel
+// hears of it (drafts:get) and locks the card.
 const sending = new Set<string>();
 // allow: «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: the agent may write there by itself today.
 // told: the user told the agent to send it, no card before it (api.ts agentReply): the one after says where it went and shows the whole text
@@ -182,6 +183,7 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
   if (sending.has(n)) throw new Error(t('err.sending'));
   sending.add(n);
   try {
+    toPanel('drafts'); // nothing to save yet: a full disk must not stop the message
     // the AI's text gets the 🤖 label; text the user rewrote or typed (kept) is the user's own words, and so is the app's ready nudge.
     // A variant the card's one-line field lost its line breaks in goes as the AI wrote it.
     const variant = d.variants?.find(v => flat(v) === flat(text));
@@ -230,22 +232,26 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
     throw sendFailed(n, e);
   } finally { sending.delete(n); draftsChanged(); }
 }
-// A send that failed, on its card and in a toast; the error as the user reads it. unsure: it may have gone (sendDirect.ts);
-// say: the text for the user, the error's own one is for the log (teamsSend.ts)
+// A send that failed, on its card and in a toast; the error as the user reads it
 export function sendFailed(n: string, e: unknown) {
-  const d = state.drafts[n];
+  const d = state.drafts[n], err = failedCard({ id: d.chatId, title: d.title }, e, () => showDrafts(true));
+  d.error = errorText(err); d.failed = true;
+  draftsChanged();
+  return err;
+}
+// Its toast alone: what an agent sent through a card that asks first (api.ts) has no card in the panel. unsure: it may have
+// gone (sendDirect.ts); say: the text for the user, the error's own one is for the log (teamsSend.ts)
+export function failedCard(c: { id: string; title: string }, e: unknown, click = () => openInTeams(c.id)) {
   // the user's own words wait in this app's Teams window, not the Teams app they look at: the window opens on them
   const { boxTaken: taken, say, unsure } = e as { boxTaken?: boolean; say?: string; unsure?: boolean };
   const err = taken ? new Error(t('err.boxTaken')) : say ? Object.assign(new Error(t(say)), { unsure }) : e;
   if (err !== e) log('send refused:', errorText(e)); // which check, how far the files got: the shown text covers them all
-  if (taken) openInTeams(d.chatId);
-  d.error = errorText(err); d.failed = true;
-  toast({ title: t(unsure ? 'toast.sentUnsure' : 'toast.notSent'), message: `${d.title}: ${d.error}`, tone: 'error', long: true, click: () => showDrafts(true) });
-  draftsChanged();
+  if (taken) openInTeams(c.id);
+  toast({ title: t(unsure ? 'toast.sentUnsure' : 'toast.notSent'), message: `${c.title}: ${errorText(err)}`, tone: 'error', long: true, first: true, click }); // first: never lost in a burst of cards
   return err;
 }
 
-handle('drafts:get', () => pending());
+handle('drafts:get', () => pending().map(d => (sending.has(d.n) ? { ...d, sending: true } : d)));
 // «Доступ агентів»: the agents' leaves for today, each taken back there (autoSend.ts)
 handle('autosend:list', () => live(state.autoSend, Date.now()));
 handle('autosend:revoke', (_e, chatId: string, project: string) => {

@@ -257,22 +257,23 @@ export async function sendGif(c: ChatRef, query: string, src?: string, text?: st
   if (!(await isOpen(c))) { await openAt(c); await exists(BOX); }
   if (plain(await boxText()) || await boxQuote() || await boxHasFiles())
     throw Object.assign(fail(409, 'the compose box has your unsent text, not sent'), { boxTaken: true });
+  const no = (status: number, why: string) => Object.assign(fail(status, `${why}, not sent`), { say: 'err.gifNotSent' });
   let label: string;
   try {
     if (text) { await click(BOX); await typeLine(text); }
     const list = await searchGifs(query);
     const i = src ? list.findIndex(g => g.src === src) : Math.max(0, list.findIndex(g => g.label.toLowerCase().includes(query.toLowerCase())));
-    if (i < 0) throw fail(404, 'chosen GIF is no longer in the results, not sent');
+    if (i < 0) throw no(404, 'chosen GIF is no longer in the results');
     label = list[i].label;
     await click(RESULTS, i);
-    if (!(await waitFor(b => !!document.querySelector(b)?.querySelector('img[src*="giphy"]'), BOX, 10_000))) throw fail(502, 'GIF did not reach the compose box, not sent');
+    if (!(await waitFor(b => !!document.querySelector(b)?.querySelector('img[src*="giphy"]'), BOX, 10_000))) throw no(502, 'GIF did not reach the compose box');
     const typed = plain(await run(b => (document.querySelector(b) as HTMLElement | null)?.innerText ?? '', BOX));
-    if (typed !== plain(text ?? '')) throw fail(500, 'the compose box does not hold the text as typed, not sent');
-    if (!(await isOpen(c))) throw fail(409, 'chat switched before send, not sent');
+    if (typed !== plain(text ?? '')) throw no(500, 'the compose box does not hold the text as typed');
+    if (!(await isOpen(c))) throw no(409, 'chat switched before send');
   } catch (e) { await press('Escape'); await clearBox(); throw e; }
-  if (!(await ensureBoxFocus())) throw fail(500, 'compose box lost the focus, not sent');
+  if (!(await ensureBoxFocus())) throw no(500, 'compose box lost the focus');
   await press('End', CTRL);
   await press('Enter');
-  if (!(await waitFor(b => !document.querySelector(b)?.querySelector('img'), BOX))) { await clearBox(); throw fail(500, 'Teams did not take the GIF, not sent'); }
+  if (!(await waitFor(b => !document.querySelector(b)?.querySelector('img'), BOX))) { await clearBox(); throw no(500, 'Teams did not take the GIF'); }
   return { chat: c.title, gif: label };
 }

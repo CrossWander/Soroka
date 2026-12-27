@@ -6,7 +6,8 @@ import { onMounted, ref, watch } from 'vue';
 import { t } from '../shared/i18n';
 import Messages from './Messages.vue';
 import Reply from './Reply.vue';
-import { act, arm, attach, away, enter, first, fit, going, hint, leave, n, noAnswer, say, shown, view } from './card';
+import Sending from '../shared/Sending.vue';
+import { act, arm, attach, away, enter, first, fit, going, hint, leave, n, noAnswer, say, sending, shown, view } from './card';
 
 const card = ref<HTMLElement>();
 onMounted(() => attach(card.value!));
@@ -36,7 +37,7 @@ function explainEnter(e: KeyboardEvent) {
 <template>
   <div id="card" ref="card" :class="['card', { shown, leaving: going }]" @click.capture="explain" @keydown.capture="explainEnter" @click="act(-1, first)" @mouseenter="enter"
     @mouseleave="away">
-    <div>
+    <div :inert="sending">
       <!-- the magpie, small, before the title: the card is Soroka's -->
       <div class="top"><img id="icon" alt="" :src="view?.icon"><div id="title" :class="['title', view?.tone]">{{ view?.title }}</div><span id="mark" class="mark" :hidden="!noAnswer">{{ t('card.noAnswer') }}</span></div>
       <Messages />
@@ -44,8 +45,9 @@ function explainEnter(e: KeyboardEvent) {
     </div>
     <button id="close" class="close" :title="view?.closeLabel" @click.stop="leave()">✕</button>
     <!-- a message card puts them in its "⋯" menu -->
-    <div id="actions" class="actions"><button v-for="(a, i) in n ? [] : view?.actions" :key="i" @click.stop="act(i)">{{ a }}</button></div>
-    <Reply />
+    <div class="rest" :inert="sending"><div id="actions" class="actions"><button v-for="(a, i) in n ? [] : view?.actions" :key="i" @click.stop="act(i)">{{ a }}</button></div>
+    <Reply /></div>
+    <Sending v-if="sending" @click.stop />
   </div>
 </template>
 
@@ -101,6 +103,7 @@ body { display: flex; flex-direction: column; justify-content: flex-end; }
 .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .hint.error { color: var(--error); }
 .hint:empty, .actions:empty { display: none; }
+.rest { display: contents; } /* the card's own rows, locked together */
 .actions { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 button { font: inherit; font-size: 13px; border: 0; border-radius: 6px; color: var(--fg); cursor: pointer; }
 .actions button, .main, .more > button { padding: 4px 10px; background: var(--btn); }
@@ -110,6 +113,7 @@ button { font: inherit; font-size: 13px; border: 0; border-radius: 6px; color: v
 button:disabled { opacity: .6; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .close { background: transparent; color: var(--muted); font-size: 16px; line-height: 1; padding: 0 2px; margin: -4px -6px 0 0; }
+.close { position: relative; z-index: 2; } /* over a message going out: that may take long, and the card is over the user's work */
 .close:hover { color: var(--fg); }
 .card:has(.menu:not([hidden])) .close { visibility: hidden; } /* an open menu over a short card left half of ✕ by its edge (2026-12-16) */
 /* a message card: "Reply", Teams' three quick reactions and "⋯" in one row; "Reply" opens the field above it */
@@ -145,11 +149,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .tool { width: 30px; background: var(--btn); font-size: 14px; }
 .tool:hover { background: var(--btn-hover); }
 .send { width: 32px; background: var(--accent); color: var(--on-accent); }
-/* the AI writing or the message going out: the button turns into a spinning ring */
+/* the AI writing: the button turns into a spinning ring */
 .spin { color: transparent; position: relative; }
 .spin::after { content: ''; position: absolute; inset: 0; margin: auto; width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box;
   border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: spin .8s linear infinite; }
-.send.spin::after { border-color: color-mix(in srgb, var(--on-accent) 30%, transparent); border-top-color: var(--on-accent); }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin::after { animation-duration: 3s; } }
 </style>
