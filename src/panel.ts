@@ -130,7 +130,7 @@ export function closePanel() {
   });
 }
 export const toPanel = (event: string) => { for (const page of Object.values(panelPages)) page.webContents.send(event); };
-handle('panel:tab', (_e, tab: string) => { if (tab === 'drafts' || tab === 'summary') openPanel(tab); });
+handle('panel:tab', (_e, tab: string) => { if (tab === 'drafts') openPanel(tab); else if (tab === 'summary') openPanel(tab).send('summary:shown'); });
 handle('panel:close', () => closePanel());
 // The answers. From the tray or a toast (show) the window comes up too; n: the card the toast is about, for the page to take
 // with its next drafts:get (it may be only loading now)

@@ -321,6 +321,33 @@ return {
     await load(undefined, { preset: { chatId: '*', result: { text: 'Дайджест дня: усе спокійно.', count: 5, from: '' } } });
     check('preset: right after the load it picks its chat, and shows a result it brings', picked === 'c3' && (await chat()) === '*' && await has('Дайджест дня: усе спокійно.'), picked);
   },
+  async opensAt() { // «когда захожу с определённого чата, нужно его выбранным делать» (2026-12-27)
+    const open = (id: string) => WITH.map(c => (c.id === id ? { ...c, open: true } : c)), got: unknown[] = [];
+    const back = async (id: string) => { await js(`__stub.set('chats', ${JSON.stringify(open(id))})`); await emit('summary:shown'); await sleep(200); return chat(); }; // the tab again, its page kept
+    await load(undefined, { chats: open('c3') });
+    got.push(await chat());
+    await load(undefined, { chats: open(CH) });
+    got.push(await chat(), await periods());
+    await load(undefined, { chats: open('c3'), preset: { chatId: 'c2' } }); // opened for a chat of its own
+    got.push(await chat());
+    check('opensAt: the chat open in Teams is the one picked, a channel with its own periods; one it is opened for goes first', same(got, ['c3', CH, 'd0,d1,d7,d30', 'c2']), JSON.stringify(got));
+    await load(undefined, { chats: open('c3') });
+    await pick('c5');
+    const kept = [await back('c3'), await back('c2'), await back(CH), await periods()]; // the same chat open: what the user picked stays
+    check('opensAt: the tab again, another chat opened meanwhile: that one', same(kept, ['c5', 'c2', CH, 'd0,d1,d7,d30']), JSON.stringify(kept));
+    await pick('c1');
+    await click(T('summary.go'));
+    const during = await back('c3');
+    await sleep(1000);
+    const after = await chat();
+    await typeIn(ask, 'Що чекають?');
+    await click(T('summary.ask'));
+    await sleep(1000);
+    const talk = await back('c5');
+    await pick('+');
+    const several = await back('c2');
+    check('opensAt: a run, its result, a talk and the ticked chats stay', same([during, after, talk, several], ['c1', 'c1', 'c1', '+']), JSON.stringify([during, after, talk, several]));
+  },
   async presetWaits() {
     await load();
     await click(T('summary.go'));

@@ -2,7 +2,7 @@
 // meanwhile; Soroka's work in a chat (inChat) refused while Teams waits for a sign-in, and the user's view back after it.
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, status: 'ready', stuck: false, trims: [] as string[],
+const h = vi.hoisted(() => ({ channel: '', summed: [] as unknown[][], toasts: 0, queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, status: 'ready', stuck: false, trims: [] as string[],
   navAt: 0, current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
   win: undefined as undefined | { handlers: Record<string, () => void>; opts: object }, page: {} as Record<string, (...a: any[]) => void>,
   // the quick view (quickView.ts): what was opened and closed, whether it is up; the store's state; a call's chats page away
@@ -28,7 +28,7 @@ vi.mock('electron', () => {
 vi.mock('../src/base', () => ({ built: () => '', log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, settings: {}, preload: '', APP_ICON: '', APP_ICON_URL: '',
   serial: (fn: () => unknown) => { const r = h.queue.then(fn); h.queue = r.catch(() => {}); return r; } }));
 vi.mock('../src/teams', () => ({
-  TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft\//, channelInSight: '', onChannelShown() {}, attach() {}, ownPress: () => false, ownPressAt: 0,
+  TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft\//, get channelInSight() { return h.channel; }, onChannelShown() {}, attach() {}, ownPress: () => false, ownPressAt: 0,
   get ownNavAt() { return h.navAt; },
   pageHidden: async () => false,
   trimMemory: async () => { h.trims.push('gc'); if (h.backInGc) h.visible = true; },
@@ -46,7 +46,7 @@ vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, teamsStuc
 vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickPage: () => undefined, openQuick: (target: string) => { h.quick.push(['open', target]); },
   closeQuick: (why: string) => { h.quick.push(['close', why]); h.up = false; },
   quickSpot: (chat: string) => (h.spot?.chat === chat ? { mid: h.spot.mid, at: h.spot.at } : undefined) }));
-vi.mock('../src/store', () => ({ state: () => h.storeState, history: async () => ({ msgs: [{ id: 'm9', text: 'Глянь макет' }] }) }));
+vi.mock('../src/store', () => ({ state: () => h.storeState, readChats: async () => [{ id: 'c1', title: 'Олена Приклад' }], place: async () => 'Команда · Загальний', history: async () => ({ msgs: [{ id: 'm9', text: 'Глянь макет' }] }) }));
 vi.mock('../src/network', () => ({ online: () => true }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/teamsUi', () => ({ pickHint: async () => {}, UI_CSS: '' }));
@@ -54,7 +54,9 @@ vi.mock('../src/panel', () => ({ layout() {}, panelBg: () => '', closeSettings()
 vi.mock('../src/session', () => ({ teamsSession() {}, flushSession() {} }));
 vi.mock('../src/titleBar', () => ({ overlay: () => ({}), caption() {}, onBar: (b: unknown) => { h.bars.push(b); }, pushStrip() {}, pushPage() {}, hotkey() {} }));
 vi.mock('../src/main', () => ({ quitting: false }));
-for (const m of ['icon', 'toast', 'summary']) vi.doMock(`../src/${m}`, () => ({}));
+vi.mock('../src/summary', () => ({ showSummary: (...a: unknown[]) => { h.summed.push([a[0], a[3]]); } }));
+vi.mock('../src/toast', () => ({ toast: () => { h.toasts++; } }));
+vi.doMock('../src/icon', () => ({}));
 const tw = await import('../src/teamsWindow');
 const { serial } = await import('../src/base');
 tw.createTeamsWindow();
@@ -343,4 +345,14 @@ test("the log tells how far Teams moved the user's place after it was put there"
 // 2026-12-23: the window went down to a small rectangle; desktop Teams stops at 360×360 (its mainWindowMinimumSize)
 test('the window no smaller than desktop Teams\' own', () => {
   expect(h.win!.opts).toMatchObject({ minWidth: 360, minHeight: 360 });
+});
+
+// 2026-12-27: «я за чат, личный или канал»
+test('what is open in Teams, for a summary: the chat or the channel; Ctrl+Shift+S in a channel sums it up', async () => {
+  const at = async (channel: string, chat?: string) => { h.channel = channel; h.current = chat; h.summed = []; h.toasts = 0; const id = await tw.openId(); await tw.summaryHere(); return [id, h.summed, h.toasts]; };
+  expect(await at('', 'c1')).toEqual(['c1', [['c1', 'Олена Приклад']], 0]);
+  expect(await at('19:ch@thread.tacv2')).toEqual(['19:ch@thread.tacv2', [['19:ch@thread.tacv2', 'Команда · Загальний']], 0]);
+  expect(await at('?')).toEqual([undefined, [], 1]); // a channel whose id is not found
+  expect(await at('')).toEqual([undefined, [], 1]);
+  h.channel = '';
 });

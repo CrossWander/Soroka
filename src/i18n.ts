@@ -69,7 +69,7 @@ const S: Record<string, [string, string, string]> = {
   'toast.replyHere': ['Відповідь пропонується для чату, відкритого у вікні Teams.', 'Replies are suggested for the chat open in the Teams window.', 'Ответ предлагается для чата, открытого в окне Teams.'],
   'toast.writeFirst': ['Спершу наберіть текст', 'Type your text first', 'Сначала наберите текст'],
   'toast.improveHere': ['Наберіть повідомлення в полі відкритого чату Teams — ШІ запропонує кращі версії; надіслана версія замінить ваш текст.', 'Type a message in the open Teams chat: the AI suggests better versions; the one you send replaces your text.', 'Наберите сообщение в поле открытого чата Teams — ИИ предложит лучшие версии; отправленная заменит ваш текст.'],
-  'toast.summaryHere': ['Підсумок робиться для чату, відкритого у вікні Teams.', 'The summary is made for the chat open in the Teams window.', 'Выжимка делается для чата, открытого в окне Teams.'],
+  'toast.summaryHere': ['Підсумок робиться для чату або каналу, відкритого у вікні Teams.', 'The summary is made for the chat or channel open in the Teams window.', 'Выжимка делается для чата или канала, открытого в окне Teams.'],
   'toast.teamsLogin': ['Потрібно увійти в Teams', 'Sign in to Teams', 'Нужно войти в Teams'],
   'toast.teamsLoginText': ['Сесія завершилася — сповіщення й відповіді чекають на вхід.', 'The session ended: notifications and replies wait for you to sign in.', 'Сессия закончилась — уведомления и ответы ждут входа.'],
   'toast.teamsLoginHint': ['Натисніть, щоб увійти', 'Click to sign in', 'Нажмите, чтобы войти'],

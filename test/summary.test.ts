@@ -2,14 +2,14 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Message } from '../src/teams';
 
-const h = vi.hoisted(() => ({ msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', places: {} as Record<string, string>, threads: [] as unknown[] | null, order: [] as string[], ends: [] as object[], jira: [] as string[][], logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
+const h = vi.hoisted(() => ({ open: undefined as string | undefined, msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', places: {} as Record<string, string>, threads: [] as unknown[] | null, order: [] as string[], ends: [] as object[], jira: [] as string[][], logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
 vi.mock('electron', () => ({ powerMonitor: {} }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, textsOpen: () => true, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, serial: (fn: () => unknown) => fn(),
   settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { summaries: {}, decisions: [], decisionsFilled: true } }));
 vi.mock('../src/aiuse', () => ({ aiReady: () => true, when: () => '25.12, 14:32', askAi: async (req: { system: string; prompt: string }) => { h.asked.push(req); return h.answer; } }));
-vi.mock('../src/teamsWindow', () => ({ showTeams() {}, teamsWin: { isFocused: () => false }, inChat: (_id: unknown, fn: () => unknown) => fn(),
+vi.mock('../src/teamsWindow', () => ({ showTeams() {}, teamsWin: { isFocused: () => false }, inChat: (_id: unknown, fn: () => unknown) => fn(), openId: async () => h.open,
   readHistory: async (c: { id: string }) => ({ msgs: h.msgs[c.id] ?? [] }) }));
-vi.mock('../src/store', () => ({ state: () => 'ok', place: async (id: string) => h.places[id] ?? '',
+vi.mock('../src/store', () => ({ state: () => 'ok', channelList: async () => [{ id: '19:ch@thread.tacv2', title: 'Команда · Загальний' }], place: async (id: string) => h.places[id] ?? '',
   channelThreads: async (ids: string[]) => { h.order.push('read'); return h.threads && { read: { [ids[0]]: { threads: h.threads, ends: h.ends } }, skipped: [] }; }, readChats: async () => [{ id: 'c1', title: 'Команда\nкаси', type: 'group' }, { id: 'c2', title: 'Марко Тест', type: 'direct' },
   { id: 'c3', title: 'Іван Зразок', type: 'direct', time: '10:00', unread: true, preview: 'глянь\nMe: так' }].map(c => ({ time: '01.12', ...c })) }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o) }));
@@ -20,7 +20,7 @@ vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => 
 vi.mock('../src/agentuse', () => ({ codeAnswer: async () => ({}) }));
 vi.mock('../src/askAll', () => ({ askAll: async () => ({ text: 'Так', count: 1, from: '', refs: [], found: { talks: 57, read: 20, chats: 4, channels: 1, words: 'чек', skipped: 3 } }) }));
 vi.useFakeTimers({ toFake: ['setInterval'] }); // the morning card's timer
-const { windowAnswer, windowRequest, windowSummary, askFrom, asked } = await import('../src/summary');
+const { windowAnswer, windowRequest, windowSummary, askFrom, asked, summaryChats } = await import('../src/summary');
 const { FENCED, HOW, DAYS, CITE } = await import('../src/cite');
 const { state, settings } = await import('../src/base');
 const { t, current } = await import('../src/i18n');
@@ -295,4 +295,16 @@ test('a channel\'s decisions are kept with their posts', async () => {
   h.answer = `${t('sum.decided')}\n• Реліз у п’ятницю [m2]`;
   await windowAnswer(CH, '', 'd7', {});
   expect(state.decisions).toMatchObject([{ chat: CH, title: 'Команда · Загальний', refs: [{ mid: String(ago(2)), post: String(ago(3)) }] }]);
+});
+
+// 2026-12-27: «когда захожу с определённого чата, нужно его выбранным делать, а не кого-то по алфавиту»
+test('the chats to pick from: the one open in Teams is marked, a channel too; one the list has not joins it', async () => {
+  const open = async (id?: string) => { h.open = id; const l = await summaryChats(); return [l.length, l.filter(c => c.open).map(c => [c.id, c.title, c.type])]; };
+  const [all] = await open();
+  expect(await open()).toEqual([all, []]);
+  expect(await open('c3')).toEqual([all, [['c3', 'Іван Зразок', 'direct']]]);
+  expect(await open(CH)).toEqual([all, [[CH, 'Команда · Загальний', 'channel']]]);
+  expect(await open('19:old@thread.skype')).toEqual([Number(all) + 1, [['19:old@thread.skype', 'Команда · Архів', 'channel']]]); // quiet for a month
+  expect(await open('19:gone@thread.tacv2')).toEqual([all, []]);
+  h.open = undefined;
 });

@@ -5,7 +5,6 @@ import { app, BrowserWindow, clipboard, nativeTheme, net, shell } from 'electron
 import os from 'node:os';
 import * as teams from './teams';
 import * as store from './store';
-import { recentChats } from './storeMap';
 import { validate } from './shared/settings';
 import * as ai from './ai';
 import * as agents from './agents';
@@ -17,7 +16,7 @@ import { startApi } from './api';
 import { toast, toastWin } from './toast';
 import { flushSession } from './session';
 import { models, usable, aiInfo, aiReady, refreshAi, handoff, checkModels, learnStyle } from './aiuse';
-import { summaryRuns, windowSummary, NONE, windowRequest, askFrom, nest } from './summary';
+import { summaryRuns, windowSummary, NONE, windowRequest, askFrom, nest, summaryChats } from './summary';
 import { decisions, removeDecision } from './decisions';
 import { quickReplies, draftsChanged } from './drafts';
 import { trial, unmark } from './triage';
@@ -125,8 +124,7 @@ handle('notify:test', () => toast({ title: t('toast.test'), message: t('toast.te
 handle('teams:show', () => showTeams());
 handle('style:learn', logged('learn style', (_e, work: unknown) => learnStyle(work === true)));
 handle('drafts:badge', () => badgeNow());
-handle('chats:list', async () => [...recentChats((await serial(store.readChats)).filter(c => c.type !== 'self'), Date.now()).map(({ id, title, type }) => ({ id, title, type })),
-  ...(await store.channelList()).map(c => ({ ...c, type: 'channel' }))]);
+handle('chats:list', () => summaryChats());
 handle('summary:run', (e, chatId: string, title: string, period: string, ask: unknown) => windowSummary(e.sender, String(chatId), String(title), String(period), askFrom(ask)));
 handle('summary:handoff', logged('summary handoff', async (_e: unknown, chatId: string, title: string, period: string, ask: unknown) => {
   const req = await windowRequest(String(chatId), String(title), String(period), { ...askFrom(ask), plain: false }); // goes to an AI site: never the "Not to AI" chats

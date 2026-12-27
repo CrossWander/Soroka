@@ -1,7 +1,7 @@
 // The panel on the right of the Teams window (src/panel.ts): the mail's list comes up fresh each time; the panel's place beside Teams.
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ id: 0, looks: 0, sent: [] as string[], runs: new Map<number, { abort: () => void }>(), width: 1400, teams: 0, settings: { summaryBackground: false } }));
+const h = vi.hoisted(() => ({ handlers: {} as Record<string, (...a: unknown[]) => void>, id: 0, looks: 0, sent: [] as string[], runs: new Map<number, { abort: () => void }>(), width: 1400, teams: 0, settings: { summaryBackground: false } }));
 vi.mock('electron', () => {
   class WebContentsView {
     webContents = { id: ++h.id, loadFile() {}, on() {}, once() {}, close() {}, focus() {}, isLoadingMainFrame: () => false, send: (e: string, what?: string) => { h.sent.push(what ? `${e} ${what}` : e); } };
@@ -9,7 +9,7 @@ vi.mock('electron', () => {
   }
   return { WebContentsView, nativeTheme: { shouldUseDarkColors: false }, systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: true }) } };
 });
-vi.mock('../src/base', () => ({ built: () => '', log() {}, handle() {}, saveState() {}, pending: () => [], settings: h.settings, preload: '', APP_ICON_URL: '' }));
+vi.mock('../src/base', () => ({ built: () => '', log() {}, handle: (ch: string, fn: () => void) => { h.handlers[ch] = fn; }, saveState() {}, pending: () => [], settings: h.settings, preload: '', APP_ICON_URL: '' }));
 vi.mock('../src/badge', () => ({ badge: () => ({}) }));
 vi.mock('../src/icon', () => ({ magpiePicture: () => '' }));
 vi.mock('../src/summary', () => ({ summaryRuns: h.runs }));
@@ -44,4 +44,11 @@ test('the panel beside Teams, over it where that would leave Teams under 360', a
   expect([1400, 720, 500, 360].map(at)).toEqual([1040, 360, 360, 360]);
   panel.closePanel();
   expect([500, 360, 1400].map(at)).toEqual([500, 360, 1400]);
+});
+
+test('the «Підсумок» tab pressed: its page, kept while another tab was on, is told to look which chat is open', () => {
+  const press = (tab: string) => { h.sent = []; h.handlers['panel:tab']({}, tab); return [panel.panelTab, h.sent]; };
+  expect(press('summary')).toEqual(['summary', ['summary:shown']]);
+  expect(press('drafts')).toEqual(['drafts', []]);
+  expect(press('settings')).toEqual(['drafts', []]);
 });

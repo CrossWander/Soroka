@@ -10,13 +10,14 @@ import { askAi, aiReady, when, type Request } from './aiuse';
 import { FENCED, HOW, DAYS, CITE, today, transcript, cited, linked, aged, type Source } from './cite';
 import { toast } from './toast';
 import { jiraBrief } from './jira';
-import { showTeams, teamsWin, inChat, readHistory } from './teamsWindow';
+import { showTeams, teamsWin, inChat, readHistory, openId } from './teamsWindow';
 import { status, pageAge, chatsBack } from './pageLoad';
 import { openPanel, panelTab } from './panel';
 import { working } from './titleBar';
 import * as store from './store';
+import { recentChats } from './storeMap';
 import { powerMonitor } from 'electron';
-import type { NestItem } from './shared/drafts';
+import type { ChatItem, NestItem } from './shared/drafts';
 import { codeAnswer } from './agentuse';
 import { askAll } from './askAll';
 import { channelPosts, OLDER } from './channelSummary';
@@ -32,6 +33,19 @@ export function showSummary(chatId?: string, result?: Summary, talk?: { period: 
   showTeams();
   const page = openPanel('summary'), preset = { chatId, title, result, ...talk };
   if (page.isLoading()) page.once('did-finish-load', () => page.send('summary:preset', preset)); else page.send('summary:preset', preset);
+}
+// The chats and the channels to pick from; the one open in Teams is marked, and joins them if they have not got it (an old chat, the
+// self-chat, a channel quiet for a month): the tab comes up with it picked. The log says what was open: a channel's id is read from Teams' own code
+export async function summaryChats(): Promise<ChatItem[]> {
+  const [chats, at] = await serial(async () => [await store.readChats(), await openId()] as const);
+  const list = [...recentChats(chats.filter(c => c.type !== 'self'), Date.now()), ...(await store.channelList()).map(c => ({ ...c, type: 'channel' }))].map(({ id, title, type }) => ({ id, title, type }));
+  if (at && !list.some(c => c.id === at)) {
+    const c = chats.find(x => x.id === at), title = c?.title ?? await store.place(at);
+    if (title) list.push({ id: at, title, type: c?.type ?? 'channel' });
+  }
+  const open = list.find(c => c.id === at);
+  log(`summary tab: ${open ? `a ${open.type === 'channel' ? 'channel' : 'chat'} open` : at ? 'what is open has no name' : 'nothing open, or not told'}`);
+  return list.map(c => (c === open ? { ...c, open: true } : c));
 }
 export const summaryRuns = new Map<number, AbortController>(); // per summary page: the run it started
 // The last summary of each chat is kept, so one that finished unseen can be opened later from the summary window.

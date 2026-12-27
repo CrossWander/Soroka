@@ -239,6 +239,7 @@ export let channelInSight = '';
 let channelHook: ((id: string) => void) | null = null;
 export const onChannelShown = (fn: typeof channelHook) => { channelHook = fn; };
 export async function watchChats(onChange: () => void) {
+  channelInSight = ''; // a page loaded anew tells of a channel only when one is open
   await bind(BINDING, () => onChange());
   await bind(CHANNEL, id => { channelInSight = id; channelHook?.(id); });
   // another chat in sight: where the user is gets read again (leftOff), for a call to go back to (leftBefore). Teams'

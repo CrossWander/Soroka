@@ -2,7 +2,7 @@
 // selected item, where it was looked for, never had it (the log, 2026-12-17 to 2026-12-24): the channel the user was reading
 // brought cards all the same.
 import { afterEach, expect, test, vi } from 'vitest';
-import { attach, watchChats } from '../src/teams';
+import * as teams from '../src/teams';
 
 type Fiber = { memoizedProps: object; return: Fiber | null; child: Fiber | null; sibling: Fiber | null; alternate: Fiber | null; stateNode?: { current: Fiber } };
 const fiber = (memoizedProps: object, parent: Fiber | null): Fiber => ({ memoizedProps, return: parent, child: null, sibling: null, alternate: null });
@@ -17,13 +17,14 @@ Object.assign(globalThis, { window: globalThis, MutationObserver: class { constr
   document: { body: {}, querySelectorAll: () => [], querySelector: (s: string) => (s === '[data-tid="channelTitle-text"]' && titleFiber ? { __reactFiber$x: titleFiber } : null) } });
 const told: string[] = [];
 (globalThis as any).tbChannelShown = (id: string) => told.push(id);
-attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: async (code: string) => (0, eval)(code),
-  debugger: { isAttached: () => true, attach() {}, on() {}, sendCommand: async () => {} } } as never);
+let message: (e: unknown, method: string, params: object) => void = () => {};
+teams.attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: async (code: string) => (0, eval)(code),
+  debugger: { isAttached: () => true, attach() {}, on: (ev: string, fn: typeof message) => { if (ev === 'message') message = fn; }, sendCommand: async () => {} } } as never);
 afterEach(() => { vi.useRealTimers(); });
 
 test('the open channel by its header: another one in the same place, none, a header with no id', async () => {
   vi.useFakeTimers();
-  await watchChats(() => {});
+  await teams.watchChats(() => {});
   const look = () => { changed(); vi.advanceTimersByTime(500); };
   const a = tree('19:a@thread.tacv2');
   a.root.stateNode = { current: a.root };
@@ -41,4 +42,14 @@ test('the open channel by its header: another one in the same place, none, a hea
   titleFiber = none.title;
   look();
   expect(told).toEqual(['19:a@thread.tacv2', '19:b@thread.tacv2', '', '?']);
+});
+
+// the page's new watcher starts from none and tells of nothing while no channel is open: the one before stayed «open»
+test('the page loaded anew with no channel in it: the one open before is not', async () => {
+  titleFiber = null;
+  await teams.watchChats(() => {});
+  message({}, 'Runtime.bindingCalled', { name: 'tbChannelShown', payload: '19:a@thread.tacv2' });
+  expect(teams.channelInSight).toBe('19:a@thread.tacv2');
+  await teams.watchChats(() => {});
+  expect(teams.channelInSight).toBe('');
 });

@@ -70,8 +70,8 @@ export type Talk = { q: string; a: string; refs?: Ref[]; found?: Found };
 export type Card = Omit<Draft, 'context'> & { n: string; sending?: boolean; here?: boolean };
 // The mark on ▤ and on the "Replies" tab (src/badge.ts): red with the count, or a dot
 export type Badge = { red: number; dot: boolean };
-// A chat to pick in the summary tab (chats:list), the channels after them (type 'channel')
-export type ChatItem = { id: string; title: string; type: string };
+// A chat to pick in the summary tab (chats:list), the channels after them (type 'channel'); open: the one open in Teams now
+export type ChatItem = { id: string; title: string; type: string; open?: boolean };
 // What the summary tab asks for besides the chat and the period: the ticked chats, a question, without AI, the talk so far;
 // code: «дивитись код» ticked — Claude Code answers with the project's code; channel: what is picked is one
 export type SummaryAsk = { chats?: { id: string; title: string }[]; question?: string; plain?: boolean; history?: Talk[]; code?: boolean; channel?: boolean };

@@ -371,7 +371,12 @@ export const currentChat = <T = undefined>(more?: () => Promise<T>) => serial(as
   const c = (await store.readChats()).find(x => x.id === id) ?? { id, title: id };
   return { ...c, more: await more?.() as T };
 });
+// The chat's or the channel's id alone, for the summary tab to come up with what the user is in (2026-12-27)
+const channelOpen = () => (teams.channelInSight.startsWith('19:') ? teams.channelInSight : undefined);
+export const openId = async () => channelOpen() ?? await teams.currentChatId().catch(() => undefined);
 export async function summaryHere() {
+  const channel = channelOpen();
+  if (channel) return showSummary(channel, undefined, undefined, await store.place(channel));
   const c = await currentChat();
   if (!c) return toast({ title: t('toast.openChat'), message: t('toast.summaryHere') });
   showSummary(c.id, undefined, undefined, c.title);

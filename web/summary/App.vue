@@ -4,7 +4,7 @@
 // Or a question alone over every chat and channel (askAll.ts).
 // One component: every part follows the same run (what is disabled, what the buttons say), so it stays in one place.
 import { computed, nextTick, ref, watch } from 'vue';
-import { invoke, errorText } from '../shared/bridge';
+import { invoke, on, errorText } from '../shared/bridge';
 import { t, plural, locale } from '../shared/i18n';
 import PanelHead from '../shared/PanelHead.vue';
 import Nest from './Nest.vue';
@@ -71,12 +71,22 @@ function tick(e: Event, id: string) { // the app reads at most 10
   else ticked.value = [...ticked.value, id];
 }
 
+let openAt: string | undefined; // what was open in Teams when the tab last came up: it is picked
 void invoke('chats:list').then(l => {
   list.value = l.filter(c => c.type !== 'channel'); chats.value = [DIGEST, MISSED, SEVERAL, ALL, DECIDED, NEST, ...l];
-  chat.value = list.value[0]?.id ?? '*';
+  openAt = l.find(c => c.open)?.id;
+  chat.value = openAt ?? list.value[0]?.id ?? '*';
+  period.value = stored(); // a channel has its own
   if (!apply()) void showLast();
 });
 watch(preset, apply);
+// The tab pressed again, its page kept: another chat opened in Teams meanwhile is picked. Not over a run, a talk or the ticked chats: they would be lost
+on('summary:shown', async () => {
+  const was = chat.value, now = (await invoke('chats:list')).find(c => c.open);
+  if (!now || now.id === openAt) return;
+  openAt = now.id;
+  if (!running.value && !talk.value.length && was !== '+' && was !== now.id && was === chat.value) preset.value = { chatId: now.id, title: now.title };
+});
 // another chat: the user's own period again, not "by question" a card's question left
 const chatChanged = () => { talk.value = []; resume.value = ''; period.value = stored(); void showLast(); };
 const periodChanged = () => {
@@ -109,7 +119,7 @@ function apply() {
   const p = preset.value; preset.value = null;
   // a chat the list has not (older than its 14 days, the self-chat, new since the page loaded) joins it: unpicked, every
   // button did nothing (2026-12-16)
-  if (p.chatId && !chats.value.some(c => c.id === p.chatId)) chats.value.push({ id: p.chatId, title: p.title || p.chatId, ...(p.chatId.endsWith('@thread.tacv2') ? { type: 'channel' } : {}) });
+  if (p.chatId && !chats.value.some(c => c.id === p.chatId)) chats.value.push({ id: p.chatId, title: p.title || p.chatId, ...(/@thread\.(tacv2|skype)$/.test(p.chatId) ? { type: 'channel' } : {}) });
   const was = channel.value;
   if (p.chatId) chat.value = p.chatId;
   if (p.period) period.value = p.period; // by question, not remembered as the user's choice
