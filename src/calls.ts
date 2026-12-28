@@ -322,8 +322,11 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   // the call stood 3 s in the main window). The header's drag area, which Electron keeps for a window with a frame
   // (WebContents::DraggableRegionsChanged drops a framed window's news), lies above the window then: it took Teams' "Leave"
   // and "Share" when a style hid the header and the call bar moved up under it (2026-11-26).
-  let cut = { ...crop };
-  const fit = () => { const [width, height] = win.getContentSize(); view.setBounds({ x: -cut.left, y: -cut.top, width: width + cut.left, height: height + cut.top }); };
+  // In Teams' own full screen (its View menu) there is no rail or header to crop: the call's time stands at the top left
+  // there, and was off the screen (2026-12-28).
+  let cut = { ...crop }, full = false;
+  const cutNow = () => (full ? { left: 0, top: 0 } : cut);
+  const fit = () => { const [width, height] = win.getContentSize(), { left, top } = cutNow(); view.setBounds({ x: 0 - left, y: 0 - top, width: width + left, height: height + top }); }; // 0 - left: never -0
   const movePage = () => {
     void teamsUi.stopUi().then(() => trace('ui watcher off'), () => {}); // still this page's: newTeamsPage attaches the next one
     closeSettings();
@@ -333,7 +336,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
     trace('page in the call window');
     void page.executeJavaScript(`document.documentElement.removeAttribute('data-soroka-pick')`).catch(() => {}); // the call under "select a chat" (pickHint)
     plaque = () => void teamsCalls.othersPlaque(page, { label: t(othersOff ? 'others.isOff' : 'others.off'), tip: t(othersOff ? 'others.back' : 'others.off'),
-      off: othersOff, left: cut.left, top: cut.top,
+      off: othersOff, ...cutNow(),
       share: { label: t(shareHidden ? 'stage.isHidden' : 'stage.hide'), tip: t(shareHidden ? 'stage.back' : 'stage.hide'), off: shareHidden } })
       .catch(e => log('call: plaque:', errorText(e)));
     plaque();
@@ -342,6 +345,9 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
     void measureCrop(page).then(c => { if (c.left !== cut.left || c.top !== cut.top) { trace(`crop ${cut.left}×${cut.top} → ${c.left}×${c.top}`); cut = { ...c }; fit(); plaque?.(); } });
   };
   win.on('resize', fit);
+  const toFull = (on: boolean) => () => { full = on; trace(`full screen ${on ? 'on' : 'off'}`); fit(); plaque?.(); };
+  const fullOn = toFull(true), fullOff = toFull(false);
+  page.on('enter-html-full-screen', fullOn); page.on('leave-html-full-screen', fullOff);
   // How it comes (callMotion.ts), never with Windows' own animation: in the main window's place while that is up, the call
   // staying where it was (the user's pick, 2026-12-15); else out of the tray icon on Soroka's own motion; none when Windows'
   // animations are off. In place: its content over the main window's call, Teams' rail and header cropped, its title bar over
@@ -396,6 +402,8 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   const leaveCall = (wait: boolean) => {
     state.callBounds = win.getNormalBounds(); record(); saveState();
     page.off('page-title-updated', named); page.off('before-input-event', keyed); page.off('before-mouse-event', moused); page.off('before-mouse-event', looked);
+    page.off('enter-html-full-screen', fullOn); page.off('leave-html-full-screen', fullOff);
+    if (full) { full = false; void page.executeJavaScript('document.exitFullscreen()').catch(() => {}); } // Teams leaves it by its own button only
     plaque = null;
     void teamsCalls.othersPlaque(page, null).catch(() => {}); // the page may come back as the chats page (takeBack)
     return teamsCalls.hangUp(page, wait).catch(() => false);
