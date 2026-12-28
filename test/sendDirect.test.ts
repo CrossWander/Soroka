@@ -37,6 +37,41 @@ test('the text as Teams\' HTML: lines, spaces, signs of HTML, a link, Teams\' ow
   expect(asHtml('\tb\tc')).toBe('<p>\u00a0\u00a0\u00a0\u00a0b\u00a0\u00a0\u00a0\u00a0c</p>');
 });
 
+// The user asked an agent for a table: the chat showed its bars and stars (2026-12-28)
+const row = (...cells: string[]) => `<tr>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`, b = (s: string) => `<strong>${s}</strong>`;
+const tableOf = (...rows: string[]) => `<table><tbody>${rows.join('')}</tbody></table>`;
+test('an agent\'s Markdown table becomes Teams\' own, the lines around it stay apart from it', () => {
+  expect(asHtml('Видано 2:\n\n| Час | Сума, грн |\n|---|---:|\n| 14:58 | 1 500 |\n| 17:06 | **5 688** |\n\nУсе.'))
+    .toBe(`<p>Видано 2:<br>&nbsp;</p>${tableOf(row(b('Час'), b('Сума, грн')), row('14:58', '1 500'), row('17:06', b('5 688')))}<p><br>Усе.</p>`);
+  expect(asHtml('a | b\n--- | :-:\n1 | 2'), 'without the outer bars').toBe(tableOf(row(b('a'), b('b')), row('1', '2')));
+  expect(asHtml('a | b |\n---|---|\n1 | 2 |'), 'with the last bars alone').toBe(tableOf(row(b('a'), b('b')), row('1', '2')));
+  expect(asHtml('| a | b |\n|---|---|\n| 1 |\n| x \\| y | <i> | ще |'), 'a short row, a bar in a cell, a long row: nothing lost')
+    .toBe(tableOf(row(b('a'), b('b')), row('1', ''), row('x | y', '&lt;i&gt;', 'ще')));
+  expect(asHtml('| **a** | `b` |\n|---|---|'), 'a head with marks of its own, no rows').toBe(tableOf(row(b('a'), b('<code>b</code>'))));
+  expect(asHtml('🤖 | a | b |\n|---|---|\n| 1 | 2 |'), 'after the agent\'s mark')
+    .toBe(`<p><img itemtype="http://schema.skype.com/Emoji" itemid="smilerobot" alt="🤖" title="🤖"> </p>${tableOf(row(b('a'), b('b')), row('1', '2'))}`);
+});
+test('bars and dashes that are no table stay as written', () => {
+  for (const s of ['так | ні', 'a | b\nc | d', 'a | b\n---', 'a | b | c\n|---|---|', '---|---', 'a\n|---|\n|---|x', '|один|\n----']) expect(asHtml(s), s).toBe(`<p>${s.replaceAll('\n', '<br>')}</p>`);
+});
+test('**bold**, `code`, a heading and a block of code as Teams\' own; stars and hashes of other uses stay', () => {
+  expect(asHtml('- **Каса 3**: див. **https://example.com/a** і `a**b**c <x>`')).toBe(`<p>- ${b('Каса 3')}: див. ${b('<a href="https://example.com/a" title="https://example.com/a">https://example.com/a</a>')} і <code>a**b**c &lt;x&gt;</code></p>`);
+  expect(asHtml('### **Що** далі\n**`x` і y**')).toBe(`<p>${b('Що далі')}<br>${b('<code>x</code> і y')}</p>`);
+  expect(asHtml('Лог:\n```sql\nselect *\n  from | t\n|---|\n<b> **x**\n```\nдалі')).toBe('<p>Лог:</p><pre><code>select *<br>  from | t<br>|---|<br>&lt;b&gt; **x**</code></pre><p>далі</p>');
+  for (const s of ['src/**/*.ts і lib/**/*.js', '2 ** 3 ** 4', 'a**b**c', 'слово**а** тут', '**а**слово', '# один', '**', '****', '#1 і #2', '5 * 3', 'одна ` лапка', '```\nне закрито']) expect(asHtml(s), s).toBe(`<p>${s.replaceAll('\n', '<br>')}</p>`);
+});
+test('Jira\'s own markup is not Teams\': a text written for Jira goes as it is', () => {
+  const wiki = ['h2. Що зроблено', '*Каса 3*: {{retry}} і {code:sql}select 1{code}', '||Час||Сума||', '|14:58|1 500|', '|17:06|5 688|', '----', '* пункт', '# перший', '## вкладений', '# другий', '[POS-1|https://example.com/x]'];
+  expect(asHtml(wiki.join('\n')).replace(/<a [^>]*>|<\/a>/g, '')).toBe(`<p>${wiki.join('<br>')}</p>`);
+});
+test('a table in the chat\'s data, read without its bars and stars, is «as written»; other words are not', async () => {
+  const text = '**Разом**\n| a | b |\n|---|---|\n| 1 | 2 |';
+  h.answer = async () => { sent('Разом a b 1 2'); throw new Error('no answer'); };
+  expect(await sendDirect(CHAT, text)).toBe(true);
+  h.answer = async () => { sent('Разом a b 1 3'); throw new Error('no answer'); };
+  await expect(sendDirect(CHAT, text)).rejects.toThrow('err.sentUnsure');
+});
+
 test('sent by the app\'s own client, the chat not opened: its id, a new message, the text as HTML; in the queue of the work with Teams', async () => {
   expect(await sendDirect(CHAT, TEXT)).toBe(true);
   expect(h.queued).toBe(1);

@@ -13,9 +13,8 @@ import { t } from './i18n';
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // an address without the stop or the bracket after it (one with its pair inside stays), or an emoji
 const PART = /(https?:\/\/(?:\([^\s<>"()]*\)|[^\s<>"()])*(?:\([^\s<>"()]*\)|[^\s<>".,;:!?()\]'»]))|\p{Extended_Pictographic}\uFE0F?/gu;
-const lineHtml = (line: string) => {
+const linked = (s: string) => {
   let out = '', at = 0;
-  const s = line.replace(/\t/g, '    ').replace(/^ +| {2,}/g, x => '\u00a0'.repeat(x.length)); // HTML draws several spaces as one, and none at a line's start
   for (const m of s.matchAll(PART)) {
     out += esc(s.slice(at, m.index)); at = m.index + m[0].length;
     const emoji = TEAMS_EMOJI[m[0]]?.[1], x = esc(m[0]);
@@ -24,7 +23,39 @@ const lineHtml = (line: string) => {
   }
   return out + esc(s.slice(at));
 };
-export const asHtml = (text: string) => `<p>${text.split('\n').map(lineHtml).join('<br>')}</p>`;
+// The Markdown agents write, as Teams' own: `code`, **bold** (not the stars of a path or a sum), a «## heading» as a bold line, a
+// block of code, a table (its class is put by Teams' serializer). Lists read well as typed. Jira's markup (||head||, *bold*, # item)
+// is another one: a text written for an issue goes as it is.
+const MARK = /`([^`]+)`|(?<![\p{L}\p{N}/*])\*\*(?=[^\s*])(.+?)(?<=[^\s*])\*\*(?![\p{L}\p{N}/*])/gu;
+const marked = (s: string): string => {
+  let out = '', at = 0;
+  for (const m of s.matchAll(MARK)) { out += linked(s.slice(at, m.index)) + (m[1] ? `<code>${esc(m[1])}</code>` : `<strong>${marked(m[2]!)}</strong>`); at = m.index + m[0].length; }
+  return out + linked(s.slice(at));
+};
+const lineHtml = (line: string) => marked(line.replace(/\t/g, '    ').replace(/^ +| {2,}/g, x => '\u00a0'.repeat(x.length))); // HTML draws several spaces as one, and none at a line's start
+const cells = (line: string) => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(c => c.trim().replaceAll('\\|', '|'));
+const columns = (line = '') => { const all = line.includes('|') ? cells(line) : []; return all.every(c => /^:?-+:?$/.test(c)) ? all.length : 0; }; // of the line under a table's head
+const FENCE = /^\s*```\s*$/;
+export function asHtml(text: string) {
+  const lines = text.split('\n'), out: string[] = [];
+  let par: string[] = [];
+  const close = () => { if (par.length) out.push(`<p>${par.map(lineHtml).join('<br>')}${par.at(-1)!.trim() ? '' : '&nbsp;'}</p>`); par = []; }; // a blank line before a table: an empty last line is not drawn
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!, end = /^\s*```[\w+#-]*\s*$/.test(line) ? lines.findIndex((l, n) => n > i && FENCE.test(l)) : -1;
+    if (end > 0) { close(); out.push(`<pre><code>${lines.slice(i + 1, end).map(esc).join('<br>')}</code></pre>`); i = end; continue; }
+    if (/^#{2,6} +\S/.test(line) && !lines[i - 1]?.trim()) { par.push(`**${line.replace(/^#+ +/, '').replaceAll('**', '').trim()}**`); continue; } // right under a line it is an item of Jira's list
+    // the agent's 🤖, or a note's words, stand before the first bar of a table that begins the text
+    const wide = columns(lines[i + 1]), bar = wide && /\|\s*$/.test(line) && cells(line).length === wide + 1 ? line.indexOf('|') : 0, top = line.slice(bar);
+    if (!wide || !top.includes('|') || cells(top).length !== wide) { par.push(line); continue; }
+    if (bar) par.push(line.slice(0, bar));
+    close();
+    const rows = [cells(top).map(c => `<strong>${marked(c.replaceAll('**', ''))}</strong>`)];
+    for (i++; lines[i + 1]?.includes('|'); i++) { const r = cells(lines[i + 1]!); rows.push([...r, ...Array(Math.max(0, wide - r.length)).fill('')].map(marked)); }
+    out.push(`<table><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+  }
+  if (par.length) out.push(`<p>${par.map(lineHtml).join('<br>')}</p>`);
+  return out.join('');
+}
 
 const MUTATION = operation('mutation', 'AppsChatSendMessageMutation', 'sendMessage', { convId: 'ID!', message: 'SendMessageInput!', action: 'SendMessageAction!' }, ['id']);
 type Answer = { none?: true; error?: string };
@@ -43,12 +74,14 @@ let offUntil = 0; // after a failure: the next try goes the old way
 // files: uploaded already (sendFiles.ts), Teams opens them to the chat's people as it sends. They have no old way: a failure turns none on.
 export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] = []): Promise<boolean> => (files.length > 0 || Date.now() >= offUntil) && withTeams(async () => {
   const at = Date.now(), before = (await store.latest(c.id, 10))?.map(m => m.id);
-  // the user's own message, new since then, in Teams' data of the chat: with these words and files, or without
+  // the user's own message, new since then, in Teams' data of the chat: with these words and files, or without (there its text
+  // has no bars, stars and dashes of the Markdown asHtml made a table or bold)
+  const words = (s: string) => plain(s).replace(/[\s|*`#:\\-]+/g, '');
   const inData = async () => {
     if (!before) return 'not to be read';
     for (let i = 0; ; i++) {
       const own = (await store.latest(c.id, 10))?.filter(m => m.mine && !before.includes(m.id)) ?? [];
-      if (own.some(m => plain(m.text) === plain(text) && (m.files?.length ?? 0) >= files.length)) return 'as written';
+      if (own.some(m => words(m.text) === words(text) && (m.files?.length ?? 0) >= files.length)) return 'as written';
       if (i === 8) return own.length ? 'not as written' : 'not there';
       await sleep(1000);
     }

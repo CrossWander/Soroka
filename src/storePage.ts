@@ -81,7 +81,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
   const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
   // tags out till none is left (CodeQL js/incomplete-multi-character-sanitization: one pass is not proof)
   const untag = (s: string) => { for (let was = ''; was !== s;) { was = s; s = s.replace(/<[^>]+>/g, ''); } return s; };
-  const text = (html: string) => flat(decode(untag((html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d|tr|pre)>/gi, ' ')
+  const text = (html: string) => flat(decode(untag((html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d|t[rdh]|pre)>/gi, ' ')
     .replace(/<img\b[^>]*>/gi, ''))));
   // a meeting chat's threadProperties.meeting (a JSON string of Teams' whole record): its series' fields only
   const meetingOf = (json: unknown): { meeting?: StoreMeeting } => {

@@ -138,6 +138,7 @@ test('storePage: a message that begins with Teams\' own 🤖 is an AI\'s; its te
   };
   for (const mark of [robot, `<span title="Robot" type="(smilerobot)" class="animated-emoticon-20-smilerobot">${robot}</span>`, '<emoji id="smilerobot" alt="🤖" title="Robot"></emoji>'])
     expect(await read(`<div><p>${mark}&nbsp;Перевірив, усе гаразд</p></div>`), mark).toEqual(['Перевірив, усе гаразд', true]);
+  expect(await read('<table><tbody><tr><td>Час</td><td>Сума</td></tr><tr><th><p>14:58</p></th><td>1 500</td></tr></tbody></table>'), 'a table: its cells apart').toEqual(['Час Сума 14:58 1 500', undefined]);
   expect(await read(`<p>Це писав ${robot}, не я</p>`)).toEqual(['Це писав , не я', undefined]);
   expect(await read(`<p>${robot.replaceAll('smilerobot', 'smile').replace('🤖', '🙂')} Дякую</p>`)).toEqual(['Дякую', undefined]);
   expect(await read(`<blockquote itemtype="http://schema.skype.com/Reply"><strong>Я</strong><p itemprop="preview">${robot} Перевірив</p></blockquote><p>Дякую</p>`)).toEqual(['Дякую', undefined]);
