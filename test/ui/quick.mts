@@ -138,9 +138,12 @@ return {
       bub: getComputedStyle(q('.m:not(.mine) .bub')).backgroundColor, weight: getComputedStyle(q('.bub')).fontWeight, chat: document.documentElement.style.getPropertyValue('--chat') }))(s => document.querySelector(s))`);
     await load();
     const plain = await js(`(q => ({ img: !!q('.rail img'), rail: q('.rail').getBoundingClientRect().width, list: q('.list').getBoundingClientRect().width }))(s => document.querySelector(s))`);
-    check('look: Teams\' rail picture and widths, its styles; an unsafe value dropped; none taken: an empty rail at 68 and the list at 320',
+    // Teams' rail folded: no rail, the list from the left edge
+    await load(undefined, { quick: { look: { rail: '', width: 0, list: 300, vars: {} } } });
+    const folded = await js(`(q => ({ rail: q('.rail')?.getBoundingClientRect().width ?? 0, left: q('.list').getBoundingClientRect().left }))(s => document.querySelector(s))`);
+    check('look: Teams\' rail picture and widths, its styles; an unsafe value dropped; none taken: an empty rail at 68 and the list at 320; the rail folded in Teams: none',
       got.img === 72 && got.rail === 72 && got.list === 300 && got.bub === 'rgb(1, 2, 3)' && got.weight === '600' && got.chat === ''
-      && !plain.img && plain.rail === 68 && plain.list === 320, JSON.stringify({ got, plain }));
+      && !plain.img && plain.rail === 68 && plain.list === 320 && folded.rail === 0 && folded.left === 0, JSON.stringify({ got, plain, folded }));
   },
   async teamsBubbles() { // Teams' bubbles read where they are painted: colour, padding as the text sits, corners, the width they wrap at
     await load();
@@ -152,6 +155,8 @@ return {
       '--mine-max': `calc(100vw - ${got?.off}px)` };
     // no max-width anywhere: none, never the widest text that wraps (2026-12-18 log: «wrap at 768» was a bubble of 740 px of text)
     const none = (await js(`(() => { document.open(); document.write(${lit(TEAMS.replace('max-width: 298px; ', '').replace('max-width: calc(100% - 140px); ', ''))}); document.close(); return ${READ}; })()`))?.vars ?? {};
+    const fold = await js(`(() => { document.open(); document.write(${lit(TEAMS.replace('width: 68px', 'width: 0'))}); document.close(); const r = ${READ}; return r && [r.right - r.left, !!r.vars['--bub']]; })()`);
+    check('Teams\' look is read with its left rail folded too', JSON.stringify(fold) === '[0,true]', JSON.stringify(fold));
     check('Teams\' bubbles: theirs and the user\'s colour where painted, the padding as the text sits, the corners, the width each wraps at by Teams\' rule; said for the log',
       Object.entries(want).every(([k, x]) => v[k] === x) && got.off > 140 && none['--bub-max'] === undefined && none['--mine-max'] === undefined
       && /rgb\(43, 43, 64\).*; wrap theirs 330px, mine calc\(100vw - \d+px\); 5 messages$/.test(got?.bubbles ?? '')

@@ -35,14 +35,20 @@ const h = vi.hoisted(() => {
     getContentSize() { return [this.bounds.width, this.bounds.height]; }
     removeMenu() {} loadFile() {} setContentProtection() {} setOverlayIcon() {} setAlwaysOnTop() {} maximize() {}
   }
+  // the crop's own code run on Teams' header and left rail as `parts` has them; none: a page with neither
+  const inTeams = (parts: { nav?: { right: number; width: number }; bar?: { bottom: number; height: number } }, code: string) => {
+    const g = globalThis as any, was = g.document, el = (r: object | undefined) => (r ? { getBoundingClientRect: () => r } : null);
+    g.document = { querySelector: (s: string) => el(s.includes('title-bar') ? parts.bar : parts.nav) };
+    try { return (0, eval)(code); } finally { g.document = was; }
+  };
   // a Teams page: its call screen as `callUi` says, no sound
   const page = () => ({ ev: {} as Record<string, (() => void)[]>, ran: [] as string[], closed: false,
     on(n: string, f: () => void) { (this.ev[n] ??= []).push(f); }, off(n: string, f: () => void) { this.ev[n] = (this.ev[n] ?? []).filter(x => x !== f); },
     emit(n: string) { for (const f of this.ev[n] ?? []) f(); }, close() { this.closed = true; }, isDestroyed: () => false, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
-    executeJavaScript(code: string) { this.ran.push(code); return code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null); } });
+    executeJavaScript(code: string) { this.ran.push(code); if (h.parts && code.includes('app-layout-area--nav')) return Promise.resolve(inTeams(h.parts, code)); return code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null); } });
   const makeView = () => ({ webContents: page(), at: {}, setBounds(b: object) { this.at = b; }, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
   const h = { AREA, Win, makeView, view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
-    handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], plaque: null as { left: number; top: number } | null, waits: [] as boolean[], more: [] as unknown[],
+    handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, parts: null as null | Parameters<typeof inTeams>[0], hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], plaque: null as { left: number; top: number } | null, waits: [] as boolean[], more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '' } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
   return Object.assign(h, { missed: [] as any[] });
@@ -102,7 +108,7 @@ async function openCall() { // Teams' call screen in the chats window's page: th
   return callWindow();
 }
 beforeEach(() => {
-  Object.assign(h, { logs: [], toasts: [], cards: [], status: 'ready', callUi: false, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [], waits: [] });
+  Object.assign(h, { logs: [], toasts: [], cards: [], status: 'ready', callUi: false, parts: null, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [], waits: [] });
   h.settings.poorNetVideo = false;
 });
 afterEach(async () => {
@@ -339,6 +345,67 @@ test('a call left in full screen: its page leaves it, and the window listens to 
   await vi.advanceTimersByTimeAsync(10);
   expect(page.ran).toContain('document.exitFullscreen()');
   expect([page.ev['enter-html-full-screen'], page.ev['leave-html-full-screen']]).toEqual([[], []]);
+});
+
+// Teams' left rail folded (Ctrl+\, the button in its header): 0 px wide, its header there. The 68 px of the rail were cropped off
+// the call itself (2026-12-28: «слева обрезаны данные»); folded or unfolded in the middle of a call, the crop follows
+test('Teams\' left rail folded and unfolded during a call: only what is there is cropped', async () => {
+  const bar = { bottom: 48, height: 48 }, view = h.view;
+  h.parts = { nav: { right: 0, width: 0 }, bar };
+  const a = await openCall();
+  h.callUi = true;
+  const at = (left: number) => ({ x: 0 - left, y: -48, width: a.bounds.width + left, height: a.bounds.height + 48 });
+  expect([view.at, h.plaque]).toEqual([at(0), expect.objectContaining({ left: 0, top: 48 })]);
+  h.parts = { nav: { right: 68, width: 68 }, bar };
+  await vi.advanceTimersByTimeAsync(2100);
+  expect([view.at, h.plaque]).toEqual([at(68), expect.objectContaining({ left: 68, top: 48 })]);
+  h.parts = { nav: { right: 0, width: 0 }, bar };
+  await vi.advanceTimersByTimeAsync(2100);
+  expect(view.at).toEqual(at(0));
+  // Teams' full screen: no header, nothing measured; back as it was
+  view.webContents.emit('enter-html-full-screen');
+  h.parts = {};
+  await vi.advanceTimersByTimeAsync(4100);
+  expect(view.at).toEqual({ x: 0, y: 0, width: a.bounds.width, height: a.bounds.height });
+  view.webContents.emit('leave-html-full-screen');
+  expect(view.at).toEqual(at(0));
+  expect(h.logs.filter(l => l.includes('crop'))).toHaveLength(3); // said when it changes, not at each look
+  h.parts = { nav: { right: 68, width: 68 }, bar }; // for the tests after it
+  await vi.advanceTimersByTimeAsync(2100);
+});
+test('neither the rail nor the header in Teams\' page: the last crop kept, said once', async () => {
+  h.parts = {};
+  const view = h.view, a = await openCall();
+  h.callUi = true;
+  await vi.advanceTimersByTimeAsync(10_000);
+  h.parts = { bar: { bottom: 48, height: 48 } }; // the header alone: Teams has its rail under another name, not folded
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(view.at).toEqual({ x: -68, y: -48, width: a.bounds.width + 68, height: a.bounds.height + 48 });
+  expect(h.logs.filter(l => l.includes('crop'))).toHaveLength(1);
+});
+// The page back in the main window is not the call window's to place any more: a measure still on its way does nothing
+test('a crop measured as the call ends does not move the page back in the main window', async () => {
+  const view = h.view, bar = { bottom: 48, height: 48 };
+  h.parts = { nav: { right: 68, width: 68 }, bar };
+  const a = await openCall();
+  h.callUi = true;
+  await vi.advanceTimersByTimeAsync(2100);
+  Object.assign(h, { back: true, status: 'call' });
+  let answer!: (c: object) => void;
+  const run = view.webContents.executeJavaScript;
+  view.webContents.executeJavaScript = function (code: string) { return code.includes('app-layout-area--nav') ? new Promise(r => { answer = r; }) : run.call(this, code); };
+  await vi.advanceTimersByTimeAsync(2100); // asked, not answered yet
+  a.close();
+  const close = a.close;
+  a.close = () => {}; // Windows takes the window away a moment later
+  await vi.advanceTimersByTimeAsync(100);
+  expect(h.view).toBe(view); // back
+  const at = view.at = { main: true };
+  answer({ left: 0, top: 48 });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(view.at).toBe(at);
+  a.close = close;
+  a.close();
 });
 
 // The compact view folded to its bar at the top of the screen grows up when unfolded, its bottom kept: it went past the top

@@ -151,15 +151,22 @@ export let ownNavAt = 0;
 // Real mouse click in the middle of the index-th match (negative index counts from the end). stop: the user went on meanwhile,
 // asked right before the press: a page just back from the page file answers in seconds, and the user's own click comes first.
 // scroll false: pressed where it is — a message's hover bar goes once the message moves from under the mouse
+// A button of Teams' left rail with the rail folded (Ctrl+\: 0 px wide, its buttons unseen) is pressed by its own click, which it
+// takes all the same: the mouse missed Chat there, and the chats did not come back after a call (2026-12-28).
 export async function click(sel: string, index = 0, stop?: () => boolean, page = wc, scroll = true) {
   const at = await run(({ sel, index, scroll }) => {
     const e = [...document.querySelectorAll(sel)].at(index);
     if (!e) return null;
     if (scroll) e.scrollIntoView({ block: 'center' });
     const r = e.getBoundingClientRect();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, folded: e.closest('[data-tid="app-layout-area--nav"]')?.getBoundingClientRect().width === 0 };
   }, { sel, index, scroll }, page);
   if (!at) throw fail(404, `not found: ${sel}`);
+  if (at.folded) {
+    if (stop?.()) throw fail(409, 'the user went on');
+    ownPressAt = Date.now();
+    return void await run(({ sel, index }) => { ([...document.querySelectorAll(sel)].at(index) as HTMLElement | undefined)?.click(); }, { sel, index }, page);
+  }
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     const press = type === 'mousePressed';
     if (press) {

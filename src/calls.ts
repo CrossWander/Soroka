@@ -279,13 +279,17 @@ let plaque: (() => void) | null = null; // shows it as othersOff is now; set by 
 let netDropAt = 0;
 onNetChange(() => { if (callWin && !online()) netDropAt = Date.now(); });
 // Teams' left rail and title bar in the main page, in px: what the call window crops off its left and top (popOutCall).
-// Measured while Teams is idle, 10 s after a load (pageLoad.ts), as at a call's start it answers 1.5–3 s late.
-let crop = { left: 68, top: 48 };
-export const measureCrop = (page = teamsPage) => page.executeJavaScript(`(() => {
+// Measured while Teams is idle, 10 s after a load (pageLoad.ts), as at a call's start it answers 1.5–3 s late, and at each look
+// at a call. The rail folded (Ctrl+\, the button in Teams' header) is there 0 px wide: nothing to crop on the left; taken for a
+// page with no rail, its 68 px went off the call itself (2026-12-28). Not measured: said once in a row.
+let crop = { left: 68, top: 48 }, cropLost = false;
+export const measureCrop = (page = teamsPage) => {
+  const lost = (why: string) => { if (!cropLost) log(`call: crop not measured, ${why}: kept ${crop.left}×${crop.top}`); cropLost = true; };
+  return page.executeJavaScript(`(() => {
   const r = document.querySelector('[data-tid="app-layout-area--nav"]')?.getBoundingClientRect(), h = document.querySelector('[data-tid="title-bar"]')?.getBoundingClientRect();
-  return r && h && r.width && h.height ? { left: Math.round(r.right), top: Math.round(h.bottom) } : null; })()`)
-  .then((c: typeof crop | null) => (c ? (crop = c) : (log(`call: crop not measured, no rail or header in the page: kept ${crop.left}×${crop.top}`), crop)),
-    e => (log(`call: crop not measured (${errorText(e)}): kept ${crop.left}×${crop.top}`), crop));
+  return r && h?.height ? { left: r.width ? Math.round(r.right) : 0, top: Math.round(h.bottom) } : null; })()`)
+    .then((c: typeof crop | null) => { if (c) { crop = c; cropLost = false; } else lost('no rail or header in the page'); }, e => lost(errorText(e))).then(() => crop);
+};
 async function popOutCall(what: string, early = false, before?: teams.LeftOff) { // early: from the card, before Teams has the call (ringAction); before: the chat read before its join
   log(`call: to its own window (${what})`);
   if (ring && !ring.live && !ring.now) closeRing(); // a meeting card, Teams' toast gone: its call came, or its Join would miss (onRing)
@@ -327,6 +331,12 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   let cut = { ...crop }, full = false;
   const cutNow = () => (full ? { left: 0, top: 0 } : cut);
   const fit = () => { const [width, height] = win.getContentSize(), { left, top } = cutNow(); view.setBounds({ x: 0 - left, y: 0 - top, width: width + left, height: height + top }); }; // 0 - left: never -0
+  // a rail or a header of another size than the last measure (crop), or the rail folded or unfolded in the middle of the call,
+  // is cropped anew; not in full screen, with no header to measure, nor once the page is back in the main window (takeBack)
+  const recrop = () => { if (!full) void measureCrop(page).then(c => {
+    if (full || adopted || win.isDestroyed() || (c.left === cut.left && c.top === cut.top)) return;
+    trace(`crop ${cut.left}×${cut.top} → ${c.left}×${c.top}`); cut = { ...c }; fit(); plaque?.();
+  }); };
   const movePage = () => {
     void teamsUi.stopUi().then(() => trace('ui watcher off'), () => {}); // still this page's: newTeamsPage attaches the next one
     closeSettings();
@@ -341,8 +351,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
       .catch(e => log('call: plaque:', errorText(e)));
     plaque();
     void teamsCalls.watchPeers(page).catch(e => log('call net: not watched:', errorText(e)));
-    // measured again once Teams answers: a rail or a header of another size than the last measure (crop) is cropped anew
-    void measureCrop(page).then(c => { if (c.left !== cut.left || c.top !== cut.top) { trace(`crop ${cut.left}×${cut.top} → ${c.left}×${c.top}`); cut = { ...c }; fit(); plaque?.(); } });
+    recrop(); // once Teams answers
   };
   win.on('resize', fit);
   const toFull = (on: boolean) => () => { full = on; trace(`full screen ${on ? 'on' : 'off'}`); fit(); plaque?.(); };
@@ -522,7 +531,7 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
     if (teamsCalls.leftByHangup(p)) { log(`call: over, left with Teams' hang-up, ${Date.now() - clickAt} ms after the click`); endCall(); }
     else if (teamsCalls.leftToSettings(p)) { log('call: over, Teams went to its settings'); endCall(); }
   }, () => {});
-  const place = setInterval(look, 2000);
+  const place = setInterval(() => { look(); recrop(); }, 2000);
   // Teams' «join on this device» banner in the main window: closed while this window has the call (dropTransferBanner)
   const banner = setInterval(() => void teamsCalls.dropTransferBanner().then(x => x && log('call: Teams\' "join on this device" banner closed in the main window'), () => {}), 3000);
   const looked = (_e: Electron.Event, m: Electron.MouseInputEvent) => { if (m.type === 'mouseUp' && !ended) { setTimeout(look, 300); setTimeout(look, 1000); } };

@@ -11,7 +11,7 @@ const EMOJI: Record<string, string> = { robot: 'smilerobot', smile: 'smile' };
 let page: { box: string; selected: boolean; list: string[]; vanishAt: number; looks: number; garble: boolean; attached: string; sent: string[];
   steal: string; lost: boolean; blind: string[]; open: string; byId: string[]; onEnter: () => void; onType: () => void }; // open: the chat in sight; byId: chats Teams opened by id // steal: once the box holds this text, the focus leaves it (a dialog); blind: input sent then
 
-const el = (x: number, extra: object = {}) => ({ scrollIntoView() {}, getBoundingClientRect: () => ({ x, y: 0, width: 0, height: 0 }), ...extra });
+const el = (x: number, extra: object = {}) => ({ scrollIntoView() {}, closest: () => null, getBoundingClientRect: () => ({ x, y: 0, width: 0, height: 0 }), ...extra });
 const box = () => el(1000, { get innerText() { return page.box; }, focus() {}, querySelector: () => null, querySelectorAll: () => [] });
 const options = () => {
   if (page.vanishAt && ++page.looks >= page.vanishAt) page.list = []; // gone from that look on (Soroka looks, finds, then clicks)

@@ -62,6 +62,17 @@ test("the view gets Teams' own rail, list width and look, taken with the page ke
   qv.closeQuick('hidden');
 });
 
+// Teams' left rail folded (2026-12-28): no picture of it, and none of an earlier one; the rest of the look is taken
+test("the rail folded in Teams: the view has none, the list and the styles still Teams' own", async () => {
+  h.shots.length = 0; h.shot.empty = false; h.chats = Promise.resolve([{ id: 'P', title: 'Тема' }]);
+  h.measure = { left: 0, right: 0, top: 48, bottom: 900, list: 300, vars: { '--bub': 'rgb(1, 2, 3)' } };
+  await qv.keepLook();
+  expect(h.shots).toEqual([]);
+  qv.openQuick('');
+  expect((await h.handlers['quick:get']({ sender: qv.quickPage() })).look).toMatchObject({ rail: '', width: 0, list: 300, vars: { '--bub': 'rgb(1, 2, 3)' } });
+  qv.closeQuick('hidden');
+});
+
 // 2026-12-18, recorded: the view faded into an empty window — its own background and its page's stay when the page goes
 // clear — and Teams came in one jump after it
 test('the view goes clear and blurs out only once Teams is up under it', () => {

@@ -6,7 +6,7 @@ import { attach } from '../src/teams';
 import { ringClick } from '../src/teamsCalls';
 
 const attrs = new Set<string>();
-const button = { scrollIntoView() {}, getBoundingClientRect: () => ({ x: 10, y: 20, width: 40, height: 20 }) };
+const button = { scrollIntoView() {}, closest: () => null, getBoundingClientRect: () => ({ x: 10, y: 20, width: 40, height: 20 }) };
 Object.assign(globalThis, { document: {
   documentElement: { setAttribute: (a: string) => attrs.add(a), removeAttribute: (a: string) => attrs.delete(a) },
   querySelectorAll: (s: string) => (s.startsWith('[data-tb-ring="0"]') ? [button] : []),

@@ -111,7 +111,7 @@ const READ = `(() => {
   const r = nav?.getBoundingClientRect(), h = bar?.getBoundingClientRect();
   // the list's pane: the outermost box of the tree that starts at the rail's edge
   let pane = tree; while (pane?.parentElement && Math.round(pane.parentElement.getBoundingClientRect().left) >= Math.round(r?.right ?? 0) && pane.parentElement.getBoundingClientRect().width < innerWidth / 2) pane = pane.parentElement;
-  return r && h && r.width ? { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(Math.max(r.top, h.bottom)), bottom: Math.round(r.bottom),
+  return r && h?.height ? { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(Math.max(r.top, h.bottom)), bottom: Math.round(r.bottom),
     list: pane ? Math.round(pane.getBoundingClientRect().width) : 0, vars: v, head, bubbles, widths } : null;
 })()`;
 export async function keepLook() {
@@ -120,15 +120,15 @@ export async function keepLook() {
     const m = await teamsPage.executeJavaScript(READ) as { left: number; right: number; top: number; bottom: number; list: number; vars: Record<string, string>; head?: Head | null; bubbles?: string; widths?: string } | null;
     if (!m) return log('quick view: no rail in Teams to take its look from');
     // stayHidden: the page is not shown for it (a page shown reads its open chat)
-    const shot = await teamsPage.capturePage({ x: m.left, y: m.top, width: m.right - m.left, height: m.bottom - m.top }, { stayHidden: true });
+    const width = m.right - m.left, shot = width ? await teamsPage.capturePage({ x: m.left, y: m.top, width, height: m.bottom - m.top }, { stayHidden: true }) : null; // none: folded in Teams
     const list = m.list >= 220 && m.list <= 640 ? m.list : 0;
     // Teams' header: its colours hex for Windows' buttons, the group's plain CSS colours, a header's height as Teams' bar's (teamsUi)
     const h = m.head, css = (c: unknown) => /^[\w\s#(),.%-]*$/.test(String(c)), ok = !!h && /^#[0-9a-f]{6}$/.test(h.bg) && /^#[0-9a-f]{6}$/.test(h.fg)
       && css(h.brand) && css(h.brandFg) && h.height >= 24 && h.height <= 64;
     const hs = ok ? await teamsPage.capturePage({ x: h.left, y: h.top, width: h.width, height: h.height }, { stayHidden: true }) : null;
     const head = h && hs && !hs.isEmpty() ? { pic: hs.toDataURL(), width: h.width, height: h.height, bg: h.bg, fg: h.fg, group: h.group, brand: h.brand, brandFg: h.brandFg } : look?.head;
-    look = { rail: shot.isEmpty() ? look?.rail ?? '' : shot.toDataURL(), width: m.right - m.left, list: list || look?.list || 0, vars: { ...look?.vars, ...m.vars }, ...(head ? { head } : {}) };
-    log(`quick view: Teams' look kept: rail ${shot.isEmpty() ? 'not drawn' : `${look.width} px`}, list ${list || 'not measured'}, ${Object.keys(m.vars).length} styles, header ${hs && !hs.isEmpty() ? 'taken' : 'not taken'}`);
+    look = { rail: !shot ? '' : shot.isEmpty() ? look?.rail ?? '' : shot.toDataURL(), width, list: list || look?.list || 0, vars: { ...look?.vars, ...m.vars }, ...(head ? { head } : {}) };
+    log(`quick view: Teams' look kept: rail ${!shot ? 'folded' : shot.isEmpty() ? 'not drawn' : `${width} px`}, list ${list || 'not measured'}, ${Object.keys(m.vars).length} styles, header ${hs && !hs.isEmpty() ? 'taken' : 'not taken'}`);
     if (m.bubbles) log(`quick view: Teams' bubbles: ${m.bubbles}`);
     if (m.widths) log(`quick view: Teams' bubble widths: ${m.widths}`);
   } catch (e) { log('quick view: Teams\' look:', errorText(e)); }

@@ -51,7 +51,7 @@ const starts = (i: number) => {
     <div class="band" :style="{ height: `${band}px` }"></div><!-- with the strip above: Teams' header's height, so nothing moves when Teams comes; none under Teams' header itself -->
     <div class="main">
       <!-- the user's own rail, as Teams drew it at its last load (quickView.ts keepLook); none yet: empty, its width -->
-      <nav class="rail" :class="{ pic: !!look?.rail }" :style="{ width: `${look?.width || 68}px` }" aria-hidden="true"><img v-if="look?.rail" :src="look.rail" :style="{ width: `${look.width}px` }" alt=""></nav>
+      <nav v-if="look?.width !== 0" class="rail" :class="{ pic: !!look?.rail }" :style="{ width: `${look?.width || 68}px` }" aria-hidden="true"><img v-if="look?.rail" :src="look.rail" :style="{ width: `${look.width}px` }" alt=""></nav>
       <div class="list" :style="look?.list ? { width: `${look.list}px` } : undefined">
         <h1>{{ t('quick.title') }}</h1>
         <div class="sec"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>{{ t('quick.chats') }}</div>
