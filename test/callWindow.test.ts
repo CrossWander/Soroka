@@ -61,7 +61,8 @@ vi.mock('../src/teamsCalls', () => ({
   callBack: async () => true, othersPlaque: async () => {}, hangUp: async (_p: unknown, wait: boolean) => (h.waits.push(wait), h.back),
   callPlace: async () => ({ away: false, at: '/', hist: 1, pip: false, hangup: '', tids: '', press: '', ui: h.callUi ? 'hangup-button' : '', settings: false }),
   pageArea: async () => '', leftByHangup: () => false, leftToSettings: () => false,
-  watchPeers: async () => {}, callIn: async () => ({ pcs: 1, share: h.share, streams: [] }), netLine: (prev: unknown) => (prev ? 'in 10 kbit/s' : null),
+  watchPeers: async () => {}, netLine: (prev: unknown, _cur: unknown, ms: number) => (prev ? `${Math.round(ms / 1000)} s` : null),
+  callIn: async () => (await new Promise(r => setTimeout(r, 1)), { pcs: 1, share: h.share, streams: [] }), // after hideShare's answer, as getStats
   
   hideShare: async (_p: unknown, hide: boolean) => (h.hidden.push(hide), h.share ? 'one on the stage' : 'none on the stage'),
   setIncomingVideo: async () => h.incoming, dropTransferBanner: async () => false, netDropped: () => false, callNetBad: async () => h.netBad, handsOff: () => true,
@@ -281,7 +282,21 @@ test('leaving with a chats page loaded: Teams\' Leave is waited for, then the pa
 test('the call\'s incoming traffic in the log, with the shared screen as it is', async () => {
   await openCall();
   await vi.advanceTimersByTimeAsync(40_100);
-  expect(h.logs.filter(l => l.startsWith('call net:'))).toEqual(['call net: in 10 kbit/s; shared screen shown, others\' video on']);
+  expect(h.logs.filter(l => l.startsWith('call net:'))).toEqual(['call net: 20 s; shared screen shown, others\' video on']);
+});
+// and at each press of the plaque's button, so the time hidden is counted apart from the time shown, however short: hidden for
+// 13 s, it fell into one 20 s look with 7 s shown (2026-12-28). Presses within a second: one look
+test('a shared screen hidden for 10 s has a traffic line of its own', async () => {
+  await openCall();
+  await vi.advanceTimersByTimeAsync(25_000);
+  calls.othersClick('share');
+  await vi.advanceTimersByTimeAsync(10_000);
+  calls.othersClick('share');
+  await vi.advanceTimersByTimeAsync(100);
+  calls.othersClick('share');
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(h.logs.filter(l => l.startsWith('call net:')).map(l => l.split(',')[0])).toEqual(['call net: 5 s; shared screen shown',
+    'call net: 10 s; shared screen hidden', 'call net: 5 s; shared screen hidden']);
 });
 // The plaque's second button hides a shared screen and brings it back; the page goes back to the chats with none hidden
 test('a shared screen hidden from the plaque and back, and shown once the call window goes', async () => {
