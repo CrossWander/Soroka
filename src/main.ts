@@ -16,7 +16,7 @@ import { startApi } from './api';
 import { toast, toastWin } from './toast';
 import { flushSession } from './session';
 import { models, usable, aiInfo, aiReady, refreshAi, handoff, checkModels, learnStyle } from './aiuse';
-import { summaryRuns, windowSummary, NONE, windowRequest, askFrom, nest, summaryChats } from './summary';
+import { summaryRuns, summaryAt, windowSummary, NONE, windowRequest, askFrom, nest, summaryChats } from './summary';
 import { decisions, removeDecision } from './decisions';
 import { quickReplies, draftsChanged } from './drafts';
 import { trial, unmark } from './triage';
@@ -133,7 +133,8 @@ handle('summary:handoff', logged('summary handoff', async (_e: unknown, chatId: 
 }));
 handle('models:get', () => models());
 handle('models:check', logged('models', async () => { await refreshAi(); return checkModels(); }));
-handle('summary:stop', e => summaryRuns.get(e.sender.id)?.abort());
+handle('summary:stop', (_e, chatId: string) => summaryRuns.get(String(chatId))?.abort());
+handle('summary:at', (_e, chatId: string) => summaryAt(String(chatId)));
 handle('summary:last', (_e, chatId: string) => state.summaries[String(chatId)]);
 handle('summary:open', (_e, chatId: string, mid: string, post?: string) => { log('summary: a point\'s message opened'); if (post) openPostInTeams(String(chatId), String(post)); else openAtMessage(String(chatId), String(mid)); });
 handle('summary:nest', () => nest());

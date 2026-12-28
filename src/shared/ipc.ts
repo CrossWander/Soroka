@@ -75,7 +75,8 @@ export interface Invoke {
   'jira:login': () => unknown;
   'chats:list': () => ChatItem[];
   'summary:run': (chatId: string, title: string, period: string, ask: SummaryAsk) => Summary;
-  'summary:stop': () => unknown;
+  'summary:stop': (chatId: string) => unknown; // each chat has a run of its own (summary.ts summaryRuns)
+  'summary:at': (chatId: string) => unknown; // the chat picked in the tab: what ends in another comes as a toast
   'summary:last': (chatId: string) => (Summary & { at: number }) | undefined;
   'summary:open': (chatId: string, mid: string, post?: string) => unknown; // a point's link: the chat at the message it comes from, or the channel post's thread
   'summary:handoff': (chatId: string, title: string, period: string, ask: SummaryAsk) => unknown;

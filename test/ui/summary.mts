@@ -268,7 +268,7 @@ return {
     await sleep(200);
     await click(T('summary.stop'));
     await sleep(100);
-    check('stop: a second click stops it', (await called('summary:stop')).length === 1);
+    check('stop: a second click stops it, by its chat', same(await called('summary:stop'), [['c1']]) && !(await seen(T('summary.stop'))) && (await statusLine()) === T('err.stopped'), JSON.stringify([await called('summary:stop'), await statusLine()]));
   },
   async question() {
     await load();
@@ -340,23 +340,224 @@ return {
     const during = await back('c3');
     await sleep(1000);
     const after = await chat();
+    await pick('c1');
+    const whole = await has(fixture.summary.text.split('\n')[0]);
     await typeIn(ask, 'Що чекають?');
     await click(T('summary.ask'));
     await sleep(1000);
     const talk = await back('c5');
-    await pick('+');
-    const several = await back('c2');
-    check('opensAt: a run, its result, a talk and the ticked chats stay', same([during, after, talk, several], ['c1', 'c1', 'c1', '+']), JSON.stringify([during, after, talk, several]));
+    await pick('c1');
+    const kept2 = [await has('Що чекають?'), await has(fixture.answer)];
+    check('opensAt: over a run and a talk too: they go on and stay with their own chat', same([during, after, talk], ['c3', 'c3', 'c5']) && whole && kept2.every(Boolean), JSON.stringify([during, after, whole, talk, kept2]));
   },
-  async presetWaits() {
+  async presetWaits() { // opened for a chat during a run: another chat at once, the run goes on in its own
     await load();
     await click(T('summary.go'));
     await sleep(150);
     await emit('summary:preset', { chatId: 'c5' });
     await sleep(100);
-    const during = await chat();
-    await sleep(1100);
-    check('presetWaits: during a run a preset waits for its end', during === 'c1' && (await chat()) === 'c5', `${during} ${await chat()}`);
+    const other = [await chat(), await seen(T('summary.stop'))];
+    await emit('summary:preset', { chatId: 'c1', result: { text: 'Давній підсумок.', count: 5, from: '' } }); // an older toast of the chat being summed up
+    await sleep(100);
+    const own = [await chat(), await seen(T('summary.stop')), await has('Давній підсумок.')];
+    await sleep(1000);
+    own.push(await has(fixture.summary.text.split('\n')[0]), await has('Давній підсумок.'));
+    check('presetWaits: another chat is picked at once; an older result does not take the place of the one on its way', same(other, ['c5', false]) && same(own, ['c1', true, false, true, false]), JSON.stringify([other, own]));
+    await click(T('summary.go'));
+    await sleep(100);
+    await emit('summary:preset', { chatId: 'c1', period: 'q', history: [{ q: 'А з картки?', a: 'Так.' }] });
+    await sleep(100);
+    const during = [await has('А з картки?'), await seen(T('summary.stop'))];
+    await sleep(1000);
+    check('presetWaits: a card\'s talk about the chat being summed up waits for the end', same(during, [false, true]) && await has('А з картки?'), JSON.stringify(during));
+  },
+  async twoAtOnce() { // «если нужно запустить для 2х одновременно, в отдельных пидсумках» (2026-12-28)
+    const mark = () => js(`[...document.querySelectorAll('#chat option')].filter(o => o.textContent.endsWith(' ⏳')).map(o => o.value)`);
+    const busy = async () => [await chat(), await seen(T('summary.stop')), await js(`!!document.querySelector('.spin')?.checkVisibility()`), await js(`document.querySelector('#period').disabled`)];
+    await load(undefined, { takes: { c1: 1500, c2: 700 }, summaries: { c1: { text: 'Про перший.', count: 3, from: '' }, c2: { text: 'Про другий.', count: 4, from: '' } } });
+    await click(T('summary.go'));
+    await sleep(100);
+    const a = await busy(), free = !(await js(`document.querySelector('#chat').disabled`));
+    await pick('c2');
+    await sleep(100);
+    const b = await busy(), marked = await mark();
+    check('twoAtOnce: while one runs another chat can be picked, its own buttons ready; the running one is marked in the list', same(a, ['c1', true, true, true]) && free && same(b, ['c2', false, false, false]) && same(marked, ['c1']), JSON.stringify([a, free, b, marked]));
+    await click(T('summary.go'));
+    await sleep(100);
+    await pick('c1');
+    await sleep(100);
+    const back = await busy(), both = (await called('summary:run')).map((x: unknown[]) => x[0]);
+    check('twoAtOnce: the second starts beside the first; back at the first, it still runs', same(back, a) && same(both, ['c1', 'c2']) && same(await mark(), ['c2']), JSON.stringify([back, both]));
+    await sleep(700); // the second is done meanwhile
+    const first = [await seen(T('summary.stop')), await has('Про другий.'), (await mark()).length];
+    await pick('c2');
+    await sleep(100);
+    const second = [await has('Про другий.'), await seen(T('summary.copy')), (await statusLine()).startsWith(T('summary.lastAt', { time: '' }).split('·')[0])];
+    await sleep(700);
+    const stays = [await has('Про другий.'), await has('Про перший.')];
+    await pick('c1');
+    await sleep(100);
+    check('twoAtOnce: each result comes to its own chat, the one picked is left be; one that ended unseen says when', same([first, second, stays], [[true, false, 0], [true, true, true], [true, false]]) && await has('Про перший.'), JSON.stringify([first, second, stays]));
+    const told = (await called('summary:at')).map((x: unknown[]) => x[0]);
+    check('twoAtOnce: the app is told which chat is on screen', same(told, ['c1', 'c2', 'c1', 'c2', 'c1']), JSON.stringify(told));
+  },
+  async threeAtOnce() { // a fourth is refused, and wipes nothing
+    await load(undefined, { takes: { c1: 1500, c2: 1500, '!': 1500 }, summaryLast: { c3: { ...fixture.summary, text: 'Минулий підсумок.', at: Date.UTC(2026, 11, 3, 9) } } });
+    for (const id of ['c1', 'c2', '!', 'c3']) { await pick(id); await sleep(50); await click(T('summary.go')); }
+    await sleep(50);
+    check('threeAtOnce: three at once; a fourth says so, what is on screen stays', (await called('summary:run')).length === 3 && (await statusLine()) === T('summary.three') && await has('Минулий підсумок.') && !(await seen(T('summary.stop'))), await statusLine());
+    await pick('c1');
+    await click(T('summary.stop'));
+    await pick('c3');
+    await sleep(100);
+    const freed = await statusLine();
+    await click(T('summary.go'));
+    await sleep(50);
+    check('threeAtOnce: one stopped, the refusal is gone and the fourth starts', !freed.includes(T('summary.three')) && freed.includes('03.12') && (await called('summary:run')).length === 4 && await seen(T('summary.stop')), freed);
+  },
+  // ---- the review of 2026-12-28 ----
+  async olderToast() { // a toast stays clickable for long (the tray's «Recent»): what it brings does not take the place of what came after it
+    const show = (at: number, text: string) => emit('summary:preset', { chatId: 'c3', result: { text, count: 3, from: '', at } });
+    await load();
+    await typeIn(ask, 'Перше?');
+    await click(T('summary.ask'));
+    await sleep(1000);
+    const first = { chatId: 'c1', period: 'd7', history: [{ q: 'Перше?', a: `${fixture.answer} (Перше?)`, refs: [] }] }, talk = () => js(`[...document.querySelectorAll('#out .q')].map(q => q.textContent)`);
+    await typeIn(ask, 'Друге?');
+    await click(T('summary.ask'));
+    await sleep(100);
+    await emit('summary:preset', first);
+    await sleep(1000);
+    const during = await talk();
+    await emit('summary:preset', first);
+    await sleep(100);
+    check('olderToast: an earlier answer\'s toast leaves the later question be, during its run and after', same([during, await talk()], [['Перше?', 'Друге?'], ['Перше?', 'Друге?']]), JSON.stringify([during, await talk()]));
+    await typeIn(ask, 'Третє?');
+    await click(T('summary.ask'));
+    await sleep(100);
+    await emit('summary:preset', { chatId: 'c1', period: 'q', history: [{ q: 'З картки?', a: 'Так.' }] });
+    await sleep(1000);
+    check('olderToast: a card\'s talk that waited for a question\'s end comes before it, the answer stays', same(await talk(), ['З картки?', 'Перше?', 'Друге?', 'Третє?']), JSON.stringify(await talk()));
+    await show(Date.UTC(2026, 11, 28, 12), 'Новий.');
+    await sleep(100);
+    const line = await statusLine();
+    await show(Date.UTC(2026, 11, 28, 7), 'Старий.');
+    await sleep(100);
+    check('olderToast: nor does an earlier summary\'s; what is shown has its time', await has('Новий.') && !(await has('Старий.')) && line.includes('28.12') && (await statusLine()) === line, await statusLine());
+  },
+  async openedAgain() { // opened for the chat already picked: hours may have passed
+    await load(undefined, { summaryLast: { c1: { ...fixture.summary, text: 'Минулий підсумок.', at: Date.UTC(2026, 11, 3, 9) } }, preset: { chatId: '!', result: { text: 'x', count: 0, from: '' } } }, { magpie: PIC });
+    const calm = await seen(T('teams.pickTitle'));
+    await emit('summary:preset', { chatId: '!' });
+    await sleep(150);
+    const missed = [calm, await seen(T('teams.pickTitle')), await statusLine()];
+    check('openedAgain: «nothing missed» of an earlier time is gone', same(missed, [true, false, T('summary.missedHint')]), JSON.stringify(missed));
+    await pick('c1');
+    await js(`(s => { s.value = 'n50'; s.dispatchEvent(new Event('change')); })(document.querySelector('#period'))`);
+    await click(T('summary.go'));
+    await sleep(1000);
+    const now = await statusLine();
+    await emit('summary:shown'); // the panel opened again, its page kept
+    await sleep(100);
+    const later = await statusLine();
+    await emit('summary:preset', { chatId: 'c1' }); // Ctrl+Shift+S, a card's button
+    await sleep(150);
+    check('openedAgain: a result says when it was made once the tab comes up again', !now.startsWith('Останній') && later.startsWith('Останній підсумок · ') && later.endsWith(now) && (await statusLine()).includes('03.12')
+      && (await js(`document.querySelector('#period').value`)) === 'n50', JSON.stringify([now, later, await statusLine()]));
+    await js(`localStorage.clear()`);
+  },
+  async talkEnd() { // back at a talk: its end, as when it was asked
+    await load(undefined, { answer: 'Рядок.\n'.repeat(80) });
+    await typeIn(ask, 'Що чекають?');
+    await click(T('summary.ask'));
+    await sleep(1000);
+    const end = () => js(`(o => o.scrollHeight > o.clientHeight + 50 && o.scrollTop + o.clientHeight >= o.scrollHeight - 2)(document.getElementById('out'))`), asked = await end();
+    await pick('=');
+    await sleep(100);
+    await pick('c1');
+    await sleep(100);
+    const nest = await end();
+    await pick('c2');
+    await sleep(100);
+    await pick('c1');
+    await sleep(100);
+    check('talkEnd: back at a talk it stands at its end', asked && nest && await end(), JSON.stringify([asked, nest]));
+  },
+  async drawnOnce() { // the last summary is on its way: what was drawn stays till it is there, then changes once
+    await load(undefined, { slow: { 'summary:last': 250 }, summaryLast: { c3: { ...fixture.summary, text: 'Минулий підсумок.', at: Date.UTC(2026, 11, 3, 9) } }, preset: { chatId: 'c1', result: { text: 'Свіжий.', count: 3, from: '' } } });
+    await sleep(300);
+    const before = [await has('Свіжий.'), await statusLine(), await seen(T('summary.copy'))];
+    await pick('c3');
+    await sleep(100);
+    const meanwhile = [await has('Свіжий.'), await statusLine(), await seen(T('summary.copy'))];
+    await sleep(300);
+    const after = [await has('Свіжий.'), await has('Минулий підсумок.'), (await statusLine()).includes('03.12')];
+    await pick('c2');
+    await sleep(400);
+    check('drawnOnce: another chat\'s last summary takes the place of what is drawn in one step; a chat with none, its hint', same(before, meanwhile) && same(after, [false, true, true]) && (await statusLine()) === T('summary.hint') && !(await seen(T('summary.copy'))), JSON.stringify([before, meanwhile, after, await statusLine()]));
+  },
+  async sideUnseen() { // «AI chat» of another chat: one at a time (one clipboard), and its failure is said where the user is
+    await load(undefined, { slow: { 'summary:handoff': 400 }, fail: ['summary:handoff'] });
+    await click(T('summary.handoff'));
+    await pick('c2');
+    await sleep(100);
+    const locked = await js(`document.getElementById('handoff').disabled`);
+    await sleep(700);
+    check('sideUnseen: the button waits, the failure is said with its chat\'s name', locked && (await statusLine()) === 'Олена Приклад: stub: failed' && !(await js(`document.getElementById('handoff').disabled`)), await statusLine());
+    await pick('c1');
+    check('sideUnseen: and in its own chat', (await statusLine()) === 'stub: failed', await statusLine());
+  },
+  async pressedAgain() { // «Підсумок» pressed with the tab on screen: the chat open in Teams, whatever was picked by hand
+    await load(undefined, { chats: WITH.map(c => (c.id === 'c3' ? { ...c, open: true } : c)) });
+    await pick('c5');
+    await click(T('summary.tab'));
+    await sleep(150);
+    check('pressedAgain: the chat open in Teams is picked', (await chat()) === 'c3' && !(await called('panel:tab')).length, await chat());
+  },
+  async typedGoes() { // a question typed during a summary, past a view that has no field
+    await load(undefined, { broken: ['c2'] });
+    await pick('c2');
+    await typeIn(ask, 'Не вийде?');
+    await click(T('summary.ask'));
+    await sleep(1000);
+    const again = [await js(`document.querySelector('#question').value`)];
+    await pick('c5');
+    await sleep(50);
+    again.push(await js(`document.querySelector('#question').value`));
+    check('typedGoes: a question that failed is still in the field, and goes along', same(again, ['Не вийде?', 'Не вийде?']), JSON.stringify(again));
+    await pick('c1');
+    await click(T('summary.go'));
+    await typeIn(ask, 'А тут що?');
+    await pick('=');
+    await pick('c2');
+    await sleep(50);
+    const there = await js(`document.querySelector('#question').value`);
+    await sleep(900);
+    await pick('c1');
+    await sleep(50);
+    check('typedGoes: it goes along, and the summary\'s end does not take it', there === 'А тут що?' && (await js(`document.querySelector('#question').value`)) === 'А тут що?', there);
+  },
+  async unseenEnds() { // what ended while another chat was picked: an error, an answer; what is typed meanwhile
+    await load(undefined, { broken: ['c1'] });
+    await click(T('summary.go'));
+    await pick('c2');
+    await typeIn(ask, 'Що чекають?');
+    await click(T('summary.ask'));
+    await pick('c3');
+    await sleep(100);
+    const empty = await js(`document.querySelector('#question').value`);
+    await typeIn(ask, 'А тут що?');
+    const typedAt = async (id: string) => { await pick(id); await sleep(50); return js(`document.querySelector('#question').value`); };
+    const busy = [await typedAt('c2'), await typedAt('c3')]; // into a busy chat it does not go
+    await sleep(1000);
+    const typed = [await js(`document.querySelector('#question').value`), (await statusLine()).includes('stub: failed')];
+    await pick('c1');
+    const failed = [await statusLine(), await js(`document.querySelector('#question').value`)];
+    await pick('c2');
+    await sleep(100);
+    const talk = [await has('Що чекають?'), await has(fixture.answer), await js(`document.querySelector('#question').value`)];
+    check('unseenEnds: the error and the answer wait in their own chats; a question being asked stays in its chat, one typed goes along',
+      same([empty, busy, typed, talk], ['', ['Що чекають?', 'А тут що?'], ['А тут що?', false], [true, true, 'А тут що?']]) && failed[0].includes('stub: failed') && failed[1] === 'А тут що?', JSON.stringify([empty, busy, typed, failed, talk]));
   },
   async presetUnlisted() { // a chat the list has not (older than its 14 days, the self-chat): every button did nothing (2026-12-16)
     await load(undefined, { preset: { chatId: '48:notes', title: 'Марко (ви)' } });
@@ -494,7 +695,7 @@ return {
     await sleep(200);
     await click(T('summary.stop'));
     await sleep(100);
-    check('allStop: «Stop» stops the question over all the chats', (await called('summary:stop')).length === 1 && (await called('summary:run')).length === 1);
+    check('allStop: «Stop» stops the question over all the chats', same(await called('summary:stop'), [['?']]) && (await called('summary:run')).length === 1);
   },
   async allFound() { // what the status says of a search: more found than read, days, chats not read; none found
     const got = [];
@@ -524,6 +725,9 @@ return {
   async last() {
     await load(undefined, { summaryLast: { c1: { ...fixture.summary, text: 'Минулий підсумок.', at: Date.UTC(2026, 11, 3, 9) } } });
     check('last: the chat\'s last summary shows with its time', await has('Минулий підсумок.') && await has('03.12'));
+    await load(undefined, { slow: { 'summary:last': 150 }, summaryLast: { c3: { ...fixture.summary, text: 'Минулий підсумок.', at: Date.UTC(2026, 11, 3, 9) } }, preset: { chatId: 'c3', result: { text: 'Щойно готовий.', count: 3, from: '' } } });
+    await sleep(300);
+    check('last: it does not come over a result the tab was opened with', await has('Щойно готовий.') && !(await has('Минулий підсумок.')));
   },
 };
 });

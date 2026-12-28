@@ -2,25 +2,25 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Message } from '../src/teams';
 
-const h = vi.hoisted(() => ({ open: undefined as string | undefined, msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', places: {} as Record<string, string>, threads: [] as unknown[] | null, order: [] as string[], ends: [] as object[], jira: [] as string[][], logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
+const h = vi.hoisted(() => ({ read: undefined as Promise<unknown> | undefined, tab: '', focused: false, hold: {} as Record<string, Promise<unknown>>, open: undefined as string | undefined, msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', places: {} as Record<string, string>, threads: [] as unknown[] | null, order: [] as string[], ends: [] as object[], jira: [] as string[][], logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
 vi.mock('electron', () => ({ powerMonitor: {} }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, textsOpen: () => true, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, serial: (fn: () => unknown) => fn(),
   settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { summaries: {}, decisions: [], decisionsFilled: true } }));
-vi.mock('../src/aiuse', () => ({ aiReady: () => true, when: () => '25.12, 14:32', askAi: async (req: { system: string; prompt: string }) => { h.asked.push(req); return h.answer; } }));
-vi.mock('../src/teamsWindow', () => ({ showTeams() {}, teamsWin: { isFocused: () => false }, inChat: (_id: unknown, fn: () => unknown) => fn(), openId: async () => h.open,
-  readHistory: async (c: { id: string }) => ({ msgs: h.msgs[c.id] ?? [] }) }));
+vi.mock('../src/aiuse', () => ({ aiReady: () => true, when: () => '25.12, 14:32', askAi: async (req: { system: string; prompt: string }, _key: string, signal?: AbortSignal) => { h.asked.push(req); await h.hold[/Chat: (.*)/.exec(req.prompt)?.[1] ?? '']; if (signal?.aborted) throw new Error('stopped'); return h.answer; } }));
+vi.mock('../src/teamsWindow', () => ({ showTeams() {}, teamsWin: { isFocused: () => h.focused }, inChat: (_id: unknown, fn: () => unknown) => fn(), openId: async () => h.open,
+  readHistory: async (c: { id: string }) => { await h.read; return { msgs: h.msgs[c.id] ?? [] }; } }));
 vi.mock('../src/store', () => ({ state: () => 'ok', channelList: async () => [{ id: '19:ch@thread.tacv2', title: 'Команда · Загальний' }], place: async (id: string) => h.places[id] ?? '',
   channelThreads: async (ids: string[]) => { h.order.push('read'); return h.threads && { read: { [ids[0]]: { threads: h.threads, ends: h.ends } }, skipped: [] }; }, readChats: async () => [{ id: 'c1', title: 'Команда\nкаси', type: 'group' }, { id: 'c2', title: 'Марко Тест', type: 'direct' },
   { id: 'c3', title: 'Іван Зразок', type: 'direct', time: '10:00', unread: true, preview: 'глянь\nMe: так' }].map(c => ({ time: '01.12', ...c })) }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o) }));
 vi.mock('../src/jira', () => ({ jiraBrief: async (texts: string[]) => { h.jira.push(texts); return ''; } }));
-vi.mock('../src/panel', () => ({ openPanel: () => ({ isLoading: () => false, send: (_c: string, preset: unknown) => { h.opened.push(preset); } }), panelTab: '' }));
+vi.mock('../src/panel', () => ({ openPanel: () => ({ isLoading: () => false, send: (_c: string, preset: unknown) => { h.opened.push(preset); } }), get panelTab() { return h.tab; } }));
 vi.mock('../src/pageLoad', () => ({ status: 'ready', pageAge: () => 0, chatsBack: async () => { h.order.push('back'); } }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/agentuse', () => ({ codeAnswer: async () => ({}) }));
 vi.mock('../src/askAll', () => ({ askAll: async () => ({ text: 'Так', count: 1, from: '', refs: [], found: { talks: 57, read: 20, chats: 4, channels: 1, words: 'чек', skipped: 3 } }) }));
 vi.useFakeTimers({ toFake: ['setInterval'] }); // the morning card's timer
-const { windowAnswer, windowRequest, windowSummary, askFrom, asked, summaryChats } = await import('../src/summary');
+const { windowAnswer, windowRequest, windowSummary, askFrom, asked, summaryChats, summaryRuns, summaryAt } = await import('../src/summary');
 const { FENCED, HOW, DAYS, CITE } = await import('../src/cite');
 const { state, settings } = await import('../src/base');
 const { t, current } = await import('../src/i18n');
@@ -29,7 +29,7 @@ const at = (day: number, hour: number, minute: number) => String(new Date(2026, 
 const m = (id: string, author: string, text: string): Message => ({ id, author, mine: !author, text });
 const CH = '19:ch@thread.tacv2';
 beforeEach(() => {
-  h.asked = []; h.logs = []; h.toasts = []; h.opened = []; h.answer = '• Так'; h.places = { [CH]: 'Команда · Загальний', '19:old@thread.skype': 'Команда · Архів' }; h.order = []; h.threads = []; h.ends = []; h.jira = []; state.decisions = [];
+  h.read = undefined; h.tab = ''; h.focused = false; h.hold = {}; h.asked = []; h.logs = []; h.toasts = []; h.opened = []; h.answer = '• Так'; h.places = { [CH]: 'Команда · Загальний', '19:old@thread.skype': 'Команда · Архів' }; h.order = []; h.threads = []; h.ends = []; h.jira = []; state.decisions = [];
   h.msgs = { c1: [m(at(24, 16, 20), 'Ірина Зразок', 'Ліміт лишаємо'), m(at(25, 9, 12), 'Олена Приклад', 'Каса 3 стоїть\n>>>\nMe: згоден')], c2: [m(at(25, 14, 32), '', 'Гляну')] };
 });
 const inside = (prompt: string) => /<<< ([0-9a-f]{16})\n([\s\S]*)\n>>> \1/.exec(prompt)?.[2] ?? '';
@@ -122,6 +122,64 @@ test('an answer over all the chats that came unseen: its toast is named by the q
   expect(h.toasts[0].title).toContain('Де чек?');
   h.toasts[0].click();
   expect(h.opened[0]).toMatchObject({ chatId: '?', history: [{ q: 'А?', a: 'Б' }, { q: 'Де чек?', a: 'Так', found: { talks: 57, read: 20, skipped: 3 } }] });
+});
+// «если нужно запустить для 2х одновременно» (2026-12-28)
+test('summaries of two chats go on together, each stopped by its own chat; the same chat again takes the place of its own', async () => {
+  const page = { id: 3, isDestroyed: () => false } as never;
+  const go: Record<string, (x?: unknown) => void> = {};
+  for (const name of ['Команда каси', 'Марко Тест']) h.hold[name] = new Promise(r => { go[name] = r; });
+  const a = windowSummary(page, 'c1', 'Команда', 'd7', {}), b = windowSummary(page, 'c2', 'Марко Тест', 'd7', {}).then(() => 'done', e => e.message);
+  await vi.waitFor(() => expect(h.asked).toHaveLength(2));
+  expect([...summaryRuns.keys()]).toEqual(['c1', 'c2']);
+  expect(h.logs).toContain('summaries going on at once: 2');
+  const first = go['Марко Тест'];
+  h.hold['Марко Тест'] = new Promise(r => { go['Марко Тест'] = r; });
+  const again = windowSummary(page, 'c2', 'Марко Тест', 'd7', {});
+  first();
+  expect(await b).toBe(t('err.stopped'));
+  expect([...summaryRuns.keys()]).toEqual(['c1', 'c2']); // the one stopped leaves the new one its place
+  go['Марко Тест']();
+  expect((await again).count).toBe(1);
+  expect([...summaryRuns.keys()]).toEqual(['c1']);
+  summaryRuns.get('c1')!.abort();
+  go['Команда каси']();
+  await expect(a).rejects.toThrow(t('err.stopped'));
+  expect(summaryRuns.size).toBe(0);
+});
+test('its tab on screen with another chat picked: the one that ended there comes as a toast; the picked one does not', async () => {
+  const page = { id: 4, isDestroyed: () => false } as never;
+  h.tab = 'summary'; h.focused = true;
+  summaryAt('c2');
+  await windowSummary(page, 'c1', 'Команда', 'd7', {});
+  await windowSummary(page, 'c2', 'Марко Тест', 'd7', {});
+  expect(h.toasts.map(x => x.title)).toEqual([t('toast.summaryReady', { title: 'Команда' })]);
+  settings.aiSkip = 'Марко Тест';
+  summaryAt('c1');
+  await expect(windowSummary(page, 'c2', 'Марко Тест', 'd7', {})).rejects.toThrow();
+  settings.aiSkip = 'Петро Тест';
+  expect(h.toasts[1]).toMatchObject({ title: t('toast.summaryFailed', { title: 'Марко Тест' }), tone: 'error' });
+  h.toasts[1].click(); // its reason waits in its chat
+  expect(h.opened[0]).toMatchObject({ chatId: 'c2', title: 'Марко Тест' });
+  h.toasts = []; settings.aiSkip = 'Петро Тест'; summaryAt('c1');
+  h.tab = 'drafts';
+  await windowSummary(page, 'c1', 'Команда', 'd7', {});
+  h.tab = 'summary'; h.focused = false;
+  await windowSummary(page, 'c1', 'Команда', 'd7', {});
+  expect(h.toasts).toHaveLength(2); // another tab, another window: not seen either
+});
+test('one waiting behind another\'s reading is stopped at once', async () => {
+  h.read = new Promise(() => {});
+  const run = windowSummary({ id: 5, isDestroyed: () => false } as never, 'c1', 'Команда', 'd7', {});
+  summaryRuns.get('c1')!.abort();
+  await expect(run).rejects.toThrow(t('err.stopped'));
+  expect(summaryRuns.size).toBe(0);
+  expect(h.toasts).toEqual([]);
+});
+test('a summary\'s toast says when it was made, the same as the one kept', async () => {
+  await windowSummary({ id: 6, isDestroyed: () => false } as never, 'c1', 'Команда', 'd7', {});
+  h.toasts[0].click();
+  expect(h.opened[0].result.at).toBe(state.summaries.c1.at);
+  expect(Date.now() - h.opened[0].result.at).toBeLessThan(5000);
 });
 test('the log names no chat: how many messages, or why there is nothing', async () => {
   const page = { id: 2, isDestroyed: () => false } as never;

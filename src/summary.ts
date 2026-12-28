@@ -17,7 +17,7 @@ import { working } from './titleBar';
 import * as store from './store';
 import { recentChats } from './storeMap';
 import { powerMonitor } from 'electron';
-import type { ChatItem, NestItem } from './shared/drafts';
+import type { ChatItem, NestItem, Preset } from './shared/drafts';
 import { codeAnswer } from './agentuse';
 import { askAll } from './askAll';
 import { channelPosts, OLDER } from './channelSummary';
@@ -29,7 +29,7 @@ import type { Message } from './teams';
 // talk: a question asked in a card goes on here — its period and the talk so far; resume: a code answer's session.
 // title: the chat's name, for a chat the tab's list has not (older than its 14 days, the self-chat; 2026-12-16).
 // The window comes up every time, as for the answers: one behind other programs or under the settings hid the tab (2026-12-16).
-export function showSummary(chatId?: string, result?: Summary, talk?: { period: string; history: Talk[]; resume?: string }, title?: string) {
+export function showSummary(chatId?: string, result?: Preset['result'], talk?: { period: string; history: Talk[]; resume?: string }, title?: string) {
   showTeams();
   const page = openPanel('summary'), preset = { chatId, title, result, ...talk };
   if (page.isLoading()) page.once('did-finish-load', () => page.send('summary:preset', preset)); else page.send('summary:preset', preset);
@@ -47,24 +47,28 @@ export async function summaryChats(): Promise<ChatItem[]> {
   log(`summary tab: ${open ? `a ${open.type === 'channel' ? 'channel' : 'chat'} open` : at ? 'what is open has no name' : 'nothing open, or not told'}`);
   return list.map(c => (c === open ? { ...c, open: true } : c));
 }
-export const summaryRuns = new Map<number, AbortController>(); // per summary page: the run it started
+export const summaryRuns = new Map<string, AbortController>(); // per chat: several go on at once, the summary page (one at a time) holds their number
+let onScreen = ''; // the chat picked in the tab: another's result comes as a toast
+export const summaryAt = (chatId: string) => { onScreen = chatId; };
 // The last summary of each chat is kept, so one that finished unseen can be opened later from the summary window.
-function remember(chatId: string, r: Summary) {
+function remember(chatId: string, r: Summary & { at: number }) {
   if (!r.count) return; // "no messages in this period" is not worth keeping
-  state.summaries[chatId] = { ...r, at: Date.now() };
+  state.summaries[chatId] = r;
   for (const [id] of Object.entries(state.summaries).sort(([, a], [, b]) => b.at - a.at).slice(30)) delete state.summaries[id]; // ponytail: 30 chats
   saveState();
 }
-// A summary from the panel. Unless the user is looking at its tab, the result, or why there is none, comes as a toast.
+// A summary from the panel. Unless the user is looking at its chat in the tab, the result, or why there is none, comes as a toast.
 export async function windowSummary(page: Electron.WebContents, chatId: string, title: string, period: string, ask: Ask): Promise<Summary> {
-  const id = page.id; // a closed page can no longer be asked
-  summaryRuns.get(id)?.abort();
+  summaryRuns.get(chatId)?.abort();
   const run = new AbortController();
-  summaryRuns.set(id, run);
-  const unseen = () => page.isDestroyed() || panelTab !== 'summary' || !teamsWin.isFocused();
+  summaryRuns.set(chatId, run);
+  if (summaryRuns.size > 1) log(`summaries going on at once: ${summaryRuns.size}`);
+  const unseen = () => page.isDestroyed() || panelTab !== 'summary' || onScreen !== chatId || !teamsWin.isFocused();
   const what = ask.code ? 'code question' : ask.question ? 'question' : 'summary';
   try {
-    const r = await windowAnswer(chatId, title, period, ask, run.signal);
+    // stopped, it ends at once: it may be waiting for another's reading, which takes a minute on screen
+    const stopped = new Promise<never>((_, no) => run.signal.addEventListener('abort', () => no(new Error(t('err.stopped')))));
+    const r = { ...await Promise.race([windowAnswer(chatId, title, period, ask, run.signal), stopped]), at: Date.now() };
     if (!ask.question && chatId !== '+') remember(chatId, r); // an answer, or a pick of chats, is not "the last summary" of anything
     log(`${what}: ${r.count} ${chatId.length === 1 ? 'chats' : 'messages'}`);
     if (unseen()) toast({ title: t(ask.question ? 'toast.answerReady' : 'toast.summaryReady', { title }), message: r.text.replace(/\s+/g, ' ').slice(0, 160),
@@ -73,9 +77,9 @@ export async function windowSummary(page: Electron.WebContents, chatId: string, 
     return r;
   } catch (e) {
     log(`${what}:`, run.signal.aborted ? 'stopped' : forLog(e));
-    if (unseen() && !run.signal.aborted) toast({ title: t('toast.summaryFailed', { title }), message: errorText(e), tone: 'error', long: true });
+    if (unseen() && !run.signal.aborted) toast({ title: t('toast.summaryFailed', { title }), message: errorText(e), tone: 'error', long: true, click: () => showSummary(chatId, undefined, undefined, title) });
     throw e;
-  } finally { if (summaryRuns.get(id) === run) summaryRuns.delete(id); }
+  } finally { if (summaryRuns.get(chatId) === run) summaryRuns.delete(chatId); }
 }
 
 // The last n messages, those newer than `since`, or those after the user's own last message; at most 500.
@@ -267,7 +271,8 @@ setInterval(() => {
     free: () => status === 'ready' && !teamsWin.isFocused() && !quiet() && !screenBusy() && powerMonitor.getSystemIdleState(60) === 'active' })) return;
   state.digestDay = now.toDateString(); // marked before the run: the timer comes round again while it reads
   saveState();
-  windowAnswer('!', t('summary.missed'), '', { plain: true, local: true }).then(r => {
+  windowAnswer('!', t('summary.missed'), '', { plain: true, local: true }).then(got => {
+    const r = { ...got, at: Date.now() };
     digestTries = 0;
     if (digest.morningAgain(r.count, pageAge())) { state.digestDay = ''; digestRetry = Date.now() + 5 * 60_000; saveState(); log('morning: 0 chats on a new page, again in 5 min'); return; }
     remember('!', r);

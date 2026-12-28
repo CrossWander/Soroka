@@ -1,10 +1,10 @@
 // The panel on the right of the Teams window (src/panel.ts): the mail's list comes up fresh each time; the panel's place beside Teams.
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ handlers: {} as Record<string, (...a: unknown[]) => void>, id: 0, looks: 0, sent: [] as string[], runs: new Map<number, { abort: () => void }>(), width: 1400, teams: 0, settings: { summaryBackground: false } }));
+const h = vi.hoisted(() => ({ handlers: {} as Record<string, (...a: unknown[]) => void>, id: 0, looks: 0, sent: [] as string[], runs: new Map<string, { abort: () => void }>(), closed: 0, width: 1400, teams: 0, settings: { summaryBackground: false } }));
 vi.mock('electron', () => {
   class WebContentsView {
-    webContents = { id: ++h.id, loadFile() {}, on() {}, once() {}, close() {}, focus() {}, isLoadingMainFrame: () => false, send: (e: string, what?: string) => { h.sent.push(what ? `${e} ${what}` : e); } };
+    webContents = { id: ++h.id, loadFile() {}, on() {}, once() {}, close() { h.closed++; }, focus() {}, isLoadingMainFrame: () => false, send: (e: string, what?: string) => { h.sent.push(what ? `${e} ${what}` : e); } };
     setBackgroundColor() {} setBounds() {} getBounds() { return { x: 0, y: 0, width: 360, height: 800 }; }
   }
   return { WebContentsView, nativeTheme: { shouldUseDarkColors: false }, systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: true }) } };
@@ -51,4 +51,13 @@ test('the «Підсумок» tab pressed: its page, kept while another tab was
   expect(press('summary')).toEqual(['summary', ['summary:shown']]);
   expect(press('drafts')).toEqual(['drafts', []]);
   expect(press('settings')).toEqual(['drafts', []]);
+});
+
+test('closed with summaries going on: their page is kept and they go on, or, with that off in the settings, all are stopped', () => {
+  const stopped: string[] = [], start = () => { for (const id of ['c1', 'c2']) h.runs.set(id, { abort: () => stopped.push(id) }); };
+  const shut = () => { h.handlers['panel:tab']({}, 'summary'); start(); h.closed = 0; panel.closePanel(); return h.closed; };
+  h.settings.summaryBackground = true;
+  expect([shut(), stopped]).toEqual([0, []]);
+  h.settings.summaryBackground = false;
+  expect([shut(), stopped]).toEqual([1, ['c1', 'c2']]);
 });

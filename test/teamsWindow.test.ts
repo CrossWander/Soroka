@@ -2,7 +2,7 @@
 // meanwhile; Soroka's work in a chat (inChat) refused while Teams waits for a sign-in, and the user's view back after it.
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ channel: '', summed: [] as unknown[][], toasts: 0, queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, status: 'ready', stuck: false, trims: [] as string[],
+const h = vi.hoisted(() => ({ local: true, channel: '', summed: [] as unknown[][], toasts: 0, queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, status: 'ready', stuck: false, trims: [] as string[],
   navAt: 0, current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
   win: undefined as undefined | { handlers: Record<string, () => void>; opts: object }, page: {} as Record<string, (...a: any[]) => void>,
   // the quick view (quickView.ts): what was opened and closed, whether it is up; the store's state; a call's chats page away
@@ -33,7 +33,7 @@ vi.mock('../src/teams', () => ({
   pageHidden: async () => false,
   trimMemory: async () => { h.trims.push('gc'); if (h.backInGc) h.visible = true; },
   currentChatId: async () => h.current, leftOff: async () => (h.current ? { id: h.current } : undefined), keepLeft: (fn: () => unknown) => fn(),
-  viewBack: async () => h.view,
+  viewBack: async () => h.view, history: async (c: { id: string }) => { h.opened.push(`read ${c.id}`); return []; },
   openChat: async (c: { id: string }) => { h.opened.push(`list ${c.id}`); throw new Error('not found'); }, // a chat past the drawn list
   openAt: async (c: { id: string }, msg?: string) => { h.opened.push(`at ${c.id}`); h.at.push([c, msg]); h.onOpen?.(); },
   settledChat: async () => { const id = h.settled.shift(); h.opened.push(`still ${id ?? '-'}`); return id; },
@@ -46,7 +46,7 @@ vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, teamsStuc
 vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickPage: () => undefined, openQuick: (target: string) => { h.quick.push(['open', target]); },
   closeQuick: (why: string) => { h.quick.push(['close', why]); h.up = false; },
   quickSpot: (chat: string) => (h.spot?.chat === chat ? { mid: h.spot.mid, at: h.spot.at } : undefined) }));
-vi.mock('../src/store', () => ({ state: () => h.storeState, readChats: async () => [{ id: 'c1', title: 'Олена Приклад' }], place: async () => 'Команда · Загальний', history: async () => ({ msgs: [{ id: 'm9', text: 'Глянь макет' }] }) }));
+vi.mock('../src/store', () => ({ state: () => h.storeState, readChats: async () => [{ id: 'c1', title: 'Олена Приклад' }], place: async () => 'Команда · Загальний', history: async () => h.local && ({ msgs: [{ id: 'm9', text: 'Глянь макет' }] }) }));
 vi.mock('../src/network', () => ({ online: () => true }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/teamsUi', () => ({ pickHint: async () => {}, UI_CSS: '' }));
@@ -355,4 +355,23 @@ test('what is open in Teams, for a summary: the chat or the channel; Ctrl+Shift+
   expect(await at('?')).toEqual([undefined, [], 1]); // a channel whose id is not found
   expect(await at('')).toEqual([undefined, [], 1]);
   h.channel = '';
+});
+
+// without Teams' local data a chat is read on screen, which opens it and marks it read; it may wait long for its turn
+test('reading on screen, stopped before its turn: its chat is not opened', async () => {
+  h.local = false; h.opened = []; h.status = 'ready'; h.stuck = false;
+  const stop = new AbortController();
+  await tw.readHistory({ id: 'c1', title: 'Олена Приклад' }, 50, { signal: stop.signal });
+  expect(h.opened).toEqual(['read c1']);
+  h.opened = []; stop.abort();
+  await expect(tw.readHistory({ id: 'c1', title: 'Олена Приклад' }, 50, { signal: stop.signal })).rejects.toThrow('err.stopped');
+  expect(h.opened).toEqual([]);
+  h.local = true;
+});
+test('a channel whose id Teams\' page did not give: the log says so, the summary tab gets the chat there is', async () => {
+  h.channel = '?'; h.current = 'c1'; h.logs = [];
+  expect([await tw.openId(), h.logs]).toEqual(['c1', ['summary tab: a channel is open, its id was not found']]);
+  h.channel = ''; h.logs = [];
+  expect([await tw.openId(), h.logs]).toEqual(['c1', []]);
+  h.current = undefined;
 });

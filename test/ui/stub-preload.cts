@@ -12,6 +12,7 @@ const { fixture, strings } = ipcRenderer.sendSync('stub:data');
 const over = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {};
 for (const [k, v] of Object.entries(over)) fixture[k] = v && typeof v === 'object' && !Array.isArray(v) && fixture[k] ? { ...fixture[k], ...v } : v;
 const settings = { ...fixture.settings };
+const stops: Record<string, () => void> = {}; // summary:stop ends the run of its chat, as the app does
 const calls: unknown[][] = [], listeners: Record<string, ((payload: unknown) => void)[]> = {};
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 contextBridge.exposeInMainWorld('bridge', {
@@ -44,7 +45,11 @@ contextBridge.exposeInMainWorld('bridge', {
       case 'jira:issue': return fixture.jiraIssue;
       case 'chats:list': return fixture.chats;
       case 'summary:last': return fixture.summaryLast?.[args[0]];
-      case 'summary:run': await sleep(800); return args[3]?.question ? { ...fixture.summary, text: `${fixture.answer} (${args[3].question})`, ...(args[3].code ? { resume: '0b1c2d3e-0000-4000-8000-000000000001' } : {}) } : fixture.summary;
+      case 'summary:run':
+        await Promise.race([sleep(fixture.takes?.[args[0]] ?? 800), new Promise((_, no) => { stops[args[0]] = () => no(new Error(strings['err.stopped'])); })]); // over: { takes: { chatId: ms }, broken: [chatIds], summaries: { chatId: result } }
+        if (fixture.broken?.includes(args[0])) throw new Error('stub: failed');
+        return args[3]?.question ? { ...fixture.summary, text: `${fixture.answer} (${args[3].question})`, ...(args[3].code ? { resume: '0b1c2d3e-0000-4000-8000-000000000001' } : {}) } : fixture.summaries?.[args[0]] ?? fixture.summary;
+      case 'summary:stop': stops[args[0]]?.(); return undefined;
       case 'summary:agent': await sleep(300); return 'Claude Code';
       case 'quick:get': return fixture.quick;
       // a message's at under a day: ms after today's midnight, so its day reads «today» on any run

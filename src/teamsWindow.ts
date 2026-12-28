@@ -333,7 +333,10 @@ export async function readHistory(c: Pick<teams.Chat, 'id' | 'title'>, n: number
   const got = await store.history(c, n, opts);
   if (got) return { ...got, msgs: got.msgs.map(({ images, ...m }) => (images?.length ? { ...m, text: [m.text, ...images.map(() => t('img.marker'))].filter(Boolean).join(' ') } : m)) };
   if (local) throw new Error('Teams\' local data is off: nothing is read on screen');
-  const screen = () => teams.history(c, n, { ...opts, veil, signal });
+  const screen = () => {
+    if (signal?.aborted) throw new Error(t('err.stopped')); // stopped while it waited for its turn: its chat is not opened, nor marked read
+    return teams.history(c, n, { ...opts, veil, signal });
+  };
   return { msgs: await (held ? screen() : inChat(c.id, screen)) };
 }
 // The chat a call came over (pageLoad.ts chatsAway), unless the window kept one already (hidden: its 'hide')
@@ -373,7 +376,10 @@ export const currentChat = <T = undefined>(more?: () => Promise<T>) => serial(as
 });
 // The chat's or the channel's id alone, for the summary tab to come up with what the user is in (2026-12-27)
 const channelOpen = () => (teams.channelInSight.startsWith('19:') ? teams.channelInSight : undefined);
-export const openId = async () => channelOpen() ?? await teams.currentChatId().catch(() => undefined);
+export const openId = async () => {
+  if (teams.channelInSight === '?') log('summary tab: a channel is open, its id was not found');
+  return channelOpen() ?? await teams.currentChatId().catch(() => undefined);
+};
 export async function summaryHere() {
   const channel = channelOpen();
   if (channel) return showSummary(channel, undefined, undefined, await store.place(channel));

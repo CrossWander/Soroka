@@ -99,16 +99,16 @@ export function closePanel() {
   panelLeft();
   const going = panelView, pages = (Object.keys(panelPages) as Tab[]).flatMap(tab => {
     const page = panelPages[tab]!.webContents;
-    if (tab === 'summary' && summaryRuns.has(page.id)) {
-      // a summary going on in the background ends with a toast and keeps its page: the tab opened again shows the run, then
-      // its result, not a new page's picker
+    if (tab === 'summary' && summaryRuns.size) {
+      // summaries going on in the background end with a toast each and keep their page: the tab opened again has the runs, then
+      // their results, not a new page's picker
       if (settings.summaryBackground) return [];
-      summaryRuns.get(page.id)!.abort();
+      for (const run of summaryRuns.values()) run.abort();
     }
     delete panelPages[tab];
     return [page];
   });
-  log(`panel: closed${panelPages.summary ? ', the summary goes on' : ''}`);
+  log(`panel: closed${panelPages.summary ? `, summaries going on: ${summaryRuns.size}` : ''}`);
   panelTab = null; panelView = null; panelGoing = going; arriving = null;
   layout(); // Teams takes its width back under the panel, which slides off to the right
   pushStrip();

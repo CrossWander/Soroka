@@ -9,12 +9,12 @@ import { t, plural } from './i18n';
 import type { Badge } from '../../src/shared/drafts';
 
 const props = defineProps<{ tab: 'drafts' | 'summary' | 'notices' | 'calendar'; unread?: number; calendar?: boolean }>();
-const emit = defineEmits<{ tab: [tab: 'notices' | 'calendar'] }>();
+const emit = defineEmits<{ tab: [tab: 'notices' | 'calendar']; again: [] }>(); // again: the tab on screen pressed
 const mail = props.tab === 'notices' || props.tab === 'calendar';
 const mark = ref<Badge>({ red: 0, dot: false });
 const count = async () => { mark.value = await invoke('drafts:badge'); };
 if (!mail) { on('drafts', count); void count(); }
-const go = (tab: 'drafts' | 'summary') => { if (tab !== props.tab) void invoke('panel:tab', tab); };
+const go = (tab: 'drafts' | 'summary') => { if (tab !== props.tab) void invoke('panel:tab', tab); else emit('again'); };
 </script>
 
 <template>
