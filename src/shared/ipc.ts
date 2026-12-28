@@ -65,6 +65,7 @@ export interface Invoke {
   'draft:suggest': (n: string, hint: string) => { variants: string[]; error?: string }; // hint: what the reply must say
   'draft:open': (n: string) => unknown;
   'draft:reject': (n: string) => unknown;
+  'draft:copy': (text: string) => unknown;
   'draft:snooze': (n: string, minutes: number) => unknown;
   'draft:handoff': (n: string) => unknown;
   'draft:keep': (n: string, text: string) => unknown;

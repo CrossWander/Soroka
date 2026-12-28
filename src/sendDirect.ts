@@ -57,6 +57,13 @@ export function asHtml(text: string) {
   return out.join('');
 }
 
+// Copied out of a card: the table and the bold as they are sent, for an editor that takes HTML (a sent message being edited in Teams), and
+// the text as it is for the rest. An emoji stays itself: the mark above is for Teams' serializer.
+export const forClipboard = (text: string) => {
+  const html = asHtml(text).replace(/<img [^>]*?alt="([^"]*)"[^>]*>/g, '$1');
+  return { 'text/plain': text.replace(/\r?\n/g, '\r\n'), ...(/<(?:table|strong|code)>/.test(html) && { 'text/html': html }) };
+};
+
 const MUTATION = operation('mutation', 'AppsChatSendMessageMutation', 'sendMessage', { convId: 'ID!', message: 'SendMessageInput!', action: 'SendMessageAction!' }, ['id']);
 type Answer = { none?: true; error?: string };
 // Runs in Teams' page

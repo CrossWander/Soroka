@@ -1,9 +1,9 @@
 // What a card can do: suggest, improve, send, react, snooze, reject, brief, ask, its whole texts, the hand-off to an AI site; the IPC that serves it
 import { isDeepStrictEqual } from 'node:util';
-import { BrowserWindow, screen } from 'electron';
+import { BrowserWindow, clipboard, ClipboardItem, screen } from 'electron';
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
-import { sendTo } from './sendDirect';
+import { sendTo, forClipboard } from './sendDirect';
 import { t } from './i18n';
 import * as i18n from './i18n';
 import { built, log, errorText, forLog, handle, logged, state, saveState, pending, serial, settings, preload, APP_ICON, data, type Draft, type Msg } from './base';
@@ -370,6 +370,7 @@ handle('draft:continue', (_e, n: string, talk: unknown) => {
 handle('draft:open', (_e, n: string) => { const d = state.drafts[n]; if (d) void (d.post ? openPostInTeams(d.chatId, d.post) : openInTeams(d.chatId)); });
 handle('draft:snooze', (_e, n: string, minutes: number) => snooze(String(n), [30, 60, 180, -1].includes(Number(minutes)) ? Number(minutes) : 60));
 handle('draft:reject', (_e, n: string) => reject(n));
+handle('draft:copy', (_e, text: string) => clipboard.write([new ClipboardItem(forClipboard(String(text)))]));
 
 handle('draft:handoff', logged('reply handoff', async (_e: unknown, n: string) => {
   const d = state.drafts[n];

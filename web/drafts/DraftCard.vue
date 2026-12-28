@@ -58,6 +58,13 @@ const openIssue = (k: string) => void (login(k) ? invoke('jira:login') : invoke(
 
 const keepNow = () => { clearTimeout(keep); keep = undefined; void invoke('draft:keep', n, text.value); };
 const typed = () => { clearTimeout(keep); keep = setTimeout(keepNow, 600); };
+// copied or cut (the keys, the menu): put by the app with its table built, as Send would — the field itself gives the bars alone
+const copied = (e: ClipboardEvent) => {
+  const f = field.value!, part = f.value.slice(f.selectionStart, f.selectionEnd);
+  if (!part) return;
+  e.preventDefault(); void invoke('draft:copy', part);
+  if (e.type === 'cut') document.execCommand('delete'); // Ctrl+Z brings it back
+};
 const pick = (v: string) => { text.value = v; field.value?.focus(); };
 function suggest() {
   clearTimeout(keep);
@@ -96,7 +103,7 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
     <div class="busy" :hidden="!d.busy"><span class="spin"></span>{{ t('drafts.busy') }}</div>
     <!-- what goes along with an agent's reply: the whole path, as the user must see what leaves the computer -->
     <ul class="files" v-if="d.files"><li v-for="f in d.files" :key="f.path">📎 <b>{{ fileName(f.path) }}</b> · {{ fileSize(f.size, locale()) }}<span>{{ f.path }}</span></li></ul>
-    <textarea ref="field" v-model="text" :placeholder="t('drafts.placeholder')" @input="typed" @keydown.enter="enter"></textarea>
+    <textarea ref="field" v-model="text" :placeholder="t('drafts.placeholder')" @input="typed" @keydown.enter="enter" @copy="copied" @cut="copied"></textarea>
     <label class="quote" :hidden="answersNoOne || noChat || !!d.files"><input type="checkbox" v-model="quote">{{ t('drafts.quote') }}</label>
     <div :class="['err', { ok: errOk, warn: held }]">{{ err }}</div>
     <footer>

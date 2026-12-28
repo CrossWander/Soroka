@@ -14,7 +14,7 @@ vi.mock('../src/teams', async () => ({ ...(await vi.importActual<object>('../src
     vi.stubGlobal('document', { querySelector: (s: string) => (s === '[data-tid="app-bar-wrapper"]' && h.fiber ? { __reactFiber$x: h.fiber } : null) });
     return JSON.parse(JSON.stringify(await (0, eval)(`(${fn})(${JSON.stringify(arg)})`)));
   } }));
-const { sendDirect, sendTo, asHtml } = await import('../src/sendDirect');
+const { sendDirect, sendTo, asHtml, forClipboard } = await import('../src/sendDirect');
 
 const CHAT = { id: '48:notes', title: 'Я' }, TEXT = '🤖 Готово <b>\nдруге';
 const client = (name: string) => ({ query() {}, mutate: (o: { mutation: unknown; variables: Vars }) => { h.calls.push([name, o]); return h.answer(o.variables); } });
@@ -148,4 +148,14 @@ test('sendTo: the command there, no chat opened; not there, typed in the chat as
   Object.assign(h, { fiber, typed: [], answer: async () => { throw new Error('refused'); } });
   await expect(sendTo(CHAT, TEXT)).rejects.toThrow('err.sentUnsure');
   expect(h.typed).toEqual([]);
+});
+
+test('copied out of a card: a table and bold for an editor that takes HTML, the text as typed for the rest', () => {
+  const text = '🤖 **Каса 3** 🎉\n\n| Час | Сума |\n|---|---|\n| 14:58 | 1 500 |';
+  const { 'text/plain': plain, 'text/html': html } = forClipboard(text);
+  expect(plain).toBe(text.replaceAll('\n', '\r\n'));
+  expect(html, 'an emoji as itself, not as the mark of Teams\' serializer').toBe('<p>🤖 <strong>Каса 3</strong> 🎉<br>&nbsp;</p><table><tbody><tr><td><strong>Час</strong></td><td><strong>Сума</strong></td></tr><tr><td>14:58</td><td>1 500</td></tr></tbody></table>');
+  expect(forClipboard('`x`')['text/html']).toBe('<p><code>x</code></p>');
+  for (const s of ['Так, о 15:00 🎉', 'два\r\nрядки', '||Час||Сума||\n|14:58|*1 500*|', 'https://example.com/a', '<strong>x</strong>'])
+    expect(forClipboard(s), 'nothing to build: text alone').toEqual({ 'text/plain': s.replace(/\r?\n/g, '\r\n') });
 });

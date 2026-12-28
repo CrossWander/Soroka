@@ -41,6 +41,17 @@ return {
     check('post: a reply into a post\'s thread shows whose post it answers, Send, Reject and the post — no quote, 😊, ✨, variants, quick replies, ↗, leave',
       gone.every(v => !v) && left.every(Boolean), JSON.stringify({ gone, left }));
   },
+  async copied() { // Ctrl+C, Ctrl+X or the menu in the field: the part picked goes to the app, which puts it with its table built (sendDirect.forClipboard)
+    const text = 'Видано:\n\n| Час | Сума |\n|---|---|\n| 14:58 | 1 500 |';
+    await load(undefined, { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, text } : d)) });
+    // a made-up event: the clipboard of the computer is not touched
+    const go = (type: string, from: number, to: number) => js(`(f => { f.focus(); f.setSelectionRange(${from}, ${to}); return !f.dispatchEvent(new ClipboardEvent('${type}', { bubbles: true, cancelable: true })); })(${field('1')})`);
+    const took = [await go('copy', 0, text.length), await go('copy', 0, 6), await go('copy', 3, 3)], still = await js(`${field('1')}.value`);
+    const cut = await go('cut', 0, 9); await sleep(700);
+    const left = await js(`${field('1')}.value`), kept = (await called('draft:keep')).at(-1), sent = await called('draft:copy');
+    check('copied: the part picked goes to the app to be put with its table; nothing picked is left alone; a cut takes it out of the field too',
+      same(took, [true, true, false]) && still === text && cut && same(sent, [[text], ['Видано'], ['Видано:\n\n']]) && left === text.slice(9) && same(kept, ['1', text.slice(9)]), JSON.stringify({ took, cut, left, kept, sent }));
+  },
   async later() { // what was written after the agent got the chat (src/later.ts): on its card above the reply, as text; a thread's says so
     const later = [{ who: 'Іван', text: '<b>Вже</b> не треба', at: 1 }, { who: 'Я', text: 'Ок', at: 2, mine: true }];
     const agent = { kind: 'request', from: 'ai', project: 'soroka', last: '', text: 'Так', since: 0, later };
