@@ -31,7 +31,7 @@ const NEW = [
   'mcp_connection_sharing', 'mcp_lazy_stdio_startup', 'mcp_oauth_refresh_coordination', 'mcp_shared_repl_cwd', 'model_catalog_in_context',
   'model_catalog_lookup', 'omit_skill_descriptions', 'pets', 'pets_creation', 'prediction_preserve_parent_tools', 'reasoning_effort_override',
   'retain_client_tool_outputs', 'statsig_gates', 'tui_extensions_statusline', 'tui_multi_backend', 'tui_workspace', 'unified_image_budget',
-  'untrusted_as_tool_output',];
+  'untrusted_as_tool_output'];
 test('Codex 0.180.0: all it has on is known, so it still answers on its own; a feature nobody looked at makes it an AI with tools', async () => {
   const tools = async () => (await detect()).find(p => p.id === 'codex')?.tools;
   h.features = `${on('shell_tool', 'steer', ...NEW)}\nhost_skills_read  under development  false`;
@@ -39,12 +39,13 @@ test('Codex 0.180.0: all it has on is known, so it still answers on its own; a f
   h.features += `\n${on('brand_new')}`;
   expect(await tools()).toBe(true);
 });
-test('a Codex run: every feature on goes off but the ones known to be no tools, a new one too; no web search; no helper agents, which a model turns on over the feature', async () => {
+test('a Codex run: every feature on goes off but the ones known to be no tools, a new one too; no web search; no helper agents, which a model turns on over the feature; plain HTTPS from the start', async () => {
   h.features = on('shell_tool', 'multi_agent', 'model_catalog_lookup', 'statsig_gates', 'brand_new', 'steer', 'incremental_tools');
   expect(await ask('s', 'p', 'codex:gpt-6-luna')).toBe('так');
   const args = h.ran.find(r => r.args[0] === 'exec')!.args, after = (flag: string) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
   expect(after('--disable')).toEqual(['shell_tool', 'multi_agent', 'model_catalog_lookup', 'statsig_gates', 'brand_new']);
-  expect(after('-c')).toEqual(['web_search=disabled', 'agents.enabled=false']);
+  expect(after('-c')).toEqual(['web_search=disabled', 'agents.enabled=false', 'model_provider="https"',
+    'model_providers.https={name="OpenAI",requires_openai_auth=true,wire_api="responses",supports_websockets=false}']);
   expect(after('--sandbox')).toEqual(['read-only']);
 });
 test('update: the programs that name models by their own version, each by its own command; Codex and Ollama not; a failure is told and stops no other', async () => {

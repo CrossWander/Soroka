@@ -104,6 +104,9 @@ const codexOn = async (exe: string) => (await run(exe, ['features', 'list'])).sp
 // modelFor). The others run tools by their own rules, with no switch that turns them all off, so they answer only when the
 // user asks, and see chats only once the user allowed it.
 export const SEALED = ['claude', 'codex', 'ollama'];
+// OpenAI as Codex has it built in, but over plain HTTPS: where its WebSocket's certificate is refused (UnknownIssuer), Codex tried five times
+// before HTTPS, 7 of an answer's 9 seconds (0.180.0, 2026-12-28). The built-in one cannot be changed.
+const CODEX_HTTPS = ['-c', 'model_provider="https"', '-c', 'model_providers.https={name="OpenAI",requires_openai_auth=true,wire_api="responses",supports_websockets=false}'];
 const PROVIDERS: Provider[] = [
   { id: 'claude', name: 'Claude Code', install: 'https://claude.com/claude-code', web: 'claude', login: ['auth', 'login'],
     exe: claude.find,
@@ -130,7 +133,7 @@ const PROVIDERS: Provider[] = [
     async ask(exe, system, prompt, model, signal) {
       const off = (await codexOn(exe)).filter(f => !CODEX_OK.includes(f)); // only names this version has: an unknown one fails the run
       const out = await run(exe, ['exec', '-', '--json', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules',
-        '--sandbox', 'read-only', '--color', 'never', ...off.flatMap(f => ['--disable', f]), '-c', 'web_search=disabled', '-c', 'agents.enabled=false', ...(model ? ['-m', model] : [])],
+        '--sandbox', 'read-only', '--color', 'never', ...off.flatMap(f => ['--disable', f]), '-c', 'web_search=disabled', '-c', 'agents.enabled=false', ...CODEX_HTTPS, ...(model ? ['-m', model] : [])],
         { input: both(system, prompt), timeout: 300_000, signal })
         .catch(e => (e as { stdout?: string }).stdout || Promise.reject(e)); // a failed turn exits with 1 after its events
       const events = out.split('\n').filter(l => l.startsWith('{')).map(l => JSON.parse(l));
