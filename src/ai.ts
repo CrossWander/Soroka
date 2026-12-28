@@ -76,18 +76,26 @@ function asArg(name: string, text: string) {
 const both = (system: string, prompt: string) => `${system}\n\n${prompt}`; // for the programs without a separate system prompt
 const json = (out: string) => JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
 
-// Codex's features, reviewed in 0.162.1 (codex features list): CODEX_OFF are tools, CODEX_OK are not. Every feature on but
+// Codex's features, reviewed in 0.180.0 (codex features list): CODEX_OFF are tools, CODEX_OK are not. Every feature on but
 // CODEX_OK goes off for a run, a new one too. While one on is in neither list nobody has looked at it: Codex then counts as
 // an AI with tools (Info.tools) and answers on a click only.
 const CODEX_OFF = ['shell_tool', 'unified_exec', 'unified_exec_tty', 'unified_exec_zsh_fork', 'shell_snapshot', 'write_stdin_approval', 'browser_use',
   'browser_use_external', 'browser_use_full_cdp_access', 'browser_annotation_api', 'computer_use', 'in_app_browser', 'in_app_local_automation', 'apps',
   'plugins', 'plugin_sharing', 'remote_plugin', 'skill_mcp_dependency_install', 'tool_call_mcp_elicitation', 'image_generation', 'multi_agent', 'view_image',
   'skill_search', 'sleep_tool', 'code_mode_host', 'tool_suggest', 'goals', 'collaboration_modes', 'hooks', 'worktrees', 'workspace_dependencies',
-  'realtime_conversation'];
+  'realtime_conversation', 'model_catalog_lookup', 'statsig_gates'];
 const CODEX_OK = ['api_key_model_discovery', 'auth_elicitation', 'compaction_image_budget', 'content_item_kinds', 'daemon_auto_start',
   'enable_request_compression', 'fast_mode', 'ultrafast_mode', 'guardian_approval', 'guardian_reuse_parent_compaction', 'in_app_chat', 'in_app_dictation',
   'in_app_updates', 'in_app_voice', 'instant_interrupt', 'item_ids', 'mentions_v2', 'resize_all_images', 'secret_auth_storage', 'sqlite', 'steer',
-  'system_proxy_fallback', 'terminal_resize_reflow', 'tool_search_always_defer_mcp_tools', 'tui_app_server', 'unbounded_connection_retries'];
+  'system_proxy_fallback', 'terminal_resize_reflow', 'tool_search_always_defer_mcp_tools', 'tui_app_server', 'unbounded_connection_retries',
+  // new in 0.180.0
+  'analytics_plan_history', 'api_key_cyber_access_programs', 'bedrock_setup_wizard', 'cli_daybreak', 'code_mode_host_output_truncation',
+  'code_mode_interrupt', 'command_sessions_world_state', 'concurrent_reasoning_summaries', 'daemon_updates', 'defer_async_user_messaging',
+  'defer_goal_tools', 'deferred_tool_world_state', 'external_agent_memory_import', 'gateway_setup_wizard', 'gcp_setup_wizard',
+  'guardian_include_additional_context', 'hide_model_catalog_in_context', 'incremental_exec_tools', 'incremental_tools', 'incremental_tools_legacy',
+  'mcp_connection_sharing', 'mcp_lazy_stdio_startup', 'mcp_oauth_refresh_coordination', 'mcp_shared_repl_cwd', 'model_catalog_in_context',
+  'omit_skill_descriptions', 'pets', 'pets_creation', 'prediction_preserve_parent_tools', 'reasoning_effort_override', 'retain_client_tool_outputs',
+  'tui_extensions_statusline', 'tui_multi_backend', 'tui_workspace', 'unified_image_budget', 'untrusted_as_tool_output'];
 // "name  stage  true|false" per line; the stage may be two words ("under development")
 const codexOn = async (exe: string) => (await run(exe, ['features', 'list'])).split('\n').map(l => l.trim().split(/\s+/))
   .filter(w => w.length > 2 && w.at(-1) === 'true').map(w => w[0]);
@@ -117,11 +125,12 @@ const PROVIDERS: Provider[] = [
       .filter(m => m.visibility !== 'hide').map(m => m.slug),
     // read-only sandbox, no user config (its MCP servers and rules), nothing saved; the request comes on stdin. Its tools off
     // (commands, browser, computer use, apps, plugins, agents, web search): a chat's text cannot make it run or open anything —
-    // asked to run a command, 0.162 said "I cannot run commands" with these off, and tried to run it without them.
+    // asked to run a command, 0.162 said "I cannot run commands" with these off, and tried to run it without them. The helper agents
+    // by their own setting too: a model turns them on over the feature (gpt-6-luna had spawn_agent with multi_agent off, 2026-12-28).
     async ask(exe, system, prompt, model, signal) {
       const off = (await codexOn(exe)).filter(f => !CODEX_OK.includes(f)); // only names this version has: an unknown one fails the run
       const out = await run(exe, ['exec', '-', '--json', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules',
-        '--sandbox', 'read-only', '--color', 'never', ...off.flatMap(f => ['--disable', f]), '-c', 'web_search=disabled', ...(model ? ['-m', model] : [])],
+        '--sandbox', 'read-only', '--color', 'never', ...off.flatMap(f => ['--disable', f]), '-c', 'web_search=disabled', '-c', 'agents.enabled=false', ...(model ? ['-m', model] : [])],
         { input: both(system, prompt), timeout: 300_000, signal })
         .catch(e => (e as { stdout?: string }).stdout || Promise.reject(e)); // a failed turn exits with 1 after its events
       const events = out.split('\n').filter(l => l.startsWith('{')).map(l => JSON.parse(l));
@@ -227,6 +236,17 @@ export async function models(ids: string[]) {
   }));
   return Object.assign({}, ...lists) as Record<string, string>;
 }
+
+// Before "Refresh" asks: the programs whose models go by their own version, each updated by its own command; what each said, for the log.
+// Not Codex: one newer than the review above may have a feature on that nobody looked at, and would answer on a click only. Ollama's
+// models are the ones the user pulled.
+const UPDATES = ['claude', 'gemini', 'copilot', 'agy', 'cursor'];
+export const update = (ids: string[]) => Promise.all(ids.filter(id => UPDATES.includes(id)).map(async id => {
+  try {
+    const out = await (id === 'claude' ? claude.update() : run(byId(id)!.exe()!, ['update'], { timeout: 600_000 }));
+    return `${id}: ${out?.split('\n').pop() ?? 'left to Claude Desktop'}`;
+  } catch (e) { return `${id}: failed, ${lastLine(e)}`; }
+}));
 
 // The plan's limit spent, or the AI too busy for now: another AI can take the request (ai: 'limit')
 const LIMIT = /usage limit|(?<!context )limit reached|hit your( usage)? limit|weekly limit|rate.?limit|quota|resource.?exhausted|too many requests|\b429\b|overloaded|\b529\b|allowance/i;

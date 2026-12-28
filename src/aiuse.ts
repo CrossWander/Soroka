@@ -2,7 +2,6 @@
 import { clipboard, shell } from 'electron';
 import * as teams from './teams';
 import * as ai from './ai';
-import * as claude from './claude';
 import { t } from './i18n';
 import * as i18n from './i18n';
 import { log, errorText, state, saveState, settings, serial, type Draft } from './base';
@@ -201,9 +200,9 @@ export async function variants(d: Draft, hint: string, auto: boolean) {
   return [out];
 }
 
-// "Refresh" in the settings: Claude Code updated first (an old one names old models), then the AIs looked for and asked.
+// "Refresh" in the settings: the programs updated first (an old one names old models), then the AIs looked for and asked.
 export async function refreshModels() {
-  if (aiInfo.some(i => i.id === 'claude' && i.ready)) await claude.update().then(said => { if (said) log('claude update:', said); }, e => log('claude update:', errorText(e)));
+  for (const said of await ai.update(aiInfo.filter(i => i.ready).map(i => i.id))) log('ai update:', said);
   await refreshAi();
   return checkModels();
 }
