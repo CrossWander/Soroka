@@ -1,14 +1,17 @@
 // A code question (claude.askCode) may only read: Claude Code's arguments for it, the session id that may reach a cmd line
 // (agents.resume), and the answer's last event every AI call reads (claude.result).
+import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { expect, test, vi } from 'vitest';
-import { codeArgs, info, isSessionId, result, usage } from '../src/claude';
+import { codeArgs, info, isSessionId, result, update, usage } from '../src/claude';
 
 // info(): Claude Code found at its first place, and what it prints for each command; a failure exits with 1
 const printed: Record<string, { code: number; out: string }> = {};
+const disk = { is: (_p: string) => true, desktop: [] as string[] }; // the files there are; Claude Desktop's folder of its own copies
 vi.mock('node:fs', async orig => {
   const fs = (await orig()) as typeof import('node:fs');
-  const statSync = () => ({ isFile: () => true });
-  return { ...fs, statSync, default: { ...fs, statSync } };
+  const statSync = (p: string) => ({ isFile: () => disk.is(p) }), readdirSync = () => disk.desktop;
+  return { ...fs, statSync, readdirSync, default: { ...fs, statSync, readdirSync } };
 });
 vi.mock('node:child_process', () => ({ spawn: vi.fn(), execFile: vi.fn((_f: string, args: string[], _o: unknown, cb: (e: Error | null, out: string, err: string) => void) => {
   const p = printed[args.join(' ')] ?? { code: 0, out: '' };
@@ -50,4 +53,20 @@ test('info: signed out, `auth status` exits with 1 and still prints its JSON: no
   expect(out.error).toBeUndefined();
   printed['auth status'] = { code: 1, out: 'something broke\n' }; // no JSON: the error it was
   expect((await info()).error).toContain('Command failed');
+});
+
+test('update: Claude Code updates itself, asked by its own command; a failure is told; the copy inside Claude Desktop, or none, is left alone', async () => {
+  const runs = vi.mocked(execFile).mock.calls, from = runs.length, ran = () => runs.slice(from).map(c => [path.basename(String(c[0])), (c[1] as string[]).join(' ')]);
+  printed.update = { code: 0, out: 'Current version: 2.1.0\nChecking for updates to latest version…\nClaude Code is up to date (2.1.0)\n' };
+  expect(await update()).toBe('Claude Code is up to date (2.1.0)');
+  printed.update = { code: 1, out: 'Current version: 2.1.0\nno network\n' };
+  await expect(update()).rejects.toThrow('Command failed');
+  expect(ran()).toEqual([['claude.exe', 'update'], ['claude.exe', 'update']]);
+  try {
+    disk.desktop = ['2.1.0']; disk.is = p => p.includes(path.join('Claude', 'claude-code', '2.1.0'));
+    expect(await update()).toBeUndefined();
+    disk.is = () => false;
+    expect(await update()).toBeUndefined();
+  } finally { disk.is = () => true; disk.desktop = []; }
+  expect(ran()).toHaveLength(2);
 });

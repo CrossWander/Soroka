@@ -134,6 +134,14 @@ function failure(e: unknown) {
   return new Error(`Claude Code: ${out.trim().split('\n').pop() || (e as Error).message}`);
 }
 
+// An alias means the newest model this version knows, and Claude Code updates itself only when run in a terminal. Its own command does
+// it, whatever way it was installed; the last line it prints. Claude Desktop's copy is the desktop app's to update.
+export async function update() {
+  const exe = find();
+  if (!exe || desktop().includes(path.dirname(exe))) return;
+  return (await exec(exe, ['update'], undefined, 600_000)).split('\n').pop(); // some 300 MB to download
+}
+
 // The model an alias ("opus") stands for today and whether the plan includes it: the CLI names the model in its
 // first JSON event and reports "requires usage credits" and the like in the last one.
 export async function probe(alias: string): Promise<{ id: string; error?: string }> {

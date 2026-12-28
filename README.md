@@ -87,7 +87,7 @@ Soroka finds the AI programs installed on your computer and uses the plan you ar
 | Antigravity | Google |
 | Ollama | none, runs on your computer |
 
-«Refresh» in Settings → AI asks each program which models your plan includes. You choose one model for replies and one for summaries. If a model hits its limit, the next ready one answers.
+«Refresh» in Settings → AI updates Claude Code, then asks each program which models your plan includes. You choose one model for replies and one for summaries. If a model hits its limit, the next ready one answers.
 
 Live-tested: Claude Code and Codex. The others follow their documentation.
 

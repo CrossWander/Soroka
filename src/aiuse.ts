@@ -2,6 +2,7 @@
 import { clipboard, shell } from 'electron';
 import * as teams from './teams';
 import * as ai from './ai';
+import * as claude from './claude';
 import { t } from './i18n';
 import * as i18n from './i18n';
 import { log, errorText, state, saveState, settings, serial, type Draft } from './base';
@@ -200,7 +201,13 @@ export async function variants(d: Draft, hint: string, auto: boolean) {
   return [out];
 }
 
-// "Refresh" in the settings: each AI ready lists the models of its plan; for Claude Code, one tiny call per family says
+// "Refresh" in the settings: Claude Code updated first (an old one names old models), then the AIs looked for and asked.
+export async function refreshModels() {
+  if (aiInfo.some(i => i.id === 'claude' && i.ready)) await claude.update().then(said => { if (said) log('claude update:', said); }, e => log('claude update:', errorText(e)));
+  await refreshAi();
+  return checkModels();
+}
+// Each AI ready lists the models of its plan; for Claude Code, one tiny call per family says
 // which model it stands for now and whether the plan includes it ("ok", or why not, e.g. "requires usage credits").
 // A provider's list replaces its old one, so a newer version takes the place of the one it replaces, and a chosen
 // Claude model follows its family.

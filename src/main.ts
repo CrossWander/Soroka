@@ -15,7 +15,7 @@ import { jiraLinks } from './jira';
 import { startApi } from './api';
 import { toast, toastWin } from './toast';
 import { flushSession } from './session';
-import { models, usable, aiInfo, aiReady, refreshAi, handoff, checkModels, learnStyle } from './aiuse';
+import { models, usable, aiInfo, aiReady, refreshAi, handoff, refreshModels, learnStyle } from './aiuse';
 import { summaryRuns, summaryAt, forget, windowSummary, NONE, windowRequest, askFrom, nest, summaryChats } from './summary';
 import { decisions, removeDecision } from './decisions';
 import { quickReplies, draftsChanged } from './drafts';
@@ -132,7 +132,7 @@ handle('summary:handoff', logged('summary handoff', async (_e: unknown, chatId: 
   await handoff(req, 'summaryModel');
 }));
 handle('models:get', () => models());
-handle('models:check', logged('models', async () => { await refreshAi(); return checkModels(); }));
+handle('models:check', logged('models', () => refreshModels()));
 handle('summary:stop', (_e, chatId: string) => summaryRuns.get(String(chatId))?.abort());
 handle('summary:at', (_e, chatId: string) => summaryAt(String(chatId)));
 handle('summary:last', (_e, chatId: string) => state.summaries[String(chatId)]);
