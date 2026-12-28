@@ -264,6 +264,9 @@ async function copy() {
   await navigator.clipboard.writeText(v.value.talk.length ? v.value.talk.map(x => `${x.q}\n${x.a}`).join('\n\n') : v.value.outText);
   copyLabel.value = t('summary.copied'); setTimeout(() => { copyLabel.value = t('summary.copy'); }, 1500);
 }
+// «Очистити»: the result or the talk on screen, and the summary the app keeps for this chat
+const clearShown = computed(() => !working(v.value) && !!(v.value.outText || v.value.talk.length));
+function clear() { const { id, period, asked } = v.value; states[id] = { ...fresh(id), period, asked }; void invoke('summary:clear', id); }
 </script>
 
 <template>
@@ -295,7 +298,7 @@ async function copy() {
     <div class="statusline"><span class="spin" id="spin" :hidden="!working(v)"></span><span id="status" :class="{ error: refused || v.statusError }">{{ statusLine }}</span></div>
     <div id="out" :key="v.id" ref="outEl" :class="{ calm: v.calm }"><template v-if="v.talkShown"><template v-for="(x, i) in v.talk" :key="i"><div class="q">{{ x.q }}</div><div class="a"><Cited :text="x.a" :refs="x.refs" /></div></template></template><template v-else><img v-if="v.calm && magpie" class="magpie" :src="magpie" alt=""><b v-if="v.calm">{{ t('teams.pickTitle') }}</b><Cited :text="v.outText" :refs="v.outRefs" /></template></div>
     <div class="row" id="jira"><button v-for="k in jiraKeys" :key="k" class="chip" @click="invoke('open:jira', k)">{{ k }} ↗</button></div>
-    <div class="row"><button id="copy" :hidden="!v.copyShown" @click="copy">{{ copyLabel }}</button><button id="resume" :hidden="!s.resume" :title="t('summary.resumeTip')" @click="carryOn">{{ t('summary.resume') }}</button><button id="reply" :hidden="!replyShown" :disabled="s.running || s.side.reply" :title="t('summary.replyTip')" @click="reply">{{ t('summary.reply') }}</button></div>
+    <div class="row"><button id="copy" :hidden="!v.copyShown" @click="copy">{{ copyLabel }}</button><button id="clear" :hidden="!clearShown" :title="t('summary.clearTip')" @click="clear">{{ t('summary.clear') }}</button><button id="resume" :hidden="!s.resume" :title="t('summary.resumeTip')" @click="carryOn">{{ t('summary.resume') }}</button><button id="reply" :hidden="!replyShown" :disabled="s.running || s.side.reply" :title="t('summary.replyTip')" @click="reply">{{ t('summary.reply') }}</button></div>
     </template>
   </main>
 </template>

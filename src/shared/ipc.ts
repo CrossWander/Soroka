@@ -78,6 +78,7 @@ export interface Invoke {
   'summary:stop': (chatId: string) => unknown; // each chat has a run of its own (summary.ts summaryRuns)
   'summary:at': (chatId: string) => unknown; // the chat picked in the tab: what ends in another comes as a toast
   'summary:last': (chatId: string) => (Summary & { at: number }) | undefined;
+  'summary:clear': (chatId: string) => unknown; // the summary kept for the chat goes
   'summary:open': (chatId: string, mid: string, post?: string) => unknown; // a point's link: the chat at the message it comes from, or the channel post's thread
   'summary:handoff': (chatId: string, title: string, period: string, ask: SummaryAsk) => unknown;
   'summary:agent': (chatId: string, title: string, period: string, ask: SummaryAsk) => string;

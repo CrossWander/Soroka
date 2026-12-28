@@ -2,9 +2,9 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Message } from '../src/teams';
 
-const h = vi.hoisted(() => ({ read: undefined as Promise<unknown> | undefined, tab: '', focused: false, hold: {} as Record<string, Promise<unknown>>, open: undefined as string | undefined, msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', places: {} as Record<string, string>, threads: [] as unknown[] | null, order: [] as string[], ends: [] as object[], jira: [] as string[][], logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
+const h = vi.hoisted(() => ({ saved: 0, read: undefined as Promise<unknown> | undefined, tab: '', focused: false, hold: {} as Record<string, Promise<unknown>>, open: undefined as string | undefined, msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', places: {} as Record<string, string>, threads: [] as unknown[] | null, order: [] as string[], ends: [] as object[], jira: [] as string[][], logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
 vi.mock('electron', () => ({ powerMonitor: {} }));
-vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, textsOpen: () => true, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, serial: (fn: () => unknown) => fn(),
+vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, textsOpen: () => true, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() { h.saved++; }, serial: (fn: () => unknown) => fn(),
   settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { summaries: {}, decisions: [], decisionsFilled: true } }));
 vi.mock('../src/aiuse', () => ({ aiReady: () => true, when: () => '25.12, 14:32', askAi: async (req: { system: string; prompt: string }, _key: string, signal?: AbortSignal) => { h.asked.push(req); await h.hold[/Chat: (.*)/.exec(req.prompt)?.[1] ?? '']; if (signal?.aborted) throw new Error('stopped'); return h.answer; } }));
 vi.mock('../src/teamsWindow', () => ({ showTeams() {}, teamsWin: { isFocused: () => h.focused }, inChat: (_id: unknown, fn: () => unknown) => fn(), openId: async () => h.open,
@@ -20,7 +20,7 @@ vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => 
 vi.mock('../src/agentuse', () => ({ codeAnswer: async () => ({}) }));
 vi.mock('../src/askAll', () => ({ askAll: async () => ({ text: 'Так', count: 1, from: '', refs: [], found: { talks: 57, read: 20, chats: 4, channels: 1, words: 'чек', skipped: 3 } }) }));
 vi.useFakeTimers({ toFake: ['setInterval'] }); // the morning card's timer
-const { windowAnswer, windowRequest, windowSummary, askFrom, asked, summaryChats, summaryRuns, summaryAt } = await import('../src/summary');
+const { windowAnswer, windowRequest, windowSummary, askFrom, asked, summaryChats, summaryRuns, summaryAt, forget } = await import('../src/summary');
 const { FENCED, HOW, DAYS, CITE } = await import('../src/cite');
 const { state, settings } = await import('../src/base');
 const { t, current } = await import('../src/i18n');
@@ -122,6 +122,18 @@ test('an answer over all the chats that came unseen: its toast is named by the q
   expect(h.toasts[0].title).toContain('Де чек?');
   h.toasts[0].click();
   expect(h.opened[0]).toMatchObject({ chatId: '?', history: [{ q: 'А?', a: 'Б' }, { q: 'Де чек?', a: 'Так', found: { talks: 57, read: 20, skipped: 3 } }] });
+});
+test('a summary cleared is kept no more; another chat\'s and the decisions stay', async () => {
+  const page = { id: 1, isDestroyed: () => false } as never;
+  h.answer = `${t('sum.decided')}\n• Каса стоїть [m2]`;
+  await windowSummary(page, 'c1', 'Команда', 'd7', {});
+  await windowSummary(page, 'c2', 'Команда каси', 'd7', {});
+  h.saved = 0;
+  expect(Object.keys(state.summaries)).toEqual(expect.arrayContaining(['c1', 'c2']));
+  const kept = [...state.decisions];
+  forget('c1');
+  expect([!!state.summaries.c1, !!state.summaries.c2, h.saved, state.decisions]).toEqual([false, true, 1, kept]);
+  expect(kept.length).toBeGreaterThan(0);
 });
 // «если нужно запустить для 2х одновременно» (2026-12-28)
 test('summaries of two chats go on together, each stopped by its own chat; the same chat again takes the place of its own', async () => {

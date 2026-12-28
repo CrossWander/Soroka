@@ -38,7 +38,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - Messages the AI wrote can carry a 🤖 mark. Your own words never get one.
 
 **Summaries**
-- A summary of one chat or one channel for a chosen period, of several chats at once, or «What I missed». Up to three can be made side by side: pick another chat and start the next, each comes to its own chat and as a notification. You can also ask a question about a chat or a channel instead.
+- A summary of one chat or one channel for a chosen period, of several chats at once, or «What I missed». Up to three can be made side by side: pick another chat and start the next, each comes to its own chat and as a notification. A summary stays in its chat till the next one; «Clear» removes it. You can also ask a question about a chat or a channel instead.
 - A channel's summary takes its posts with all their replies, and the older ones nobody answered, from Teams' local data: nothing is opened or marked read. Open questions come the oldest first, each with how many days it waits; in a chat's summary too.
 - «★ Ask all chats and channels» answers a question such as «where did we decide about returns?»: the AI picks search words in Ukrainian, Russian and English, Soroka finds the talks that have them, and the AI answers from those talks alone, with links to the messages. It searches what Teams keeps on your computer, opens nothing and marks nothing read; your own notes and what is on «Not to AI» are left out.
 - Each point has a link to the message it comes from: a press opens the chat there.

@@ -57,6 +57,8 @@ function remember(chatId: string, r: Summary & { at: number }) {
   for (const [id] of Object.entries(state.summaries).sort(([, a], [, b]) => b.at - a.at).slice(30)) delete state.summaries[id]; // ponytail: 30 chats
   saveState();
 }
+// «Очистити» in the tab. The decisions stay: a list of their own (decisions.ts)
+export function forget(chatId: string) { delete state.summaries[chatId]; saveState(); log('summary: cleared'); }
 // A summary from the panel. Unless the user is looking at its chat in the tab, the result, or why there is none, comes as a toast.
 export async function windowSummary(page: Electron.WebContents, chatId: string, title: string, period: string, ask: Ask): Promise<Summary> {
   summaryRuns.get(chatId)?.abort();

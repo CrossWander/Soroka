@@ -388,6 +388,8 @@ const S: Record<string, [string, string, string]> = {
   'summary.lastAt': ['Останній підсумок · {time}.', 'Last summary · {time}.', 'Последняя выжимка · {time}.'],
   'summary.done': ['«{title}» · {count} з {from}', '"{title}" · {count} since {from}', '«{title}» · {count} с {from}'],
   'summary.copy': ['Копіювати', 'Copy', 'Копировать'],
+  'summary.clear': ['Очистити', 'Clear', 'Очистить'],
+  'summary.clearTip': ['Прибрати це з екрана і зі збереженого. Рішення залишаються у «★ Рішення»', 'Remove this from the screen and from what is kept. The decisions stay in “★ Decisions”', 'Убрать это с экрана и из сохранённого. Решения остаются в «★ Решения»'],
   'summary.copied': ['Скопійовано', 'Copied', 'Скопировано'],
   'summary.plain': ['Вибірка без ШІ', 'Extract, no AI', 'Выборка без ИИ'],
   'summary.plainTip': ['Що чекають від вас, задачі, посилання, терміни й хто писав — за правилами, одразу; нічого не йде в ШІ', 'What waits for you, issues, links, dates and who wrote — by rules, at once; nothing goes to AI', 'Что ждут от вас, задачи, ссылки, сроки и кто писал — по правилам, сразу; ничего не уходит в ИИ'],

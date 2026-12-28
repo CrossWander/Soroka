@@ -466,6 +466,52 @@ return {
       && (await js(`document.querySelector('#period').value`)) === 'n50', JSON.stringify([now, later, await statusLine()]));
     await js(`localStorage.clear()`);
   },
+  async cleared() { // «Очистити»: what is on screen and the summary the app keeps, of the picked chat alone
+    const last = (text: string) => ({ ...fixture.summary, text, at: Date.UTC(2026, 11, 3, 9) }), CLEAR = T('summary.clear');
+    await load(undefined, { summaryLast: { c1: last('Каса стоїть.'), c2: last('Сканери завтра.') } });
+    const now = async () => [await js(`document.querySelector('#out').textContent`), await statusLine(), await seen(CLEAR), await seen(T('summary.copy'))], none = ['', T('summary.hint'), false, false];
+    await js(`(s => { s.value = 'n50'; s.dispatchEvent(new Event('change')); })(document.querySelector('#period'))`);
+    await js(`localStorage.clear()`);
+    await click(CLEAR);
+    await sleep(50);
+    const after = [await now(), await called('summary:clear'), await js(`document.querySelector('#period').value`)];
+    check('cleared: the result goes, and the one the app keeps; the period stays', same(after, [none, [['c1']], 'n50']), JSON.stringify(after));
+    await pick('c2');
+    await sleep(100);
+    const other = await has('Сканери завтра.');
+    await typeIn(ask, 'Що чекають?');
+    await click(T('summary.ask'));
+    await sleep(100);
+    const busy = [await has('Сканери завтра.'), await seen(CLEAR)];
+    await sleep(900);
+    const answered = await has(fixture.answer);
+    await click(CLEAR);
+    await sleep(50);
+    const talk = await now();
+    await typeIn(ask, 'А ще?');
+    await click(T('summary.ask'));
+    await sleep(50);
+    const history = (await called('summary:run')).map(a => a[3].history?.length ?? 0);
+    await sleep(900);
+    const alone = await seen(CLEAR); // an answer with no summary under it
+    check('cleared: a talk too, the next question starts a new one; no button while the answer is on the way',
+      same([other, busy, answered, talk, history, alone], [true, [true, false], true, none, [0, 0], true]), JSON.stringify([other, busy, answered, talk, history, alone]));
+    await pick('c1');
+    await sleep(100);
+    check('cleared: back at its chat, nothing comes', same(await now(), none), JSON.stringify(await now()));
+    await load(undefined, { preset: { chatId: '!', result: { text: 'x', count: 0, from: '' } } }, { magpie: PIC });
+    check('cleared: «nothing missed» is cleared too', await seen(CLEAR) && !(await seen(T('summary.copy'))));
+    await load(undefined, { broken: ['c1'], summaryLast: { c1: last('Каса стоїть.') } });
+    await typeIn(ask, 'Що чекають?');
+    await click(T('summary.ask'));
+    await pick('c2');
+    await sleep(1000);
+    await pick('c1');
+    await click(CLEAR);
+    await sleep(50);
+    const left = await js(`document.querySelector('#question').value`);
+    check('cleared: a question that failed unseen stays in its field', left === 'Що чекають?' && same(await now(), none), left);
+  },
   async talkEnd() { // back at a talk: its end, as when it was asked
     await load(undefined, { answer: 'Рядок.\n'.repeat(80) });
     await typeIn(ask, 'Що чекають?');

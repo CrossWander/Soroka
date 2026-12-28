@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('bridge', {
       case 'jira:issue': return fixture.jiraIssue;
       case 'chats:list': return fixture.chats;
       case 'summary:last': return fixture.summaryLast?.[args[0]];
+      case 'summary:clear': delete fixture.summaryLast?.[args[0]]; return undefined;
       case 'summary:run':
         await Promise.race([sleep(fixture.takes?.[args[0]] ?? 800), new Promise((_, no) => { stops[args[0]] = () => no(new Error(strings['err.stopped'])); })]); // over: { takes: { chatId: ms }, broken: [chatIds], summaries: { chatId: result } }
         if (fixture.broken?.includes(args[0])) throw new Error('stub: failed');
