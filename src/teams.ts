@@ -554,8 +554,9 @@ export async function openAt(c: ChatRef, mid?: string) {
       let ec: any;
       for (let f = key ? el[key] : null; f && !ec; f = f.return) ec = f.memoizedProps?.value?.entityCommanding;
       if (typeof ec?.chat?.chatById !== 'function') return false;
-      // the command as Teams' own callers give it; without it chatById does nothing
-      const entityCommand = { stateTransition: 'new', visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
+      // the command as Teams' own callers give it; without it chatById does nothing. 'flush': in this window; 'new', as Teams'
+      // notifications have it, is a window of its own once calls have one (callMode.ts; 2026-12-29: three of them at each start)
+      const entityCommand = { stateTransition: 'flush', visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
       void Promise.resolve(ec.chat.chatById(id, { entityCommand, ...(mid ? { entityOptions: { messageId: mid } } : {}) })).catch(() => {});
       return true;
     }, { id: c.id, mid }).catch(() => false);
@@ -573,7 +574,7 @@ export const openPost = (conv: string, mid: string): Promise<boolean> => (ownNav
   let ec: any;
   for (let f = key ? el[key] : null; f && !ec; f = f.return) ec = f.memoizedProps?.value?.entityCommanding;
   if (typeof ec?.channel?.channelMessagesById !== 'function') return false;
-  const entityCommand = { stateTransition: 'new', visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
+  const entityCommand = { stateTransition: 'flush', visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
   void Promise.resolve(ec.channel.channelMessagesById(conv, { replyChainId: mid, entityCommand })).catch(() => {});
   return true;
 }, { conv, mid }).catch(() => false));
