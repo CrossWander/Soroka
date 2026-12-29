@@ -42,7 +42,7 @@ export const SCHEMA = {
   // what the AI does with a new message; the notification itself always comes
   wakeMode: choice(keys('set.wake.', ['notify', 'drafts', 'monitor'] as const), 'notify', { name: 'set.action', note: 'set.note.{value}' }, 'ready'),
   draftModel: model('claude:claude-haiku-5-5', 'set.modelReplies'),
-  summaryModel: model('claude:claude-opus-5-5', 'set.modelSummary'),
+  summaryModel: model('claude:claude-opus-5-6', 'set.modelSummary'),
   label: on(true, { name: 'set.label' }, 'ready'),
   autostart: on(false, { name: 'set.autostart' }),
   summaryBackground: on(true, { name: 'set.summaryBackground' }),
@@ -159,7 +159,7 @@ export function validate(key: string, value: unknown, ctx: Context): boolean {
 
 // settings.json as saved by any version: over the defaults, with the old forms brought up to date. Nothing is checked on
 // load: a key unknown or a value of a wrong type stays as it is, as it always did.
-const ALIASES: Record<string, string> = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' }; // draftModel before 0.4.4
+const ALIASES: Record<string, string> = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-6' }; // draftModel before 0.4.4
 export function migrate(raw: Record<string, unknown>): Settings {
   const s = { ...DEFAULTS, ...raw } as Settings;
   s.draftModel = ALIASES[s.draftModel] ?? s.draftModel;

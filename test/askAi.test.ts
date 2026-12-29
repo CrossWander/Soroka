@@ -3,7 +3,7 @@
 import { expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ asked: [] as string[], toasts: [] as string[],
-  settings: { aiOff: false, draftModel: 'claude:a', triageModel: 'claude:a' }, models: { 'claude:a': 'ok', 'codex:b': 'ok' } as Record<string, string> }));
+  settings: { aiOff: false, draftModel: 'claude:a', summaryModel: 'claude:a', triageModel: 'claude:a' }, models: { 'claude:a': 'ok', 'codex:b': 'ok' } as Record<string, string> }));
 vi.mock('electron', () => ({ clipboard: {}, shell: {} }));
 vi.mock('../src/ai', () => ({ SEALED: ['claude', 'codex'], detect: async () => ['claude', 'codex'].map(id => ({ id, name: id, ready: true })),
   providerOf: (m: string) => m.split(':')[0], models: async () => ({}),
@@ -22,4 +22,14 @@ test.each([['triageModel', ['claude:a'], []], ['draftModel', ['claude:a', 'codex
   await refreshAi();
   const got = await askAi({ system: '', prompt: '' }, key, undefined, true).catch(e => e.message);
   expect([got, h.asked, h.toasts]).toEqual([key === 'draftModel' ? 'так' : 'limit', asked, toasts]);
+});
+// The defaults move on with a new version of Soroka: another model must not come in place of the user's unsaid
+test('before Claude Code is asked for its models: the newest ones, and the user\'s own pick from an older list', async () => {
+  vi.resetModules();
+  delete h.models['claude:a'];
+  Object.assign(h.settings, { draftModel: 'claude:claude-sonnet-5-5', summaryModel: 'claude:claude-opus-5-6', triageModel: 'codex:c' });
+  const { refreshAi, models, modelFor } = await import('../src/aiuse');
+  await refreshAi();
+  expect(Object.keys(models())).toEqual(['claude:claude-opus-5-6', 'claude:claude-sonnet-5-6', 'claude:claude-haiku-5-5', 'claude:claude-sonnet-5-5', 'codex:b']);
+  expect(modelFor('draftModel')).toBe('claude:claude-sonnet-5-5');
 });

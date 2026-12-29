@@ -2,7 +2,7 @@
   "settings": {
     "wakeMode": "notify",
     "draftModel": "claude:claude-haiku-5-5",
-    "summaryModel": "claude:claude-opus-5-5",
+    "summaryModel": "claude:claude-opus-5-6",
     "label": true,
     "autostart": false,
     "summaryBackground": true,
@@ -110,7 +110,7 @@
   },
   "models": {
     "claude:claude-haiku-5-5": "ok",
-    "claude:claude-opus-5-5": "ok",
+    "claude:claude-opus-5-6": "ok",
     "claude:claude-fable-5-2": "needs paid credits"
   },
   "agents": [

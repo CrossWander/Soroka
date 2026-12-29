@@ -15,14 +15,15 @@ import * as store from './store';
 import { isMark } from './later';
 import { fenced, FENCED, chatLine, line } from './cite';
 
-// Until "Refresh" asks Claude Code: the models a plan includes as of 2026-11 (Fable 5.1 needs paid usage credits).
-const MODELS = ['claude:claude-opus-5-5', 'claude:claude-sonnet-5-5', 'claude:claude-haiku-5-5'];
+// Until "Refresh" asks Claude Code: the newest models as of 2026-12 (no Fable: it may need paid usage credits).
+const MODELS = ['claude:claude-opus-5-6', 'claude:claude-sonnet-5-6', 'claude:claude-haiku-5-5'];
 // The models of the AIs ready now: what "Refresh" found in each plan ('ok', or why not), and Claude's defaults
-// ('' = not checked) until Claude Code was asked.
+// ('' = not checked) until Claude Code was asked, with the user's own picks: a model of an older list stays theirs.
 export function models() {
   const ready = aiInfo.filter(i => i.ready).map(i => i.id);
   const asked = Object.keys(state.models).some(m => ai.providerOf(m) === 'claude');
-  return Object.fromEntries(Object.entries({ ...(asked ? {} : Object.fromEntries(MODELS.map(m => [m, '']))), ...state.models })
+  const claude = [...MODELS, settings.draftModel, settings.summaryModel, settings.triageModel].filter(m => ai.providerOf(m) === 'claude');
+  return Object.fromEntries(Object.entries({ ...(asked ? {} : Object.fromEntries(claude.map(m => [m, '']))), ...state.models })
     .filter(([m]) => ready.includes(ai.providerOf(m))));
 }
 export const usable = () => Object.entries(models()).filter(([, s]) => !s || s === 'ok').map(([m]) => m);
