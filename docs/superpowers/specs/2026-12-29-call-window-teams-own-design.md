@@ -36,6 +36,20 @@ Teams web in a separate Electron window, its own profile, the user's sign-in, a 
 | «Leave» in Teams' bar | Teams closes the window by itself in 667 ms |
 | Is the call on? | Teams' data says so (`getAllCalls`), no guessing |
 
+**The second trial, the same evening** (step 1): picture-in-picture hidden from the main page only, our two values taken out
+after the start.
+
+| Question | Answer |
+|---|---|
+| Does the camera play in the call window? | Yes, 1280×720, at the join screen and in the call |
+| Does the next call get a window with our values gone? | Yes, and the one after it |
+| «Join» in a meeting's chat | The window at once, no plate |
+| Full screen | Works, with two things done by Soroka: the permission is asked by `about:blank?minHeight=…`, not by a bare `about:blank`; and the window is not told that its parent page never sleeps, so covered by another program it stops drawing (`setBackgroundThrottling(false)`) |
+| The main window hidden, its page told so | The call's video goes on |
+| «Leave» | Teams may put a page of its own in the window after the call («try the new controls»), and the window stays until it is answered. The close after 10 s is needed |
+| Which call is whose window? | `getAllCalls` gives a short number, not the window's name. The hang-up button in the window's own page tells |
+| The states of `getAllCalls` | 2 joining, 3 in the call, 6 leaving, then none. By Teams' code: 4 and 5 on hold, 10 in the lobby |
+
 **Not checked:** other people's video, an incoming call, a call from a group chat, a join by a link, a second call during
 the first, a remote hang-up, Soroka's own buttons in the new window. See «Unknowns».
 
@@ -87,7 +101,8 @@ the first, a remote hang-up, Soroka's own buttons in the new window. See «Unkno
   and then the call window shows no video. Left in the main page, it catches a call from a group chat's button: Teams asks for
   a picture-in-picture window in any mode (read in Teams' code). So the same script hides it from the main page, and the call
   window keeps its own.
-- All this is given to the page when it is made, so a change of mode makes a new page.
+- The script gets in by a preload of two lines (tried: it runs before the page's own scripts, the first load included, and
+  not in the call window). It is asked for at every load, so a change of mode is a reload, not a new page.
 
 ### One rule: a call is on
 
@@ -96,14 +111,14 @@ While it says yes, these wait for the call's end:
 
 - every load of the Teams page: `connect()`, and the two that go past it today, `loadTeams()` in `signin.ts` and the change
   of Teams' language in `main.ts`;
-- a new page: a change of mode, the way back after a call that went the old way;
+- a change of mode, and the way back after a call that went the old way;
 - giving memory back: `trimMemory` and `trimRam` run when the main window is hidden and every 10 minutes. Now the call lives
   in that page and would stutter.
 
 ### Which way a call goes
 
 1. **After each load** Soroka reads whether the mode holds: `coreSettings`, found in the page the way `teamsClient.ts` finds
-   the client, and Teams' `windowingMode`. If not, the page is made again for the old way, with one line in the log.
+   the client, and Teams' `windowingMode`. If not, calls go the old way, with one line in the log.
 2. **A call starts, Teams asks for its window:** the new way. Nothing else to do.
 3. **Teams has a call, and no window was asked for within 2 s** (a call from a group chat may start in Teams' plate). Soroka
    presses the plate's own button, as `callBack` does today. By Teams' code it opens the call's window in this mode.
@@ -122,8 +137,7 @@ asked for after the old way has started is refused and logged.
   the Teams page gets the same permissions as Teams. Full screen is the one to test.
 - The second setting allows second windows in general. By Teams' config the chats' «Open in new window» stays off on the
   web; meeting forms and app tabs may open so (not checked).
-- **The call's window** is told by its name, which is the id of Teams' calling intent: Teams' data answers for it
-  (`callingIntent`). Failing that, by the join screen or the hang-up button in it.
+- **The call's window** is told by the join screen or the hang-up button in it, looked for as it opens.
 - **Any other** gets a plain window with Soroka's icon, Teams' title and size. It is logged by its kind, with no names.
 
 ### The call window's life
@@ -184,7 +198,7 @@ One word tells the ways apart, and each unknown has its line:
 
 ## Steps
 
-1. **One more trial**, before any of the app's code: the separate window of 2026-12-29, a meeting with nobody else in it.
+1. **One more trial (done, 2026-12-29: see above)**, before any of the app's code: the separate window, a meeting with nobody else in it.
    Picture-in-picture hidden from the main page only: does the camera still play in the call window? If not, the main page
    keeps it and only its request for such a window is refused, and that is tried the same way. Our two values taken out
    after the start: does the next call still get a window? Full screen. It needs the user's sign-in there once more.
@@ -219,6 +233,5 @@ The first four can be seen in the user's own calls on the first day. If one fail
 
 ## Left to the builder
 
-- How the script gets in before Teams' own: a preload, or the debugger Soroka already holds.
 - Whether `getAllCalls` is asked or subscribed to, if a subscription is as short.
 - The other windows' exact size and place.
