@@ -536,6 +536,7 @@ const S: Record<string, [string, string, string]> = {
   'person.other': ['людини', 'people', 'человека'],
   'set.remindPersonal': ['Особисте без відповіді', 'A personal message left unanswered', 'Личное без ответа'],
   'set.tones': ['Тон для окремих людей', 'Tone for particular people', 'Тон для отдельных людей'],
+  'set.keyZoom': ['Масштаб Teams: більше, менше, 100%', 'Zoom of Teams: in, out, 100%', 'Масштаб Teams: больше, меньше, 100%'],
   'set.keyRefresh': ['Оновити Teams', 'Reload Teams', 'Обновить Teams'],
   'set.triageShort': ['Картка приходить одразу; позначена йде раніше й стоїть унизу «Відповідей»', 'Every card comes at once; a marked one leaves sooner and sits at the bottom of “Replies”', 'Карточка приходит сразу; помеченная уходит раньше и стоит внизу «Ответов»'],
   'set.followUpShort': ['Ваше «?» без відповіді — картка з «Нагадати»; надсилаєте ви', 'Your “?” left unanswered — a card with “Nudge”; you send it', 'Ваше «?» без ответа — карточка с «Напомнить»; отправляете вы'],

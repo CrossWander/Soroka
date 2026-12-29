@@ -298,7 +298,7 @@ export const measureCrop = (page = teamsPage) => {
   return page.executeJavaScript(`(() => {
   const r = document.querySelector('[data-tid="app-layout-area--nav"]')?.getBoundingClientRect(), h = document.querySelector('[data-tid="title-bar"]')?.getBoundingClientRect();
   return r && h?.height ? { left: r.width ? Math.round(r.right) : 0, top: Math.round(h.bottom) } : null; })()`)
-    .then((c: typeof crop | null) => { if (c) { crop = c; cropLost = false; } else lost('no rail or header in the page'); }, e => lost(errorText(e))).then(() => crop);
+    .then((c: typeof crop | null) => { if (c) { const z = page.getZoomFactor(); crop = { left: Math.round(c.left * z), top: Math.round(c.top * z) }; cropLost = false; } else lost('no rail or header in the page'); }, e => lost(errorText(e))).then(() => crop);
 };
 // where the user left it, if that is still on a screen; the first time in the middle, as Teams' own. Never smaller than
 // Teams' join screen needs without scrolling (the camera, the microphone and camera settings, Join): 820 × 560 was not (2026-11-24)

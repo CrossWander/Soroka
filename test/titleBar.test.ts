@@ -2,7 +2,7 @@
 // found mid-load, waits under the strip, which keeps its drag area and shows the call; it comes up once the view goes.
 import { expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ up: false, head: null as unknown, handlers: {} as Record<string, (...a: unknown[]) => any>,
+const h = vi.hoisted(() => ({ zoom: 1, up: false, head: null as unknown, handlers: {} as Record<string, (...a: unknown[]) => any>,
   call: 0, shown: 0, status: 'starting', uis: [] as any[], tab: null as string | null, unread: 0, mail: true, did: [] as string[], settings: null as object | null })); // call: a call's join in its own window (calls.ts callOn); uis: what Teams' header was given
 vi.mock('electron', () => ({ nativeTheme: { shouldUseDarkColors: false } }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, settings: {}, handle: (c: string, fn: (...a: unknown[]) => unknown) => { h.handlers[c] = fn; } }));
@@ -21,6 +21,7 @@ vi.mock('../src/accounts', () => ({ mailOn: () => h.mail }));
 vi.mock('../src/panel', () => ({ panelPages: {}, get panelTab() { return h.tab; }, showNotices: () => { h.did.push('list'); }, panelView: null, panelGoing: null, get settingsView() { return h.settings; }, settingsCover: false,
   layout() {}, badgeNow: () => ({ red: 0, dot: false }), closePanel: () => { h.did.push('close'); }, showDrafts: () => { h.did.push('replies'); }, showSettings() {}, closeSettings: () => { h.did.push('settings gone'); h.settings = null; } }));
 vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickHead: () => h.head }));
+vi.mock('../src/zoom', () => ({ zoom: () => h.zoom }));
 vi.mock('../src/calls', () => ({ callOn: () => h.call, showCall: () => { h.shown++; } }));
 const tb = await import('../src/titleBar');
 
@@ -54,6 +55,13 @@ test("a header gone while the quick view is up goes down: the view under the str
   expect(tb.top()).toBe(32);
   h.up = false;
   vi.useRealTimers();
+});
+
+test("Teams' page is told its zoom, for its header's height on the screen and the room for Windows' buttons", () => {
+  h.status = 'ready'; h.zoom = 1.25; h.uis.length = 0;
+  tb.pushPage();
+  expect(h.uis.at(-1).bar).toMatchObject({ zoom: 1.25, controls: 138, window: 1000 });
+  h.zoom = 1; h.status = 'starting';
 });
 
 // 2026-12-18, recorded: the view faded while Teams' page was still under the strip, 32 px lower; Teams up first, then the fade

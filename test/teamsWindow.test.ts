@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ drawn: [] as number[], local: true, channel: '', summed: [] as unknown[][], toasts: 0, queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, front: undefined as string | undefined, apart: '', status: 'ready', stuck: false, call: false, trims: [] as string[],
+const h = vi.hoisted(() => ({ zoomed: [] as number[], drawn: [] as number[], local: true, channel: '', summed: [] as unknown[][], toasts: 0, queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, front: undefined as string | undefined, apart: '', status: 'ready', stuck: false, call: false, trims: [] as string[],
   navAt: 0, current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
   win: undefined as undefined | { handlers: Record<string, () => void>; opts: object }, page: {} as Record<string, (...a: any[]) => void>,
   // the quick view (quickView.ts): what was opened and closed, whether it is up; the store's state; a call's chats page away
@@ -23,7 +23,7 @@ vi.mock('electron', () => {
     removeMenu() {} loadFile() {} hide() {} show() {} focus() {} restore() {}
     isVisible() { return h.visible; } isMinimized() { return false; } isFocused() { return false; } getContentBounds() { return { x: 0, y: 0 }; }
   }
-  class WebContentsView { constructor(public opts?: any) { h.prefs = opts?.webPreferences; } webContents = { on: (ev: string, fn: (...a: any[]) => void) => { h.page[ev] = fn; }, focus() {} }; setBackgroundColor() {} getBounds() { return { x: 0, y: 0 }; } }
+  class WebContentsView { constructor(public opts?: any) { h.prefs = opts?.webPreferences; } webContents = { on: (ev: string, fn: (...a: any[]) => void) => { h.page[ev] = fn; }, focus() {}, getURL: () => '', setZoomFactor: (f: number) => { h.zoomed.push(f); } }; setBackgroundColor() {} getBounds() { return { x: 0, y: 0 }; } }
   return { BrowserWindow, WebContentsView, nativeTheme: { on() {} }, session: { fromPartition: () => ({}) } };
 });
 vi.mock('../src/base', () => ({ built: () => '', log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, settings: {}, preload: '', APP_ICON: '', APP_ICON_URL: '',
@@ -37,7 +37,7 @@ vi.mock('../src/teams', () => ({
   viewBack: async () => h.view, history: async (c: { id: string }) => { h.opened.push(`read ${c.id}`); return []; },
   openChat: async (c: { id: string }) => { h.opened.push(`list ${c.id}`); throw new Error('not found'); }, // a chat past the drawn list
   openAt: async (c: { id: string }, msg?: string) => { h.opened.push(`at ${c.id}`); h.at.push([c, msg]); h.onOpen?.(); },
-  settledChat: async () => { const id = h.settled.shift(); h.opened.push(`still ${id ?? '-'}`); return id; },
+  darkenSignIn: async () => {}, settledChat: async () => { const id = h.settled.shift(); h.opened.push(`still ${id ?? '-'}`); return id; },
   openActivity: async () => {}, openPost: async () => {}, plain: (s: string) => s,
   backTo: async (c: { id: string; spot?: { mid: string; at: number } }, _stop: unknown, moved?: (px: number) => void) => {
     h.backs.push(`${c.id}${c.spot ? ` ${c.spot.mid} ${c.spot.at}` : ''}`); h.moves.forEach(px => moved?.(px)); return true; },
@@ -56,6 +56,7 @@ vi.mock('../src/session', () => ({ teamsSession() {}, flushSession() {} }));
 vi.mock('../src/titleBar', () => ({ overlay: () => ({}), caption() {}, onBar: (b: unknown) => { h.bars.push(b); }, pushStrip() {}, pushPage() {}, hotkey() {} }));
 vi.mock('../src/callWindow', () => ({ pressedInTeams() {}, chatInFront: () => h.front, showChat: (id: string) => id === h.apart, drawnIn: () => h.drawn }));
 vi.mock('../src/main', () => ({ quitting: false }));
+vi.mock('../src/zoom', () => ({ zoom: () => 1.5, zoomKeys() {} }));
 vi.mock('../src/summary', () => ({ showSummary: (...a: unknown[]) => { h.summed.push([a[0], a[3]]); } }));
 vi.mock('../src/toast', () => ({ toast: () => { h.toasts++; } }));
 vi.doMock('../src/icon', () => ({}));
@@ -313,6 +314,8 @@ test('a new Teams page in the main window has no header yet', () => {
   h.bars.length = 0;
   tw.newTeamsPage();
   expect(h.bars).toEqual([null]);
+  h.page['did-navigate']({}, 'https://teams.cloud.microsoft/');
+  expect(h.zoomed).toEqual([1.5]); // the user's zoom of Teams, from the last run too (zoom.ts)
 });
 
 // 2026-12-18, recorded (16:28): Teams opened its own last chat 1.3 s after Soroka's, the view gone by then — «видно скачек»,

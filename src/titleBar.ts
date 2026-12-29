@@ -17,6 +17,7 @@ import { mailUnread } from './notices';
 import { mailOn } from './accounts';
 import { quickUp, quickHead } from './quickView';
 import { callOn, showCall } from './calls';
+import { zoom } from './zoom';
 
 // One bar: once Teams' header is found (bar), it is the window's title bar — the Teams page, the panel and the settings start at
 // the top, and Windows draws — ☐ ✕ over its right end in its colours. Without it (the sign-in page, Teams loading, an error,
@@ -106,7 +107,7 @@ const pageUi = (): teamsUi.PageUi => ({ chips: { suggest: t('strip.suggest'), im
   ai: !settings.aiOff && aiReady(), running: [...running] }, // no AI (turned off, or none ready): only the summary, without AI
   bar: { badge: badgeNow(), mail: mail(), busy: activity.at(-1) ?? '', net: netView(), panel: replies(), settings: !!settingsView,
     call: callOn() ? { since: callOn(), label: t('call.pill'), tip: t('call.pillTip') } : null, // the call's pill, ticking in the page
-    controls, window: teamsWin.getContentSize()[0], // the page works out what of its header is under Windows' buttons
+    controls, window: teamsWin.getContentSize()[0], zoom: zoom(), // the page works out what of its header is under Windows' buttons
     tips: { drafts: t('strip.draftsTip'), mail: t('strip.mailTip'), settings: t('strip.settingsTip') } },
   post: !settings.aiOff && pickAgent() ? { label: t('card.agent'), tip: t('post.tip') } : null }); // «↗» as on the cards
 let lastUi = ''; // what the page has: '' after a load, when its watcher is new

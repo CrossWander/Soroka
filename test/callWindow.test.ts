@@ -43,14 +43,14 @@ const h = vi.hoisted(() => {
     try { return (0, eval)(code); } finally { g.document = was; }
   };
   // a Teams page: its call screen as `callUi` says, no sound
-  const page = () => ({ ev: {} as Record<string, ((...a: any[]) => void)[]>, ran: [] as string[], closed: false,
+  const page = () => ({ zoomed: 1, setZoomFactor(f: number) { this.zoomed = f; }, getZoomFactor() { return this.zoomed; }, ev: {} as Record<string, ((...a: any[]) => void)[]>, ran: [] as string[], closed: false,
     on(n: string, f: () => void) { (this.ev[n] ??= []).push(f); }, off(n: string, f: () => void) { this.ev[n] = (this.ev[n] ?? []).filter(x => x !== f); },
     emit(n: string, ...a: unknown[]) { for (const f of this.ev[n] ?? []) f(...a); }, close() { this.closed = true; }, once(n: string, f: () => void) { this.on(n, f); }, isDestroyed: () => false, getURL: () => 'https://teams.cloud.microsoft/v2/', mainFrame: { origin: 'https://teams.cloud.microsoft' }, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
     executeJavaScript(code: string) { this.ran.push(code); if (h.parts && code.includes('app-layout-area--nav')) return Promise.resolve(inTeams(h.parts, code)); return code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null); } });
   const makeView = () => ({ webContents: page(), at: {}, setBounds(b: object) { this.at = b; }, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
   const h = { AREA, Win, makeView, page, mode: false, noBox: false, inPage: true, still: true, tray: null as object | null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, apart: [] as string[], canOpen: true, backs: [] as string[], rung: [] as unknown[], motions: [] as unknown[][], calls: [] as number[] | null, settled: true, overs: 0, reloads: 0, quits: 0, onQuit: undefined as undefined | ((e: { preventDefault(): void }) => void), view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
     handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, parts: null as null | Parameters<typeof inTeams>[0], hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], plaque: null as { left: number; top: number } | null, waits: [] as boolean[], more: [] as unknown[],
-    state: { calls: [] as unknown[], miniMode: '' } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
+    state: { calls: [] as unknown[], miniMode: '', zoom: 1 } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
   return Object.assign(h, { missed: [] as any[] });
 });
@@ -370,6 +370,12 @@ test('Teams\' left rail folded and unfolded during a call: only what is there is
   h.parts = { nav: { right: 0, width: 0 }, bar };
   await vi.advanceTimersByTimeAsync(2100);
   expect(view.at).toEqual(at(0));
+  // Teams at 150%: its page tells CSS px
+  view.webContents.setZoomFactor(1.5);
+  await vi.advanceTimersByTimeAsync(2100);
+  expect(view.at).toEqual({ x: 0, y: -72, width: a.bounds.width, height: a.bounds.height + 72 });
+  view.webContents.setZoomFactor(1);
+  await vi.advanceTimersByTimeAsync(2100);
   // Teams' full screen: no header, nothing measured; back as it was
   view.webContents.emit('enter-html-full-screen');
   h.parts = {};
@@ -377,7 +383,7 @@ test('Teams\' left rail folded and unfolded during a call: only what is there is
   expect(view.at).toEqual({ x: 0, y: 0, width: a.bounds.width, height: a.bounds.height });
   view.webContents.emit('leave-html-full-screen');
   expect(view.at).toEqual(at(0));
-  expect(h.logs.filter(l => l.includes('crop'))).toHaveLength(3); // said when it changes, not at each look
+  expect(h.logs.filter(l => l.includes('crop'))).toHaveLength(5); // said when it changes, not at each look
   h.parts = { nav: { right: 68, width: 68 }, bar }; // for the tests after it
   await vi.advanceTimersByTimeAsync(2100);
 });
@@ -769,15 +775,20 @@ test('a chat\'s own window: shown once its chat is there, where the last one sto
   expect([one.win.visible, one.win.title, one.win.bounds.width, own.ownCalls(), own.ownWindows()]).toEqual([true, 'Планування | Microsoft Teams', 1331, 0, 1]);
   one.win.bounds = { x: 300, y: 200, width: 700, height: 600 }; one.win.close(); await after(100);
   expect([one.win.destroyed, h.state.chatBounds]).toEqual([true, { x: 300, y: 200, width: 700, height: 600 }]);
+  h.state.zoom = 1.25;
   const two = await askChat('19:a'), three = await askChat('19:b');
   expect([two.win.bounds, three.win.bounds]).toEqual([{ x: 300, y: 200, width: 700, height: 600 }, { x: 328, y: 228, width: 700, height: 600 }]);
+  expect([one.page.zoomed, two.page.zoomed, own.chatPages()]).toEqual([1, 1.25, [two.page, three.page]]); // Teams' zoom (zoom.ts)
+  h.state.zoom = 1;
   two.win.close(); three.win.close(); await after(2000);
   expect([own.ownWindows(), calls.callWin]).toEqual([0, null]);
 });
 test('a shared screen taken out of the call: its window at once, off the call\'s, no call of its own; its place kept when Teams closes it', async () => {
-  h.state.contentBounds = null;
+  h.state.contentBounds = null; h.state.zoom = 1.25;
   const call = await ask(IN); h.calls = [3]; await after(4000);
   const { page, win } = await ask(SHOWN as never);
+  expect([call.page.zoomed, page.zoomed]).toEqual([1, 1]); h.state.zoom = 1; // Teams' zoom is the chats' only
+
   expect([win.visible, own.ownCalls(), callWindow() === call.win, win.bounds]).toEqual([true, 1, true, { x: call.win.bounds.x + 28, y: call.win.bounds.y + 28, width: 1331, height: 832 }]);
   win.bounds = { x: 900, y: 40, width: 900, height: 700 }; page.close(); await after(100);
   expect([win.destroyed, h.state.contentBounds, callWindow() === call.win, calls.callOn() > 0]).toEqual([true, { x: 900, y: 40, width: 900, height: 700 }, true, true]);

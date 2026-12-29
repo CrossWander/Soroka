@@ -85,6 +85,7 @@ export const state = readJson('state.json', { nextDraft: 1, drafts: {} as Record
   toolsOk: [] as string[], // toolsOk: the AIs with tools of their own the user let read chats
   autoSend: [] as AutoSend[], // autoSend: the agents the user let write into a one-on-one by itself today (autoSend.ts)
   callBounds: null as Electron.Rectangle | null, // callBounds: where the user left the call window
+  zoom: 1, // Teams' (zoom.ts)
   chatBounds: null as Electron.Rectangle | null, contentBounds: null as Electron.Rectangle | null, // where the user left a chat's own window, and a shared screen's
   miniAt: null as { x: number; y: number } | null, // miniAt: where the user left the call's compact view
   miniMode: '', // miniMode: 'bar' when the user folded the compact view to its buttons

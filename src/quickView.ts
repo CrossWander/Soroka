@@ -119,14 +119,15 @@ export async function keepLook() {
     type Head = Omit<QuickHead, 'pic'> & { left: number; top: number };
     const m = await teamsPage.executeJavaScript(READ) as { left: number; right: number; top: number; bottom: number; list: number; vars: Record<string, string>; head?: Head | null; bubbles?: string; widths?: string } | null;
     if (!m) return log('quick view: no rail in Teams to take its look from');
-    // stayHidden: the page is not shown for it (a page shown reads its open chat)
-    const width = m.right - m.left, shot = width ? await teamsPage.capturePage({ x: m.left, y: m.top, width, height: m.bottom - m.top }, { stayHidden: true }) : null; // none: folded in Teams
+    // stayHidden: the page is not shown for it (a page shown reads its open chat). z: the page tells CSS px, its picture and the title bar go by the window's (zoom.ts)
+    const z = teamsPage.getZoomFactor(), px = <T extends Record<string, number>>(r: T) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v * z)])) as T;
+    const width = m.right - m.left, shot = width ? await teamsPage.capturePage(px({ x: m.left, y: m.top, width, height: m.bottom - m.top }), { stayHidden: true }) : null; // none: folded in Teams
     const list = m.list >= 220 && m.list <= 640 ? m.list : 0;
     // Teams' header: its colours hex for Windows' buttons, the group's plain CSS colours, a header's height as Teams' bar's (teamsUi)
     const h = m.head, css = (c: unknown) => /^[\w\s#(),.%-]*$/.test(String(c)), ok = !!h && /^#[0-9a-f]{6}$/.test(h.bg) && /^#[0-9a-f]{6}$/.test(h.fg)
       && css(h.brand) && css(h.brandFg) && h.height >= 24 && h.height <= 64;
-    const hs = ok ? await teamsPage.capturePage({ x: h.left, y: h.top, width: h.width, height: h.height }, { stayHidden: true }) : null;
-    const head = h && hs && !hs.isEmpty() ? { pic: hs.toDataURL(), width: h.width, height: h.height, bg: h.bg, fg: h.fg, group: h.group, brand: h.brand, brandFg: h.brandFg } : look?.head;
+    const hs = ok ? await teamsPage.capturePage(px({ x: h.left, y: h.top, width: h.width, height: h.height }), { stayHidden: true }) : null;
+    const head = h && hs && !hs.isEmpty() ? { pic: hs.toDataURL(), ...px({ width: h.width, height: h.height }), bg: h.bg, fg: h.fg, group: px(h.group), brand: h.brand, brandFg: h.brandFg } : look?.head;
     look = { rail: !shot ? '' : shot.isEmpty() ? look?.rail ?? '' : shot.toDataURL(), width, list: list || look?.list || 0, vars: { ...look?.vars, ...m.vars }, ...(head ? { head } : {}) };
     log(`quick view: Teams' look kept: rail ${!shot ? 'folded' : shot.isEmpty() ? 'not drawn' : `${width} px`}, list ${list || 'not measured'}, ${Object.keys(m.vars).length} styles, header ${hs && !hs.isEmpty() ? 'taken' : 'not taken'}`);
     if (m.bubbles) log(`quick view: Teams' bubbles: ${m.bubbles}`);
@@ -155,6 +156,7 @@ export function openQuick(chat: string) {
   head = look?.head && !panelTab && look.head.width === teamsView.getBounds().width ? look.head : null;
   const v = view = new WebContentsView({ webPreferences: { preload } });
   v.setBackgroundColor(panelBg());
+  v.webContents.once('did-navigate', () => v.webContents.setZoomFactor(teamsPage.getZoomFactor()));
   void v.webContents.loadFile(built('quick'));
   v.webContents.on('before-input-event', hotkey);
   teamsWin.contentView.addChildView(v, 1); // over Teams, under the panel and the settings

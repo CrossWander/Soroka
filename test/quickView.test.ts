@@ -3,11 +3,11 @@
 import { expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ handlers: {} as Record<string, (...a: any[]) => any>, targets: [] as string[][], chats: undefined as undefined | Promise<unknown>,
-  measure: null as unknown, shot: { empty: false }, shots: [] as { rect: unknown; opts: unknown }[], width: 1416, views: [] as { bg: string[]; sent: string[]; bounds: unknown[] }[], gone: [] as (() => void)[], destroyed: false }));
+  measure: null as unknown, shot: { empty: false }, shots: [] as { rect: unknown; opts: unknown }[], zoom: 1, width: 1416, views: [] as { bg: string[]; sent: string[]; bounds: unknown[]; zoom: number }[], gone: [] as (() => void)[], destroyed: false }));
 vi.mock('electron', () => {
   class WebContentsView {
-    bg: string[] = []; sent: string[] = []; bounds: unknown[] = [];
-    webContents = { loadFile: async () => {}, on() {}, send: (c: string, a?: unknown) => { this.sent.push(a == null ? c : `${c} ${a}`); }, focus() {},
+    bg: string[] = []; sent: string[] = []; bounds: unknown[] = []; zoom = 1;
+    webContents = { loadFile: async () => {}, on() {}, once: (_ev: string, fn: () => void) => fn(), setZoomFactor: (f: number) => { this.zoom = f; }, send: (c: string, a?: unknown) => { this.sent.push(a == null ? c : `${c} ${a}`); }, focus() {},
       close() { if (h.destroyed) throw new Error('Object has been destroyed'); }, isDestroyed: () => h.destroyed };
     constructor() { h.views.push(this); }
     setBackgroundColor(c: string) { this.bg.push(c); } setBounds(r: unknown) { this.bounds.push(r); }
@@ -17,7 +17,7 @@ vi.mock('electron', () => {
 vi.mock('../src/base', () => ({ built: () => '', log() {}, errorText: String, preload: '', handle: (c: string, fn: (...a: any[]) => any) => { h.handlers[c] = fn; } }));
 vi.mock('../src/store', () => ({ chats: () => h.chats, latest: async () => [] }));
 vi.mock('../src/quickData', () => ({ toQuickChats: (c: unknown[]) => c, toQuickMsgs: (m: unknown[]) => m, pickOpen: (c: { id: string }[], want: string) => (c.some(x => x.id === want) ? want : c[0]?.id ?? '') }));
-vi.mock('../src/teamsWindow', () => ({ teamsPage: { focus() {}, executeJavaScript: async () => h.measure,
+vi.mock('../src/teamsWindow', () => ({ teamsPage: { focus() {}, getZoomFactor: () => h.zoom, executeJavaScript: async () => h.measure,
   capturePage: async (rect: unknown, opts: unknown) => { h.shots.push({ rect, opts }); return { isEmpty: () => h.shot.empty, toDataURL: () => 'data:image/png;base64,UkFJTA==' }; } }, openWhenLoaded: (...a: string[]) => { h.targets.push(a); },
   teamsView: { getBounds: () => ({ width: h.width }) },
   teamsWin: { contentView: { addChildView() {}, removeChildView() {} }, isVisible: () => false, isFocused: () => false, isDestroyed: () => false } }));
@@ -71,6 +71,19 @@ test("the rail folded in Teams: the view has none, the list and the styles still
   qv.openQuick('');
   expect((await h.handlers['quick:get']({ sender: qv.quickPage() })).look).toMatchObject({ rail: '', width: 0, list: 300, vars: { '--bub': 'rgb(1, 2, 3)' } });
   qv.closeQuick('hidden');
+});
+
+// Teams at 150%: its page tells CSS px, a picture is taken by the window's; the view is drawn at the same zoom, the header is the window's
+test("with Teams zoomed the look is taken where it is on the screen, and the view is zoomed alike", async () => {
+  h.shots.length = 0; h.shot.empty = false; h.zoom = 1.5; h.chats = Promise.resolve([{ id: 'P', title: 'Тема' }]);
+  const at = { brand: 'rgb(43, 43, 64)', brandFg: 'rgb(127, 133, 245)', bg: '#0a0a0a', fg: '#ffffff' };
+  h.measure = { left: 0, right: 68, top: 48, bottom: 600, list: 336, vars: {}, head: { left: 0, top: 0, width: 944, height: 48, group: { x: 700, w: 72 }, ...at } };
+  await qv.keepLook();
+  expect(h.shots.map(s => s.rect)).toEqual([{ x: 0, y: 72, width: 102, height: 828 }, { x: 0, y: 0, width: 1416, height: 72 }]);
+  h.width = 1416; qv.openQuick('');
+  expect([h.views.at(-1)!.zoom, (await h.handlers['quick:get']({ sender: qv.quickPage() })).look.width]).toEqual([1.5, 68]);
+  expect(qv.quickHead()).toMatchObject({ width: 1416, height: 72, group: { x: 1050, w: 108 } });
+  qv.closeQuick('hidden'); h.gone.at(-1)!(); h.zoom = 1;
 });
 
 // 2026-12-18, recorded: the view faded into an empty window — its own background and its page's stay when the page goes

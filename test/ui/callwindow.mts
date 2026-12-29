@@ -19,7 +19,7 @@ function BaseWindow(o: object) { // `new` gives what it returns
 const stubs: Record<string, object> = {
   electron: { ...electron, BaseWindow, WebContentsView, app: { on() {}, quit() {} } },
   './base': { log: (...a: unknown[]) => { logs.push(a.join(' ')); }, errorText: String, APP_ICON: undefined, serial: (f: () => unknown) => f(), settings: { callMotion: 'off' }, state: {}, saveState() {} }, './i18n': { t: (k: string) => k },
-  './callMode': { windowsLetIn: () => true, modeHolds: () => true, came() {}, missed() {} }, './callMotion': { noTransitions() {} }, './tray': { trayBounds: () => null }, './network': { settledNow: () => true }, './panel': { panelBg: () => '#fff' }, './main': { quitting: false },
+  './callMode': { windowsLetIn: () => true, modeHolds: () => true, came() {}, missed() {} }, './callMotion': { noTransitions() {} }, './tray': { trayBounds: () => null }, './network': { settledNow: () => true }, './panel': { panelBg: () => '#fff' }, './main': { quitting: false }, './zoom': { zoom: () => 1.25, zoomKeys() {} },
   './pageLoad': { callOver() { over++; }, loadAgain() { again++; }, status: 'ready' }, './memory': { memoryBack() {} }, './teamsWindow': { get teamsPage() { return main; }, teamsWin: { isVisible: () => false }, showTeams() {}, touchedAt: 0 },
   './calls': { callPage: null, callArea: () => ({ width: 900, height: 600 }), placed: (_was: unknown, first: object) => first, callState() {}, shareSoon() {}, pressedButton: () => null, pressedAt: () => 0, popOutCall: async () => {},
     dress: (_w: unknown, page: Electron.WebContents) => { dressed.push(page); return { over: false, show() {}, undress() {} }; } },
@@ -101,9 +101,9 @@ run('dist/ui/call/index.html', 'true', ({ sleep, check }) => {
       await main.executeJavaScript(`window.child = window.open('about:blank?x', 'chat1', 'width=900,height=600'); child.document.title = 'Чат';
         child.document.body.innerHTML = '<div data-tid="app-layout-area--title-bar" style="height:32px">Чат</div><div id="chat-header-19:a">Олена Приклад</div><div data-tid="floating-call-monitor"><button id="hangup-button">x</button></div>'; 0`, true);
       const win = wins.at(-1)!, shown = await until(() => win.isVisible(), 2500);
-      const bar = await main.executeJavaScript(`child.document.querySelector('[data-tid="app-layout-area--title-bar"]').offsetHeight`), seen = [shown, bar, own.ownCalls(), own.hasWindow('19:a'), dressed.length - n];
+      const bar = await main.executeJavaScript(`child.document.querySelector('[data-tid="app-layout-area--title-bar"]').offsetHeight`), seen = [shown, bar, own.ownCalls(), own.hasWindow('19:a'), dressed.length - n, await main.executeJavaScript('child.devicePixelRatio / devicePixelRatio')];
       win.close(); await until(() => win.isDestroyed());
-      check('callwindow: a chat\'s own window: shown within 2.5 s without Teams\' strip; the plate of a call over it makes it no call\'s', JSON.stringify(seen) === '[true,0,0,true,0]' && win.isDestroyed(), JSON.stringify([seen, logs]));
+      check('callwindow: a chat\'s own window: shown within 2.5 s without Teams\' strip; the plate of a call over it makes it no call\'s; at the zoom of Teams', JSON.stringify(seen) === '[true,0,0,true,0,1.25]' && win.isDestroyed(), JSON.stringify([seen, logs]));
     },
     async aSite() { // a site in a Teams tab opens a window from the same page
       await main.executeJavaScript(`new Promise(r => { const f = document.createElement('iframe'); f.onload = () => r(0); f.src = 'https://app.example.test/'; document.body.append(f); })`);

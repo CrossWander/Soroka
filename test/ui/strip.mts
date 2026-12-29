@@ -75,10 +75,16 @@ return {
     await js(`(() => { document.open(); document.write(${lit(HEADER)}); document.close(); window.tbAct = a => (window.__acts ??= []).push(a); })()`);
     teams.attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: code => js(code), debugger: { isAttached: () => true, on() {}, sendCommand: async () => ({}) } });
     await ui.watchUi('', () => {}, () => {}, () => {});
-    const bar = { badge: { red: 0, dot: false }, mail: { unread: 0, open: false }, busy: '', net: null, panel: false, settings: false, controls: 138, window: 1000, tips: { drafts: 'd', mail: 'm', settings: 's' } };
+    const bar = { badge: { red: 0, dot: false }, mail: { unread: 0, open: false }, busy: '', net: null, panel: false, settings: false, controls: 138, window: 1000, zoom: 1, tips: { drafts: 'd', mail: 'm', settings: 's' } };
     const show = (over: object) => ui.showUi({ chips: {}, bar: { ...bar, ...over }, post: null });
     const read = () => js(`(c => c && [c.textContent.replace(/\\+/g, ' ').trim(), c.title,
       [...c.parentElement.children].map(e => [...e.attributes].map(a => a.name).find(n => n.startsWith('data-tb')) ?? '').filter(Boolean).join(' ')])(document.querySelector('[data-tb-call]'))`);
+    // Teams zoomed (src/zoom.ts): the header's height told as it is on the screen, the room for Windows' buttons in the page's own px
+    const told = () => js(`[JSON.parse(window.__tbBarSent).height, document.querySelector('[data-tb-bar]').getBoundingClientRect().height, ...['--tb-controls', '--tb-window'].map(n => document.documentElement.style.getPropertyValue(n))]`);
+    await show({}); const plain = await told();
+    await show({ zoom: 1.5 }); const zoomed = await told();
+    check("teamsBar: Teams at 150%: the header's height as on the screen, the buttons' room in the page's px",
+      plain[0] === Math.round(plain[1]) && plain[2] === '138px' && plain[3] === '1000px' && zoomed[0] === Math.round(plain[1] * 1.5) && zoomed[2] === '92px' && /^666\.6/.test(zoomed[3]), JSON.stringify({ plain, zoomed }));
     const call = { since: Date.now() - 125_000, label: T('call.pill'), tip: T('call.pillTip') };
     await show({ call });
     const first = await read();

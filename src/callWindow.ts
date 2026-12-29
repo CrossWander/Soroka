@@ -17,6 +17,7 @@ import { callPage, callArea, placed, callState, dress, shareSoon, pressedButton,
 import { callOver, loadAgain, status } from './pageLoad';
 import { panelBg } from './panel';
 import { teamsPage, teamsWin, showTeams, touchedAt } from './teamsWindow';
+import { zoom, zoomKeys } from './zoom';
 import { quitting } from './main';
 
 // calls: teamsCalls.callStates; settled: the network; hung, joined: the calls that are not this window's, by their hang-up button and by their join
@@ -45,6 +46,7 @@ export const windowOf = (page: Electron.WebContents) => own.get(page)?.win;
 export const ownWindows = (late = false) => [...own.values()].filter(o => !o.chat || !o.win.isDestroyed() && (late ? o.win.isFocused() : !o.win.isMinimized())).length;
 export const ownCalls = () => [...own.values()].filter(o => o.kind !== 'other').length; // one not known yet may be a call's
 const chats = () => [...own.values()].filter(o => o.chat && !o.win.isDestroyed());
+export const chatPages = () => chats().map(o => o.page);
 export const hasWindow = (id: string) => chats().some(o => o.chat === id);
 export const chatInFront = () => chats().find(o => o.win.isFocused())?.chat; // the one the user is in: its new messages need no card
 // A chat's own window brought to the front, if it has one (a card's click)
@@ -82,6 +84,7 @@ export const takeWindow = (): Electron.WindowOpenHandlerResponse => ({ action: '
   win.on('focus', memoryBack);
   win.on('close', e => { if (quitting) return; e.preventDefault(); void leave(o, 'by the user'); }); // the compact view's «Leave» too
   page.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseDown' && o.kind === 'other') pressedInTeams(); if (m.type === 'mouseUp') for (const ms of [300, 1000]) setTimeout(() => void look(o), ms); }); // a press may be Join or Leave
+  zoomKeys(page, () => !!o.chat);
   const looks = setInterval(() => void look(o), 2000);
   // Teams gone from under it: nothing in it answers any more
   page.on('render-process-gone', () => { o.end = CRASHED; page.close(); });
@@ -128,6 +131,7 @@ async function open(o: Own) {
 // last such one. One drawn later than open() waits for (a slow machine) is moved then (look)
 async function stand(o: Own) {
   await o.page.insertCSS(NO_BAR, { cssOrigin: 'user' }).catch(() => {});
+  if (o.chat && !o.page.isDestroyed()) o.page.setZoomFactor(zoom());
   const i = reopen.findIndex(r => r.id === o.chat), was = i < 0 ? undefined : reopen.splice(i, 1)[0];
   if (!o.win.isDestroyed()) o.win.setBounds(area(o, was?.at));
   if (was?.draft) void putBack(o, was.draft);

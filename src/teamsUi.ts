@@ -19,7 +19,7 @@ export type Chips = { suggest: string; improve: string; summary: string; tips: R
 // badge: the mark on ▤ (src/badge.ts); mail: ✉'s unread letters, its list open (src/notices.ts), null with no mail connected; busy: what Soroka does now (a spinner, the text in ▤'s tooltip); panel, settings: open;
 // controls: the width Windows' buttons take over the window's right end, window: the window's width, in px
 // call: a call going on in its own window, the user's join (its pill ticks from it), its words and tip; null: none
-export type BarUi = { badge: { red: number; dot: boolean }; mail: { unread: number; open: boolean } | null; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; tips: { drafts: string; mail: string; settings: string };
+export type BarUi = { badge: { red: number; dot: boolean }; mail: { unread: number; open: boolean } | null; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; zoom: number; tips: { drafts: string; mail: string; settings: string };
   call: { since: number; label: string; tip: string } | null };
 // post: the label and tip of «↗ Агент» under a channel's recent posts; null (AI off, no agent): none
 export type PageUi = { chips: Chips; bar: BarUi; post: { label: string; tip: string } | null };
@@ -128,7 +128,7 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
   await bind(BAR, payload => {
     if (!payload) return onBar(null);
     const b = JSON.parse(payload), color = (c: unknown) => (/^#[0-9a-f]{6}$/.test(String(c)) ? String(c) : '#ebebeb');
-    onBar({ height: Math.min(64, Math.max(24, Math.round(Number(b.height)) || 48)), bg: color(b.bg), fg: color(b.fg) });
+    onBar({ height: Math.min(128, Math.max(24, Math.round(Number(b.height)) || 48)), bg: color(b.bg), fg: color(b.fg) });
   });
   await run(([name, barName, box, icon, postName]) => {
     const w = window as any;
@@ -169,8 +169,8 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
         return;
       }
       head!.setAttribute('data-tb-bar', '');
-      document.documentElement.style.setProperty('--tb-controls', `${ui.bar.controls}px`);
-      document.documentElement.style.setProperty('--tb-window', `${ui.bar.window}px`);
+      document.documentElement.style.setProperty('--tb-controls', `${ui.bar.controls / ui.bar.zoom}px`);
+      document.documentElement.style.setProperty('--tb-window', `${ui.bar.window / ui.bar.zoom}px`);
       if (!start!.querySelector(':scope > [data-tb-logo]')) {
         const logo = document.createElement('img');
         logo.src = icon; logo.alt = ''; logo.setAttribute('data-tb-logo', '');
@@ -248,7 +248,7 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
       }
       const bg = bgOf(head!), [r, g, bl] = (bg.match(/[\d.]+/g) ?? []).map(Number);
       head!.toggleAttribute('data-tb-dark', r + g + bl < 384); // the pill's colours for Teams' dark or light header
-      tell(JSON.stringify({ height: Math.round(head!.getBoundingClientRect().height), bg: hex(bg), fg: r + g + bl < 384 ? '#ffffff' : '#242424' }));
+      tell(JSON.stringify({ height: Math.round(head!.getBoundingClientRect().height * ui.bar.zoom), bg: hex(bg), fg: r + g + bl < 384 ? '#ffffff' : '#242424' }));
     };
     // «↗ Агент» under each channel post (2026-12-13): in its reactions row, after Teams' smiley. Only a recent one: its latest
     // activity, the post or the newest reply shown under it, 7 days old at most (a message's id is its time in ms). The

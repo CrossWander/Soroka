@@ -18,6 +18,7 @@ import { layout, panelBg, closeSettings } from './panel';
 import { status, watch, chatsBack, teamsStuck, chatsAwayInCall, callHere } from './pageLoad';
 import { quickUp, quickPage, openQuick, closeQuick, quickSpot } from './quickView';
 import { pressedInTeams, chatInFront, showChat, drawnIn } from './callWindow';
+import { zoom, zoomKeys } from './zoom';
 import { quitting } from './main';
 
 export let teamsWin: BrowserWindow; // its own page is the strip; Teams is the view below it
@@ -89,6 +90,7 @@ export function newTeamsPage() {
     }
     else if (main() && m.type === 'mouseWheel') wheelAt = Date.now();
   });
+  zoomKeys(page, main);
   // its window.open: session.ts openWindow, set for every page (web-contents-created)
   // a page load drops the watcher: our loads go through pageLoad.ts connect(), this covers Teams reloading itself
   page.on('did-finish-load', () => { if (status === 'ready' && main()) void watch(); });
@@ -96,6 +98,7 @@ export function newTeamsPage() {
   // On its commit, not its start: a navigation that never commits (a download, a stopped load) leaves the page as it was.
   page.on('did-navigate', (_e, url) => {
     if (!main()) return;
+    page.setZoomFactor(zoom()); // Chromium keeps it by the site
     onBar(null); darkSignIn();
     if (/^https:/.test(url) && !TEAMS_PAGE.test(url)) log('teams page: at', new URL(url).host); // where a first sign-in stops: the host only, its address carries tokens
   });
