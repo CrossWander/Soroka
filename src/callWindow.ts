@@ -18,6 +18,7 @@ import { callOver, loadAgain, status } from './pageLoad';
 import { panelBg } from './panel';
 import { teamsPage, teamsWin, showTeams, touchedAt } from './teamsWindow';
 import { zoom, zoomKeys } from './zoom';
+import { onTopItem, setOnTop } from './onTop';
 import { quitting } from './main';
 
 // calls: teamsCalls.callStates; settled: the network; hung, joined: the calls that are not this window's, by their hang-up button and by their join
@@ -71,7 +72,7 @@ export const takeWindow = (): Electron.WindowOpenHandlerResponse => ({ action: '
   const { webContents, webPreferences, width = 1200, height = 820 } = options as Electron.BrowserWindowConstructorOptions & { webContents: Electron.WebContents };
   const view = new WebContentsView({ webContents, webPreferences } as Electron.WebContentsViewConstructorOptions), page = view.webContents;
   const win = new BaseWindow({ ...callArea(), show: false, title: t('call.window'), icon: APP_ICON });
-  win.removeMenu();
+  win.removeMenu(); onTopItem(win);
   view.setBackgroundColor(panelBg());
   win.contentView.addChildView(view);
   const fit = () => { const [width, height] = win.getContentSize(); view.setBounds({ x: 0, y: 0, width, height }); };
@@ -98,7 +99,7 @@ export const takeWindow = (): Electron.WindowOpenHandlerResponse => ({ action: '
     own.delete(page);
     if (o.call) { o.call.over = true; o.call.undress(); }
     if (o.place && !win.isDestroyed()) { state[o.place] = win.getNormalBounds(); saveState(); }
-    if (o.chat && (o.end === AGAIN || o.end === CRASHED) && !win.isDestroyed()) reopen.push({ id: o.chat, draft: o.draft, at: win.getNormalBounds(), min: win.isMinimized(), asked: false, failed: false });
+    if (o.chat && (o.end === AGAIN || o.end === CRASHED) && !win.isDestroyed()) reopen.push({ id: o.chat, draft: o.draft, at: win.getNormalBounds(), min: win.isMinimized(), top: win.isAlwaysOnTop(), asked: false, failed: false });
     log(`${o.call ? 'call window: over' : "Teams' other window: closed"}, ${o.end}`);
     const gone = () => { if (!win.isDestroyed()) win.destroy(); };
     if (o.motion === 'tray' && !win.isDestroyed()) void offScreen(o).finally(gone); else gone(); // its page is gone already: nothing in it to fade
@@ -134,6 +135,7 @@ async function stand(o: Own) {
   if (o.chat && !o.page.isDestroyed()) o.page.setZoomFactor(zoom());
   const i = reopen.findIndex(r => r.id === o.chat), was = i < 0 ? undefined : reopen.splice(i, 1)[0];
   if (!o.win.isDestroyed()) o.win.setBounds(area(o, was?.at));
+  if (was?.top && !o.win.isDestroyed()) setOnTop(o.win, true);
   if (was?.draft) void putBack(o, was.draft);
   return was;
 }
@@ -154,7 +156,7 @@ function area(o: Own, was: Electron.Rectangle | null = o.place ? state[o.place] 
 // The chats' windows that went with a load of Teams (F5, a lost session, a crash), opened again once it is there (pageLoad.ts):
 // where they stood, the user's own window staying in front. One not asked for (a sign-in page) waits for the next load, once
 const AGAIN = 'Teams loaded again', CRASHED = 'the page crashed';
-let reopen: { id: string; draft: string; at: Electron.Rectangle; min: boolean; asked: boolean; failed: boolean }[] = [];
+let reopen: { id: string; draft: string; at: Electron.Rectangle; min: boolean; top: boolean; asked: boolean; failed: boolean }[] = [];
 export async function chatsAgain() {
   if (!modeHolds()) { reopen = []; return; }
   for (const r of reopen.filter(r => !r.asked)) {

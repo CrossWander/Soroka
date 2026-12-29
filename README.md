@@ -83,6 +83,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - Interface in Ukrainian, English and Russian. When you pick Soroka's language or theme, Teams switches to it too, once; a later change in Teams itself stays.
 - Hotkeys in the Teams window: Ctrl+Shift+R suggest a reply, Ctrl+Shift+S summary, Ctrl+Shift+I improve my text, F5 reload Teams (also in the tray menu; not during a call).
 - A chat opens in its own window by a double click on it in the list, or Ctrl+O for the open one. It stands where you left the last one, a card of that chat brings it up, and after F5 it comes back.
+- A call's, a chat's or a shared screen's window can stay on top of all the others: right click on its title → «On top of all windows».
 - Ctrl and + or − (or the mouse wheel) make Teams larger or smaller, Ctrl+0 brings it back; Soroka remembers it, for the chats' own windows too.
 - The Teams app's keys in place of the web version's: Ctrl+N new chat, Ctrl+E search, Alt+← back, and the arrows back and forward beside the search (turn off in Settings → Teams and keys).
 - When hidden, Soroka gives its memory back to Windows (about 250 MB instead of 1.5 GB). «Memory saver» (Settings → General) takes about 150 MB off Soroka itself, for more processor work as it starts; on computers with up to 8 GB it is on by itself.

@@ -34,7 +34,7 @@ const h = vi.hoisted(() => {
     title = ''; setTitle(s: string) { this.title = s; }
     setBounds(b: Partial<typeof this.bounds>) { this.bounds = { ...this.bounds, ...b }; } setContentBounds(b: Partial<typeof this.bounds>) { this.setBounds(b); }
     getContentSize() { return [this.bounds.width, this.bounds.height]; }
-    removeMenu() {} loadFile() {} setContentProtection() {} setOverlayIcon() {} setAlwaysOnTop() {} maximize() {}
+    removeMenu() {} loadFile() {} setContentProtection() {} setOverlayIcon() {} setAlwaysOnTop() {} item = false; top = false; isAlwaysOnTop() { return this.top; } maximize() {}
   }
   // the crop's own code run on Teams' header and left rail as `parts` has them; none: a page with neither
   const inTeams = (parts: { nav?: { right: number; width: number }; bar?: { bottom: number; height: number } }, code: string) => {
@@ -100,6 +100,7 @@ vi.mock('../src/callMotion', () => ({ noTransitions() {}, playMotion: async (...
 vi.mock('../src/memory', () => ({ memoryBack() {} }));
 vi.mock('../src/tray', () => ({ trayBounds: () => h.tray, refreshTray() {} }));
 vi.mock('../src/main', () => ({ quitting: false }));
+vi.mock('../src/onTop', () => ({ onTopItem(w: { item: boolean }) { w.item = true; }, setOnTop(w: { top: boolean }, on: boolean) { w.top = on; } }));
 const strips = vi.hoisted(() => ({ n: 0 })); // the title bar told of the call's pill (titleBar.ts callOn)
 vi.mock('../src/titleBar', () => ({ pushStrip() { strips.n++; } }));
 
@@ -812,7 +813,7 @@ test('the chat in a window of its own is brought to the front, and the one in fr
 });
 test('the chats\' windows a load of Teams took away come back where they stood, behind the user\'s; one closed by the user does not', async () => {
   const a = await askChat('19:a'), b = await askChat('19:b'), c = await askChat('19:c');
-  a.win.bounds = { x: 50, y: 60, width: 500, height: 510 }; b.win.minimize(); c.win.close(); await after(100);
+  a.win.bounds = { x: 50, y: 60, width: 500, height: 510 }; a.win.top = true; b.win.minimize(); c.win.close(); await after(100);
   h.view.webContents.emit('did-navigate'); await after(100);
   expect([a.win.destroyed, b.win.destroyed]).toEqual([true, true]);
   h.canOpen = false; await own.chatsAgain(); // a sign-in page meanwhile
@@ -820,6 +821,7 @@ test('the chats\' windows a load of Teams took away come back where they stood, 
   expect(h.apart).toEqual(['19:a', '19:b']);
   const a2 = await askChat('19:a'), b2 = await askChat('19:b');
   expect([a2.win.bounds, a2.win.behind, b2.win.minimized, b2.win.visible, a2.page.keys]).toEqual([{ x: 50, y: 60, width: 500, height: 510 }, true, true, false, 0]);
+  expect([a2.win.top, b2.win.top, a2.win.item]).toEqual([true, false, true]); // on top of all, if the user had put it there
   h.apart.length = 0; await own.chatsAgain(); expect(h.apart).toEqual([]);
   a2.page.emit('render-process-gone'); await after(100); // the page crashed: the same
   h.mode = false; await own.chatsAgain(); h.mode = true; await own.chatsAgain(); expect(h.apart).toEqual([]); // Teams' windows turned off: none

@@ -26,7 +26,7 @@ const stubs: Record<string, object> = {
 };
 const M = Module as unknown as { _load(id: string, from: { filename?: string } | undefined, ...rest: unknown[]): unknown }, real = M._load;
 // A module of the app neither stood in for nor known to be harmless ends the check: with it the whole app would start here (2026-12-29)
-const harmless = new Set(['./teams', './teamsCalls', './shared/motion']);
+const harmless = new Set(['./teams', './teamsCalls', './shared/motion', './onTop']);
 M._load = function (id, from, ...rest) {
   if (from?.filename !== path.join(dist, 'callWindow.js')) return real.call(this, id, from, ...rest);
   if (id.startsWith('.') && !stubs[id] && !harmless.has(id)) throw new Error(`callWindow.js takes ${id}: stand in for it`);
@@ -102,6 +102,11 @@ run('dist/ui/call/index.html', 'true', ({ sleep, check }) => {
         child.document.body.innerHTML = '<div data-tid="app-layout-area--title-bar" style="height:32px">Чат</div><div id="chat-header-19:a">Олена Приклад</div><div data-tid="floating-call-monitor"><button id="hangup-button">x</button></div>'; 0`, true);
       const win = wins.at(-1)!, shown = await until(() => win.isVisible(), 2500);
       const bar = await main.executeJavaScript(`child.document.querySelector('[data-tid="app-layout-area--title-bar"]').offsetHeight`), seen = [shown, bar, own.ownCalls(), own.hasWindow('19:a'), dressed.length - n, await main.executeJavaScript('child.devicePixelRatio / devicePixelRatio')];
+      // «On top of all windows» of the title's menu, as Windows sends its press
+      const u32 = require('koffi').load('user32.dll'), hwnd = Number(win.getNativeWindowHandle().readBigUInt64LE()), menu = u32.func('uintptr_t __stdcall GetSystemMenu(uintptr_t w, bool r)')(hwnd, false);
+      const send = u32.func('intptr_t __stdcall SendMessageW(uintptr_t w, uint32_t m, uintptr_t a, intptr_t b)'), state = u32.func('uint32_t __stdcall GetMenuState(uintptr_t m, uint32_t i, uint32_t f)'), top = [win.isAlwaysOnTop()];
+      for (let i = 0; i < 2; i++) { send(hwnd, 0x112, 0x5a0, 0); top.push(win.isAlwaysOnTop(), state(menu, 0x5a0, 0) === 8); }
+      check('callwindow: its title\'s menu puts it on top of all windows, ticked, and back; Windows\' own items stay', JSON.stringify(top) === '[false,true,true,false,false]' && u32.func('int __stdcall GetMenuItemCount(uintptr_t m)')(menu) === 9, JSON.stringify([top, logs]));
       win.close(); await until(() => win.isDestroyed());
       check('callwindow: a chat\'s own window: shown within 2.5 s without Teams\' strip; the plate of a call over it makes it no call\'s; at the zoom of Teams', JSON.stringify(seen) === '[true,0,0,true,0,1.25]' && win.isDestroyed(), JSON.stringify([seen, logs]));
     },
