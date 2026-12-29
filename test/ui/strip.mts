@@ -3,6 +3,7 @@
 // is not there offscreen, so the measuring of Windows' buttons (strip:controls) is left to the live check.
 import { createRequire } from 'module';
 import path from 'path';
+import { BrowserWindow } from 'electron';
 import { run, lit } from './lib.mts';
 // the built src/teams.ts and src/teamsUi.ts, as far as teamsBar drives them (dist has no types)
 type Teams = { attach(contents: { getURL(): string; executeJavaScript(code: string): Promise<unknown>; debugger: object }): void };
@@ -149,6 +150,19 @@ return {
     check('share: hidden, its stream is stopped, and one begun meanwhile; shown, started again; the camera\'s goes on',
       JSON.stringify(net) === JSON.stringify(['one on the stage, its stream stopped', [[false, 1], [true, 0]], [[false, 1], [true, 0], [false, 1]],
         'one on the stage, its stream started', [[false, 1], [true, 0], [true, 2]], [[false, 1], [true, 0], [true, 2]]]), JSON.stringify(net));
+  },
+  async pip() { // 2026-12-29, «нет отдельного окна звонка»: with this API there Teams asks a window of its own for a chat's audio
+    // call, which Soroka refuses, and shows no plate. The name Chromium knows it by takes it away (src/teams.ts NO_PIP)
+    const { NO_PIP } = require(path.join(import.meta.dirname, '..', '..', 'dist', 'teams.js')) as { NO_PIP: string };
+    const there = async (disableBlinkFeatures?: string) => {
+      const w = new BrowserWindow({ show: false, webPreferences: { offscreen: true, disableBlinkFeatures } });
+      await w.loadFile(path.join(import.meta.dirname, 'fixture.json'));
+      const has = await w.webContents.executeJavaScript('window.documentPictureInPicture != null');
+      w.destroy();
+      return has;
+    };
+    const got = [await there(), await there(NO_PIP)];
+    check('pip: a Teams page has no small window to ask for', got.join() === 'true,false', got.join());
   },
   async posts() { // «↗ Агент» under a channel's post, and in its thread view (its "open the replies", or the post opened from
     // Activity; 2026-12-21, «открыл пост из действий и пусто»): only on the post, not its replies; a click hands its channel, id

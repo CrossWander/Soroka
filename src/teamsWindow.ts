@@ -72,7 +72,7 @@ export async function applyOfficeMenu() {
 }
 // The Teams page of the main window. A call takes it to a window of its own (popOutCall), and a new one comes here.
 export function newTeamsPage() {
-  const view = teamsView = new WebContentsView({ webPreferences: { session: session.fromPartition('persist:teams'), backgroundThrottling: false } }); // keeps timers running and the page "visible" while hidden
+  const view = teamsView = new WebContentsView({ webPreferences: { session: session.fromPartition('persist:teams'), backgroundThrottling: false, disableBlinkFeatures: teams.NO_PIP } }); // keeps timers running and the page "visible" while hidden
   view.setBackgroundColor(panelBg()); // not white until Teams draws: it may wait unloaded during a call (pageLoad.ts chatsAway)
   teamsWin.contentView.addChildView(view, 0); // under the settings, if they are open
   const page = teamsPage = view.webContents;

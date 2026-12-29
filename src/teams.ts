@@ -25,6 +25,11 @@ export const plain = (t: string) => t.replace(/[\p{Extended_Pictographic}️​-
 
 // Teams' own pages: the app talks to these only.
 export const TEAMS_PAGE = /^https:\/\/([\w-]+\.)*(teams\.cloud\.microsoft|teams\.microsoft\.com|teams\.live\.com)\//;
+// Chromium's name of the browser's own small window for a page (Picture-in-Picture). Where a page has it Teams puts a call
+// joined from a group chat there (its enablePopoutWebCallMonitor, on for the user since 2026-12-29), its hang-up button too:
+// Soroka refuses that window (about:, session.ts openWindow), and the call went on with none. Without it Teams shows its
+// plate over the chat, which goes to the call window (calls.ts, teamsCalls.callBack).
+export const NO_PIP = 'DocumentPictureInPictureAPI';
 // Links Teams' page may hand to Windows (session.ts): an e-mail address, and Office's own ("Open in the desktop app") as Teams
 // builds them, always to a document on the web: "ms-word:ofe|or|…|cid|…|ct|…|u|https://…" or "onenote:https://…". No other
 // program, no file or share (\\host), no second target: Office reads %7C as "|" and %5C as "\", so none of them either.

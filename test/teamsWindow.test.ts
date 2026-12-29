@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({ local: true, channel: '', summed: [] as unknown[][
   // where the user stopped in the view's chat (quickView.ts quickSpot), and Teams' scrolls back to a place (teams.backTo)
   spot: undefined as undefined | { chat: string; mid: string; at: number }, backs: [] as string[],
   // how far Teams moved the place after it was put there (teams.backTo's moved), and the log
-  moves: [] as number[], logs: [] as string[] }));
+  moves: [] as number[], logs: [] as string[], prefs: undefined as undefined | Record<string, unknown> }));
 vi.mock('electron', () => {
   class BrowserWindow {
     handlers: Record<string, () => void> = {};
@@ -22,12 +22,13 @@ vi.mock('electron', () => {
     removeMenu() {} loadFile() {} hide() {} show() {} focus() {} restore() {}
     isVisible() { return h.visible; } isMinimized() { return false; } isFocused() { return false; } getContentBounds() { return { x: 0, y: 0 }; }
   }
-  class WebContentsView { webContents = { on: (ev: string, fn: (...a: any[]) => void) => { h.page[ev] = fn; }, focus() {} }; setBackgroundColor() {} getBounds() { return { x: 0, y: 0 }; } }
+  class WebContentsView { constructor(public opts?: any) { h.prefs = opts?.webPreferences; } webContents = { on: (ev: string, fn: (...a: any[]) => void) => { h.page[ev] = fn; }, focus() {} }; setBackgroundColor() {} getBounds() { return { x: 0, y: 0 }; } }
   return { BrowserWindow, WebContentsView, nativeTheme: { on() {} }, session: { fromPartition: () => ({}) } };
 });
 vi.mock('../src/base', () => ({ built: () => '', log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, settings: {}, preload: '', APP_ICON: '', APP_ICON_URL: '',
   serial: (fn: () => unknown) => { const r = h.queue.then(fn); h.queue = r.catch(() => {}); return r; } }));
 vi.mock('../src/teams', () => ({
+  NO_PIP: 'the small window',
   TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft\//, get channelInSight() { return h.channel; }, onChannelShown() {}, attach() {}, ownPress: () => false, ownPressAt: 0,
   get ownNavAt() { return h.navAt; },
   pageHidden: async () => false,
@@ -343,6 +344,11 @@ test("the log tells how far Teams moved the user's place after it was put there"
   expect(h.logs.filter(l => l.includes("user's place"))).toEqual(["quick view: Teams still on the chat, at the user's place (Teams moved it, put back by -104 px)"]);
 });
 // 2026-12-23: the window went down to a small rectangle; desktop Teams stops at 360×360 (its mainWindowMinimumSize)
+test('a Teams page has no window of its own for a small call: its plate over the chat goes to the call window', () => {
+  tw.newTeamsPage();
+  expect(h.prefs?.disableBlinkFeatures).toBe('the small window');
+});
+
 test('the window no smaller than desktop Teams\' own', () => {
   expect(h.win!.opts).toMatchObject({ minWidth: 360, minHeight: 360 });
 });
