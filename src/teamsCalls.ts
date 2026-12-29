@@ -81,17 +81,18 @@ export async function joinMeeting(text: string) {
   const c = (await chatList()).filter(x => x.type === 'meeting' && x.title && text.includes(x.title)).sort((a, b) => b.title.length - a.title.length)[0];
   if (!c) return false;
   await openChat(c);
-  const join = `[data-tid="chat-join-button"]${OUT}`; // the chat header's, not a button-like thing in a message
-  if (!(await exists(join, 3000))) return false;
-  await click(join);
-  return true;
+  return pressJoin();
 }
 // The meeting card's Join (calls.ts): the meeting's chat by its id, any chat, not only the drawn ones, then its Join
 export async function joinById(id: string) {
   await openAt({ id, title: id });
-  const join = `[data-tid="chat-join-button"]${OUT}`;
+  return pressJoin();
+}
+// By its own click, not the mouse's: as the chat's tabs load, one lies over Join for a frame, and the press went to it (2026-12-29)
+async function pressJoin() {
+  const join = `[data-tid="chat-join-button"]${OUT}`; // the chat header's, not a button-like thing in a message
   if (!(await exists(join, 3000))) return false;
-  await click(join);
+  await run(s => document.querySelector<HTMLElement>(s)?.click(), join);
   return true;
 }
 // A call or meeting in progress: its hang-up button ("Leave" is #hangup-button in a live call; the compact view's one not seen yet)

@@ -3,23 +3,26 @@
 // comes into sight then is told in the log as Soroka's only when it is the one Soroka opened.
 import { beforeEach, expect, test, vi } from 'vitest';
 import { attach, openAt, openChat, openPost, shownBy } from '../src/teams';
+import { joinById } from '../src/teamsCalls';
 
 type Command = { entityCommand: { stateTransition: string } };
-let page: { open: string; byId: string[]; deaf: number; presses: number; apart: number }; // deaf: chatById calls Teams lets pass; apart: windows it opened
+let page: { open: string; byId: string[]; deaf: number; presses: number; apart: number; joined: number }; // deaf: chatById calls Teams lets pass; apart: windows it opened
 // 'new' is a window of its own for Teams while a call's is (callMode.ts), 'flush' the main one (Teams' code, 2026-12-29)
 const come = (id: string, o: Command) => { if (o.entityCommand.stateTransition === 'new') page.apart++; else page.open = id; };
 const appBar = () => ({ __reactFiber$x: { memoizedProps: { value: { entityCommanding: { chat: {
   chatById: (id: string, o: Command) => { page.byId.push(id); if (page.deaf > 0) page.deaf--; else come(id, o); } },
   channel: { channelMessagesById: (id: string, o: Command) => come(id, o) } } } }, return: null } });
 const HEADER = '[id^="chat-header-"]';
+const JOIN = '[data-tid="chat-join-button"]';
+const join = { click: () => { page.joined++; }, scrollIntoView() {}, closest: () => null, getBoundingClientRect: () => ({ x: 1108, y: 98, width: 128, height: 32 }) };
 const doc = {
-  querySelector: (s: string) => (s === '[data-tid="app-bar-wrapper"]' ? appBar() : s.startsWith(HEADER) ? { id: `chat-header-${page.open}` } : null),
-  querySelectorAll: (s: string) => (s.startsWith(HEADER) ? [{ id: `chat-header-${page.open}` }] : []),
+  querySelector: (s: string) => (s === '[data-tid="app-bar-wrapper"]' ? appBar() : s.startsWith(HEADER) ? { id: `chat-header-${page.open}` } : s.startsWith(JOIN) ? join : null),
+  querySelectorAll: (s: string) => (s.startsWith(HEADER) ? [{ id: `chat-header-${page.open}` }] : s.startsWith(JOIN) ? [join] : []),
 };
 attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: async (code: string) => (0, eval)(code),
   debugger: { isAttached: () => true, attach() {}, sendCommand: async () => { page.presses++; } } } as never);
 Object.assign(globalThis, { document: doc });
-beforeEach(() => { page = { open: 'X', byId: [], deaf: 0, presses: 0, apart: 0 }; });
+beforeEach(() => { page = { open: 'X', byId: [], deaf: 0, presses: 0, apart: 0, joined: 0 }; });
 
 test("a chat command Teams lets pass is given again soon, before any click in the list", async () => {
   page.deaf = 1;
@@ -33,6 +36,11 @@ test('a chat and a post come in the main window, never in one of their own', asy
   await openAt({ id: 'P', title: 'Тема' });
   expect([page.open, page.apart, page.byId]).toEqual(['P', 0, ['P']]);
   expect([await openPost('C', '1'), page.open, page.apart]).toEqual([true, 'C', 0]);
+});
+
+// while a chat's tabs load, one lies over Join for a frame (2026-12-29, measured: 16 ms): the mouse pressed «Whiteboard» and no call came
+test("a meeting's Join is pressed by its own click, not by the mouse", async () => {
+  expect([await joinById('P'), page.open, page.joined, page.presses]).toEqual([true, 'P', 1, 0]);
 });
 
 test("a chat in sight is Soroka's in the log only when it is the one Soroka opened", async () => {
