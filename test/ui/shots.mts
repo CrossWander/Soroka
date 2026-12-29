@@ -6,6 +6,7 @@ import { app, BrowserWindow, nativeTheme } from 'electron';
 import fs from 'fs';
 import { createRequire } from 'module';
 import path from 'path';
+import { lit } from './lib.mts';
 import * as stub from './stub-main.mts';
 import fixture from './fixture.json' with { type: 'json' };
 const magpie = (createRequire(import.meta.url)(path.join(import.meta.dirname, '..', '..', 'dist', 'icon.js')) as { magpiePicture(): string }).magpiePicture(); // as main gives it
@@ -24,9 +25,9 @@ const GMAIL = { ...WORK, id: 8, kind: 'gmail', name: 'Gmail', url: '', user: 'ol
 const LINKED = { ...GMAIL, calendar: true, link: true }, ALONE = { ...LINKED, id: 9, kind: 'imap', name: 'example.com', user: 'olena@example.com', host: 'example.com', page: false, letters: false };
 // the settings' form of a mailbox: the kind pressed, fields filled, saved; refused: the text in place of the stand-in's
 const mailForm = (kind: string, fields: Record<string, string> = {}, refused = '') => `(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); document.querySelector('.madd')?.click(); await wait(50);
-  [...document.querySelectorAll('.kinds button')].find(b => b.textContent === ${JSON.stringify(kind)}).click(); await wait(50);
-  for (const [id, text] of Object.entries(${JSON.stringify(fields)})) { const f = document.getElementById(id); f.value = text; f.dispatchEvent(new Event('input')); await wait(20); }
-  if (${JSON.stringify(refused)}) { document.getElementById('mailSave').click(); await wait(200); document.querySelector('.mform [role=alert]').textContent = ${JSON.stringify(refused)}; } document.activeElement.blur(); })()`;
+  [...document.querySelectorAll('.kinds button')].find(b => b.textContent === ${lit(kind)}).click(); await wait(50);
+  for (const [id, text] of Object.entries(${lit(fields)})) { const f = document.getElementById(id); f.value = text; f.dispatchEvent(new Event('input')); await wait(20); }
+  if (${lit(refused)}) { document.getElementById('mailSave').click(); await wait(200); document.querySelector('.mform [role=alert]').textContent = ${lit(refused)}; } document.activeElement.blur(); })()`;
 const PANEL = `!!document.querySelector('[role="tablist"]')`;
 // a summary's lines, each with its messages: [who, the day (0 today), the time]
 type Line = [string, ...[string | undefined, number, string][]];
@@ -78,7 +79,7 @@ const PAGES: Record<string, Spec> = {
       mailIcalNo: { query: { at: 'mail' }, over: { mail: [WORK], fail: ['mail:loginSet'] }, act: mailForm('Gmail', { mailUser: 'olena.pryklad@gmail.com', mailPassword: '1234567890', mailIcal: 'https://calendar.example.test/embed' }, `${stub.T('set.mailRefusedGmail')}\n${stub.T('set.mailIcalPage')}`) },
       mailIcalEdit: { query: { at: 'mail' }, over: { mail: [WORK, LINKED] }, act: `document.querySelectorAll('.mbox [data-edit]')[1].click()` },
       mailIcalGone: { query: { at: 'mail' }, over: { mail: [WORK, { ...LINKED, linkBad: true }, ALONE] } },
-      mailEdit: { query: { at: 'mail' }, over: { mail: [WORK, GMAIL], fail: ['mail:loginSet'] }, act: `document.querySelector('.mbox button').click(); setTimeout(() => { const p = document.getElementById('mailPassword'); p.value = 'x'; p.dispatchEvent(new Event('input')); document.getElementById('mailSave').click(); }, 100); setTimeout(() => { document.querySelector('.mform [role=alert]').textContent = ${JSON.stringify(stub.T('set.mailRefused'))}; }, 400)` } } },
+      mailEdit: { query: { at: 'mail' }, over: { mail: [WORK, GMAIL], fail: ['mail:loginSet'] }, act: `document.querySelector('.mbox button').click(); setTimeout(() => { const p = document.getElementById('mailPassword'); p.value = 'x'; p.dispatchEvent(new Event('input')); document.getElementById('mailSave').click(); }, 100); setTimeout(() => { document.querySelector('.mform [role=alert]').textContent = ${lit(stub.T('set.mailRefused'))}; }, 400)` } } },
   drafts: { widths: [360], height: 1100, ready: PANEL, states: {
     list: {}, post: { over: { drafts: [['', 'Олена Приклад: Каса 3 — Повернення не йде, пише «немає зв’язку»'], [': про повернення', 'Іван Зразок: Хто дивиться звіт за листопад?']].map(([note, last], i) => ({ ...fixture.drafts[0], n: String(i + 1),
       chatId: '19:ch@thread.tacv2', post: '1766000000000', kind: 'request', from: 'ai', project: 'soroka', msgs: undefined, variants: undefined, note: `Команда · Загальний · відповідь у гілку${note}`, last, text: 'Дивлюсь, відпишу до 15:00' })) } },

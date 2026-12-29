@@ -43,7 +43,7 @@ beforeEach(() => {
   h.logs.length = h.did.length = h.data.length = h.messages.length = h.uploads.length = h.given = h.lost = h.queue = h.deaf = h.asked.length = 0; h.page = {}; h.folder = 'Файли чату';
   h.site = SITE; h.dark = h.gone = false;
   h.upload = async f => taken(f);
-  h.send = async m => { h.data.push({ id: `m${h.data.length}`, at: Date.now(), mine: true, text: m.content.replace(/&nbsp;|<[^>]*>/g, ''), files: (m.files ?? []).map((f: any) => ({ name: f.title })) }); return { data: { sendMessage: { id: 'm' } } }; };
+  h.send = async m => { h.data.push({ id: `m${h.data.length}`, at: Date.now(), mine: true, text: m.content.split(/&nbsp;|<[^>]*>/).join(''), files: (m.files ?? []).map((f: any) => ({ name: f.title })) }); return { data: { sendMessage: { id: 'm' } } }; };
   const client = { query: async (o: any) => (h.asked.push(said(o.query)), { data: { [o.query.definitions[0].selectionSet.selections[0].name.value]: h.site } }),
     mutate: async ({ mutation, variables, context }: any) => {
       h.asked.push(said(mutation));

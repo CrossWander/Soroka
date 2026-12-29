@@ -1,6 +1,6 @@
 // electron test/ui/notices.mts [page.html]: the mail's list in the panel against a stand-in of the app (lib.mts), the built page
 // by default. Its lines come from the overrides (notices), their times by the clock of the run.
-import { run } from './lib.mts';
+import { lit, run } from './lib.mts';
 
 run('dist/ui/notices/index.html', `!!document.querySelector('.ptabs') && document.documentElement.lang !== ''`, ({ T, js, load, called, emit, size, key, active, check, sleep, click }) => {
 const day = (ago: number, h: number, m = 0) => { const d = new Date(); d.setDate(d.getDate() - ago); d.setHours(h, m, 0, 0); return d.getTime(); };
@@ -183,7 +183,7 @@ return {
     for (const [lang, ...words] of [['uk', T('notices.head'), T('cal.tab')], ['en', 'Mail', 'Calendar'], ['ru', 'Почта', 'Календарь']]) {
       await load(undefined, { notices: Array.from({ length: 100 }, () => line({ unread: true })) });
       await emit('frame', { top: 48, right: 138 });
-      await js(`[...document.querySelectorAll('.ptab')].forEach((e, i) => { e.firstChild.textContent = ${JSON.stringify(words)}[i]; }); 0`);
+      await js(`[...document.querySelectorAll('.ptab')].forEach((e, i) => { e.firstChild.textContent = ${lit(words)}[i]; }); 0`);
       await sleep(100);
       const got = await js(`(h => [Math.round(h.querySelector('.px').getBoundingClientRect().right), Math.round(h.querySelectorAll('.ptab')[1].getBoundingClientRect().right - h.querySelector('.px').getBoundingClientRect().left),
         getComputedStyle(h).appRegion, getComputedStyle(h.querySelector('.px')).appRegion, getComputedStyle(h.querySelectorAll('.ptab')[1]).appRegion, h.querySelector('.pbadge')?.textContent])(document.querySelector('.ptabs'))`);

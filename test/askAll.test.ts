@@ -109,7 +109,8 @@ test('stopped while the chats page loads after a call, or during the search: the
 test('a picture is named; the last three questions of the talk alone, the whole request within what every AI program takes', async () => {
   h.talks = [{ id: 'c1', msgs: [m(at(24, 9), 'повернення, чек', { images: ['x', 'y'] })] }];
   await ask();
-  expect(inside(h.asked[1]!.prompt)).toMatch(new RegExp(`повернення, чек ${`${t('img.marker')} ${t('img.marker')}`.replace(/[[\]]/g, '\\$&')}$`));
+  const end = `повернення, чек ${t('img.marker')} ${t('img.marker')}`;
+  expect(inside(h.asked[1]!.prompt).slice(-end.length)).toBe(end);
   h.asked = []; h.answers = [PLAN, 'Так'];
   h.talks = Array.from({ length: 40 }, (_, k) => ({ id: 'c1', msgs: Array.from({ length: 30 }, (_, i) => m(at(1, 0) + k * 86_400_000 + i * 1000, `повернення, чек ${'слово '.repeat(200)}`)) }));
   await ask({ history: Array.from({ length: 10 }, (_, i) => ({ q: `Питання ${i}`, a: 'в'.repeat(2000) })) });
