@@ -73,6 +73,8 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - During a call Ctrl+Alt+M turns your microphone on or off from any program; the camera has no key until you set one. Click either in Settings → Teams and keys to set your own. When the call window is behind others, its compact view shows for 3 seconds.
 - Teams links open in Soroka, an e-mail's «Join the meeting» too, once you pick Soroka for them: on the browser's question «open this link using Microsoft Teams?» click «Choose another app», pick Soroka and tick «Always allow»; or in Windows' Settings → Default apps → Choose default apps by protocol, WEB+MSTEAMS and MSTEAMS → Soroka. A meeting link during a call opens nothing and brings the call forward; a chat link of another organisation is not opened, its card copies it.
 
+- Lock the computer (Win+L) in the middle of a call and your microphone, camera and shared screen can go off, while the call goes on; a card then says what was turned off. Off at first: Settings → Calls.
+
 **Jira** (Server / Data Center)
 - Ticket keys and links in chats and cards show the ticket's status and name.
 - A personal access token is kept encrypted by Windows (DPAPI) and sent only to the Jira it was saved for.

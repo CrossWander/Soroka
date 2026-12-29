@@ -33,6 +33,7 @@ import './update';
 import './guide';
 import { accessChanged, pickAgent } from './agentuse';
 import './presence';
+import './callLock';
 import { startMail } from './mail';
 import { startLetters } from './letters';
 import './calendar';
