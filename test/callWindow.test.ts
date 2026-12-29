@@ -985,6 +985,7 @@ test('its window gone and Teams still in the call: looked after as a call with n
 test('a call gone the old way in the mode: its page does not come back as the chats page, Teams starts anew', async () => {
   h.mode = true; h.calls = [3];
   void own.expectCall('hangup-button'); await after(4600);
+  expect(callWindow().item).toBe(true); // «On top of all windows» in its title's menu, as in Teams' own
   const old = calls.callPage as unknown as ReturnType<typeof h.page>;
   h.status = 'call'; h.back = true; // the page could come back: no chats page loaded, its call gone
   callWindow().close(); await after(3000);

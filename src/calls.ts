@@ -25,6 +25,7 @@ import { trayBounds, refreshTray } from './tray';
 import { quitting } from './main';
 import { pushStrip } from './titleBar';
 import { oldPage, ownMode, expectCall, callSeen } from './callWindow';
+import { onTopItem } from './onTop';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -467,6 +468,7 @@ export async function popOutCall(what: string, early = false, before?: teams.Lef
   let reopen = mainShown;
   const opened = () => { reopen = false; };
   const win = new BaseWindow({ ...callArea(), show: false, title: t('call.window'), icon: APP_ICON }), page = view.webContents;
+  onTopItem(win);
   const call = dress(win, page, { peers: page, joined: !what.startsWith('prejoin-'), start: () => since, cut: () => cutNow(), trace });
   // the chat the call came over, while this page is still the one the teams module reads (newTeamsPage below): the main
   // window goes back to it after the call; none from the launch's self-chat under "on watch", read before that cover goes.
