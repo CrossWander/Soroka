@@ -66,6 +66,8 @@ html:not([data-tb-press]) [data-testid="notification-wrapper"], html:not([data-t
    (for its desktop app's frame; seen 2026-12-02). The area outlived them: on Microsoft's sign-in page that followed, every
    click moved the window and none reached the page */
 #loading-screen, #loading-screen *, #pre-core-title-bar, #pre-core-title-bar * { app-region: no-drag !important; }
+/* fading, over a page ready for work (teams.ts ready): a click goes to the page */
+#loading-screen[aria-hidden="true"] { pointer-events: none !important; }
 [data-tb-bar] :is(button, a, input, textarea, select, [role="button"], [role="search"], [role="combobox"], [role="menuitem"], [role="tab"], [contenteditable="true"]),
 [data-tb-bar] :is(button, a, input, textarea, select, [role="button"], [role="search"], [role="combobox"], [role="menuitem"], [role="tab"], [contenteditable="true"]) * { app-region: no-drag !important; }
 /* clear of Windows' buttons where the page reaches under them: computed from the page's own width (100vw) in the frame it

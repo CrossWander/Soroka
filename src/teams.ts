@@ -99,9 +99,12 @@ export async function waitFor(fn: (arg: any) => unknown, arg: unknown = null, ti
   }
 }
 export const exists = (sel: string, timeout?: number) => waitFor(s => !!document.querySelector(s), sel, timeout);
-// Teams' left rail is there on every view (Chat, Activity, Teams), unlike the chat list; the loading screen keeps the focus.
-export const ready = (timeout = 0) => waitFor(() => !!document.querySelector('[data-tid="app-bar-wrapper"]')
-  && !document.getElementById('loading-screen')?.getClientRects().length, null, timeout);
+// Teams' left rail is there on every view (Chat, Activity, Teams), unlike the chat list; the loading screen keeps the focus till
+// it begins to fade (aria-hidden), and in a hidden window the fade takes 3 s (2026-12-29); no click stops at it (teamsUi.ts).
+export const ready = (timeout = 0) => waitFor(() => {
+  const screen = document.getElementById('loading-screen');
+  return !!document.querySelector('[data-tid="app-bar-wrapper"]') && (!screen?.getClientRects().length || screen.getAttribute('aria-hidden') === 'true');
+}, null, timeout);
 // Teams' own app ids on the rail: Activity and Chat
 const ACTIVITY = '[data-tid="14d6962d-6eeb-4f48-8890-de55454bb136"]', CHAT_APP = '[data-tid="86fcd49b-61a2-4701-b771-54728cd291fb"]';
 // The page elements the app's features stand on, looked up without a click: after a Teams update a missing one means
