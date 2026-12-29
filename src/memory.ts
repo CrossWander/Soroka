@@ -30,8 +30,9 @@ function kernel32() {
 // which on a computer short of memory means reading it back from the page file each time: there the pages only get a low
 // memory priority instead, which Windows gives up first when memory runs short, and the user's own programs keep theirs.
 export let trimmedAt = 0;
+export const sounding = () => !!ring || !!teamsPage?.isCurrentlyAudible(); // a card with its ring up; a meeting's sound with its window shut, a voice message
 export function trimRam() {
-  if (process.platform !== 'win32' || ring || teamsPage?.isCurrentlyAudible()) return; // a meeting's sound with its window shut too
+  if (process.platform !== 'win32' || sounding()) return;
   const k = kernel32();
   const ram = () => Math.round(app.getAppMetrics().reduce((s, m) => s + m.memory.workingSetSize, 0) / 1024); // MB
   const before = ram();

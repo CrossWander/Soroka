@@ -10,12 +10,13 @@ import { t } from './i18n';
 import { built, log, errorText, serial, settings, preload, APP_ICON, APP_ICON_URL, type Msg } from './base';
 import { toast, dropChannel } from './toast';
 import { teamsSession, flushSession } from './session';
-import { trimRam, memoryBack } from './memory';
+import { trimRam, sounding, memoryBack } from './memory';
 import { showSummary } from './summary';
 import { online } from './network';
 import { overlay, caption, onBar, pushStrip, pushPage, hotkey } from './titleBar';
 import { layout, panelBg, closeSettings } from './panel';
 import { status, watch, chatsBack, teamsStuck, chatsAwayInCall, callHere } from './pageLoad';
+import { callWin } from './calls';
 import { quickUp, quickPage, openQuick, closeQuick, quickSpot } from './quickView';
 import { pressedInTeams, chatInFront, showChat, drawnIn } from './callWindow';
 import { zoom, zoomKeys } from './zoom';
@@ -229,9 +230,10 @@ export const windowInUse = () => teamsWin.isVisible() && !teamsWin.isMinimized()
 // A hidden Soroka's memory back to Windows: once hidden, and every 10 minutes since (watcher.ts tick; 2026-12-29: only the RAM
 // was then, the page's garbage stayed). trimMemory: ~35 MB of a page just cleaned, ~80 after ten minutes, 180 after hours, the page still for 0.3 s. Not once
 // the window is back, before its turn in the queue or during its garbage collection: the page in sight stalled, read back from
-// the page file (2026-12-16). Nor with a call in it, or a chat's own window in sight, which it draws: it would stutter
+// the page file (2026-12-16). Nor with a call in it, a chat's own window in sight, which it draws, or a call gone the old way
+// (the word of short memory goes to every page): it would stutter
 export const trimHidden = async () => {
-  if (status === 'ready') await serial(async () => { if (await callHere() || windowInUse()) return; if (!drawnIn().length) await teams.trimMemory(); if (!windowInUse()) trimRam(); }).catch(e => log('trim:', errorText(e)));
+  if (status === 'ready') await serial(async () => { if (await callHere() || windowInUse() || sounding()) return; if (!callWin && !drawnIn().length) await teams.trimMemory(); if (!windowInUse()) trimRam(); }).catch(e => log('trim:', errorText(e)));
 };
 // The channel the user reads: open in the window, the window active (Teams itself mutes its toasts this way, for a chat only).
 // Its cards go when it comes into sight there, or its window comes to the front (watcher: none come for it meanwhile).

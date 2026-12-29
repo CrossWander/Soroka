@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ zoomed: [] as number[], drawn: [] as number[], local: true, channel: '', summed: [] as unknown[][], toasts: 0, queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, front: undefined as string | undefined, apart: '', status: 'ready', stuck: false, call: false, trims: [] as string[],
+const h = vi.hoisted(() => ({ zoomed: [] as number[], sounds: false, callWin: null as unknown, age: 60_000, drawn: [] as number[], local: true, channel: '', summed: [] as unknown[][], toasts: 0, queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, front: undefined as string | undefined, apart: '', status: 'ready', stuck: false, call: false, trims: [] as string[],
   navAt: 0, current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
   win: undefined as undefined | { handlers: Record<string, () => void>; opts: object }, page: {} as Record<string, (...a: any[]) => void>,
   // the quick view (quickView.ts): what was opened and closed, whether it is up; the store's state; a call's chats page away
@@ -38,12 +38,12 @@ vi.mock('../src/teams', () => ({
   openChat: async (c: { id: string }) => { h.opened.push(`list ${c.id}`); throw new Error('not found'); }, // a chat past the drawn list
   openAt: async (c: { id: string }, msg?: string) => { h.opened.push(`at ${c.id}`); h.at.push([c, msg]); h.onOpen?.(); },
   darkenSignIn: async () => {}, settledChat: async () => { const id = h.settled.shift(); h.opened.push(`still ${id ?? '-'}`); return id; },
-  openActivity: async () => {}, openPost: async () => {}, plain: (s: string) => s,
+  openPlace: async (p: string) => { h.opened.push(`place ${p}`); return true; }, openActivity: async () => {}, openPost: async () => {}, plain: (s: string) => s,
   backTo: async (c: { id: string; spot?: { mid: string; at: number } }, _stop: unknown, moved?: (px: number) => void) => {
     h.backs.push(`${c.id}${c.spot ? ` ${c.spot.mid} ${c.spot.at}` : ''}`); h.moves.forEach(px => moved?.(px)); return true; },
 }));
-vi.mock('../src/memory', () => ({ trimRam: () => { h.trims.push('ram'); }, memoryBack() {} }));
-vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, teamsStuck: () => h.stuck, watch: async () => {}, chatsBack: async () => {}, chatsAwayInCall: () => h.away, callHere: async () => h.call }));
+vi.mock('../src/memory', () => ({ trimRam: () => { h.trims.push('ram'); }, memoryBack() {}, sounding: () => h.sounds }));
+vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, teamsStuck: () => h.stuck, watch: async () => {}, chatsBack: async () => {}, chatsAwayInCall: () => h.away, callHere: async () => h.call, pageAge: () => h.age }));
 vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickPage: () => undefined, openQuick: (target: string) => { h.quick.push(['open', target]); },
   closeQuick: (why: string) => { h.quick.push(['close', why]); h.up = false; },
   quickSpot: (chat: string) => (h.spot?.chat === chat ? { mid: h.spot.mid, at: h.spot.at } : undefined) }));
@@ -56,6 +56,7 @@ vi.mock('../src/session', () => ({ teamsSession() {}, flushSession() {} }));
 vi.mock('../src/titleBar', () => ({ overlay: () => ({}), caption() {}, onBar: (b: unknown) => { h.bars.push(b); }, pushStrip() {}, pushPage() {}, hotkey() {} }));
 vi.mock('../src/callWindow', () => ({ pressedInTeams() {}, chatInFront: () => h.front, showChat: (id: string) => id === h.apart, drawnIn: () => h.drawn }));
 vi.mock('../src/main', () => ({ quitting: false }));
+vi.mock('../src/calls', () => ({ get callWin() { return h.callWin; } }));
 vi.mock('../src/zoom', () => ({ zoom: () => 1.5, zoomKeys() {} }));
 vi.mock('../src/summary', () => ({ showSummary: (...a: unknown[]) => { h.summed.push([a[0], a[3]]); } }));
 vi.mock('../src/toast', () => ({ toast: () => { h.toasts++; } }));
@@ -100,6 +101,14 @@ test("a hidden window's page with a call in it keeps its memory", async () => {
   expect(h.trims).toEqual([]);
 });
 
+// A call gone the old way is a page of its own: the word of short memory goes to every page, the call's too
+test('no garbage collection beside a call in a page of its own; none of the two under a ring\'s card or a voice message', async () => {
+  h.callWin = {};
+  await tw.trimHidden();
+  h.callWin = null; h.sounds = true;
+  await tw.trimHidden(); h.sounds = false;
+  expect(h.trims).toEqual(['ram']);
+});
 // Teams on Microsoft's sign-in (the session ended): a reply sent from a card waited in the queue for hours and went out
 // after the next morning's sign-in
 test('work in a chat is refused at once while Teams waits for a sign-in', async () => {
