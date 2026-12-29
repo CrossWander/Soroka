@@ -6,7 +6,7 @@ import { seenKey, sameMessage, lastIsMine, askedText, MINE, messageFrom } from '
 import { marksOf } from './handoff';
 import { t } from './i18n';
 import { file, log, errorText, state, saveState, waiting, settings, type Draft, type Msg } from './base';
-import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, authorOf, named, listed, skipDraft, requestDone } from './filters';
+import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, teamsNote, authorOf, named, listed, skipDraft, requestDone } from './filters';
 import { agentReplyTo, replyCard } from './askAnswers';
 import { toast, toastWin, toastDraft, carded, toastQueue, intoCard, ding } from './toast';
 import { trimRam, trimmedAt } from './memory';
@@ -191,7 +191,7 @@ async function scan(openId?: string, given?: teams.Chat[]) {
   // 5 new ones a look at most; the rest come at the next one. Marked seen once handled: one that failed comes back.
   // A group's card on screen takes the chat's next messages too, not only those that mention the user.
   const onCard = (c: teams.Chat) => !!toastDraft && state.drafts[toastDraft]?.chatId === c.id && state.drafts[toastDraft].status === 'pending' && c.unread;
-  for (const c of chats.filter(c => (wanted(c) || onCard(c) || readBehind(c)) && !sameMessage(state.seen[c.id], c)).slice(0, 5)) {
+  for (const c of chats.filter(c => !teamsNote(c) && (wanted(c) || onCard(c) || readBehind(c)) && !sameMessage(state.seen[c.id], c)).slice(0, 5)) {
     const seen = () => { delete state.seen[c.id]; state.seen[c.id] = seenKey(c); saveState(); }; // the newest last: the state keeps the latest
     if (!listed(c)) { seen(); continue; }
     // the chat open in the window the user is in: no card, even while Teams' data still has it unread (2026-12-09: messages

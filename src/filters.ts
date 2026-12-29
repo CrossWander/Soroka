@@ -53,6 +53,9 @@ export const keywordHit = (c: teams.Chat) => list(settings.keywords).some(k => `
 export const called = (c: teams.Chat) => c.type === 'direct' || c.mention || keywordHit(c);
 export const groupWide = (c: teams.Chat) => settings.groups && c.type === 'group';
 export const wanted = (c: teams.Chat) => c.unread && (called(c) || groupWide(c));
+// Teams' own note as a chat's last message (a meeting over, someone added): nobody wrote it. The local data has the chat unread
+// then, Teams' list does not. ponytail: a message right before the note, in the same look, gets no card; it is in the list
+export const teamsNote = (c: teams.Chat) => /^(ThreadActivity|Event)\//.test(c.lastKind ?? '');
 // "Never from" (bots, recordings, noisy chats) wins over everything; "Only from": personal messages and @mentions from the
 // listed people only; keyword hits always count. A name counts in the chat's title and as the author of its last message
 // ("Author: text" in a group's preview), as a whole word: a name in a message's text, or a part of another name, does not.

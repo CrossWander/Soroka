@@ -3,7 +3,7 @@
 import { expect, test, vi } from 'vitest';
 import type { Draft } from '../src/shared/drafts';
 
-const h = vi.hoisted(() => ({ chats: [] as any[], drafts: {} as Record<string, any>, toasts: [] as any[], cards: [] as string[] }));
+const h = vi.hoisted(() => ({ chats: [] as any[], drafts: {} as Record<string, any>, toasts: [] as any[], cards: [] as string[], added: [] as string[] }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, file: (n: string) => n,
   settings: { activity: false, aiSkip: '', muteFrom: '', onlyFrom: '', keywords: '', groups: false },
   state: { drafts: h.drafts, seen: {}, asked: {}, activitySeen: [] },
@@ -15,7 +15,7 @@ vi.mock('../src/toast', () => ({ toast: (x: unknown) => { h.toasts.push(x); }, d
 vi.mock('../src/memory', () => ({ trimRam() {}, trimmedAt: Date.now() }));
 vi.mock('../src/aiuse', () => ({ mode: () => 'notify', aiReady: () => false }));
 vi.mock('../src/agentuse', () => ({ pickAgent: () => null }));
-vi.mock('../src/drafts', () => ({ quickReplies: () => [], agentCard: (n: string) => { h.cards.push(n); }, draftsChanged() {}, suggest: async () => {} }));
+vi.mock('../src/drafts', () => ({ quickReplies: () => [], agentCard: (n: string) => { h.cards.push(n); }, addDraft: (d: { last: string }) => { h.added.push(d.last); return 'new'; }, draftsChanged() {}, suggest: async () => {} }));
 vi.mock('../src/teamsWindow', () => ({ teamsWin: { isVisible: () => false, isFocused: () => false }, windowInUse: () => false, tellHidden() {},
   inChat: (_id: unknown, fn: (open?: string) => unknown) => fn(undefined), readsChannel: () => false }));
 vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () => false }));
@@ -75,4 +75,20 @@ test('a marked card being typed in keeps its mark when a message joins it', asyn
   h.chats = [{ ...chat('Ще одне', '10:07'), id: 'c2', title: 'Марія Взірець' }];
   await tick();
   expect(typed).toMatchObject({ last: 'Ще одне', text: 'Будь ласка', triage: { answer: false } });
+});
+
+// Teams' own notes («the meeting is over», someone added) come after the last read message, so the local data has the chat
+// unread; the drawn list does not. Once the chat was not drawn, a card said the meeting was over, 1.5 hours on (2026-12-29).
+test("a note of Teams' own, no one's message, brings no card; the next message does", async () => {
+  const { settings } = await import('../src/base');
+  settings.groups = true;
+  const group = { ...chat('Собрание завершено.', '13:42'), id: 'g1', title: 'Команда каси', type: 'group', lastId: '1000', lastKind: 'Event/Call' };
+  h.added.length = 0;
+  h.chats = [group, { ...group, id: 'g2', type: 'direct', lastKind: 'ThreadActivity/AddMember' }];
+  await tick();
+  expect(h.added).toEqual([]);
+  h.chats = [{ ...group, preview: 'Олена Приклад: готово', lastId: '2000', lastKind: 'RichText/Html' }];
+  await tick();
+  expect(h.added).toEqual(['Олена Приклад: готово']);
+  settings.groups = false;
 });
