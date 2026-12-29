@@ -1,4 +1,4 @@
-// node test/ui/all.mts: every page's checks — test/ui/<page>.mts for each web/<page>/, and calendar.mts, the second tab of web/notices — one
+// node test/ui/all.mts: every page's checks — test/ui/<page>.mts for each web/<page>/, and calendar.mts, the second tab of web/notices, and callwindow.mts, no page of ours — one
 // Electron run each, against the built pages; exits 1 if any failed. A page without checks is named, not failed.
 import { spawnSync } from 'child_process';
 import fs from 'fs';
@@ -10,7 +10,7 @@ const root = path.join(import.meta.dirname, '..', '..');
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE; // VS Code's terminal sets it: Electron would start as plain Node
 let failed = 0;
-for (const page of [...fs.readdirSync(path.join(root, 'web')).filter(p => fs.existsSync(path.join(root, 'web', p, 'index.html'))), 'calendar']) {
+for (const page of [...fs.readdirSync(path.join(root, 'web')).filter(p => fs.existsSync(path.join(root, 'web', p, 'index.html'))), 'calendar', 'callwindow']) {
   const checks = path.join(import.meta.dirname, `${page}.mts`);
   if (!fs.existsSync(checks)) { console.log(`— ${page}: no checks`); continue; }
   console.log(`— ${page}`);

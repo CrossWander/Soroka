@@ -23,6 +23,7 @@ import { motionKind, type Motion } from './shared/motion';
 import { trayBounds, refreshTray } from './tray';
 import { quitting } from './main';
 import { pushStrip } from './titleBar';
+import { ownWindow } from './callWindow';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -192,6 +193,7 @@ export const inMeeting = (subject: string) => !!subject && !!callPage && callNam
 export let callWin: BaseWindow | null = null;
 export let callPage: Electron.WebContents | null = null;
 export function onCall(on: string) { // either page may report: the main one a call starting, the call window's one its end
+  if (ownWindow(callPage)) return; // Teams' own window: followed by its page (callWindow.ts); this is Teams' plate over a chat
   // a start only from the chats window's page: the call window's, in its last second after closing, took that page to a
   // second call window and closed the one with the call (2026-12-08)
   if (on && !callWin) void teamsCalls.inCall().catch(() => false)
@@ -416,6 +418,13 @@ export function dress(win: BaseWindow, page: Electron.WebContents, o: { peers: E
       if (!page.isDestroyed()) void teamsCalls.othersPlaque(page, null).catch(() => {});
     } };
   return call;
+}
+// Teams' own window at each look (callWindow.ts): when the user joined, and whether its call is gone. Of a window that is not the
+// call's now (on hold behind a second one): nothing, its next look tells
+export function callState(win: BaseWindow, joinedAt: number, gone: boolean) {
+  if (callWin !== win || (callJoined === joinedAt && screenGone === gone)) return;
+  callJoined = joinedAt; screenGone = gone;
+  pushStrip();
 }
 // The share list, ready for Teams' Share button so its picker opens at once: read 3 s after the window is up, as Electron
 // reads it on the main thread, everything else waiting 0.8–2.5 s (2026-12-15: read before, the call window came 2.9 s late)

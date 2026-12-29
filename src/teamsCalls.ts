@@ -98,7 +98,8 @@ export async function joinById(id: string) {
 export const HANGUP = `[data-tid*="hangup" i]${OUT}, [id*="hangup" i]${OUT}`;
 export const LEAVE = `#hangup-button${OUT}`;
 // ...or the screen before joining a meeting (camera and microphone choice, the lobby): its parts are "prejoin-…"
-export const CALL_UI = `${HANGUP}, [data-tid^="prejoin-"]${OUT}`;
+const PREJOIN = `[data-tid^="prejoin-"]${OUT}`;
+export const CALL_UI = `${HANGUP}, ${PREJOIN}`;
 export const inCall = (): Promise<boolean> => run(s => !!document.querySelector(s), CALL_UI);
 // The calls Teams itself has, whatever window shows them: the state of each (its CallState: 1 ringing, 2 joining, 3 in the call,
 // 4 and 5 on hold, 10 in the lobby…), without the ones being left or over (6, 7). null: Teams did not say.
@@ -135,6 +136,10 @@ const CALL_SEL = { mic: `#microphone-button${OUT}`, video: `#video-button${OUT}`
   roster: `#roster-button${OUT}`, msg: MSG };
 const runOn = (page: WebContents, fn: (arg: any) => unknown, arg: unknown, ms = 5_000): Promise<any> =>
   within(page.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true), ms, 'a script in the call window');
+// What a window Teams opened for itself shows now (callWindow.ts): its hang-up button, or the screen before joining; what: the
+// name of its first part, for the log
+export const callUi = (page: WebContents): Promise<{ hangup: boolean; join: boolean; what: string }> => runOn(page, ([hangup, join]) => ({
+  hangup: !!document.querySelector(hangup), join: !!document.querySelector(join), what: (document.querySelector('[data-tid]') as HTMLElement | null)?.dataset.tid?.slice(0, 60) ?? '' }), [HANGUP, PREJOIN]);
 // Leaving a call in its window (calls.ts leave): Teams' own Leave, seen in a live call, so the others see it at once; then,
 // wait: the call gone from the page, 2 s at most (Teams drops its screen a moment later). false: the call still on there (a
 // Leave not found), or a page that stopped answering (a hung renderer, 5 s): the page goes with its window, not back.

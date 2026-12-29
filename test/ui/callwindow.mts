@@ -1,0 +1,103 @@
+// electron test/ui/callwindow.mts: the window Teams asks for itself for a call (src/callWindow.ts, as built), with a real page
+// that opens and draws one as Teams does: window.open('about:blank?…'), filled from the opener. The rest of the app is stood in
+// for; the windows are see-through and take neither the focus nor the mouse.
+import electron, { BrowserWindow, WebContentsView } from 'electron';
+import Module, { createRequire } from 'module';
+import path from 'path';
+import { run } from './lib.mts';
+
+const dist = path.join(import.meta.dirname, '..', '..', 'dist'), require = createRequire(import.meta.url);
+const logs: string[] = [], dressed: Electron.WebContents[] = [], wins: Electron.BaseWindow[] = [];
+let over = 0, again = 0, main: Electron.WebContents;
+function BaseWindow(o: object) { // `new` gives what it returns
+  const w = new electron.BaseWindow({ ...o, focusable: false, skipTaskbar: true, opacity: 0 });
+  w.setIgnoreMouseEvents(true);
+  w.show = () => w.showInactive();
+  wins.push(w);
+  return w;
+}
+const stubs: Record<string, object> = {
+  electron: { ...electron, BaseWindow, WebContentsView, app: { on() {}, quit() {} } },
+  './base': { log: (...a: unknown[]) => { logs.push(a.join(' ')); }, errorText: String, APP_ICON: undefined }, './i18n': { t: (k: string) => k },
+  './callMode': { windowsLetIn: () => true }, './network': { settledNow: () => true }, './panel': { panelBg: () => '#fff' }, './main': { quitting: false },
+  './pageLoad': { callOver() { over++; }, loadAgain() { again++; } }, './teamsWindow': { get teamsPage() { return main; } },
+  './calls': { callPage: null, callArea: () => ({ width: 900, height: 600 }), callState() {}, shareSoon() {},
+    dress: (_w: unknown, page: Electron.WebContents) => { dressed.push(page); return { over: false, show() {}, undress() {} }; } },
+};
+const M = Module as unknown as { _load(id: string, from: { filename?: string } | undefined, ...rest: unknown[]): unknown }, real = M._load;
+M._load = function (id, from, ...rest) { return from?.filename === path.join(dist, 'callWindow.js') && stubs[id] || real.call(this, id, from, ...rest); };
+const own = require(path.join(dist, 'callWindow.js')) as { takeWindow(): Electron.WindowOpenHandlerResponse; letIn(asks: Electron.WebContents): boolean; ownCalls(): number; ownWindow(page: Electron.WebContents): boolean };
+const teams = require(path.join(dist, 'teams.js')) as { attach(page: Electron.WebContents): void };
+const { othersPlaque, OTHERS } = require(path.join(dist, 'teamsCalls.js')) as { OTHERS: string; othersPlaque(page: Electron.WebContents, o: object): Promise<void> };
+
+run('dist/ui/call/index.html', 'true', ({ sleep, check }) => {
+  const until = async (what: () => unknown, ms = 4000) => { for (const end = Date.now() + ms; !what() && Date.now() < end;) await sleep(25); return !!what(); };
+  let opener: BrowserWindow;
+  // a call: the page opens its window and puts Teams' hang-up button in it, whose press ends the call as Teams does
+  async function call() {
+    if (!opener || opener.isDestroyed()) {
+      opener = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
+      main = opener.webContents;
+      teams.attach(main); // the page asked for the calls it has
+      main.setWindowOpenHandler(d => (d.url.startsWith('about:blank') && own.letIn(main) ? own.takeWindow() : { action: 'deny' }));
+      await opener.loadFile(path.join(import.meta.dirname, 'fixture.json'));
+    }
+    logs.length = 0; over = again = 0;
+    await main.executeJavaScript(`window.child = window.open('about:blank?minHeight=360&minWidth=360', '4d1c', 'width=900,height=600'); child.document.title = 'Планування | Microsoft Teams';
+      child.document.body.innerHTML = '<div style="height:100vh"><button id="hangup-button" data-tid="hangup-main-btn">x</button></div>';
+      child.document.getElementById('hangup-button').onclick = () => { window.left = (window.left || 0) + 1; child.close(); }; 0`, true);
+    await until(() => wins.at(-1)?.isVisible());
+    return { win: wins.at(-1)!, page: dressed.at(-1)! };
+  }
+  return {
+    async byTeams() {
+      const { win, page } = await call();
+      const seen = [win.isVisible(), own.ownCalls(), own.ownWindow(page), await page.executeJavaScript('innerWidth')];
+      await main.executeJavaScript('child.close()');
+      await until(() => over);
+      check('callwindow: Teams\' window in Soroka\'s, whole; Teams closes it and the window goes',
+        seen.slice(0, 3).join() === 'true,1,true' && Number(seen[3]) > 800 && win.isDestroyed() && own.ownCalls() === 0 && over === 1 && logs.includes('call window: over, by Teams'), JSON.stringify([seen, over, logs]));
+    },
+    async byUser() {
+      const { win } = await call();
+      win.close();
+      await until(() => over);
+      check('callwindow: closed by the user: Teams\' own Leave pressed, once', win.isDestroyed() && await main.executeJavaScript('window.left') === 1 && logs.includes('call window: over, by the user'), JSON.stringify(logs));
+    },
+    async fullScreen() {
+      const { win, page } = await call();
+      const js = (code: string) => page.executeJavaScript(code, true), width = electron.screen.getPrimaryDisplay().bounds.width;
+      await js(`document.documentElement.requestFullscreen().then(() => 1, String)`);
+      await until(() => win.isFullScreen()); await sleep(300);
+      const on = [win.isFullScreen(), await js('innerWidth') === width];
+      await js('document.exitFullscreen()');
+      await until(() => !win.isFullScreen()); await sleep(300);
+      const off = [win.isFullScreen(), await js('innerWidth') < width];
+      win.close(); await until(() => over);
+      check('callwindow: Teams\' full screen takes the window with it, and back', JSON.stringify([on, off]) === '[[true,true],[false,true]]', JSON.stringify([on, off]));
+    },
+    async plaque() { // the two buttons over the call: Soroka's binding is in the page that opened the window
+      const { win, page } = await call();
+      await main.executeJavaScript(`window[${JSON.stringify(OTHERS)}] = p => (window.pressed ??= []).push(p); 0`);
+      const b = { label: 'Без відео', tip: '', off: false };
+      await othersPlaque(page, { ...b, left: 0, top: 0, share: b });
+      await page.executeJavaScript(`[...document.querySelectorAll('button')].filter(b => b.id !== 'hangup-button').forEach(b => b.click()); 0`, true);
+      const got = await main.executeJavaScript('window.pressed');
+      win.close(); await until(() => over);
+      check('callwindow: a press on the buttons over the call reaches Soroka through the page that opened it', got?.length === 2 && got.includes('share'), JSON.stringify(got));
+    },
+    async reloaded() {
+      const { win } = await call();
+      await opener.loadFile(path.join(import.meta.dirname, 'fixture.json'));
+      await until(() => over);
+      check('callwindow: Teams loaded again: the window left without it goes', win.isDestroyed() && logs.some(l => l.endsWith('over, Teams loaded again')), JSON.stringify(logs));
+    },
+    async crashed() { // one process for both pages: the call and the chats go together
+      const { win, page } = await call(), t0 = Date.now();
+      page.forcefullyCrashRenderer();
+      await until(() => again, 8000);
+      check('callwindow: its page crashed: the window goes at once, and Teams is loaded again', win.isDestroyed() && over === 1 && again === 1 && Date.now() - t0 < 2000 && logs.some(l => l.endsWith('over, the page crashed')), JSON.stringify([Date.now() - t0, over, again, logs]));
+      opener.destroy();
+    },
+  };
+});

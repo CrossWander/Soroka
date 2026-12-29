@@ -7,6 +7,7 @@ import { data, ownPage, log, errorText, settings, APP_ICON } from './base';
 import { TEAMS_PAGE, DESKTOP_LINK } from './teams';
 import { pickShare } from './calls';
 import { teamsPage, teamsWin } from './teamsWindow';
+import { letIn, takeWindow, ownWindow } from './callWindow';
 import { t } from './i18n';
 import { failPage } from './failPage';
 import { magpiePicture } from './icon';
@@ -23,10 +24,11 @@ export function teamsSession() {
   // a refusal goes to the log once a run per permission and host (never the address: it may carry a token), so "it did
   // nothing" (a link that did not copy) shows which page asked for what
   const refused = new Set<string>();
-  ses.setPermissionRequestHandler((_wc, permission, done, details) => {
+  ses.setPermissionRequestHandler((wc, permission, done, details) => {
     // "Open in the desktop app": on the web Teams starts Office through a hidden frame, which asks for openExternal. Its links
     // only (DESKTOP_LINK), asked by Teams' own document: requestingUrl is the frame that started it, never a site in a tab
-    const ok = TEAMS_PAGE.test(details.requestingUrl) && (ALLOWED.includes(permission)
+    // Teams' own window for a call (callWindow.ts) is drawn by Teams at about:blank
+    const ok = (TEAMS_PAGE.test(details.requestingUrl) || /^about:blank/.test(details.requestingUrl) && ownWindow(wc)) && (ALLOWED.includes(permission)
       || permission === 'openExternal' && 'externalURL' in details && DESKTOP_LINK.test(details.externalURL ?? ''));
     const what = `${permission} for ${URL.parse(details.requestingUrl)?.host || '?'}`;
     if (!ok && !refused.has(what)) { refused.add(what); log(`permission refused: ${what}`); }
@@ -112,7 +114,8 @@ const MICROSOFT = /^https:\/\/([\w-]+\.)*(microsoft\.com|microsoft365\.com|offic
 export const PLAIN: Electron.BrowserWindowConstructorOptions = { frame: true, transparent: false, alwaysOnTop: false, skipTaskbar: false, fullscreen: false,
   kiosk: false, titleBarStyle: 'default', icon: APP_ICON, autoHideMenuBar: true };
 const refusedLinks = new Set<string>();
-function openWindow({ url }: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse {
+function openWindow(wc: Electron.WebContents, { url }: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse {
+  if (/^about:blank/.test(url) && letIn(wc)) return takeWindow(); // a call's
   if (/^https:\/\/login\.(microsoftonline|live)\.com\//.test(url)) return { action: 'allow', overrideBrowserWindowOptions: PLAIN };
   if (!/^https?:\/\//.test(url)) {
     const scheme = url.split(':')[0]; // once a run each, 20 at most: a page may try one in a loop, or make new ones up
@@ -146,7 +149,7 @@ function editMenu(wc: Electron.WebContents, p: Electron.ContextMenuParams) {
   ]).popup({ window: BrowserWindow.fromWebContents(wc) ?? teamsWin }); // a view (Teams, the panel, the settings): the Teams window
 }
 app.on('web-contents-created', (_e, wc) => {
-  wc.setWindowOpenHandler(openWindow);
+  wc.setWindowOpenHandler(d => openWindow(wc, d));
   wc.on('context-menu', (_e, p) => editMenu(wc, p));
   wc.on('will-prevent-unload', e => e.preventDefault());
   // A web page that did not load (no network, a site of the company's network without VPN) gets an error page of its own

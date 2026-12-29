@@ -2,7 +2,7 @@
 // pressed twice while the queue is busy; and Teams' toasts in the call's page (watch).
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, ready: true, url: 'https://teams.cloud.microsoft/', loads: 0, ring: null as object | null, toasts: [] as unknown[], other: [] as boolean[],
+const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, ready: true, url: 'https://teams.cloud.microsoft/', loads: 0, ring: null as object | null, toasts: [] as unknown[], other: [] as boolean[], own: 0,
   fromToast: [] as unknown[], calls: null as number[] | null, slow: false, links: 0, dataIn: [] as unknown[], gone: [] as string[], up: false, onToast: undefined as undefined | ((x: unknown) => void), duringBack: undefined as undefined | (() => void) }));
 vi.mock('electron', () => ({ app: { getVersion: () => '0' } }));
 // serial: the app's queue, one task after another (base.ts)
@@ -35,6 +35,7 @@ vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/signin', () => ({ onSignIn() {} }));
 vi.mock('../src/callMotion', () => ({ warmMotion() {} }));
 vi.mock('../src/callMode', () => ({ settled: async () => h.other.shift() ?? false }));
+vi.mock('../src/callWindow', () => ({ ownCalls: () => h.own, ownWindows: () => h.own }));
 vi.mock('../src/quickView', () => ({ keepLook: async () => {}, quickUp: () => h.up, closeQuick: (why: string) => { h.gone.push(why); h.up = false; } }));
 for (const m of ['memory', 'aiuse', 'panel', 'agentuse']) vi.doMock(`../src/${m}`, () => ({ aiInfo: [] }));
 const pl = await import('../src/pageLoad');
@@ -183,4 +184,14 @@ test('a page started with another call mode than the one wanted now loads again,
   await vi.waitFor(() => expect(h.loads).toBe(2));
   await h.queue; await new Promise(r => setTimeout(r, 20));
   expect(h.loads).toBe(2);
+});
+
+// Teams' own window for a call (callWindow.ts), its join screen up: Teams has no call yet, and a load would take the window
+test('a window Teams opened for a call holds a load too, before Teams has the call', async () => {
+  h.own = 1; h.calls = [];
+  expect(await pl.callHere()).toBe(true);
+  await pl.connect(false);
+  expect(h.loads).toBe(0);
+  h.own = 0;
+  expect(await pl.callHere()).toBe(false);
 });

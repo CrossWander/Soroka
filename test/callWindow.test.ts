@@ -1,6 +1,6 @@
 // The call window around its call (src/calls.ts), Electron and Teams' page made up: a look armed in one call and the next
 // call, a meeting joined from the card during a call, a started meeting's card, the share picker, others' video and the
-// compact view at a screen edge. Fake timers: the call's looks run on them.
+// compact view at a screen edge; the window Teams asks for itself (src/callWindow.ts). Fake timers: the call's looks run on them.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
@@ -31,6 +31,7 @@ const h = vi.hoisted(() => {
     isVisible() { return this.visible; } isMinimized() { return this.minimized; } isMaximized() { return false; } isFocused() { return false; }
     minimize() { this.minimized = true; this.emit('minimize'); } restore() { this.minimized = false; this.emit('restore'); } focus() {}
     getBounds() { return { ...this.bounds }; } getNormalBounds() { return this.getBounds(); } getContentBounds() { return this.getBounds(); }
+    title = ''; setTitle(s: string) { this.title = s; }
     setBounds(b: Partial<typeof this.bounds>) { this.bounds = { ...this.bounds, ...b }; } setContentBounds(b: Partial<typeof this.bounds>) { this.setBounds(b); }
     getContentSize() { return [this.bounds.width, this.bounds.height]; }
     removeMenu() {} loadFile() {} setContentProtection() {} setOverlayIcon() {} setAlwaysOnTop() {} maximize() {}
@@ -47,7 +48,7 @@ const h = vi.hoisted(() => {
     emit(n: string) { for (const f of this.ev[n] ?? []) f(); }, close() { this.closed = true; }, isDestroyed: () => false, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
     executeJavaScript(code: string) { this.ran.push(code); if (h.parts && code.includes('app-layout-area--nav')) return Promise.resolve(inTeams(h.parts, code)); return code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null); } });
   const makeView = () => ({ webContents: page(), at: {}, setBounds(b: object) { this.at = b; }, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
-  const h = { AREA, Win, makeView, view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
+  const h = { AREA, Win, makeView, page, mode: true, calls: [] as number[] | null, settled: true, overs: 0, reloads: 0, quits: 0, onQuit: undefined as undefined | ((e: { preventDefault(): void }) => void), view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
     handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, parts: null as null | Parameters<typeof inTeams>[0], hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], plaque: null as { left: number; top: number } | null, waits: [] as boolean[], more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '' } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
@@ -55,17 +56,19 @@ const h = vi.hoisted(() => {
 });
 vi.mock('electron', () => {
   const display = { id: 1, bounds: h.AREA, workArea: h.AREA };
-  return { BaseWindow: h.Win, BrowserWindow: h.Win, desktopCapturer: { getSources: async () => [] }, globalShortcut: { register: () => true, unregister() {} },
+  return { app: { on: (e: string, f: typeof h.onQuit) => { if (e === 'before-quit') h.onQuit = f; }, quit() { h.quits++; } },
+    WebContentsView: class { webContents; constructor(o: { webContents: unknown }) { this.webContents = o.webContents; } setBounds() {} setBackgroundColor() {} },
+    BaseWindow: h.Win, BrowserWindow: h.Win, desktopCapturer: { getSources: async () => [] }, globalShortcut: { register: () => true, unregister() {} },
     nativeImage: { createFromBitmap: () => ({}) }, powerMonitor: { getSystemIdleState: () => 'active' }, shell: { openExternal: async (u: string) => { h.opened.push(u); } },
     screen: { getDisplayMatching: () => display, getPrimaryDisplay: () => display, getAllDisplays: () => [display, ...h.more], getDisplayNearestPoint: () => display,
       getCursorScreenPoint: () => ({ x: 0, y: 0 }) },
     systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: true }) } };
 });
 vi.mock('../src/teams', () => ({ TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft\//, leftOff: async () => undefined, leftBefore: () => undefined, readDataIn() {},
-  keepLeft: (f: () => unknown) => f() }));
+  keepLeft: (f: () => unknown) => f(), sleep: (ms: number) => new Promise(r => setTimeout(r, ms)) }));
 vi.mock('../src/teamsUi', () => ({ stopUi: async () => {} }));
 vi.mock('../src/teamsCalls', () => ({
-  CALL_UI: 'call-ui', inCall: async () => true, afterCall: async () => h.afterCall, endLook: (ui: boolean, audible: boolean) => (ui ? 'on' : audible ? 'again' : 'over'),
+  CALL_UI: 'call-ui', inCall: async () => true, callStates: async () => h.calls, callUi: async (p: { ui: object | null }) => p.ui, afterCall: async () => h.afterCall, endLook: (ui: boolean, audible: boolean) => (ui ? 'on' : audible ? 'again' : 'over'),
   callBack: async () => true, othersPlaque: async (_p: unknown, o: typeof h.plaque) => { h.plaque = o; }, hangUp: async (_p: unknown, wait: boolean) => (h.waits.push(wait), h.back),
   callPlace: async () => ({ away: false, at: '/', hist: 1, pip: false, hangup: '', tids: '', press: '', ui: h.callUi ? 'hangup-button' : '', settings: false }),
   pageArea: async () => '', leftByHangup: () => false, leftToSettings: () => false,
@@ -82,14 +85,16 @@ vi.mock('../src/base', () => ({ built: (n: string) => n, handle: (c: string, f: 
   APP_ICON: {}, preload: '' }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/toast', () => ({ cardWindow: () => new h.Win(), setMini() {}, raiseMini() {}, setRingCard() {}, toast: (o: { title: string }) => { h.toasts.push(o.title); h.cards.push(o); }, ding() { h.dings++; } }));
-vi.mock('../src/network', () => ({ settledNow: () => true, onNetChange() {}, online: () => true }));
+vi.mock('../src/network', () => ({ settledNow: () => h.settled, onNetChange() {}, online: () => true }));
 vi.mock('../src/store', () => ({ meetings: () => h.meetings, callsIn: async () => h.events, calls: async () => (h.missed.length ? { calls: [], chats: [] } : null) }));
 vi.mock('../src/storeMap', () => ({ missedCalls: () => h.missed.splice(0) }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
 vi.mock('../src/teamsWindow', () => ({ showTeams() {}, openInTeams() {}, get teamsView() { return h.view; }, teamsWin: h.main, get teamsPage() { return h.view.webContents; },
   newTeamsPage() { h.view = h.makeView(); }, adoptTeamsPage(v: typeof h.view) { h.view = v; }, pressAt: null }));
-vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, chatsAway() {}, chatsBack: async () => {}, backFromCall: async () => {} }));
-vi.mock('../src/panel', () => ({ closeSettings() {} }));
+vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, chatsAway() {}, chatsBack: async () => {}, backFromCall: async () => {},
+  callOver() { h.overs++; }, loadAgain() { h.reloads++; } }));
+vi.mock('../src/callMode', () => ({ windowsLetIn: () => h.mode }));
+vi.mock('../src/panel', () => ({ closeSettings() {}, panelBg: () => '' }));
 vi.mock('../src/linkHandler', () => ({ linkReady() {}, takeLink: (arg: string) => { h.taken.push(arg); } }));
 vi.mock('../src/callMotion', () => ({ noTransitions() {}, playMotion: async () => {}, fadeOut: async () => {}, toRect: (b: unknown) => b }));
 vi.mock('../src/tray', () => ({ trayBounds: () => null, refreshTray() {} }));
@@ -99,6 +104,7 @@ vi.mock('../src/titleBar', () => ({ pushStrip() { strips.n++; } }));
 
 vi.useFakeTimers();
 const calls = await import('../src/calls');
+const own = await import('../src/callWindow');
 
 const MEETING = { kind: 'meeting' as const, title: 'Daily', message: '', buttons: [{ label: 'Приєднатися', reject: false }], outline: '' };
 const callWindow = () => calls.callWin as unknown as InstanceType<typeof h.Win>;
@@ -108,7 +114,8 @@ async function openCall() { // Teams' call screen in the chats window's page: th
   return callWindow();
 }
 beforeEach(() => {
-  Object.assign(h, { logs: [], toasts: [], cards: [], status: 'ready', callUi: false, parts: null, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [], waits: [] });
+  Object.assign(h, { logs: [], toasts: [], cards: [], status: 'ready', callUi: false, parts: null, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [], waits: [],
+    mode: true, calls: [], settled: true, overs: 0, reloads: 0, quits: 0 });
   h.settings.poorNetVideo = false;
 });
 afterEach(async () => {
@@ -627,4 +634,132 @@ test('a missed call: its card, with its chat to open; one with no chat opens Tea
   await vi.advanceTimersByTimeAsync(120_000);
   expect(h.toasts).toEqual(['toast.missed: Іван Петренко', 'toast.missed']);
   expect(h.cards.slice(-2).map(c => [c.message, c.actions.length])).toEqual([['14:19, 14:25', 1], ['15:00', 0]]);
+});
+
+// ---------- the window Teams asks for itself (src/callWindow.ts) ----------
+const JOIN = { hangup: false, join: true }, IN = { hangup: true, join: false }, NONE = { hangup: false, join: false };
+const seen = (ui: typeof JOIN, now: number[] | null, settled = true) => ({ ...ui, calls: now, settled });
+const run = (steps: [at: number, ui: typeof JOIN, now: number[] | null, settled?: boolean][]) =>
+  steps.reduce((l, [at, ui, now, settled]) => own.life(l, seen(ui, now, settled), at), own.NEW);
+
+test('a call\'s life: the join screen and the lobby are no call yet, and close nothing', () => {
+  expect(run([[1000, JOIN, []], [3_600_000, JOIN, []]])).toMatchObject({ joinedAt: 0, close: false });
+  expect(run([[1000, IN, [2]], [2000, IN, [10]]])).toMatchObject({ joinedAt: 0, close: false });
+  expect(run([[1000, JOIN, []], [2000, NONE, [2]], [60_000, NONE, [2]]])).toMatchObject({ overAt: 0, close: false }); // between the two
+});
+test('a call\'s life: joined by Teams\' word and its hang-up button, by the button alone when Teams does not say', () => {
+  for (const s of [3, 4, 5]) expect(run([[1000, IN, [2]], [2000, IN, [s]], [3000, IN, [s]]]).joinedAt).toBe(2000);
+  expect(run([[1000, IN, null]]).joinedAt).toBe(1000);
+});
+test('a call\'s life: over closes 10 s later, unless the button comes back or the network is away', () => {
+  expect(run([[1000, IN, [3]], [5000, NONE, []], [14_900, NONE, []]])).toMatchObject({ joinedAt: 1000, overAt: 5000, close: false });
+  expect(run([[1000, IN, [3]], [5000, NONE, []], [15_000, NONE, []]]).close).toBe(true);
+  expect(run([[1000, IN, null], [5000, NONE, null], [15_000, NONE, null]]).close).toBe(true); // Teams never says
+  expect(run([[1000, IN, [3]], [5000, NONE, []], [9000, IN, [3]], [15_000, NONE, []]])).toMatchObject({ joinedAt: 1000, overAt: 15_000, close: false });
+  expect(run([[1000, IN, [3]], [5000, NONE, []], [60_000, NONE, [], false]]).close).toBe(false);
+  expect(run([[1000, IN, [3]], [5000, JOIN, []], [60_000, JOIN, []]])).toMatchObject({ overAt: 0, close: false }); // «Join again»
+  expect(run([[1000, IN, [10]], [5000, NONE, []], [15_000, NONE, []]])).toMatchObject({ joinedAt: 0, close: true }); // not let in from the lobby
+});
+
+type Child = ReturnType<typeof h.page> & { ui: typeof JOIN | null; gone: boolean; title: string };
+async function ask(ui: typeof JOIN | null, wait = 100) { // Teams asks for a window, as session.ts lets it in
+  const page: any = { ...h.page(), ui, gone: false, title: 'Планування | Microsoft Teams', once(n: string, f: () => void) { this.on(n, f); }, setBackgroundThrottling() {},
+    getTitle() { return this.title; }, isDestroyed() { return this.gone; }, close() { if (this.gone) return; this.gone = true; this.emit('destroyed'); } };
+  const made = own.takeWindow() as { createWindow(o: object): unknown };
+  expect(made.createWindow({ webContents: page, webPreferences: {}, width: 1331, height: 832 })).toBe(page);
+  const win = h.wins.at(-1)!;
+  await vi.advanceTimersByTimeAsync(wait);
+  return { page: page as Child, win };
+}
+const after = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+test('Teams\' own window with a join screen: the call\'s window, no call yet; closed by the user, nothing is hung up or kept', async () => {
+  h.state.calls.length = 0;
+  const { page, win } = await ask(JOIN);
+  expect([callWindow() === win, win.visible, own.ownCalls(), own.ownWindow(page as never)]).toEqual([true, true, 1, true]);
+  await after(180_000);
+  expect([win.destroyed, calls.callOn()]).toEqual([false, 0]);
+  win.close(); await after(5000);
+  expect([win.destroyed, page.gone, calls.callWin, own.ownCalls()]).toEqual([true, true, null, 0]);
+  expect([h.waits, h.state.calls, h.overs]).toEqual([[], [], 1]);
+});
+test('the call joined in it: the pill from the join, gone with the call; its entry of the day', async () => {
+  h.state.calls.length = 0;
+  const { page, win } = await ask(JOIN);
+  await after(20_000);
+  page.ui = IN; h.calls = [3]; await after(2100);
+  const joined = calls.callOn();
+  expect(joined).toBeGreaterThan(Date.now() - 2200);
+  calls.onCall('hangup-button'); calls.onCall(''); await after(12_000); // Teams' plate over a chat in the main page, come and gone
+  expect([calls.callOn(), win.destroyed, h.wins.filter(w => !w.destroyed && w !== h.main).length]).toEqual([joined, false, 1]);
+  await after(70_000);
+  h.calls = []; page.ui = NONE; await after(2100);
+  expect([calls.callOn(), win.destroyed]).toEqual([0, false]); // Teams' to close
+  page.close(); await after(1000);
+  expect(h.state.calls).toMatchObject([{ start: joined, title: 'Планування' }]);
+  expect([win.destroyed, h.overs]).toEqual([true, 1]);
+  expect(h.logs.some(l => l === 'call window: over, by Teams')).toBe(true);
+});
+test('Teams leaves its window standing after the call: closed 10 s later', async () => {
+  const { page, win } = await ask(IN);
+  h.calls = [3]; await after(4000);
+  h.calls = []; page.ui = NONE; await after(9000);
+  expect(win.destroyed).toBe(false);
+  await after(6000);
+  expect([win.destroyed, h.waits]).toEqual([true, []]);
+});
+test('left by the user: Teams\' own Leave first, then the window; the pill at once', async () => {
+  const { page, win } = await ask(IN);
+  h.calls = [3]; await after(4000);
+  win.close();
+  expect([win.visible, win.destroyed, calls.callOn()]).toEqual([false, false, 0]);
+  h.calls = []; await after(1000);
+  expect([h.waits, page.gone, win.destroyed, h.overs]).toEqual([[true], true, true, 1]);
+});
+test('a second call\'s window closed: the first one\'s again, with its pill', async () => {
+  const one = await ask(IN); h.calls = [3]; await after(4000);
+  const joined = calls.callOn();
+  const two = await ask(IN); h.calls = [4, 3]; await after(4000);
+  expect([callWindow() === two.win, calls.callOn() > joined, own.ownCalls()]).toEqual([true, true, 2]);
+  h.calls = [3]; two.page.close(); await after(2100);
+  expect([callWindow() === one.win, calls.callOn(), h.overs]).toEqual([true, joined, 0]); // not over: nothing that waits runs
+  h.calls = []; one.page.close(); await after(1000);
+  expect(h.overs).toBe(1);
+});
+test('its page crashed, and Teams with it: the window goes, Teams loads again', async () => {
+  const { page, win } = await ask(IN); h.calls = [3]; await after(4000);
+  h.calls = null; page.emit('render-process-gone'); await after(1000);
+  expect([win.destroyed, h.overs, h.reloads, own.ownCalls()]).toEqual([true, 1, 1, 0]);
+});
+test('Teams loaded again under it: its window goes, nothing in it answers any more', async () => {
+  const { win } = await ask(IN); h.calls = [3]; await after(4000);
+  h.calls = []; h.view.webContents.emit('did-navigate'); await after(1000);
+  expect([win.destroyed, h.overs, h.reloads]).toEqual([true, 1, 0]);
+});
+test('a window with no call in it: a plain one with Teams\' title and size, and a call\'s once a call shows in it', async () => {
+  const { page, win } = await ask(NONE);
+  expect([win.visible, own.ownCalls()]).toEqual([false, 1]); // not known yet: taken for a call
+  await after(3000);
+  expect([win.visible, win.title, win.bounds.width, calls.callWin, own.ownCalls(), own.ownWindows()]).toEqual([true, 'Планування | Microsoft Teams', 1331, null, 0, 1]);
+  page.ui = JOIN; await after(2100);
+  expect([callWindow() === win, own.ownCalls()]).toEqual([true, 1]);
+});
+test('a window is let in from the main Teams page only, in Teams\' mode, with no call gone the old way', async () => {
+  const main = h.view.webContents as never;
+  expect(own.letIn(main)).toBe(true);
+  expect(own.letIn(h.page() as never)).toBe(false);
+  h.mode = false; expect(own.letIn(main)).toBe(false); h.mode = true;
+  await ask(IN); expect(own.letIn(main)).toBe(true); // a second call
+  callWindow().close(); await after(3000);
+  await openCall();
+  expect(own.letIn(h.view.webContents as never)).toBe(false);
+});
+test('the app quits in a call: held till Teams has left it, a second at most', async () => {
+  const { win } = await ask(IN); h.calls = [3]; await after(4000);
+  let held = 0;
+  h.onQuit!({ preventDefault: () => { held++; } });
+  await after(1000);
+  expect([held, h.waits, win.destroyed, h.quits]).toEqual([1, [true], true, 1]);
+  h.onQuit!({ preventDefault: () => { held++; } });
+  expect(held).toBe(1);
 });
