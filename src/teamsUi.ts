@@ -435,8 +435,9 @@ export const pickHint = (hint: { picture: string; title: string; line: string } 
   }
   const rest = [...document.querySelectorAll('[role="treeitem"][data-item-type="chat"][tabindex="-1"]')]
     .find(e => !(e.getAttribute('aria-labelledby') || '').includes('chat_list_unread_text'))?.querySelector('[id^="title-chat-list-item_"]');
-  const on = 'html[data-soroka-pick] [data-tid="app-layout-area--main"]', item = 'html[data-soroka-pick] [role="treeitem"][data-item-type="chat"][tabindex="0"]';
-  s.textContent = `html[data-soroka-pick] [data-tid="app-layout-area--header"],${on}{visibility:hidden}
+  const on = 'html[data-soroka-pick] [data-tid="app-layout-area--main"]', head = 'html[data-soroka-pick] [data-tid="app-layout-area--header"]', item = 'html[data-soroka-pick] [role="treeitem"][data-item-type="chat"][tabindex="0"]';
+  // each part in them too: Teams' style makes a file's card visible by itself, and it showed through (2026-12-29)
+  s.textContent = `${head},${on},${head} *,${on} *{visibility:hidden!important}
     ${on}::before{visibility:visible;content:${hint.picture ? `url(${hint.picture}) "\\A" ` : ''}${JSON.stringify(hint.title)};white-space:pre-line;position:absolute;left:0;right:0;top:calc(50% - 130px);text-align:center;font-size:16px;font-weight:600;line-height:1.6}
     ${on}::after{visibility:visible;content:${JSON.stringify(hint.line)};position:absolute;left:0;right:0;top:calc(50% + 72px);text-align:center;font-size:14px;opacity:.75}
     ${item} .fui-TreeItemLayout{background:transparent!important}

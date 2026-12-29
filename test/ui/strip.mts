@@ -7,7 +7,8 @@ import { BrowserWindow, ipcMain, session } from 'electron';
 import { run, lit } from './lib.mts';
 // the built src/teams.ts and src/teamsUi.ts, as far as teamsBar drives them (dist has no types)
 type Teams = { attach(contents: { getURL(): string; executeJavaScript(code: string): Promise<unknown>; debugger: object }): void };
-type TeamsUi = { watchUi(icon: string, ...on: (() => void)[]): Promise<void>; showUi(ui: { chips: object; bar: object; post: { label: string; tip: string } | null }): Promise<void> };
+type TeamsUi = { watchUi(icon: string, ...on: (() => void)[]): Promise<void>; showUi(ui: { chips: object; bar: object; post: { label: string; tip: string } | null }): Promise<void>;
+  pickHint(hint: { picture: string; title: string; line: string } | null): Promise<void> };
 type Page = { isDestroyed(): boolean; executeJavaScript(code: string): Promise<unknown> };
 type TeamsCalls = { othersPlaque(page: Page, p: object | null): Promise<void>; hideShare(page: Page, hide: boolean): Promise<string>; callIn(page: Page): Promise<{ share: boolean }> };
 const require = createRequire(import.meta.url);
@@ -208,6 +209,22 @@ return {
       JSON.stringify(channel[0]) === shown(false) && JSON.stringify(channel[1]) === JSON.stringify([JSON.stringify({ conv, mid, total: 3 })])
       && JSON.stringify(thread[0]) === shown(true) && JSON.stringify(thread[1]) === JSON.stringify([JSON.stringify({ conv, mid, total: 0 })])
       && JSON.stringify(off) === '[]' && JSON.stringify(stale) === '[]', JSON.stringify({ channel, thread, off, stale }));
+  },
+  async pick() { // «Сорока на варті» over the chat opened at launch: a file's card, which Teams' own style makes visible, showed through it (2026-12-29)
+    const dist = path.join(import.meta.dirname, '..', '..', 'dist'), teams = require(path.join(dist, 'teams.js')) as Teams, ui = require(path.join(dist, 'teamsUi.js')) as TeamsUi;
+    await load();
+    const file = '<div data-tid="file-attachment-grid"><div class="f1022m68">proba.txt <button>···</button></div></div>';
+    await js(`document.open(); document.write(${lit(`<style>.f1022m68{visibility:visible}</style><div data-tid="app-layout-area--header">${file}</div><div data-tid="app-layout-area--main"><p>Привіт</p>${file}</div>`)}); document.close(); 0`);
+    teams.attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: code => js(code), debugger: { isAttached: () => true, on() {}, sendCommand: async () => ({}) } });
+    const seen = () => js(`[[...document.body.querySelectorAll('*')].filter(e => getComputedStyle(e).visibility === 'visible').length,
+      ...['before', 'after'].map(p => getComputedStyle(document.querySelector('[data-tid="app-layout-area--main"]'), '::' + p).visibility)]`);
+    const all = await seen() as unknown[];
+    await ui.pickHint({ picture: '', title: 'Сорока на варті', line: 'Нові повідомлення прийдуть карткою' });
+    const under = await seen();
+    await ui.pickHint(null);
+    const back = await seen();
+    check('pick: under «Сорока на варті» nothing of the chat is seen, a file\'s card too; the chat is back after it',
+      JSON.stringify(under) === '[0,"visible","visible"]' && Number(all[0]) > 8 && JSON.stringify(back) === JSON.stringify(all), JSON.stringify({ all, under, back }));
   },
   async head() { // the quick view up with Teams' header taken (src/quickView.ts quickHead): its picture over the width, Soroka's ▤ ⚙
     // where they sit in it in Teams' colours, the call's time before them; covered (Teams' page coming up), the picture stays
