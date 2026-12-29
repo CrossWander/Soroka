@@ -551,22 +551,24 @@ export async function openChat<T extends ChatRef>(c: T, stop?: () => boolean) {
   await exists('[id^="message-body-"]');
   return c;
 }
-// A chat opened the way Teams' own notifications open it: its chatById, at a message when given (Teams scrolls there), any
-// chat, not only the drawn ones. Reached through Teams' React context (entityCommanding); ponytail: an inner API of Teams,
-// so without it the list is clicked and the view scrolled to the message (backTo), as before.
-// Right after a load Teams may let the command pass (2026-12-18, recorded: the chat came by the list's click 6.7 s on, past the
-// quick view's 8 s): given again each 1.5 s, 3 times, before the list.
-// The command as Teams' own callers give it; without it chatById does nothing. 'flush': in this window; 'new', as Teams'
+// Teams' own commands (entityCommanding), reached through its React context; false: no such one (ponytail: an inner API of Teams).
+// The last argument is the command as Teams' own callers give it, without which they do nothing. 'flush': in this window; 'new', as Teams'
 // notifications have it, is a window of its own once calls have one (callMode.ts; 2026-12-29: three of them at each start)
-const chatById = (id: string, stateTransition: 'flush' | 'new', mid?: string): Promise<boolean> => run(({ id, mid, stateTransition }) => {
+type Commanded = (ec: any, arg: any, entityCommand: object) => unknown;
+const commanding = (fn: Commanded, { arg, stateTransition }: { arg: unknown; stateTransition: string }) => {
   const el = document.querySelector('[data-tid="app-bar-wrapper"]') as any, key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
   let ec: any;
   for (let f = key ? el[key] : null; f && !ec; f = f.return) ec = f.memoizedProps?.value?.entityCommanding;
-  if (typeof ec?.chat?.chatById !== 'function') return false;
-  const entityCommand = { stateTransition, visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
-  void Promise.resolve(ec.chat.chatById(id, { entityCommand, ...(mid ? { entityOptions: { messageId: mid } } : {}) })).catch(() => {});
+  void Promise.resolve(fn(ec, arg, { stateTransition, visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } })).catch(() => {});
   return true;
-}, { id, mid, stateTransition }).catch(() => false);
+};
+const command = (fn: Commanded, arg: unknown, stateTransition: 'flush' | 'new' = 'flush'): Promise<boolean> => run(`arg => (${commanding})(${fn}, arg)`, { arg, stateTransition }).catch(() => false);
+// A chat opened the way Teams' own notifications open it: its chatById, at a message when given (Teams scrolls there), any
+// chat, not only the drawn ones; without the command the list is clicked and the view scrolled to the message (backTo), as before.
+// Right after a load Teams may let the command pass (2026-12-18, recorded: the chat came by the list's click 6.7 s on, past the
+// quick view's 8 s): given again each 1.5 s, 3 times, before the list.
+const chatById = (id: string, stateTransition: 'flush' | 'new', mid?: string) =>
+  command((ec, { id, mid }, entityCommand) => ec.chat.chatById(id, { entityCommand, ...(mid ? { entityOptions: { messageId: mid } } : {}) }), { id, mid }, stateTransition);
 export const openApart = (id: string) => chatById(id, 'new'); // in a window of its own (callWindow.ts chatsAgain)
 export async function openAt(c: ChatRef, mid?: string) {
   ownChat = c.id;
@@ -579,16 +581,12 @@ export async function openAt(c: ChatRef, mid?: string) {
   else await openChat(c);
 }
 // A channel post's thread, opened as Teams' own search and notifications open one (entityCommanding.channel.channelMessagesById
-// with the post as replyChainId, Teams' code 2026-12-15): the channel, the post's replies in their own view. false: no command.
-export const openPost = (conv: string, mid: string): Promise<boolean> => (ownNavAt = Date.now(), run(({ conv, mid }) => {
-  const el = document.querySelector('[data-tid="app-bar-wrapper"]') as any, key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
-  let ec: any;
-  for (let f = key ? el[key] : null; f && !ec; f = f.return) ec = f.memoizedProps?.value?.entityCommanding;
-  if (typeof ec?.channel?.channelMessagesById !== 'function') return false;
-  const entityCommand = { stateTransition: 'flush', visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
-  void Promise.resolve(ec.channel.channelMessagesById(conv, { replyChainId: mid, entityCommand })).catch(() => {});
-  return true;
-}, { conv, mid }).catch(() => false));
+// with the post as replyChainId, Teams' code 2026-12-15): the channel, the post's replies in their own view.
+export const openPost = (conv: string, mid: string) => (ownNavAt = Date.now(), command((ec, { conv, mid }, entityCommand) => ec.channel.channelMessagesById(conv, { replyChainId: mid, entityCommand }), { conv, mid }));
+// A new chat, a new meeting's form, the calendar (whichever of its two the user has): by Teams' own links, with no load (tried 2026-12-29)
+export type Place = 'chat' | 'meeting' | 'calendar';
+export const openPlace = (place: Place) => (ownNavAt = Date.now(), command((ec, place, entityCommand) => (place === 'calendar' ? ec.calendar.openCalendarSurface(crypto.randomUUID(), entityCommand)
+  : ec.deepLink.executeDeepLinkFromUrl(`https://teams.microsoft.com/l/${place === 'chat' ? 'chat/0/0?users=' : 'meeting/new'}`, undefined, entityCommand)), place));
 // The chat in the user's sight and where in it: the message at the top of the view and how far down it sat (no spot at the
 // newest messages, where Teams opens a chat itself). None under Soroka's "select a chat" (teamsUi.pickHint).
 export type LeftOff = { id: string; spot?: { mid: string; at: number } };

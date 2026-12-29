@@ -219,6 +219,7 @@ export const openAtMessage = (chatId: string, mid: string) => {
 export const openActivity = (id: string) => { opening = () => teams.openActivity(id); openingChat = undefined; showTeamsPlain(); };
 // a channel post's thread (a card for a post's thread: channelPost.ts)
 export const openPostInTeams = (conv: string, mid: string) => { opening = () => teams.openPost(conv, mid); openingChat = undefined; showTeamsPlain(); };
+export const openPlace = (place: teams.Place) => { opening = async () => { if (!await teams.openPlace(place)) log(`taskbar: Teams has no command for the ${place}`); }; openingChat = undefined; showTeamsPlain(); };
 async function messageIn(chatId: string, text: string) {
   const heads = [text, text.replace(/^[^:\n]{1,80}: /, '')].map(x => teams.plain(x.replace(/…$/, ''))).filter(Boolean);
   if (!heads.length) return undefined;

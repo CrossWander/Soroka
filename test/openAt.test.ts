@@ -2,16 +2,17 @@
 // not take it (2026-12-18, recorded: the chat came by the list's click 6.7 s on, past the quick view's 8 s), and a chat that
 // comes into sight then is told in the log as Soroka's only when it is the one Soroka opened.
 import { beforeEach, expect, test, vi } from 'vitest';
-import { attach, openAt, openChat, openPost, shownBy } from '../src/teams';
+import { attach, openAt, openChat, openPlace, openPost, shownBy } from '../src/teams';
 import { joinById } from '../src/teamsCalls';
 
 type Command = { entityCommand: { stateTransition: string } };
-let page: { open: string; byId: string[]; deaf: number; presses: number; apart: number; joined: number }; // deaf: chatById calls Teams lets pass; apart: windows it opened
+let page: { open: string; byId: string[]; deaf: number; presses: number; apart: number; joined: number; links: boolean }; // links: Teams has its command for links; deaf: chatById calls Teams lets pass; apart: windows it opened
 // 'new' is a window of its own for Teams while a call's is (callMode.ts), 'flush' the main one (Teams' code, 2026-12-29)
 const come = (id: string, o: Command) => { if (o.entityCommand.stateTransition === 'new') page.apart++; else page.open = id; };
 const appBar = () => ({ __reactFiber$x: { memoizedProps: { value: { entityCommanding: { chat: {
   chatById: (id: string, o: Command) => { page.byId.push(id); if (page.deaf > 0) page.deaf--; else come(id, o); } },
-  channel: { channelMessagesById: (id: string, o: Command) => come(id, o) } } } }, return: null } });
+  channel: { channelMessagesById: (id: string, o: Command) => come(id, o) },
+  calendar: { openCalendarSurface: (_id: string, c: Command['entityCommand']) => come('calendar', { entityCommand: c }) }, ...(page.links && { deepLink: { executeDeepLinkFromUrl: (url: string, _from: unknown, c: Command['entityCommand']) => come(url, { entityCommand: c }) } }) } } }, return: null } });
 const HEADER = '[id^="chat-header-"]';
 const JOIN = '[data-tid="chat-join-button"]';
 const join = { click: () => { page.joined++; }, scrollIntoView() {}, closest: () => null, getBoundingClientRect: () => ({ x: 1108, y: 98, width: 128, height: 32 }) };
@@ -22,7 +23,7 @@ const doc = {
 attach({ getURL: () => 'https://teams.cloud.microsoft/', executeJavaScript: async (code: string) => (0, eval)(code),
   debugger: { isAttached: () => true, attach() {}, sendCommand: async () => { page.presses++; } } } as never);
 Object.assign(globalThis, { document: doc });
-beforeEach(() => { page = { open: 'X', byId: [], deaf: 0, presses: 0, apart: 0, joined: 0 }; });
+beforeEach(() => { page = { open: 'X', byId: [], deaf: 0, presses: 0, apart: 0, joined: 0, links: true }; });
 
 test("a chat command Teams lets pass is given again soon, before any click in the list", async () => {
   page.deaf = 1;
@@ -36,6 +37,14 @@ test('a chat and a post come in the main window, never in one of their own', asy
   await openAt({ id: 'P', title: 'Тема' });
   expect([page.open, page.apart, page.byId]).toEqual(['P', 0, ['P']]);
   expect([await openPost('C', '1'), page.open, page.apart]).toEqual([true, 'C', 0]);
+});
+
+test("the taskbar's tasks: the calendar, a new chat and a new meeting come in the main window; without Teams' command it is told", async () => {
+  const at: string[] = [];
+  for (const place of ['calendar', 'chat', 'meeting'] as const) { expect(await openPlace(place)).toBe(true); at.push(page.open); }
+  expect([at, page.apart]).toEqual([['calendar', 'https://teams.microsoft.com/l/chat/0/0?users=', 'https://teams.microsoft.com/l/meeting/new'], 0]);
+  page.links = false;
+  expect(await openPlace('chat')).toBe(false);
 });
 
 // while a chat's tabs load, one lies over Join for a frame (2026-12-29, measured: 16 ms): the mouse pressed «Whiteboard» and no call came

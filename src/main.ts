@@ -23,11 +23,12 @@ import { trial, unmark } from './triage';
 import { startTimer } from './watcher';
 import { linkInArgv } from './teamsLinks';
 import { registerLinks, takeLink } from './linkHandler';
+import { placeInArgv, taskbarTasks } from './taskbar';
 import { startNetwork } from './network';
 import { refreshTray, startTray } from './tray';
 import { panelPages, panelLeft, settingsView, badgeNow, showDrafts, showSettings } from './panel';
 import { status, connect, whenFree, loadAgain, watchNetwork, checkTeams, report, teamsCheck } from './pageLoad';
-import { teamsPage, createTeamsWindow, applyOfficeMenu, showTeams, openAtMessage, openPostInTeams } from './teamsWindow';
+import { teamsPage, createTeamsWindow, applyOfficeMenu, showTeams, openAtMessage, openPostInTeams, openPlace } from './teamsWindow';
 import { callKeys } from './calls';
 import './update';
 import './guide';
@@ -73,6 +74,7 @@ export function updateSettings(input: Record<string, unknown>) {
     for (const w of BrowserWindow.getAllWindows()) if (w !== toastWin && w.webContents.getURL().startsWith('file:')) w.webContents.reload();
     settingsView?.webContents.reload(); // layers, not windows
     for (const page of Object.values(panelPages)) page.webContents.reload();
+    taskbarTasks();
     if (status === 'ready') void whenFree('the language', applyTeamsLanguage); // Teams loads again in it
   }
   refreshTray();
@@ -145,8 +147,8 @@ handle('decisions:get', () => decisions());
 handle('decisions:remove', (_e, id: string) => removeDecision(String(id)));
 
 // ---------- start ----------
-// started again: with a Teams link Windows handed it (the user picked Soroka for them), that link; else the window
-app.on('second-instance', (_e, argv) => { const link = linkInArgv(argv); if (link) void takeLink(link); else showTeams(); });
+// started again: with a Teams link Windows handed it (the user picked Soroka for them), that link; with a task of its taskbar menu, that; else the window
+app.on('second-instance', (_e, argv) => { const link = linkInArgv(argv), place = placeInArgv(argv); if (link) void takeLink(link); else if (place) openPlace(place); else showTeams(); });
 app.on('child-process-gone', (_e, d) => log(`process gone: ${d.type}${d.name ? ` ${d.name}` : ''}: ${d.reason} (${d.exitCode})`)); // the GPU's too
 app.on('window-all-closed', () => { /* keep running in the tray */ });
 // whatever still holds the quit back after 3 s (twice it was a window: a sign-in popup, a toast opened while closing), it ends anyway
@@ -156,11 +158,14 @@ app.whenReady().then(async () => {
   if (!settings.language) settings.language = i18n.systemLang(app.getSystemLocale()); // saved with the next settings change
   i18n.setLang(settings.language as i18n.Lang);
   if (lowMemory) log(`low memory mode: RAM ${(os.totalmem() / 2 ** 30).toFixed(1)} GB`);
+  taskbarTasks();
   startTray();
   createTeamsWindow();
   void registerLinks(); // Soroka among Windows' apps for Teams links
   const link = linkInArgv(process.argv); // started by a Teams link: opened once Teams is there (after the window and the language)
   if (link) void takeLink(link);
+  const place = placeInArgv(process.argv); // by a task of the taskbar's menu: the window at once, the place once Teams is there
+  if (place) showTeams();
   refreshTray();
   startApi();
   void refreshAi().then(list => { // remind a few days before the Claude Code sign-in runs out
@@ -176,6 +181,7 @@ app.whenReady().then(async () => {
   startMail(); // the work mail's calendar
   startLetters(); // and its new letters
   await serial(() => connect(true));
+  if (place) openPlace(place);
   if (firstRun) showSettings('guide'); // after the sign-in: over the Teams page they would hide its sign-in form
   startTimer();
   const count = pending().length;

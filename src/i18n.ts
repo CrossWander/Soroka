@@ -86,6 +86,9 @@ const S: Record<string, [string, string, string]> = {
   'others.busy': ['Закрийте відкрите меню Teams у вікні дзвінка й натисніть ще раз', 'Close Teams’ open menu in the call window and press again', 'Закройте открытое меню Teams в окне звонка и нажмите ещё раз'],
   'others.missing': ['Перемикач відео інших у Teams не знайшовся', 'Teams’ switch for others’ video was not found', 'Переключатель видео других в Teams не нашёлся'],
   // the computer unlocked in a call (callLock.ts): «Мікрофон, камера, показ екрана. Дзвінок триває»
+  'task.chat': ['Новий чат', 'New chat', 'Новый чат'],
+  'task.meeting': ['Нова нарада', 'New meeting', 'Новое собрание'],
+  'task.calendar': ['Календар', 'Calendar', 'Календарь'],
   'win.onTop': ['Поверх усіх вікон', 'On top of all windows', 'Поверх всех окон'],
   'lock.title': ['Вимкнено на час блокування', 'Turned off at the lock', 'Выключено на время блокировки'],
   'lock.failed': ['Не вимкнулося при блокуванні', 'Stayed on at the lock', 'Не выключилось при блокировке'],
