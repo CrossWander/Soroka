@@ -7,7 +7,7 @@ import { data, ownPage, log, errorText, settings, APP_ICON } from './base';
 import { TEAMS_PAGE, DESKTOP_LINK } from './teams';
 import { pickShare } from './calls';
 import { teamsPage, teamsWin } from './teamsWindow';
-import { letIn, takeWindow, teamsOwn } from './callWindow';
+import { letIn, takeWindow, teamsOwn, windowOf } from './callWindow';
 import { t } from './i18n';
 import { failPage } from './failPage';
 import { magpiePicture } from './icon';
@@ -147,7 +147,7 @@ function editMenu(wc: Electron.WebContents, p: Electron.ContextMenuParams) {
     ...(p.isEditable ? [{ label: t('ctx.cut'), enabled: p.editFlags.canCut, click: live(() => wc.cut()) }] : []),
     { label: t('ctx.copy'), enabled: p.editFlags.canCopy, click: live(() => wc.copy()) },
     ...(p.isEditable ? [{ label: t('ctx.paste'), enabled: p.editFlags.canPaste, click: live(() => wc.paste()) }] : []),
-  ]).popup({ window: BrowserWindow.fromWebContents(wc) ?? teamsWin }); // a view (Teams, the panel, the settings): the Teams window
+  ]).popup({ window: BrowserWindow.fromWebContents(wc) ?? windowOf(wc) ?? teamsWin }); // a view: its own window (a call's, a chat's), else (Teams, the panel, the settings) the Teams one
 }
 app.on('web-contents-created', (_e, wc) => {
   wc.setWindowOpenHandler(d => openWindow(wc, d));

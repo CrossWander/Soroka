@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ local: true, channel: '', summed: [] as unknown[][], toasts: 0, queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, status: 'ready', stuck: false, call: false, trims: [] as string[],
+const h = vi.hoisted(() => ({ drawn: [] as number[], local: true, channel: '', summed: [] as unknown[][], toasts: 0, queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, front: undefined as string | undefined, apart: '', status: 'ready', stuck: false, call: false, trims: [] as string[],
   navAt: 0, current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
   win: undefined as undefined | { handlers: Record<string, () => void>; opts: object }, page: {} as Record<string, (...a: any[]) => void>,
   // the quick view (quickView.ts): what was opened and closed, whether it is up; the store's state; a call's chats page away
@@ -54,7 +54,7 @@ vi.mock('../src/teamsUi', () => ({ pickHint: async () => {}, UI_CSS: '' }));
 vi.mock('../src/panel', () => ({ layout() {}, panelBg: () => '', closeSettings() {} }));
 vi.mock('../src/session', () => ({ teamsSession() {}, flushSession() {} }));
 vi.mock('../src/titleBar', () => ({ overlay: () => ({}), caption() {}, onBar: (b: unknown) => { h.bars.push(b); }, pushStrip() {}, pushPage() {}, hotkey() {} }));
-vi.mock('../src/callWindow', () => ({ pressedInTeams() {} }));
+vi.mock('../src/callWindow', () => ({ pressedInTeams() {}, chatInFront: () => h.front, showChat: (id: string) => id === h.apart, drawnIn: () => h.drawn }));
 vi.mock('../src/main', () => ({ quitting: false }));
 vi.mock('../src/summary', () => ({ showSummary: (...a: unknown[]) => { h.summed.push([a[0], a[3]]); } }));
 vi.mock('../src/toast', () => ({ toast: () => { h.toasts++; } }));
@@ -81,6 +81,14 @@ test("the hide's trim leaves the RAM alone once the window is back during its ga
   h.win!.handlers.hide();
   await h.queue;
   expect(h.trims).toEqual(['gc']);
+});
+
+// A chat's own window in sight is drawn by this page too (callWindow.ts)
+test("the hide's trim makes no garbage collection under a chat's own window in sight", async () => {
+  h.drawn = [77];
+  h.win!.handlers.hide();
+  await h.queue; h.drawn = [];
+  expect(h.trims).toEqual(['ram']);
 });
 
 // The call in its own window is drawn by this page (callWindow.ts): its memory given back, the call would stutter
@@ -205,6 +213,13 @@ test("a card's chat comes first", async () => {
   await h.queue;
 });
 
+test('a card of a chat that has a window of its own brings that window up; the chat in front there is being read', async () => {
+  h.apart = 'C'; tw.openInTeams('C', { text: 'Глянь макет', time: '' }); await h.queue;
+  expect([h.opened, h.quick]).toEqual([[], []]);
+  h.apart = ''; h.front = 'C';
+  expect([await tw.readsChat('C'), await tw.readsChat('D')]).toEqual([true, false]);
+  h.front = undefined;
+});
 test('an Activity item, a post or a link opens no quick view', async () => {
   inCall();
   tw.openActivity('a');

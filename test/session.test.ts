@@ -13,7 +13,7 @@ vi.mock('../src/base', () => ({ data: path.join(os.tmpdir(), 'soroka-no-such-fol
 vi.mock('../src/teams', async () => { const { TEAMS_PAGE, DESKTOP_LINK } = await vi.importActual<typeof import('../src/teams')>('../src/teams'); return { TEAMS_PAGE, DESKTOP_LINK }; });
 vi.mock('../src/calls', () => ({ pickShare() {} }));
 vi.mock('../src/teamsWindow', () => ({ teamsPage: {}, teamsWin: {} }));
-vi.mock('../src/callWindow', () => ({ letIn: () => false, takeWindow() {}, teamsOwn: (wc: object) => wc === h.call }));
+vi.mock('../src/callWindow', () => ({ letIn: () => false, takeWindow() {}, teamsOwn: (wc: object) => wc === h.call, windowOf() {} }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/failPage', () => ({ failPage() {} }));
 vi.mock('../src/icon', () => ({ magpiePicture() {} }));

@@ -17,7 +17,7 @@ import { overlay, caption, onBar, pushStrip, pushPage, hotkey } from './titleBar
 import { layout, panelBg, closeSettings } from './panel';
 import { status, watch, chatsBack, teamsStuck, chatsAwayInCall, callHere } from './pageLoad';
 import { quickUp, quickPage, openQuick, closeQuick, quickSpot } from './quickView';
-import { pressedInTeams } from './callWindow';
+import { pressedInTeams, chatInFront, showChat, drawnIn } from './callWindow';
 import { quitting } from './main';
 
 export let teamsWin: BrowserWindow; // its own page is the strip; Teams is the view below it
@@ -50,8 +50,9 @@ export function createTeamsWindow() {
     closeSettings();
     tellHidden(true, 'hide');
     // trimMemory: ~35 MB of a fresh page. Not once the window is back, before its turn in the queue or during its garbage
-    // collection: the page in sight stalled, read back from the page file (2026-12-16). Nor with a call in it: it would stutter
-    if (status === 'ready') serial(async () => { if (await callHere() || windowInUse()) return; await teams.trimMemory(); if (!windowInUse()) trimRam(); }).catch(e => log('hide:', errorText(e)));
+    // collection: the page in sight stalled, read back from the page file (2026-12-16). Nor with a call in it, or a chat's own
+    // window in sight, which it draws: it would stutter
+    if (status === 'ready') serial(async () => { if (await callHere() || windowInUse()) return; if (!drawnIn().length) await teams.trimMemory(); if (!windowInUse()) trimRam(); }).catch(e => log('hide:', errorText(e)));
   });
   teamsWin.on('minimize', () => tellHidden(true, 'minimize'));
   // back by any way (the taskbar too, which showTeams does not see): the page told, the chats if a call left them unloaded.
@@ -204,6 +205,7 @@ export function openWhenLoaded(id: string) {
 // chat's latest in Teams' local data by its text: a card holds its words, or their beginning where Teams' preview cut them,
 // in a group after the author's name ("Name: text").
 export const openInTeams = (chatId: string, m?: Msg) => {
+  if (showChat(chatId)) return; // open in a window of its own, at its newest messages
   opening = Object.assign(async () => teams.openAt({ id: chatId, title: chatId }, m && await messageIn(chatId, m.text)), { aimed: !!m });
   openingChat = chatId;
   showTeams();
@@ -226,8 +228,8 @@ export const windowInUse = () => teamsWin.isVisible() && !teamsWin.isMinimized()
 // The channel the user reads: open in the window, the window active (Teams itself mutes its toasts this way, for a chat only).
 // Its cards go when it comes into sight there, or its window comes to the front (watcher: none come for it meanwhile).
 export const readsChannel = (id?: string) => !!id && id === teams.channelInSight && windowInUse() && teamsWin.isFocused();
-// The chat the user reads: open in the window in sight, the window active (as scan's «no card» for a chat's new message)
-export const readsChat = async (id: string) => windowInUse() && teamsWin.isFocused() && (await teams.currentChatId().catch(() => undefined)) === id;
+// The chat the user reads: open in the window in sight, the window active (as scan's «no card» for a chat's new message), or in one of its own
+export const readsChat = async (id: string) => chatInFront() === id || windowInUse() && teamsWin.isFocused() && (await teams.currentChatId().catch(() => undefined)) === id;
 function channelRead() {
   const n = readsChannel(teams.channelInSight) ? dropChannel(teams.channelInSight) : 0;
   if (n) log(`activity: ${n} card(s) gone, their channel in sight`);

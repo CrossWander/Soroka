@@ -3,10 +3,10 @@
 // had open turned into Chat every 30 s).
 import { expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ store: 'ok', shown: 0 }));
-vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, file: (n: string) => n,
+const h = vi.hoisted(() => ({ store: 'ok', shown: 0, chats: [] as object[], front: '', apart: [] as string[], cards: {} as Record<string, any>, added: [] as string[], logs: [] as string[], state: { drafts: {}, seen: {} as Record<string, unknown>, asked: {}, activitySeen: [] } }));
+vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, saveState() {}, file: (n: string) => n,
   settings: { activity: false, aiSkip: '', muteFrom: '', onlyFrom: '', keywords: '', groups: false },
-  state: { drafts: {}, seen: {}, asked: {}, activitySeen: [] }, waiting: () => [] }));
+  state: h.state, waiting: () => Object.entries(h.cards).filter(([, d]) => d.status === 'pending') }));
 vi.mock('../src/filters', async () => ({ ...(await vi.importActual<object>('../src/filters')), quiet: () => false, screenBusy: () => false, setDnd() {} }));
 vi.mock('../src/notices', () => ({ keep() {}, dropNotices() {} }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
@@ -15,13 +15,14 @@ vi.mock('../src/toast', () => ({ toast() {}, ding() {}, carded: () => false, int
 vi.mock('../src/memory', () => ({ trimRam() {}, trimmedAt: Date.now() }));
 vi.mock('../src/aiuse', () => ({ mode: () => 'notify', aiReady: () => false }));
 vi.mock('../src/agentuse', () => ({ pickAgent: () => null }));
-vi.mock('../src/drafts', () => ({ quickReplies: () => [], draftsChanged() {}, suggest: async () => {} }));
+vi.mock('../src/drafts', () => ({ quickReplies: () => [], draftsChanged() {}, addDraft: (d: { chatId: string }) => { h.added.push(d.chatId); return '1'; }, suggest: async () => {} }));
 vi.mock('../src/teamsWindow', () => ({ teamsWin: { isVisible: () => false, isFocused: () => false }, windowInUse: () => false, tellHidden() {},
   inChat: (_id: unknown, fn: (open?: string) => unknown) => fn(undefined), readsChannel: () => false }));
 vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () => false }));
+vi.mock('../src/callWindow', () => ({ chatInFront: () => h.front, hasWindow: (id: string) => h.apart.includes(id) }));
 vi.mock('../src/network', () => ({ settledNow: () => true }));
 vi.mock('../src/teams', () => ({ myStatus: async () => '', leftOff: async () => {}, showChats: async () => { h.shown++; } }));
-vi.mock('../src/store', () => ({ readChats: async () => [], state: () => h.store }));
+vi.mock('../src/store', () => ({ readChats: async () => h.chats, state: () => h.store }));
 for (const m of ['triage', 'summary', 'panel']) vi.doMock(`../src/${m}`, () => ({}));
 const { tick } = await import('../src/watcher');
 
@@ -31,4 +32,29 @@ test('hidden, from the local data: the view the user left stays; read on screen:
   h.store = 'off';
   await tick();
   expect(h.shown).toBe(1);
+});
+
+// A chat in a window of its own (callWindow.ts), the user in it: Teams counts its new message as read there a moment later
+test('a new message in the chat whose own window is in front: no card, and it is seen; in another one a card', async () => {
+  const chat = (id: string) => ({ id, title: 'Олена Приклад', type: 'direct', preview: 'Глянь макет', time: '10:00', unread: true, mention: false, muted: false, lastId: '1', members: 2 });
+  h.store = 'ok'; h.front = '19:a'; h.chats = [chat('19:a')]; h.logs.length = 0;
+  await tick();
+  expect([h.added, Object.keys(h.state.seen), h.logs.some(l => /^no card: the direct chat/.test(l))]).toEqual([[], ['19:a'], true]);
+  h.chats = [chat('19:b')];
+  await tick();
+  expect(h.added).toEqual(['19:b']);
+});
+// ...and behind other programs, or minimized: Teams reads its messages at once all the same, the user has not
+test('a new message in the chat whose own window is behind: a card, though Teams has it read; the card stays until the user comes there', async () => {
+  const chat = (preview: string) => ({ id: '19:c', title: 'Марко Тест', type: 'direct', preview, time: '11:00', unread: false, mention: false, muted: false, lastId: preview, members: 2 });
+  h.apart = ['19:c']; h.front = ''; h.added.length = 0;
+  h.chats = [chat('Було раніше')]; await tick();
+  expect(h.added).toEqual([]); // open there at the last look? not known yet: no card
+  h.chats = [chat('Глянь макет')]; await tick();
+  expect(h.added).toEqual(['19:c']);
+  h.cards = { 1: { chatId: '19:c', kind: 'incoming', status: 'pending', at: Date.now() } };
+  await tick(); expect(h.cards[1].status).toBe('pending');
+  h.front = '19:c'; await tick(); expect(h.cards[1].status).toBe('read');
+  h.front = ''; h.apart = []; h.added.length = 0; h.chats = [chat('Прочитано в телефоні')]; await tick();
+  expect(h.added).toEqual([]); // no window of its own: read is read
 });

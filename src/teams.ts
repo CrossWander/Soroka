@@ -508,7 +508,14 @@ export async function viewBack() {
 const HEADER = `[id^="chat-header-"]${OUT}`;
 // Teams' settings page: its list of sections, or the devices section a test call goes back to
 export const SETTINGS = '[data-tid="settings-list"], [data-tid="AudioSettings"]';
-export const currentChatId =(): Promise<string | undefined> => run(h => document.querySelector(h)?.id.replace('chat-header-', ''), HEADER);
+export const currentChatId = (page?: WebContents): Promise<string | undefined> => run(h => document.querySelector(h)?.id.replace('chat-header-', ''), HEADER, page); // page: a chat's own window (callWindow.ts)
+// What is typed in a chat's own window, as its editor has it (HTML): Teams keeps it in the page's memory alone, and a load loses it;
+// the main window's it saves (tried 2026-12-29). back: put in, unless something is typed there already
+export const typedIn = (page: WebContents, back = ''): Promise<string> => run(([box, back]) => {
+  const ed = (document.querySelector(box) as any)?.ckeditorInstance;
+  if (back && ed && !ed.getData()) ed.setData(back);
+  return ed?.getData() ?? '';
+}, [BOX, back], page);
 const header = ([h, id]: string[]) => [...document.querySelectorAll(h)].some(e => e.id === `chat-header-${id}`);
 export const isOpen = (c: ChatRef): Promise<boolean> => run(header, [HEADER, c.id]);
 // The chat Teams is still on: in sight with its messages drawn, and its view, its header (Teams adds its tabs late) and the
@@ -549,21 +556,22 @@ export async function openChat<T extends ChatRef>(c: T, stop?: () => boolean) {
 // so without it the list is clicked and the view scrolled to the message (backTo), as before.
 // Right after a load Teams may let the command pass (2026-12-18, recorded: the chat came by the list's click 6.7 s on, past the
 // quick view's 8 s): given again each 1.5 s, 3 times, before the list.
+// The command as Teams' own callers give it; without it chatById does nothing. 'flush': in this window; 'new', as Teams'
+// notifications have it, is a window of its own once calls have one (callMode.ts; 2026-12-29: three of them at each start)
+const chatById = (id: string, stateTransition: 'flush' | 'new', mid?: string): Promise<boolean> => run(({ id, mid, stateTransition }) => {
+  const el = document.querySelector('[data-tid="app-bar-wrapper"]') as any, key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+  let ec: any;
+  for (let f = key ? el[key] : null; f && !ec; f = f.return) ec = f.memoizedProps?.value?.entityCommanding;
+  if (typeof ec?.chat?.chatById !== 'function') return false;
+  const entityCommand = { stateTransition, visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
+  void Promise.resolve(ec.chat.chatById(id, { entityCommand, ...(mid ? { entityOptions: { messageId: mid } } : {}) })).catch(() => {});
+  return true;
+}, { id, mid, stateTransition }).catch(() => false);
+export const openApart = (id: string) => chatById(id, 'new'); // in a window of its own (callWindow.ts chatsAgain)
 export async function openAt(c: ChatRef, mid?: string) {
   ownChat = c.id;
   for (let i = 0; i < 3; i++) {
-    const called = await run(({ id, mid }) => {
-      const el = document.querySelector('[data-tid="app-bar-wrapper"]') as any, key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
-      let ec: any;
-      for (let f = key ? el[key] : null; f && !ec; f = f.return) ec = f.memoizedProps?.value?.entityCommanding;
-      if (typeof ec?.chat?.chatById !== 'function') return false;
-      // the command as Teams' own callers give it; without it chatById does nothing. 'flush': in this window; 'new', as Teams'
-      // notifications have it, is a window of its own once calls have one (callMode.ts; 2026-12-29: three of them at each start)
-      const entityCommand = { stateTransition: 'flush', visibilityState: 'show', correlation: { id: crypto.randomUUID(), source: 'NotificationsActivation', startTimestamp: Date.now() } };
-      void Promise.resolve(ec.chat.chatById(id, { entityCommand, ...(mid ? { entityOptions: { messageId: mid } } : {}) })).catch(() => {});
-      return true;
-    }, { id: c.id, mid }).catch(() => false);
-    if (!called) break;
+    if (!(await chatById(c.id, 'flush', mid))) break;
     ownNavAt = Date.now();
     if (await waitFor(header, [HEADER, c.id], 1500)) return;
   }

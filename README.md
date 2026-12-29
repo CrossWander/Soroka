@@ -67,6 +67,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - When someone joins a recurring meeting you joined from Soroka in the last 4 weeks, a card with «Join» (Settings → Calls): Teams itself says nothing when a scheduled meeting starts.
 - A call opens in its own window, as in the Teams app, and Teams' header in the main window shows a green pill with the call's time: a click brings the call forward. Screen sharing has a picker of screens and windows.
 - Two buttons over the call, «No video from others» and «Hide the shared screen», take the others' cameras or a shared screen out of the picture, for you only; a second press brings them back. When Teams says the connection is weak, or the network drops in a call, Soroka turns the others' video off by itself, once a call, and a card turns it back on (Settings → Calls).
+- A shared screen can go into a window of its own, for a second monitor: the «Content» button in the call's bar, as in the Teams app.
 - Minimize the call window and a small one stays on top, as Teams' compact view: microphone, camera, hand, people and leave, who is speaking and how many are in. Drag it past the left or right edge of the screen and it tucks away, leaving a tab that brings it back. Both windows and Soroka's cards stay out of screenshots and of the screen you share.
 - A call you missed comes as a card once you are back at the computer, with «Open chat»; none if you have taken a call with that person since.
 - During a call Ctrl+Alt+M turns your microphone on or off from any program; the camera has no key until you set one. Click either in Settings → Teams and keys to set your own. When the call window is behind others, its compact view shows for 3 seconds.
@@ -79,9 +80,11 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 **Comfort**
 - Interface in Ukrainian, English and Russian. When you pick Soroka's language or theme, Teams switches to it too, once; a later change in Teams itself stays.
 - Hotkeys in the Teams window: Ctrl+Shift+R suggest a reply, Ctrl+Shift+S summary, Ctrl+Shift+I improve my text, F5 reload Teams (also in the tray menu; not during a call).
+- A chat opens in its own window by a double click on it in the list, or Ctrl+O for the open one. It stands where you left the last one, a card of that chat brings it up, and after F5 it comes back.
+- The Teams app's keys in place of the web version's: Ctrl+N new chat, Ctrl+E search, Alt+← back, and the arrows back and forward beside the search (turn off in Settings → Teams and keys).
 - When hidden, Soroka gives its memory back to Windows (about 250 MB instead of 1.5 GB).
 - No network: after 10 s Teams' header shows «No connection · 3 min» (its tip says since when and what still works) and the tray icon a grey Wi-Fi struck through; short Wi-Fi blinks show nothing. Soroka leaves Teams alone till the network has been back for 30 s, and after an outage of over 2 minutes or a sleep it loads Teams afresh. Windows' own verdict counts, as its network icon shows it.
-- During a call the chats stay in the main window as they were: Teams opens the call's window itself, so there is one copy of Teams, and the chat you were in is still there. If the call window ever goes wrong, turn «Call window by Teams» off (Settings → Calls): the call then takes Teams' page with it and the chats load again beside it, as in the versions before.
+- During a call the chats stay in the main window as they were: Teams opens the call's window itself, so there is one copy of Teams, and the chat you were in is still there. If the call window ever goes wrong, turn «Call window by Teams» off (Settings → Calls): the call then takes Teams' page with it and the chats load again beside it, as in the versions before; chats and shared screens get no windows of their own then.
 - A new version comes as a card: «Install» downloads it from the Releases page, checks the author's signature and Soroka restarts as the new one.
 
 ## AI: your own plan, no API keys

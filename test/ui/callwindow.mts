@@ -18,15 +18,21 @@ function BaseWindow(o: object) { // `new` gives what it returns
 }
 const stubs: Record<string, object> = {
   electron: { ...electron, BaseWindow, WebContentsView, app: { on() {}, quit() {} } },
-  './base': { log: (...a: unknown[]) => { logs.push(a.join(' ')); }, errorText: String, APP_ICON: undefined, serial: (f: () => unknown) => f(), settings: { callMotion: 'off' } }, './i18n': { t: (k: string) => k },
+  './base': { log: (...a: unknown[]) => { logs.push(a.join(' ')); }, errorText: String, APP_ICON: undefined, serial: (f: () => unknown) => f(), settings: { callMotion: 'off' }, state: {}, saveState() {} }, './i18n': { t: (k: string) => k },
   './callMode': { windowsLetIn: () => true, modeHolds: () => true, came() {}, missed() {} }, './callMotion': { noTransitions() {} }, './tray': { trayBounds: () => null }, './network': { settledNow: () => true }, './panel': { panelBg: () => '#fff' }, './main': { quitting: false },
-  './pageLoad': { callOver() { over++; }, loadAgain() { again++; } }, './teamsWindow': { get teamsPage() { return main; }, teamsWin: { isVisible: () => false }, showTeams() {}, touchedAt: 0 },
-  './calls': { callPage: null, callArea: () => ({ width: 900, height: 600 }), callState() {}, shareSoon() {}, pressedButton: () => null, pressedAt: () => 0, popOutCall: async () => {},
+  './pageLoad': { callOver() { over++; }, loadAgain() { again++; }, status: 'ready' }, './memory': { memoryBack() {} }, './teamsWindow': { get teamsPage() { return main; }, teamsWin: { isVisible: () => false }, showTeams() {}, touchedAt: 0 },
+  './calls': { callPage: null, callArea: () => ({ width: 900, height: 600 }), placed: (_was: unknown, first: object) => first, callState() {}, shareSoon() {}, pressedButton: () => null, pressedAt: () => 0, popOutCall: async () => {},
     dress: (_w: unknown, page: Electron.WebContents) => { dressed.push(page); return { over: false, show() {}, undress() {} }; } },
 };
 const M = Module as unknown as { _load(id: string, from: { filename?: string } | undefined, ...rest: unknown[]): unknown }, real = M._load;
-M._load = function (id, from, ...rest) { return from?.filename === path.join(dist, 'callWindow.js') && stubs[id] || real.call(this, id, from, ...rest); };
-const own = require(path.join(dist, 'callWindow.js')) as { takeWindow(): Electron.WindowOpenHandlerResponse; letIn(asks: Electron.WebContents): boolean; ownCalls(): number; ownWindow(page: Electron.WebContents): boolean };
+// A module of the app neither stood in for nor known to be harmless ends the check: with it the whole app would start here (2026-12-29)
+const harmless = new Set(['./teams', './teamsCalls', './shared/motion']);
+M._load = function (id, from, ...rest) {
+  if (from?.filename !== path.join(dist, 'callWindow.js')) return real.call(this, id, from, ...rest);
+  if (id.startsWith('.') && !stubs[id] && !harmless.has(id)) throw new Error(`callWindow.js takes ${id}: stand in for it`);
+  return stubs[id] ?? real.call(this, id, from, ...rest);
+};
+const own = require(path.join(dist, 'callWindow.js')) as { takeWindow(): Electron.WindowOpenHandlerResponse; letIn(asks: Electron.WebContents): boolean; ownCalls(): number; ownWindow(page: Electron.WebContents): boolean; hasWindow(id: string): boolean };
 const teams = require(path.join(dist, 'teams.js')) as { attach(page: Electron.WebContents): void };
 const { othersPlaque, OTHERS } = require(path.join(dist, 'teamsCalls.js')) as { OTHERS: string; othersPlaque(page: Electron.WebContents, o: object): Promise<void> };
 
@@ -89,6 +95,15 @@ run('dist/ui/call/index.html', 'true', ({ sleep, check }) => {
       const got = await main.executeJavaScript('window.pressed');
       win.close(); await until(() => over);
       check('callwindow: a press on the buttons over the call reaches Soroka through the page that opened it', got?.length === 2 && got.includes('share'), JSON.stringify(got));
+    },
+    async chat() { // a chat's own window, with Teams' small plate of a call that goes on elsewhere over it
+      logs.length = 0; over = 0; const n = dressed.length;
+      await main.executeJavaScript(`window.child = window.open('about:blank?x', 'chat1', 'width=900,height=600'); child.document.title = 'Чат';
+        child.document.body.innerHTML = '<div data-tid="app-layout-area--title-bar" style="height:32px">Чат</div><div id="chat-header-19:a">Олена Приклад</div><div data-tid="floating-call-monitor"><button id="hangup-button">x</button></div>'; 0`, true);
+      const win = wins.at(-1)!, shown = await until(() => win.isVisible(), 2500);
+      const bar = await main.executeJavaScript(`child.document.querySelector('[data-tid="app-layout-area--title-bar"]').offsetHeight`), seen = [shown, bar, own.ownCalls(), own.hasWindow('19:a'), dressed.length - n];
+      win.close(); await until(() => win.isDestroyed());
+      check('callwindow: a chat\'s own window: shown within 2.5 s without Teams\' strip; the plate of a call over it makes it no call\'s', JSON.stringify(seen) === '[true,0,0,true,0]' && win.isDestroyed(), JSON.stringify([seen, logs]));
     },
     async aSite() { // a site in a Teams tab opens a window from the same page
       await main.executeJavaScript(`new Promise(r => { const f = document.createElement('iframe'); f.onload = () => r(0); f.src = 'https://app.example.test/'; document.body.append(f); })`);

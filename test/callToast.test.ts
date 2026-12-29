@@ -15,6 +15,7 @@ vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), ding()
 vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, showTeams() {}, openActivity() {}, readsChannel: () => false, noteChannel() {},
   inChat: async (_id: unknown, fn: () => unknown) => { h.inChat++; return fn(); } }));
 vi.mock('../src/pageLoad', () => ({ status: 'call' }));
+vi.mock('../src/callWindow', () => ({ chatInFront() {}, hasWindow() {} }));
 for (const m of ['handoff', 'askAnswers', 'memory', 'aiuse', 'triage', 'summary', 'drafts', 'panel', 'network', 'agentuse']) vi.doMock(`../src/${m}`, () => ({}));
 const { fromTeamsToast } = await import('../src/watcher');
 

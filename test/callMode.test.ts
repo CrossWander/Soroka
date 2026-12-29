@@ -2,10 +2,10 @@
 // the mode is asked for, and what is found of it once Teams has started.
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ settings: { teamsCallWindow: true }, logs: [] as string[], asks: undefined as unknown as (e: any) => void, page: { id: 1 }, windowing: 'MultiWindowExperience', ready: true,
+const h = vi.hoisted(() => ({ settings: { teamsCallWindow: true, desktopKeys: false }, logs: [] as string[], asks: undefined as unknown as (e: any) => void, page: { id: 1 }, windowing: 'MultiWindowExperience', ready: true, low: false,
   store: {} as Record<string, string>, core: {} as Record<string, unknown> }));
 vi.mock('electron', () => ({ ipcMain: { on: (_c: string, fn: (e: unknown) => void) => { h.asks = fn; } } }));
-vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, settings: h.settings }));
+vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, settings: h.settings, get lowMemory() { return h.low; } }));
 vi.mock('../src/teamsWindow', () => ({ get teamsPage() { return h.page; } }));
 vi.mock('../src/teams', async () => ({ ...(await vi.importActual<object>('../src/teams')),
   run: async (fn: unknown, arg: unknown) => {
@@ -23,11 +23,14 @@ const at = (host: string, stored?: string) => {
 };
 const kept = () => (h.store['tmp.settings'] === undefined ? undefined : JSON.parse(h.store['tmp.settings']));
 const load = () => { const e = { sender: h.page, returnValue: undefined as any }; h.asks(e); (0, eval)(e.returnValue); }; // as src/teamsPreload.ts
-const TEAMS = 'teams.cloud.microsoft', OURS = { calling: { simplifiedCallingWindowingMode: 'MultiWindowExperience' }, host: { isNewContextSupportEnabled: true } };
+const TEAMS = 'teams.cloud.microsoft', OURS = { calling: { simplifiedCallingWindowingMode: 'MultiWindowExperience', enableContentPopout: true }, host: { isNewContextSupportEnabled: true },
+  chatList: { enablePopoutAction: true }, messaging: { enableChatPopoutInContextMenu: true, enableChatsPopout: true, enableThreadPopoutAction: true },
+  chat: { enableNewChatPopOut: true }, autosuggest: { enablePopOutChat: true, enablePeoplePopOutChat: true } };
+const KEYS = { shortcuts: { applyDesktopKeymappingStrategy: true }, core: { enableNavControl: true, enableNavControlHistoryMenu: true, enableMouseButtonNavigation: true } };
 
 beforeEach(async () => {
   vi.resetModules(); vi.useFakeTimers();
-  h.logs.length = 0; h.ready = true; h.windowing = 'MultiWindowExperience'; h.settings.teamsCallWindow = true; h.core = { calling: { ...OURS.calling, other: 1 }, host: OURS.host };
+  h.logs.length = 0; h.ready = true; h.low = false; h.windowing = 'MultiWindowExperience'; h.settings.teamsCallWindow = true; h.settings.desktopKeys = false; h.core = { calling: { ...OURS.calling, other: 1 }, host: OURS.host };
   m = await import('../src/callMode');
 });
 
@@ -35,7 +38,19 @@ test("ours go in before Teams' scripts, beside what Teams keeps there itself", (
   at(TEAMS); load();
   expect(kept()).toEqual(OURS);
   at(TEAMS, JSON.stringify({ calling: { own: 5 }, chat: { a: true } })); load();
-  expect(kept()).toEqual({ calling: { own: 5, ...OURS.calling }, chat: { a: true }, host: OURS.host });
+  expect(kept()).toEqual({ ...OURS, calling: { own: 5, ...OURS.calling }, chat: { a: true, ...OURS.chat } });
+});
+
+test("the desktop's keys go in with the windows or alone, and out again once Teams has started", async () => {
+  h.settings.desktopKeys = true;
+  at(TEAMS, JSON.stringify({ core: { own: 5 } })); load();
+  expect(kept()).toEqual({ ...OURS, ...KEYS, core: { own: 5, ...KEYS.core } });
+  await m.settled(); expect(kept()).toEqual({ core: { own: 5 } });
+  h.settings.teamsCallWindow = false; at(TEAMS); load();
+  expect(kept()).toEqual(KEYS);
+  expect(await m.settled()).toBe(false); expect(kept()).toBeUndefined();
+  expect([m.modeHolds(), m.windowsLetIn()]).toEqual([false, false]);
+  h.settings.desktopKeys = false; expect(await m.settled()).toBe(true); // switched while the page was loading: it loads again
 });
 
 test('what is no settings there is replaced', () => {
@@ -88,6 +103,13 @@ test('Teams that does not take it: the mode is off; one that never says keeps th
   const late = m.settled(); await vi.advanceTimersByTimeAsync(31_000); await late;
   expect([m.modeHolds(), m.windowsLetIn()]).toEqual([true, true]); expect(kept()).toBeUndefined(); // half in the mode, a call came both ways (2026-12-29 review)
   expect(h.logs.at(-1)).toBe('call window: mode on, Teams did not say in 30 s');
+});
+
+test('a look overtaken by a newer load says nothing: that load\'s own look does', async () => {
+  at(TEAMS); load(); h.ready = false;
+  const first = m.settled(); await vi.advanceTimersByTimeAsync(1000);
+  load(); h.ready = true; const second = m.settled(); await vi.advanceTimersByTimeAsync(1000);
+  expect([await first, await second]).toEqual([undefined, false]);
 });
 
 test('Teams slow to start is waited for', async () => {

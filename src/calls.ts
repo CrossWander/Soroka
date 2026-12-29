@@ -302,11 +302,13 @@ export const measureCrop = (page = teamsPage) => {
 };
 // where the user left it, if that is still on a screen; the first time in the middle, as Teams' own. Never smaller than
 // Teams' join screen needs without scrolling (the camera, the microphone and camera settings, Join): 820 × 560 was not (2026-11-24)
-export function callArea(): { x?: number; y?: number; width: number; height: number } {
-  const was = state.callBounds, wa = was && screen.getDisplayMatching(was).workArea;
+export const callArea = () => placed(state.callBounds, { width: 1200, height: 820 }, { width: 1000, height: 760 });
+// was: where the user left it; first: its size the first time; min: the least (Teams' other windows: callWindow.ts area)
+export function placed(was: Electron.Rectangle | null, first: Electron.Size, min: Electron.Size): { x?: number; y?: number; width: number; height: number } {
+  const wa = was && screen.getDisplayMatching(was).workArea;
   const seen = wa && was.x < wa.x + wa.width && was.x + was.width > wa.x && was.y < wa.y + wa.height && was.y + was.height > wa.y;
   const area = seen ? wa : screen.getPrimaryDisplay().workArea;
-  const width = Math.min(Math.max(seen ? was.width : 1200, 1000), area.width), height = Math.min(Math.max(seen ? was.height : 820, 760), area.height);
+  const width = Math.min(Math.max((seen ? was : first).width, min.width), area.width), height = Math.min(Math.max((seen ? was : first).height, min.height), area.height);
   return { width, height, ...(seen ? { x: Math.max(area.x, Math.min(was.x, area.x + area.width - width)), y: Math.max(area.y, Math.min(was.y, area.y + area.height - height)) } : {}) };
 }
 // What a call's window has whichever way it came (popOutCall; Teams' own: callWindow.ts), from its making to its end: the call's

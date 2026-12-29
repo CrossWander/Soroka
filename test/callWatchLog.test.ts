@@ -12,6 +12,7 @@ vi.mock('../src/store', () => ({ chats: async () => null, reason: () => 'no data
 vi.mock('../src/pageLoad', () => ({ status: 'call' }));
 vi.mock('../src/network', () => ({ settledNow: () => true }));
 vi.mock('../src/storeMap', () => ({ lastIsMine: () => false }));
+vi.mock('../src/callWindow', () => ({ chatInFront() {}, hasWindow() {} }));
 for (const m of ['i18n', 'filters', 'toast', 'agentuse', 'teamsWindow', 'handoff', 'askAnswers', 'memory', 'aiuse', 'triage', 'summary', 'drafts', 'panel'])
   vi.doMock(`../src/${m}`, () => ({}));
 const { startTimer } = await import('../src/watcher');

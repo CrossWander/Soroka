@@ -2,7 +2,7 @@
 // pressed twice while the queue is busy; and Teams' toasts in the call's page (watch).
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, ready: true, url: 'https://teams.cloud.microsoft/', loads: 0, ring: null as object | null, toasts: [] as unknown[], other: [] as boolean[], own: 0,
+const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, ready: true, url: 'https://teams.cloud.microsoft/', loads: 0, ring: null as object | null, toasts: [] as unknown[], other: [] as (boolean | undefined)[], behind: 0, own: 0, chats: 0,
   fromToast: [] as unknown[], calls: null as number[] | null, slow: false, links: 0, dataIn: [] as unknown[], gone: [] as string[], up: false, onToast: undefined as undefined | ((x: unknown) => void), duringBack: undefined as undefined | (() => void) }));
 vi.mock('electron', () => ({ app: { getVersion: () => '0' } }));
 // serial: the app's queue, one task after another (base.ts)
@@ -34,8 +34,8 @@ vi.mock('../src/linkHandler', () => ({ linkReady() { h.links++; } }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/signin', () => ({ onSignIn() {} }));
 vi.mock('../src/callMotion', () => ({ warmMotion() {} }));
-vi.mock('../src/callMode', () => ({ settled: async () => h.other.shift() ?? false }));
-vi.mock('../src/callWindow', () => ({ ownCalls: () => h.own, ownWindows: () => h.own }));
+vi.mock('../src/callMode', () => ({ settled: async () => (h.other.length ? h.other.shift() : false) }));
+vi.mock('../src/callWindow', () => ({ ownCalls: () => h.own, ownWindows: (late?: boolean) => (late ? h.own : h.own || h.behind), chatsAgain: async () => { h.chats++; } }));
 vi.mock('../src/quickView', () => ({ keepLook: async () => {}, quickUp: () => h.up, closeQuick: (why: string) => { h.gone.push(why); h.up = false; } }));
 for (const m of ['memory', 'aiuse', 'panel', 'agentuse']) vi.doMock(`../src/${m}`, () => ({ aiInfo: [] }));
 const pl = await import('../src/pageLoad');
@@ -178,12 +178,26 @@ test('a page that does not answer holds no F5', async () => {
 });
 
 // The switch «Вікно дзвінка від Teams» moved while the page loaded (callMode.ts settled): Teams takes it at its start only
-test('a page started with another call mode than the one wanted now loads again, once', async () => {
-  h.other.push(true);
+test('a page started with another call mode than the one wanted now loads again, once; the chats\' own windows come back after the last load', async () => {
+  h.other.push(true); h.chats = 0;
   await pl.connect(false);
   await vi.waitFor(() => expect(h.loads).toBe(2));
   await h.queue; await new Promise(r => setTimeout(r, 20));
-  expect(h.loads).toBe(2);
+  expect([h.loads, h.chats]).toEqual([2, 1]);
+});
+
+test('a look overtaken by a newer load opens no chat\'s window: that load\'s own look does', async () => {
+  h.other.push(undefined); h.chats = 0;
+  await pl.connect(false); await h.queue; await new Promise(r => setTimeout(r, 20));
+  expect(h.chats).toBe(0);
+});
+// A chat's window left in sight on the second screen (callWindow.ts ownWindows): after a sleep no chat may be getting its messages
+test('a chat\'s own window in sight, the user elsewhere: a load that is due takes it', async () => {
+  h.own = 1; await pl.connect(false); h.own = 0; h.behind = 1; // a call held that load: it is due
+  h.loads = 0;
+  expect([await pl.reloadIfNeeded(), h.loads]).toEqual([true, 1]);
+  expect([await pl.reloadIfNeeded(), h.loads]).toEqual([false, 1]);
+  h.behind = 0;
 });
 
 // Teams' own window for a call (callWindow.ts), its join screen up: Teams has no call yet, and a load would take the window

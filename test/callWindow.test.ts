@@ -27,9 +27,9 @@ const h = vi.hoisted(() => {
     }
     destroy() { if (this.destroyed) return; this.destroyed = true; this.visible = false; this.emit('closed'); }
     isDestroyed() { return this.destroyed; }
-    show() { this.visible = true; } showInactive() { this.visible = true; } hide() { this.visible = false; }
-    isVisible() { return this.visible; } isMinimized() { return this.minimized; } isMaximized() { return false; } isFocused() { return false; }
-    minimize() { this.minimized = true; this.emit('minimize'); } restore() { this.minimized = false; this.emit('restore'); } focus() {}
+    show() { this.visible = true; } behind = false; showInactive() { this.visible = this.behind = true; } hide() { this.visible = false; }
+    isVisible() { return this.visible; } isMinimized() { return this.minimized; } isMaximized() { return false; } focused = false; isFocused() { return this.focused; }
+    minimize() { this.minimized = true; this.emit('minimize'); } restore() { this.minimized = false; this.emit('restore'); } focus() { this.focused = true; }
     getBounds() { return { ...this.bounds }; } getNormalBounds() { if (this.destroyed) throw new Error('Object has been destroyed'); return this.getBounds(); } getContentBounds() { return this.getBounds(); }
     title = ''; setTitle(s: string) { this.title = s; }
     setBounds(b: Partial<typeof this.bounds>) { this.bounds = { ...this.bounds, ...b }; } setContentBounds(b: Partial<typeof this.bounds>) { this.setBounds(b); }
@@ -45,10 +45,10 @@ const h = vi.hoisted(() => {
   // a Teams page: its call screen as `callUi` says, no sound
   const page = () => ({ ev: {} as Record<string, ((...a: any[]) => void)[]>, ran: [] as string[], closed: false,
     on(n: string, f: () => void) { (this.ev[n] ??= []).push(f); }, off(n: string, f: () => void) { this.ev[n] = (this.ev[n] ?? []).filter(x => x !== f); },
-    emit(n: string, ...a: unknown[]) { for (const f of this.ev[n] ?? []) f(...a); }, close() { this.closed = true; }, isDestroyed: () => false, getURL: () => 'https://teams.cloud.microsoft/v2/', mainFrame: { origin: 'https://teams.cloud.microsoft' }, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
+    emit(n: string, ...a: unknown[]) { for (const f of this.ev[n] ?? []) f(...a); }, close() { this.closed = true; }, once(n: string, f: () => void) { this.on(n, f); }, isDestroyed: () => false, getURL: () => 'https://teams.cloud.microsoft/v2/', mainFrame: { origin: 'https://teams.cloud.microsoft' }, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
     executeJavaScript(code: string) { this.ran.push(code); if (h.parts && code.includes('app-layout-area--nav')) return Promise.resolve(inTeams(h.parts, code)); return code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null); } });
   const makeView = () => ({ webContents: page(), at: {}, setBounds(b: object) { this.at = b; }, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
-  const h = { AREA, Win, makeView, page, mode: false, inPage: true, still: true, tray: null as object | null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, backs: [] as string[], rung: [] as unknown[], motions: [] as unknown[][], calls: [] as number[] | null, settled: true, overs: 0, reloads: 0, quits: 0, onQuit: undefined as undefined | ((e: { preventDefault(): void }) => void), view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
+  const h = { AREA, Win, makeView, page, mode: false, noBox: false, inPage: true, still: true, tray: null as object | null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, apart: [] as string[], canOpen: true, backs: [] as string[], rung: [] as unknown[], motions: [] as unknown[][], calls: [] as number[] | null, settled: true, overs: 0, reloads: 0, quits: 0, onQuit: undefined as undefined | ((e: { preventDefault(): void }) => void), view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
     handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, parts: null as null | Parameters<typeof inTeams>[0], hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], plaque: null as { left: number; top: number } | null, waits: [] as boolean[], more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '' } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
@@ -64,7 +64,7 @@ vi.mock('electron', () => {
       getCursorScreenPoint: () => ({ x: 0, y: 0 }) },
     systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: h.still }) } };
 });
-vi.mock('../src/teams', () => ({ TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft\//, leftOff: async () => undefined, leftBefore: () => undefined, readDataIn() {},
+vi.mock('../src/teams', () => ({ TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft\//, currentChatId: async (p: { chat?: string }) => p.chat, typedIn: async (p: { typed?: string }, back = '') => (h.noBox ? '' : back ? (p.typed ||= back) : p.typed ?? ''), openApart: async (id: string) => (h.apart.push(id), h.canOpen), leftOff: async () => undefined, leftBefore: () => undefined, readDataIn() {},
   keepLeft: (f: () => unknown) => f(), sleep: (ms: number) => new Promise(r => setTimeout(r, ms)), backTo: async (l: { id: string }) => { h.backs.push(l.id); return true; } }));
 vi.mock('../src/teamsUi', () => ({ stopUi: async () => {} }));
 vi.mock('../src/teamsCalls', () => ({
@@ -97,6 +97,7 @@ vi.mock('../src/callMode', () => ({ windowsLetIn: () => h.mode, modeHolds: () =>
 vi.mock('../src/panel', () => ({ closeSettings() {}, panelBg: () => '' }));
 vi.mock('../src/linkHandler', () => ({ linkReady() {}, takeLink: (arg: string) => { h.taken.push(arg); } }));
 vi.mock('../src/callMotion', () => ({ noTransitions() {}, playMotion: async (...a: any[]) => { h.motions.push(a.slice(0, 4)); a[4].hide(); a[4].show(); if (h.slow) await new Promise(r => setTimeout(r, h.slow)); }, fadeOut: async () => {}, toRect: (b: unknown) => b }));
+vi.mock('../src/memory', () => ({ memoryBack() {} }));
 vi.mock('../src/tray', () => ({ trayBounds: () => h.tray, refreshTray() {} }));
 vi.mock('../src/main', () => ({ quitting: false }));
 const strips = vi.hoisted(() => ({ n: 0 })); // the title bar told of the call's pill (titleBar.ts callOn)
@@ -115,7 +116,7 @@ async function openCall() { // Teams' call screen in the chats window's page: th
 }
 beforeEach(() => {
   Object.assign(h, { logs: [], toasts: [], cards: [], status: 'ready', callUi: false, parts: null, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [], waits: [],
-    mode: false, inPage: true, still: true, tray: null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, backs: [], rung: [], motions: [], calls: [], settled: true, overs: 0, reloads: 0, quits: 0 });
+    mode: false, inPage: true, still: true, tray: null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, apart: [], canOpen: true, backs: [], rung: [], motions: [], calls: [], settled: true, overs: 0, reloads: 0, quits: 0 });
   h.settings.poorNetVideo = false;
 });
 afterEach(async () => {
@@ -637,6 +638,7 @@ test('a missed call: its card, with its chat to open; one with no chat opens Tea
 });
 
 // ---------- the window Teams asks for itself (src/callWindow.ts) ----------
+const SHOWN = { hangup: false, join: false, content: true, what: 'all-phased-rendering-complete' };
 const JOIN = { hangup: false, join: true }, IN = { hangup: true, join: false }, NONE = { hangup: false, join: false };
 const seen = (ui: typeof JOIN, now: number[] | null, settled = true, hung = 0, joined = 0) => ({ ...ui, calls: now, settled, hung, joined });
 const run = (steps: [at: number, ui: typeof JOIN, now: number[] | null, settled?: boolean, hung?: number, joined?: number][]) =>
@@ -674,10 +676,10 @@ test('a call\'s life: in the second meeting\'s lobby, the first one on hold is n
   expect(run([[1000, IN, [4, 10], true, 1, 1], [9000, IN, [4, 3], true, 1, 1]]).joinedAt).toBe(9000);
 });
 
-type Child = ReturnType<typeof h.page> & { ui: typeof JOIN | null; gone: boolean; title: string };
-async function ask(ui: typeof JOIN | null, wait = 100, origin = 'https://teams.cloud.microsoft') { // Teams asks for a window, as session.ts lets it in
+type Child = ReturnType<typeof h.page> & { ui: typeof JOIN | null; gone: boolean; title: string; chat?: string; typed?: string; css: number; keys: number };
+async function ask(ui: typeof JOIN | null, wait = 100, origin = 'https://teams.cloud.microsoft', chat?: string) { // Teams asks for a window, as session.ts lets it in
   h.mode = true;
-  const page: any = { ...h.page(), ui, gone: false, title: 'Планування | Microsoft Teams', mainFrame: { origin }, once(n: string, f: () => void) { this.on(n, f); }, setBackgroundThrottling() {},
+  const page: any = { ...h.page(), ui, chat, css: 0, keys: 0, async insertCSS() { this.css++; return ''; }, focus() { this.keys++; }, getOSProcessId: () => 77, gone: false, title: 'Планування | Microsoft Teams', mainFrame: { origin }, once(n: string, f: () => void) { this.on(n, f); }, setBackgroundThrottling() {},
     getTitle() { if (this.gone) throw new Error('Object has been destroyed'); return this.title; }, isDestroyed() { return this.gone; }, close() { if (this.gone) return; this.gone = true; this.emit('destroyed'); } };
   const made = own.takeWindow() as { createWindow(o: object): unknown };
   expect(made.createWindow({ webContents: page, webPreferences: {}, width: 1331, height: 832 })).toBe(page);
@@ -759,6 +761,128 @@ test('a window with no call in it: a plain one with Teams\' title and size, and 
   expect([win.visible, win.title, win.bounds.width, calls.callWin, own.ownCalls(), own.ownWindows()]).toEqual([true, 'Планування | Microsoft Teams', 1331, null, 0, 1]);
   page.ui = JOIN; await after(2100);
   expect([callWindow() === win, own.ownCalls()]).toEqual([true, 1]);
+});
+const askChat = (id: string) => ask(NONE, 100, undefined, id);
+test('a chat\'s own window: shown once its chat is there, where the last one stood, the next one a step lower; no call of any kind', async () => {
+  h.state.chatBounds = null;
+  const one = await askChat('19:a');
+  expect([one.win.visible, one.win.title, one.win.bounds.width, own.ownCalls(), own.ownWindows()]).toEqual([true, 'Планування | Microsoft Teams', 1331, 0, 1]);
+  one.win.bounds = { x: 300, y: 200, width: 700, height: 600 }; one.win.close(); await after(100);
+  expect([one.win.destroyed, h.state.chatBounds]).toEqual([true, { x: 300, y: 200, width: 700, height: 600 }]);
+  const two = await askChat('19:a'), three = await askChat('19:b');
+  expect([two.win.bounds, three.win.bounds]).toEqual([{ x: 300, y: 200, width: 700, height: 600 }, { x: 328, y: 228, width: 700, height: 600 }]);
+  two.win.close(); three.win.close(); await after(2000);
+  expect([own.ownWindows(), calls.callWin]).toEqual([0, null]);
+});
+test('a shared screen taken out of the call: its window at once, off the call\'s, no call of its own; its place kept when Teams closes it', async () => {
+  h.state.contentBounds = null;
+  const call = await ask(IN); h.calls = [3]; await after(4000);
+  const { page, win } = await ask(SHOWN as never);
+  expect([win.visible, own.ownCalls(), callWindow() === call.win, win.bounds]).toEqual([true, 1, true, { x: call.win.bounds.x + 28, y: call.win.bounds.y + 28, width: 1331, height: 832 }]);
+  win.bounds = { x: 900, y: 40, width: 900, height: 700 }; page.close(); await after(100);
+  expect([win.destroyed, h.state.contentBounds, callWindow() === call.win, calls.callOn() > 0]).toEqual([true, { x: 900, y: 40, width: 900, height: 700 }, true, true]);
+  const two = await ask(SHOWN as never); expect(two.win.bounds.x).toBe(900);
+  two.win.close(); await after(100); expect([two.win.destroyed, h.waits]).toEqual([true, []]); // by the user: the call is not left
+  h.calls = []; call.page.close(); await after(1000);
+});
+test('the chat in a window of its own is brought to the front, and the one in front is known', async () => {
+  const { page, win } = await askChat('19:a');
+  expect([own.showChat('19:b'), own.chatInFront()]).toEqual([false, undefined]);
+  expect([own.hasWindow('19:a'), own.hasWindow('19:b'), own.drawnIn(), page.keys]).toEqual([true, false, [77], 1]);
+  expect([own.ownWindows(), own.ownWindows(true)]).toEqual([1, 0]); // in sight behind other programs: only a load that is due may take it
+  win.minimize(); // still "visible" by Windows' word
+  expect([own.ownWindows(), own.drawnIn()]).toEqual([0, []]); // minimized, it holds no load of Teams, nor its memory
+  expect([own.showChat('19:a'), win.minimized, win.visible, own.chatInFront(), page.keys]).toEqual([true, false, true, '19:a', 2]);
+  expect(own.ownWindows(true)).toBe(1); // the user is in it
+  page.chat = '19:new'; await after(2100); // someone added to a one-on-one: Teams goes on in a new chat
+  expect([own.chatInFront(), own.showChat('19:a')]).toEqual(['19:new', false]);
+  win.close(); await after(100);
+  expect([own.showChat('19:new'), own.chatInFront()]).toEqual([false, undefined]);
+});
+test('the chats\' windows a load of Teams took away come back where they stood, behind the user\'s; one closed by the user does not', async () => {
+  const a = await askChat('19:a'), b = await askChat('19:b'), c = await askChat('19:c');
+  a.win.bounds = { x: 50, y: 60, width: 500, height: 510 }; b.win.minimize(); c.win.close(); await after(100);
+  h.view.webContents.emit('did-navigate'); await after(100);
+  expect([a.win.destroyed, b.win.destroyed]).toEqual([true, true]);
+  h.canOpen = false; await own.chatsAgain(); // a sign-in page meanwhile
+  h.canOpen = true; h.apart.length = 0; await own.chatsAgain();
+  expect(h.apart).toEqual(['19:a', '19:b']);
+  const a2 = await askChat('19:a'), b2 = await askChat('19:b');
+  expect([a2.win.bounds, a2.win.behind, b2.win.minimized, b2.win.visible, a2.page.keys]).toEqual([{ x: 50, y: 60, width: 500, height: 510 }, true, true, false, 0]);
+  h.apart.length = 0; await own.chatsAgain(); expect(h.apart).toEqual([]);
+  a2.page.emit('render-process-gone'); await after(100); // the page crashed: the same
+  h.mode = false; await own.chatsAgain(); h.mode = true; await own.chatsAgain(); expect(h.apart).toEqual([]); // Teams' windows turned off: none
+  b2.win.close(); await after(100);
+});
+test('a chat\'s window Teams did not bring back in 10 s is a new one when the user opens it', async () => {
+  const a = await askChat('19:a'); h.view.webContents.emit('did-navigate'); await after(100);
+  expect(a.win.destroyed).toBe(true);
+  await own.chatsAgain(); await after(10_100);
+  const again = await askChat('19:a');
+  expect([again.win.visible, again.win.behind]).toEqual([true, false]);
+  again.win.close(); await after(100);
+});
+test('what was typed in a chat\'s window comes back with it after a load, once its editor is there; not over what is typed by then', async () => {
+  const a = await askChat('19:a'), b = await askChat('19:b'); a.page.typed = '<p>чернетка</p>'; b.page.typed = '<p>друга</p>'; await after(2100);
+  h.view.webContents.emit('did-navigate'); await after(100); await own.chatsAgain();
+  const a2 = await askChat('19:a');
+  expect(a2.page.typed).toBe('<p>чернетка</p>');
+  h.noBox = true; const b2 = await askChat('19:b'); await after(1000); expect(b2.page.typed).toBeUndefined();
+  b2.page.typed = '<p>вже інше</p>'; h.noBox = false; await after(500); expect(b2.page.typed).toBe('<p>вже інше</p>');
+  await after(2100); a2.page.typed = ''; await after(2100); // sent meanwhile: nothing to bring back
+  h.view.webContents.emit('did-navigate'); await after(100); await own.chatsAgain();
+  h.noBox = true; const a3 = await askChat('19:a'), b3 = await askChat('19:b'); await after(1000); h.noBox = false; await after(500);
+  expect([a3.page.typed, b3.page.typed]).toEqual([undefined, '<p>вже інше</p>']); // the editor came later than the header
+  a3.win.close(); b3.win.close(); await after(100);
+});
+test('two looks at one load open a chat\'s window once; one Teams has no command for is given up after the second load', async () => {
+  await askChat('19:a'); h.view.webContents.emit('did-navigate'); await after(100);
+  h.apart.length = 0; await Promise.all([own.chatsAgain(), own.chatsAgain()]);
+  expect(h.apart).toEqual(['19:a']);
+  await after(10_100);
+  await askChat('19:b'); h.view.webContents.emit('did-navigate'); await after(100);
+  h.canOpen = false; await own.chatsAgain(); await own.chatsAgain(); h.apart.length = 0; await own.chatsAgain(); h.canOpen = true;
+  expect(h.apart).toEqual([]);
+  const { win } = await ask(NONE); await after(3000);
+  expect(win.visible).toBe(true); // no window waits longer for it
+  win.close(); await after(100);
+});
+test('the page a call took the old way is closed with the call: the chats\' windows it drew go, and open again from the present one', async () => {
+  const a = await askChat('19:a'), old = h.view.webContents;
+  h.view = h.makeView(); h.apart.length = 0; old.emit('destroyed'); await after(100);
+  expect([a.win.destroyed, h.apart]).toEqual([true, ['19:a']]);
+  const a2 = await askChat('19:a'), old2 = h.view.webContents; // the present page still away: once it is loaded (pageLoad.ts)
+  h.view = h.makeView(); h.status = 'call'; h.apart.length = 0; old2.emit('destroyed'); await after(100);
+  expect([a2.win.destroyed, h.apart]).toEqual([true, []]);
+  await own.chatsAgain(); expect(h.apart).toEqual(['19:a']);
+  await after(10_100);
+});
+test('a chat drawn later than 3 s: its window goes to its place and loses Teams\' strip then', async () => {
+  h.state.chatBounds = { x: 300, y: 200, width: 700, height: 600 };
+  const { page, win } = await ask(NONE); await after(3000);
+  expect([win.visible, win.bounds.width, page.css]).toEqual([true, 1331, 0]);
+  page.chat = '19:a'; await after(4100);
+  expect([win.bounds, page.css]).toEqual([{ x: 300, y: 200, width: 700, height: 600 }, 1]);
+  win.close(); await after(100);
+});
+test('a chat\'s window is whole on the screen: beside a call window at its edge, a step lower than a full-height one, off a screen unplugged', async () => {
+  h.state.chatBounds = null; h.state.callBounds = { x: 900, y: 200, width: 1000, height: 800 };
+  const one = await askChat('19:a');
+  expect(one.win.bounds).toEqual({ x: 1920 - 1331, y: 200, width: 1331, height: 832 });
+  one.win.bounds = { x: 100, y: 0, width: 700, height: 1040 }; one.win.close(); await after(100);
+  const two = await askChat('19:a'), three = await askChat('19:b');
+  expect([two.win.bounds, three.win.bounds]).toEqual([{ x: 100, y: 0, width: 700, height: 1040 }, { x: 128, y: 0, width: 700, height: 1040 }]);
+  three.win.close(); two.win.bounds = { x: 3000, y: 100, width: 700, height: 600 }; await after(100);
+  h.view.webContents.emit('did-navigate'); await after(100); await own.chatsAgain();
+  const back = await askChat('19:a'), b = back.win.bounds;
+  expect(b.x >= 0 && b.x + b.width <= 1920 && b.y + b.height <= 1040).toBe(true);
+  back.win.close(); await after(100); h.state.chatBounds = h.state.callBounds = null;
+});
+test('a call begun in a chat\'s own window that gets none is found 3 s on, as one begun in the main window', async () => {
+  const { page, win } = await askChat('19:a');
+  h.inPage = false; h.calls = [2]; page.emit('before-mouse-event', {}, { type: 'mouseDown' });
+  await after(5700); expect(h.plates).toBe(1); // the chat's window just opened is not waited for as if the call might show in it
+  h.calls = []; win.close(); await after(500);
 });
 test('a window is let in from the main Teams page only, in Teams\' mode, with no call gone the old way', async () => {
   const main = h.view.webContents as never;

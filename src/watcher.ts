@@ -20,6 +20,7 @@ import { teamsWin, windowInUse, tellHidden, inChat, openInTeams, openActivity, s
 import { status, reloadIfNeeded } from './pageLoad';
 import { showDrafts } from './panel';
 import { settledNow } from './network';
+import { chatInFront, hasWindow } from './callWindow';
 
 // "AI marks what needs no answer": the card came already; the triage model reads the message — whole, with the 5 before it:
 // drafts mode's context, read for the card already, else Teams' local data when its newest is the card's; else as the card has
@@ -136,7 +137,7 @@ function trackQuestions(chats: teams.Chat[]) {
 // the chat without asking the app for anything on it: no reply variants asked for or failing, not snoozed.
 // A card made on request: filters.ts requestDone. A card whose chat the app opened itself (drafts mode, read on screen) is
 // never taken as read; from Teams' local data drafts mode opens nothing.
-// The chat open in a window up behind other programs: Teams reads its new messages at once, the user has not (behindOpen).
+// The chat open in a window up behind other programs, the main one or its own: Teams reads its new messages at once, the user has not (behindOpen).
 // Each card closed here is logged with why, never its text: a card gone by itself was a mystery otherwise (2026-12-10).
 function closeAnswered(chats: teams.Chat[], openId?: string) {
   let changed = false;
@@ -162,8 +163,9 @@ function closeAnswered(chats: teams.Chat[], openId?: string) {
   if (changed) draftsChanged();
 }
 let chatTitles = new Set<string>(); // the chats in the list at the last look: Activity's mentions in them came as their own cards
-const behindOpen = (chatId: string, openId?: string) => chatId === openId && teamsWin.isVisible() && !teamsWin.isFocused();
-let openLook = ''; // the open chat's "id|time|preview" at the last look
+const behindOpen = (chatId: string, openId?: string) => !(chatId === openId && teamsWin.isFocused()) && chatInFront() !== chatId
+  && (chatId === openId && teamsWin.isVisible() || hasWindow(chatId));
+let openLooks = new Map<string, string>(); // the open chats' "time|preview" at the last look, by id
 let mentioned = new Set<string>(); // the groups unread with an @mention at the last look
 
 // New personal messages, @mentions and keyword hits, read from the chat list: Teams' local data (every chat), else the
@@ -180,10 +182,10 @@ async function scan(openId?: string, given?: teams.Chat[]) {
   closeAnswered(chats, openId);
   trackQuestions(chats);
   chatTitles = new Set(chats.map(c => c.title));
-  const look = (c: teams.Chat) => `${c.id}|${c.time}|${c.preview}`, lastLook = openLook, open = chats.find(c => c.id === openId);
-  openLook = open ? look(open) : '';
+  const look = (c: teams.Chat) => `${c.time}|${c.preview}`, lastLooks = openLooks;
+  openLooks = new Map(chats.filter(c => c.id === openId || hasWindow(c.id)).map(c => [c.id, look(c)]));
   // read at once there, never unread: a new one from the other side counts as unread, a personal one or a keyword hit
-  const readBehind = (c: teams.Chat) => behindOpen(c.id, openId) && lastLook.startsWith(`${c.id}|`) && lastLook !== look(c) && !MINE.test(c.preview)
+  const readBehind = (c: teams.Chat) => behindOpen(c.id, openId) && lastLooks.has(c.id) && lastLooks.get(c.id) !== look(c) && !MINE.test(c.preview)
     && (c.type === 'direct' || keywordHit(c) || groupWide(c));
   // a group still unread since its @mention card: its next messages join that card's draft without a second card
   const stillMentioned = mentioned;
@@ -196,7 +198,7 @@ async function scan(openId?: string, given?: teams.Chat[]) {
     if (!listed(c)) { seen(); continue; }
     // the chat open in the window the user is in: no card, even while Teams' data still has it unread (2026-12-09: messages
     // that came while the window was minimized left it so after the user came back, and the next ones came as a card)
-    if (c.id === openId && windowInUse() && teamsWin.isFocused()) { log(`no card: the ${c.type} chat open in the active window`); seen(); continue; }
+    if (c.id === openId && windowInUse() && teamsWin.isFocused() || c.id === chatInFront()) { log(`no card: the ${c.type} chat open in the active window`); seen(); continue; }
     let context: string[] | undefined, last = c.preview; // the preview is cut by Teams; the opened chat gives the whole message
     const who = authorOf(c);
     let msg: Msg = { who: who || undefined, text: who ? c.preview.slice(who.length + 2) : c.preview, time: c.time };

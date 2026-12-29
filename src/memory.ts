@@ -3,6 +3,7 @@ import { app, BrowserWindow } from 'electron';
 import { log, errorText, lowMemory } from './base';
 import { ring, callWin, callPage } from './calls';
 import { teamsPage } from './teamsWindow';
+import { drawnIn } from './callWindow';
 
 // the Teams page's private bytes, MB: what a trim leaves, and what grows over a day
 export const pageMB = () => Math.round((app.getAppMetrics().find(m => m.pid === teamsPage.getOSProcessId())?.memory.privateBytes ?? 0) / 1024);
@@ -35,7 +36,7 @@ export function trimRam() {
   const ram = () => Math.round(app.getAppMetrics().reduce((s, m) => s + m.memory.workingSetSize, 0) / 1024); // MB
   const before = ram();
   // what is on screen (a card, "Replies") stays in RAM: paged out, it would stall under the user's eyes
-  const shown = new Set(BrowserWindow.getAllWindows().filter(w => w.isVisible()).map(w => w.webContents.getOSProcessId()));
+  const shown = new Set([...BrowserWindow.getAllWindows().filter(w => w.isVisible()).map(w => w.webContents.getOSProcessId()), ...drawnIn()]);
   if (callPage && !callPage.isDestroyed()) shown.add(callPage.getOSProcessId());
   // in a call its sound, video and GPU processes stay too: paged out, they would stutter
   for (const m of app.getAppMetrics()) if (!shown.has(m.pid) && (!callWin || m.type === 'Tab')) lowMemory ? k?.lowPriority(m.pid, true) : k?.empty(m.pid);

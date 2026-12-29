@@ -24,6 +24,7 @@ vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, showTeams() {},
 vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () => false }));
 vi.mock('../src/network', () => ({ settledNow: () => true }));
 vi.mock('../src/aiuse', () => ({ mode: () => 'notify' }));
+vi.mock('../src/callWindow', () => ({ chatInFront() {}, hasWindow() {} }));
 for (const m of ['handoff', 'askAnswers', 'memory', 'triage', 'summary', 'drafts', 'panel']) vi.doMock(`../src/${m}`, () => ({}));
 const { fromTeamsToast, tick } = await import('../src/watcher');
 const { state } = await import('../src/base');

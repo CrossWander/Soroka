@@ -60,7 +60,7 @@ export function updateSettings(input: Record<string, unknown>) {
     draftsChanged();
   }
   if (settings.officeMenu !== old.officeMenu) void applyOfficeMenu();
-  if (settings.teamsCallWindow !== old.teamsCallWindow && status === 'ready') void whenFree('the setting', loadAgain); // Teams takes it at its start
+  if ((settings.teamsCallWindow !== old.teamsCallWindow || settings.desktopKeys !== old.desktopKeys) && status === 'ready') void whenFree('the setting', loadAgain); // Teams takes it at its start
   if (settings.micKey !== old.micKey || settings.cameraKey !== old.cameraKey) callKeys(); // a call going on holds the new ones at once
   if (settings.agentAccess !== old.agentAccess) accessChanged(!!settings.agentAccess); // Soroka's MCP server into the AI programs found, or out
   if (settings.jiraUrl !== old.jiraUrl) { // the chats' links, and the panel's cards, which read the address when they open

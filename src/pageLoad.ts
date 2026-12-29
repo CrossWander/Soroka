@@ -23,7 +23,7 @@ import { postToAgent } from './agentuse';
 import { teamsWin, teamsPage, TEAMS_PAGE, showTeams, windowInUse, touchedAt, wheelAt, backAfterLoad, rememberLeft, forgetLeft } from './teamsWindow';
 import { linkReady } from './linkHandler';
 import { settled } from './callMode';
-import { ownCalls, ownWindows } from './callWindow';
+import { ownCalls, ownWindows, chatsAgain } from './callWindow';
 import { warmMotion } from './callMotion';
 
 export let status: 'starting' | 'login' | 'ready' | 'call' = 'starting'; // call: the chats page waits unloaded (chatsAway)
@@ -42,7 +42,7 @@ export const watch = () => Promise.all([
   teams.watchSignIn(onSignIn),
   jiraLinks(),
   teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar, ref => void postToAgent(ref)).then(freshPage),
-  void settled().then(again => { if (again) void whenFree('the setting', loadAgain); }), // not waited for: up to 30 s
+  void settled().then(again => { if (again) void whenFree('the setting', loadAgain); else if (again === false) void chatsAgain(); }), // not waited for: up to 30 s
 ]).catch(e => log('watch:', errorText(e)));
 
 // A call rings or goes on: reloading the page would drop it (linkHandler.ts too).
@@ -184,8 +184,8 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
 // a night's sleep, and Teams loaded twice while hidden
 const loadOnce = (at = loadedAt) => serial(async () => { if (loadedAt === at) await connect(false); });
 export const loadAgain = () => void loadOnce();
-// the main window, or one Teams opened from it (a meeting's form: a load would take it away with what is typed in it)
-const inUse = () => windowInUse() || ownWindows() > 0;
+// the main window, or one Teams opened from it (a meeting's form: a load would take it away with what is typed in it); late: callWindow.ts
+const inUse = (late = false) => windowInUse() || ownWindows(late) > 0;
 // The page's own checks before a look at the chats (watcher.ts tick): true when it connected again or reloaded.
 export async function reloadIfNeeded() {
   if (waiting.size && !(await calling())) callOver(); // the call ended while whenFree asked
@@ -195,7 +195,7 @@ export async function reloadIfNeeded() {
   const mb = lowMemory ? pageMB() : 0;
   if (lowMemory && !loadedMB && Date.now() - loadedAt > 60_000) loadedMB = mb; // settled after the load
   const grown = loadedMB > 0 && mb > loadedMB + 300;
-  if (!inUse() && (Date.now() - loadedAt > 3 * 3600_000 || grown || stale) && !(await calling())) { // fresh page every 3 h
+  if ((stale ? !inUse(true) : !inUse() && (Date.now() - loadedAt > 3 * 3600_000 || grown)) && !(await calling())) { // fresh page every 3 h
     if (grown) log(`reload: Teams page ${mb} MB (${loadedMB} after the load)`);
     else if (stale) log('reload: the network came back while it was in sight');
     await loadOnce(); return true;
@@ -214,7 +214,7 @@ async function catchUp() {
   await serial(async () => { // what is open and who touched it: as it stands once Soroka's own work in a chat is done
     if (status !== 'ready' || loadedAt !== at) return; // signing in, a call with the chats page away, or loaded meanwhile
     const call = await calling();
-    if (!inUse() && !call) { log('network: catching up, the page loads again'); await connect(false); return; }
+    if (!inUse(true) && !call) { log('network: catching up, the page loads again'); await connect(false); return; }
     stale = true;
     // hands: a key or a click, or a scroll through the open chat, in the last 30 s
     const id = !call && Date.now() - Math.max(touchedAt, wheelAt) > 30_000 ? await teams.currentChatId().catch(() => undefined) : undefined;

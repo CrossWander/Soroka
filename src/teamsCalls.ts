@@ -142,8 +142,10 @@ const runOn = async (page: WebContents, fn: (arg: any) => unknown, arg: unknown,
 const unnamed = (s: string) => s.replace(/[\w.+-]+@(?!unq\.gbl\.spaces|thread\.)[\w-]+(?:\.[\w-]+)+/g, '(person)');
 // What a window Teams opened for itself shows now (callWindow.ts): its hang-up button, or the screen before joining; what: the
 // name of its first part, for the log
-export const callUi = (page: WebContents): Promise<{ hangup: boolean; join: boolean; what: string }> => runOn(page, ([hangup, join]) => ({
-  hangup: !!document.querySelector(hangup), join: !!document.querySelector(join), what: (document.querySelector('[data-tid]') as HTMLElement | null)?.dataset.tid ?? '' }), [HANGUP, PREJOIN])
+// content: the window of a shared screen taken out of the call's (its «Content» button); hangup: not the one on Teams' small plate of
+// a call that goes on elsewhere
+export const callUi = (page: WebContents): Promise<{ hangup: boolean; join: boolean; content: boolean; what: string }> => runOn(page, ([hangup, join]) => ({
+  hangup: [...document.querySelectorAll(hangup)].some(b => !b.closest('[data-tid="floating-call-monitor"]')), join: !!document.querySelector(join), content: !!document.querySelector('[data-tid="stage-content-popout-window"]'), what: (document.querySelector('[data-tid]') as HTMLElement | null)?.dataset.tid ?? '' }), [HANGUP, PREJOIN])
   .then(r => ({ ...r, what: unnamed(r.what).slice(0, 60) }));
 // Leaving a call in its window (calls.ts leave): Teams' own Leave, seen in a live call, so the others see it at once; then,
 // wait: the call gone from the page, 2 s at most (Teams drops its screen a moment later). false: the call still on there (a

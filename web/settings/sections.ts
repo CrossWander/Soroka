@@ -28,5 +28,5 @@ export const SECTIONS: { id: string; title: string; intro?: string; groups: Grou
     { title: 'set.grp.other', rows: ['webChat', 'aiSkip'] }] },
   { id: 'teams', title: 'set.sec.teams', groups: [
     { title: 'set.grp.teams', rows: [{ custom: 'teamsState' }, { custom: 'selfCheck' }, 'officeMenu', 'links'] },
-    { title: 'set.grp.keys', rows: [{ custom: 'keys' }] }] },
+    { title: 'set.grp.keys', rows: [{ custom: 'keys' }, 'desktopKeys'] }] },
 ];

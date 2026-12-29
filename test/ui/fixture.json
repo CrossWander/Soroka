@@ -44,6 +44,7 @@
     "poorNetVideo": true,
     "callMotion": "main",
     "teamsCallWindow": true,
+    "desktopKeys": true,
     "meetingCard": true,
     "mailLetters": true,
     "cardSound": "important",
