@@ -27,8 +27,9 @@ export function teamsSession() {
   ses.setPermissionRequestHandler((wc, permission, done, details) => {
     // "Open in the desktop app": on the web Teams starts Office through a hidden frame, which asks for openExternal. Its links
     // only (DESKTOP_LINK), asked by Teams' own document: requestingUrl is the frame that started it, never a site in a tab
-    // Teams' own window for a call (callWindow.ts) is drawn by Teams at about:blank; a site in a tab may open one there too
-    const ok = (TEAMS_PAGE.test(details.requestingUrl) || /^about:blank/.test(details.requestingUrl) && teamsOwn(wc)) && (ALLOWED.includes(permission)
+    // Teams' own window for a call (callWindow.ts) is drawn by Teams at about:blank; a site in a tab may open one there too, and a
+    // site's frame in the call's window may hold an empty one (not the main frame; a hidden frame's Office link is the main one's: tried 2026-12-29)
+    const ok = (TEAMS_PAGE.test(details.requestingUrl) || details.isMainFrame && /^about:blank/.test(details.requestingUrl) && teamsOwn(wc)) && (ALLOWED.includes(permission)
       || permission === 'openExternal' && 'externalURL' in details && DESKTOP_LINK.test(details.externalURL ?? ''));
     const what = `${permission} for ${URL.parse(details.requestingUrl)?.host || '?'}`;
     if (!ok && !refused.has(what)) { refused.add(what); log(`permission refused: ${what}`); }

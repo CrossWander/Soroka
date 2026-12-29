@@ -404,7 +404,7 @@ export function dress(win: BaseWindow, page: Electron.WebContents, o: { peers: E
     if (shareHidden && callWin === win && !page.isDestroyed()) void teamsCalls.hideShare(page, false).catch(() => {}); // the page goes back to the chats
     if (callWin === win) {
       shareWin?.close(); // the picker over all windows: nothing left to share to; Teams gets null ('closed')
-      miniWin?.close(); clearTimeout(keyShown);
+      miniWin?.destroy(); clearTimeout(keyShown); // gone at once: close() takes a few ms, and the first call's (showMini below) found it there
       let back = first;
       while (back?.win.isDestroyed()) back = back.before;
       behind = back?.before ?? null;

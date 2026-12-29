@@ -68,6 +68,8 @@ export const takeWindow = (): Electron.WindowOpenHandlerResponse => ({ action: '
   const looks = setInterval(() => void look(o), 2000);
   // Teams gone from under it: nothing in it answers any more
   page.on('render-process-gone', () => { o.end = 'the page crashed'; page.close(); });
+  // Teams draws in the empty page and never leaves it: a site's own window, gone to a Teams page and on, would pass for Teams' (teamsOwn)
+  page.on('did-navigate', (_e, url) => { if (!/^about:blank/.test(url)) { o.end = 'gone to another page'; page.close(); } });
   const again = () => { o.end = 'Teams loaded again'; page.close(); };
   o.main.on('did-navigate', again);
   page.once('destroyed', () => {
@@ -136,10 +138,11 @@ async function look(o: Own) {
     const ui = await callUi(o.page).catch(() => null);
     if (!ui || !own.has(o.page)) return; // no answer: as it was
     if (o.kind !== 'call') { if (!ui.join && !ui.hangup || !teamsOwn(o.page)) return; asCall(o); }
-    const calls = await callStates(), was = o.life, rest = [...own.values()].filter(x => x !== o && x.kind === 'call');
+    const calls = await callStates(), was = o.life, rest = [...own.values()].filter(x => x !== o && x.kind === 'call'), now = Date.now();
     if (!own.has(o.page) || o.call!.over) return;
     o.hangup = ui.hangup;
-    o.life = life(was, { ...ui, calls, settled: settledNow(), hung: (calls ? left(calls) : 0) + rest.filter(x => x.hangup).length, joined: rest.filter(x => x.life.joinedAt && !x.life.overAt).length }, Date.now());
+    const inMain = calls ? left(calls) : 0;
+    o.life = life(was, { ...ui, calls, settled: settledNow(), hung: inMain + rest.filter(x => x.hangup).length, joined: inMain + rest.filter(x => x.life.joinedAt && !x.life.overAt).length }, now);
     if (!was.joinedAt && o.life.joinedAt) log(`call window: joined, ${Date.now() - o.since} ms after it was asked for`);
     if (!was.overAt !== !o.life.overAt) log(`call window: Teams' hang-up button ${o.life.overAt ? 'gone' : 'back'}, calls ${calls?.join() ?? '?'}`);
     callState(o.win, o.life.joinedAt, !!o.life.overAt);
@@ -156,8 +159,11 @@ async function leave(o: Own, why: string) {
   if (!o.page.isDestroyed()) o.page.close();
 }
 const GONE = 'its window gone';
-// The last call's window gone: what waited for its end runs once Teams has left the call, ~0.3 s later (tried 2026-12-29)
+// The last call's window gone: what waited for its end (Teams' page loaded anew, it may be) runs once Teams has left the call. Its word of
+// the leave goes out 0.1 s after the call is gone from its page (tried 2026-12-29): a second for it
 async function ended() {
+  await sleep(1000);
+  if (held) return; // the app quits
   for (let i = 0; i < 10 && !ownCalls(); i++, await sleep(300)) if (!(await callStates())?.length) { if (!ownCalls()) callOver(); return; }
   if (ownCalls()) return;
   given = 0; // the one left in the main window is the call now
@@ -176,9 +182,10 @@ export function nextStep(s: { alone: boolean; aloneAt: number; pressedAt: number
 // A window just asked for: in 3 s it is known whose, unless its call is drawn late (7 s on, on a slow machine)
 const asked = () => [...own.values()].some(o => !o.kind || o.kind === 'other' && Date.now() - o.since < 15_000);
 export const ownMode = () => ownWindow(callPage) || !oldPage() && modeHolds(); // a call goes to Teams' own window; not beside one gone the old way
-// The calls left in the main window beside one in its own (waitCall), not looked for again while they last. A window whose button is gone has none
+// The calls left in the main window beside one in its own (waitCall), not looked for again while they last. Only a window with Teams'
+// hang-up button has a call for certain: one at its join screen, or not known yet, took the place of a call left there
 let given = 0;
-const left = (calls: number[]) => (given = Math.max(0, Math.min(given, taken(calls) - [...own.values()].filter(o => o.kind !== 'other' && (o.hangup || !o.life.hung)).length)));
+const left = (calls: number[]) => (given = Math.max(0, Math.min(given, taken(calls) - [...own.values()].filter(o => o.hangup).length)));
 // More calls than windows, or a call screen in the main page with no window at all; null: Teams does not say
 async function alone(): Promise<boolean | null> {
   const calls = await callStates().catch(() => null);

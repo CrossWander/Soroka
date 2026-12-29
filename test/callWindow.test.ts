@@ -43,9 +43,9 @@ const h = vi.hoisted(() => {
     try { return (0, eval)(code); } finally { g.document = was; }
   };
   // a Teams page: its call screen as `callUi` says, no sound
-  const page = () => ({ ev: {} as Record<string, (() => void)[]>, ran: [] as string[], closed: false,
+  const page = () => ({ ev: {} as Record<string, ((...a: any[]) => void)[]>, ran: [] as string[], closed: false,
     on(n: string, f: () => void) { (this.ev[n] ??= []).push(f); }, off(n: string, f: () => void) { this.ev[n] = (this.ev[n] ?? []).filter(x => x !== f); },
-    emit(n: string) { for (const f of this.ev[n] ?? []) f(); }, close() { this.closed = true; }, isDestroyed: () => false, getURL: () => 'https://teams.cloud.microsoft/v2/', mainFrame: { origin: 'https://teams.cloud.microsoft' }, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
+    emit(n: string, ...a: unknown[]) { for (const f of this.ev[n] ?? []) f(...a); }, close() { this.closed = true; }, isDestroyed: () => false, getURL: () => 'https://teams.cloud.microsoft/v2/', mainFrame: { origin: 'https://teams.cloud.microsoft' }, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
     executeJavaScript(code: string) { this.ran.push(code); if (h.parts && code.includes('app-layout-area--nav')) return Promise.resolve(inTeams(h.parts, code)); return code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null); } });
   const makeView = () => ({ webContents: page(), at: {}, setBounds(b: object) { this.at = b; }, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
   const h = { AREA, Win, makeView, page, mode: false, inPage: true, still: true, tray: null as object | null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, backs: [] as string[], rung: [] as unknown[], motions: [] as unknown[][], calls: [] as number[] | null, settled: true, overs: 0, reloads: 0, quits: 0, onQuit: undefined as undefined | ((e: { preventDefault(): void }) => void), view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
@@ -727,8 +727,10 @@ test('left by the user: Teams\' own Leave first, then the window; the pill at on
   h.calls = [3]; await after(4000);
   win.close();
   expect([win.visible, win.destroyed, calls.callOn()]).toEqual([false, false, 0]);
-  h.calls = []; await after(1000);
-  expect([h.waits, page.gone, win.destroyed, h.overs]).toEqual([[true], true, true, 1]);
+  h.calls = []; await after(900);
+  expect([h.waits, page.gone, win.destroyed, h.overs]).toEqual([[true], true, true, 0]); // what waits may load Teams: its word of the leave goes out 0.1 s later
+  await after(1000);
+  expect(h.overs).toBe(1);
 });
 test('a second call\'s window closed: the first one\'s again, with its pill', async () => {
   const one = await ask(IN); h.calls = [3]; await after(4000);
@@ -768,17 +770,6 @@ test('a window is let in from the main Teams page only, in Teams\' mode, with no
   callWindow().close(); await after(3000);
   h.mode = false; await openCall(); h.mode = true;
   expect(own.letIn(h.view.webContents as never)).toBe(false);
-});
-test('the app quits in a call: held till Teams has left it, and a second more for its word to reach the others', async () => {
-  const { win } = await ask(IN); h.calls = [3]; await after(4000);
-  let held = 0;
-  h.onQuit!({ preventDefault: () => { held++; } });
-  await after(900);
-  expect([held, h.waits, win.destroyed, h.quits]).toEqual([1, [true], true, 0]); // quit at once, the user stayed in the meeting (tried 2026-12-29)
-  await after(200);
-  expect(h.quits).toBe(1);
-  h.onQuit!({ preventDefault: () => { held++; } });
-  expect(held).toBe(1);
 });
 
 // ---------- which way a call goes, in Teams' mode ----------
@@ -964,4 +955,62 @@ test('the app quits with Teams still leaving the call: the call\'s entry is kept
   expect(page.gone).toBe(false);
   win.destroy(); page.close(); // as Electron quits
   expect(h.state.calls).toMatchObject([{ title: 'Планування' }]);
+});
+
+// ---------- the second review of 2026-12-29 ----------
+test('a call left in the main window, a window with no call in it opened and closed meanwhile: not looked for again', async () => {
+  for (const ui of [NONE, JOIN]) {
+    Object.assign(h, { plates: 0, misses: 0, shows: 0 });
+    const one = await ask(IN); h.calls = [3]; await after(4000);
+    h.calls = [4, 3]; void own.expectCall('hangup-button'); await after(5000);
+    const other = await ask(ui); await after(5000);
+    other.page.close(); await after(2000);
+    own.pressedInTeams(); await after(9000);
+    expect([h.plates, h.misses, h.shows]).toEqual([1, 1, 1]);
+    h.calls = []; h.inPage = false; one.page.close(); await after(3000);
+    h.inPage = true;
+  }
+});
+test('in a third meeting\'s lobby, a call left in the main window on hold is not its join', async () => {
+  await ask(IN); h.calls = [3]; await after(4000);
+  h.calls = [4, 3]; void own.expectCall('hangup-button'); await after(5000);
+  h.calls = [4, 4, 10]; const { win } = await ask(IN); await after(4000);
+  expect([callWindow() === win, calls.callOn()]).toEqual([true, 0]);
+  h.calls = [4, 4, 3]; await after(2100);
+  expect(calls.callOn()).toBeGreaterThan(Date.now() - 2200);
+  for (const w of h.wins) if (w !== h.main && w !== win) w.close();
+  h.calls = []; h.inPage = false; await after(3000);
+});
+// Electron closes a window a few ms after close(): the second call's compact view was still there as the first one's was to show
+test('both calls minimized, the second one over: the first one\'s compact view comes', async () => {
+  const one = await ask(IN); h.calls = [3]; await after(4000);
+  const two = await ask(IN); h.calls = [4, 3]; await after(4000);
+  one.win.minimize(); two.win.minimize();
+  const mini = h.wins.at(-1)!, close = mini.close.bind(mini);
+  mini.close = () => { setTimeout(close, 3); };
+  h.calls = [3]; two.page.close(); await after(1000);
+  expect([callWindow() === one.win, mini.destroyed, h.wins.at(-1) !== mini, h.wins.at(-1)!.destroyed]).toEqual([true, true, true, false]);
+});
+// A site's own window sent to a Teams page and on: it was Teams' own for that moment, and stayed on screen with the site in it
+test('a window that leaves the empty page Teams draws in is closed, wherever it goes', async () => {
+  for (const url of ['https://teams.cloud.microsoft/v2/', 'https://app.example.test/']) {
+    const { page, win } = await ask(NONE);
+    page.emit('did-navigate', {}, 'about:blank?minHeight=360'); await after(10);
+    expect(page.gone).toBe(false);
+    page.emit('did-navigate', {}, url); await after(10);
+    expect([page.gone, win.destroyed, win.visible]).toEqual([true, true, false]);
+  }
+});
+// Last: the app stays "quitting" from here on
+test('the app quits in a call: held till Teams has left it, and a second more for its word to reach the others', async () => {
+  const { win } = await ask(IN); h.calls = [3]; await after(4000);
+  let held = 0;
+  h.onQuit!({ preventDefault: () => { held++; } });
+  h.calls = []; await after(900);
+  expect([held, h.waits, win.destroyed, h.quits]).toEqual([1, [true], true, 0]); // quit at once, the user stayed in the meeting (tried 2026-12-29)
+  await after(200);
+  expect(h.quits).toBe(1);
+  h.onQuit!({ preventDefault: () => { held++; } });
+  await after(5000);
+  expect([held, h.overs]).toEqual([1, 0]); // nothing loads as it quits
 });

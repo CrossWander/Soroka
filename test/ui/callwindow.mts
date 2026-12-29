@@ -97,8 +97,13 @@ run('dist/ui/call/index.html', 'true', ({ sleep, check }) => {
       await site.executeJavaScript(`window.child = window.open('about:blank', 'x', 'width=900,height=600'); child.document.body.innerHTML = '<button id="hangup-button">x</button>'; 0`, true);
       const win = wins.at(-1)!; let shown = false;
       await until(() => win.isDestroyed() || (shown ||= win.isVisible(), false), 5000);
+      // and sent to a Teams page, whose own it would pass for, to be moved on from there
+      await site.executeJavaScript(`window.child = window.open('about:blank', 'y', 'width=900,height=600'); setTimeout(() => { child.location = '${TEAMS}'; }, 100); 0`, true);
+      const two = wins.at(-1)!; let seen = false;
+      await until(() => two.isDestroyed() || (seen ||= two.isVisible(), false), 5000);
+      check('callwindow: a site\'s window that goes to a Teams page is closed there, never shown', wins.length === n + 2 && two.isDestroyed() && !seen && logs.some(l => l.endsWith('gone to another page')), JSON.stringify([wins.length - n, seen, logs]));
       await main.executeJavaScript(`document.querySelector('iframe').remove()`);
-      check('callwindow: a window opened by a site in a Teams tab is closed and never shown', wins.length === n + 1 && win.isDestroyed() && !shown && logs.some(l => l.endsWith('opened by a site in a tab')), JSON.stringify([wins.length - n, shown, logs]));
+      check('callwindow: a window opened by a site in a Teams tab is closed and never shown', win.isDestroyed() && !shown && logs.some(l => l.endsWith('opened by a site in a tab')), JSON.stringify([wins.length - n, shown, logs]));
     },
     async reloaded() {
       const { win } = await call();
