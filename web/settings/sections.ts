@@ -10,7 +10,7 @@ export type Custom = Multi | 'jiraToken' | 'mailLogin' | 'notifyTest' | 'quietHo
 export type SectionRow = ScalarKey | { custom: Exclude<Custom, Multi>; ai?: 'ready' | 'on' } | { custom: Multi; ai?: never };
 export type Group = { title?: string; rows: SectionRow[] };
 export const SECTIONS: { id: string; title: string; intro?: string; groups: Group[] }[] = [
-  { id: 'general', title: 'set.sec.general', groups: [{ rows: ['language', 'theme', 'autostart'] }, { title: 'set.jira', rows: ['jiraUrl', { custom: 'jiraToken' }] }] },
+  { id: 'general', title: 'set.sec.general', groups: [{ rows: ['language', 'theme', 'autostart', 'saveMemory'] }, { title: 'set.jira', rows: ['jiraUrl', { custom: 'jiraToken' }] }] },
   { id: 'status', title: 'set.sec.status', groups: [{ rows: [{ custom: 'presence' }, { custom: 'statusSchedule' }] }] },
   { id: 'notify', title: 'set.sec.notify', intro: 'set.notifyNote', groups: [
     { rows: [{ custom: 'notifyTest' }, 'cardSound'] },

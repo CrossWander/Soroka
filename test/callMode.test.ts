@@ -53,6 +53,14 @@ test("the desktop's keys go in with the windows or alone, and out again once Tea
   h.settings.desktopKeys = false; expect(await m.settled()).toBe(true); // switched while the page was loading: it loads again
 });
 
+test("low on memory, Teams' economies go in too, whatever else is off, and out again", async () => {
+  h.low = true; at(TEAMS); load();
+  expect(kept()).toMatchObject({ ...OURS, core: { enableAppPreCaching: false, enableForcedOptimizedPerformanceExperience: true } });
+  h.settings.teamsCallWindow = false; at(TEAMS, JSON.stringify({ files: { own: 5 } })); load();
+  expect([kept().files, kept().calling, kept().chat]).toEqual([expect.objectContaining({ own: 5, preWarmFileBrowser: false }), { enablePrefetchCallingAppModules: false, enableTsCallingPackagePrefetch: false, enableCallDataPrefetch: false }, undefined]);
+  expect(await m.settled()).toBe(false); expect(kept()).toEqual({ files: { own: 5 } });
+});
+
 test('what is no settings there is replaced', () => {
   for (const broken of ['{oops', '[1]', 'null', '7', '{"calling":3}']) { at(TEAMS, broken); load(); expect(kept()).toEqual(OURS); }
 });

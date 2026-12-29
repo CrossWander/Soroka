@@ -45,6 +45,7 @@
     "callMotion": "main",
     "teamsCallWindow": true,
     "desktopKeys": true,
+    "saveMemory": "auto",
     "meetingCard": true,
     "mailLetters": true,
     "cardSound": "important",

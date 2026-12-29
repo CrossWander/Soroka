@@ -1,10 +1,11 @@
 // What Teams' desktop app has and its web page has turned off: a window of its own for a call (its "multi window experience") and
-// for a chat, and the desktop's keys. Turned on in the Teams page by its settings, set before its scripts run and taken out of its storage once it has started. Then a call or a chat asks for its window by
+// for a chat, the desktop's keys, and its economies on a computer short of memory. Turned on in the Teams page by its settings,
+// set before its scripts run and taken out of its storage once it has started. Then a call or a chat asks for its window by
 // window.open (callWindow.ts), and the main one stays where it is.
 // ponytail: inner settings of Teams', promised by nobody: settled() reads whether the call's two hold, and calls.ts popOutCall is
 // the way without them; without the others a chat opens in the main window, and the keys are the web page's.
 import { ipcMain } from 'electron';
-import { log, settings } from './base';
+import { log, settings, lowMemory } from './base';
 import { run, sleep } from './teams';
 import { withServices, operation } from './teamsClient';
 import { teamsPage } from './teamsWindow';
@@ -17,9 +18,16 @@ const OURS = { calling: { simplifiedCallingWindowingMode: MULTI, enableContentPo
   chat: { enableNewChatPopOut: true }, autosuggest: { enablePopOutChat: true, enablePeoplePopOutChat: true } };
 // Ctrl+N, Ctrl+E, Alt+←…, and the arrows back and forward in the header (settings.desktopKeys)
 const KEYS = { shortcuts: { applyDesktopKeymappingStrategy: true }, core: { enableNavControl: true, enableNavControlHistoryMenu: true, enableMouseButtonNavigation: true } };
+// Low on memory (base.ts lowMemory): Teams' own efficiency mode, which starts with no chat open, and nothing made ready beforehand
+// (its apps, files, call code): ~60 MB less beside Chromium's switch and a start 4-6 s sooner than with that alone (measured
+// 2026-12-29). Without the switch they gave nothing.
+const ECONOMY = { core: { enableAppPreCaching: false, enableForcedOptimizedPerformanceExperience: true },
+  extensibility: { appCachingMaxPrecacheSize: 0, enablePrewarmInstalledAppsJob: false, enablePostALTPrewarmPlatformChunk: false, enablePrewarmPlatformChunk: false },
+  files: { preWarmFileBrowser: false, preWarmFileBrowserOnIdle: false, preWarmFileBrowserForCFT: false, enablePreWarmDataFetchOnIdle: false, enablePreWarmDataFetchOnLongIdle: false },
+  messaging: { enableLoopPreWarm: false }, calling: { enablePrefetchCallingAppModules: false, enableTsCallingPackagePrefetch: false, enableCallDataPrefetch: false } };
 type Values = Record<string, Record<string, unknown>>;
 type Sets = { on: boolean; ours: Values }[];
-const sets = (windows: boolean, keys: boolean): Sets => [{ on: windows, ours: OURS }, { on: keys, ours: KEYS }];
+const sets = (windows: boolean, keys: boolean, economy: boolean): Sets => [{ on: windows, ours: OURS }, { on: keys, ours: KEYS }, { on: economy, ours: ECONOMY }];
 
 // Runs in the page before its own scripts (teamsPreload.ts), and again to take ours out. Teams keeps temporary settings of its
 // own under the same key, so ours go in beside them. Picture-in-picture goes from this page in both modes: with it there Teams
@@ -58,7 +66,7 @@ export const windowsLetIn = () => !!started; // this page asks for windows, what
 ipcMain.on('teams:start', e => {
   if (e.sender !== teamsPage) { e.returnValue = ''; return; }
   holds = started = modeOn(); keys = !!settings.desktopKeys;
-  e.returnValue = `(${START})(${JSON.stringify(sets(started, keys))})`;
+  e.returnValue = `(${START})(${JSON.stringify(sets(started, keys, lowMemory))})`;
 });
 
 // After each load (pageLoad.ts watch): once Teams has started, ours are taken out of its storage, and whether it took them is
@@ -69,7 +77,7 @@ let look = 0;
 export async function settled(): Promise<boolean | undefined> {
   const mine = ++look, page = teamsPage;
   let why = !settings.teamsCallWindow ? 'the setting' : misses > 1 ? 'two calls in a row had no window' : 'the page was started without it';
-  if (started || keys) {
+  if (started || keys || lowMemory) {
     let found: [set?: string, has?: string] | null = null;
     for (const end = Date.now() + 30_000; mine === look && !found && Date.now() < end;) {
       found = await run(withServices(async (query, { client, core }) => (client && core
@@ -78,7 +86,7 @@ export async function settled(): Promise<boolean | undefined> {
       if (!found) await sleep(500);
     }
     if (mine !== look) return;
-    await run(START, sets(false, false), page).catch(() => {});
+    await run(START, sets(false, false, false), page).catch(() => {});
     // not said: as it was started, not half in it (this page asks for windows either way); a call with none has its way (calls.ts)
     if (started && !found) { log('call window: mode on, Teams did not say in 30 s'); return stale(); }
     if (started && found) {
