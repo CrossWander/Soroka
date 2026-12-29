@@ -300,8 +300,10 @@ export const dropTransferBanner = (page?: WebContents): Promise<boolean> => run(
 // Soroka's plaque over the call in the call window: others' video off and back in one click (calls.ts othersVideo; the user's
 // pick of 2026-12-16 over a button in Teams' bar, which packs its own buttons into "More" when narrow), and beside it a
 // shared screen hidden and back (hideShare), only while one is on the stage. At the top left of what the window shows
-// (left, top: the crop), under Teams' bar when that is at the top; only with a call screen (none at the join screen). A
-// click calls OTHERS, bound in every Teams page (pageLoad.ts watch), with 'share' for the second. null takes it away.
+// (left, top: the crop), under Teams' bar when that is at the top; only with a call screen (none at the join screen). Its
+// layer, 1000: over the call (258 at most in Teams' styles), under Teams' menus (1030) and tooltips (1040 and up), which
+// open down from the bar over it (2026-12-29). A click calls OTHERS, bound in every Teams page (pageLoad.ts watch), with
+// 'share' for the second. null takes it away.
 export const OTHERS = 'tbOthers';
 type Look = { label: string; tip: string; off: boolean };
 export type Plaque = Look & { left: number; top: number; share: Look };
@@ -334,7 +336,7 @@ export const othersPlaque = (page: WebContents, p: Plaque | null): Promise<void>
     el.setAttribute('aria-label', look.tip);
     el.lastElementChild!.textContent = look.label;
     (el.querySelector('[data-slash]') as SVGElement).style.display = look.off ? '' : 'none';
-    el.style.cssText = 'position:fixed;z-index:2147483647;display:none;align-items:center;gap:6px;padding:5px 12px 5px 10px;margin:0;border:0;border-radius:16px;'
+    el.style.cssText = 'position:fixed;z-index:1000;display:none;align-items:center;gap:6px;padding:5px 12px 5px 10px;margin:0;border:0;border-radius:16px;'
       + `background:rgba(30,30,30,.85);color:${look.off ? '#ff9aa2' : '#fff'};outline:1px solid ${look.off ? 'rgba(228,90,100,.6)' : 'rgba(255,255,255,.15)'};`
       + 'font:600 12px/1.3 "Segoe UI",system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.5);cursor:pointer;appearance:none;'
       + `left:${p.left + 12}px;top:${p.top + 8}px`;

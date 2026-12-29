@@ -121,6 +121,13 @@ return {
     const seen = () => js(`['#screen-sharing', '#video', '[data-tid="screen-share-zoom-controls"]', '#tb-others', '#tb-share'].map(s => !!document.querySelector(s)?.checkVisibility())`);
     await stage(true);
     const got = [await seen(), (await calls.callIn(page)).share, await calls.hideShare(page, true), await seen(), (await calls.callIn(page)).share, await calls.hideShare(page, false), await seen()];
+    // 2026-12-29, «подсказка под без видео и сховати показ»: the two buttons lay over all of Teams. Over the call (258 at most), under
+    // its menus (1030) and its tooltips (1040, 1000000), by Teams' own styles
+    const over = await js(`[258, 1030, 1040, 1000000].map(z => {
+      const e = Object.assign(document.createElement('div'), { id: 'teams' }); e.style.cssText = 'position:fixed;inset:0;z-index:' + z; document.body.append(e);
+      const top = ['tb-others', 'tb-share'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('[id]').id; });
+      e.remove(); return top.join(); })`);
+    check('share: the two buttons over the call, under Teams\' menus and tooltips', JSON.stringify(over) === '["tb-others,tb-share","teams,teams","teams,teams","teams,teams"]', JSON.stringify(over));
     await stage(false);
     got.push(await seen(), await calls.hideShare(page, true), await seen());
     await calls.othersPlaque(page, null);
