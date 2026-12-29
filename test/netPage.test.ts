@@ -75,6 +75,18 @@ test('incomingVideo: the switch by its id in the page, its state only in the men
   expect(toggle.clicks).toBe(1);
 });
 
+test('incomingVideo: the switch a level deeper, in View\'s «More options» (2026-12-29, a meeting in Teams\' own window)', async () => {
+  const toggle = el('incoming-video-button', { role: 'menuitem' }, { uiStatus: 'off', kind: 'menuitem' });
+  const options = el('ViewModeMoreOptionsMenuControl-id');
+  options.opens = () => [toggle];
+  const view = el('view-mode-button');
+  view.opens = () => [options];
+  bar([view]);
+  expect(await incomingVideo('off')).toBe('off');
+  expect(toggle.clicks).toBe(1);
+  expect([view.open, options.open], 'the menus it opened are closed again').toEqual([false, false]);
+});
+
 test('incomingVideo: the bar before 2026-12, by the ids in the page: already as wanted, nothing clicked', async () => {
   const toggle = el('incoming-video-button', { isIncomingVideoOn: false });
   bar([toggle]);

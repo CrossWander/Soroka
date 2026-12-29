@@ -42,9 +42,9 @@ export const incomingVideo = async (want: 'off' | 'on'): Promise<'off' | 'on' | 
     }
     return null;
   };
-  const ITEMS = 'button, [role^="menuitem"]';
+  const ITEMS = 'button, [role^="menuitem"]', OPTIONS = 'ViewModeMoreOptionsMenuControl-id';
   const find = (id: string) => shown(`#${id}`) ?? [...document.querySelectorAll<HTMLElement>(ITEMS)].find(e => e.getClientRects().length && control(e)?.id === id);
-  const wait = async (id: string) => { for (let i = 0; i < 15; i++) { const e = find(id); if (e) return e; await sleep(100); } return undefined; };
+  const wait = async (...ids: string[]) => { for (let i = 0; i < 15; i++) { for (const id of ids) { const e = find(id); if (e) return e; } await sleep(100); } return undefined; };
   const held = () => [...new Set([...document.querySelectorAll<HTMLElement>(ITEMS)]
     .filter(e => e.getClientRects().length && e.closest('[data-tid="ubar-toolbar-wrapper"], .fui-MenuPopover'))
     .map(e => (e.getAttribute('data-tid') || e.id || String(control(e)?.id ?? '?')).replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '(person)')))].slice(0, 25).join(' ');
@@ -57,7 +57,12 @@ export const incomingVideo = async (want: 'off' | 'on'): Promise<'off' | 'on' | 
       let view = find('view-mode-button');
       const more = view ? undefined : find('callingButtons-showMoreBtn');
       if (more) { more.click(); opened.push(more); step = 'view'; view = await wait('view-mode-button'); }
-      if (view) { view.click(); opened.push(view); step = 'switch'; item = await wait('incoming-video-button'); }
+      if (view) {
+        view.click(); opened.push(view); step = 'switch';
+        item = await wait('incoming-video-button', OPTIONS);
+        // in View's own «More options» (2026-12-29, a meeting in Teams' own window)
+        if (item && item === find(OPTIONS)) { item.click(); opened.push(item); item = await wait('incoming-video-button'); }
+      }
     }
     if (!item) return `missing ${step}: ${held()}`;
     // its state: the switch's own props (isIncomingVideoOn), else the nearest uiStatus up from the item — its menu item
