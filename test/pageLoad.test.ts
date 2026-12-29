@@ -2,7 +2,7 @@
 // pressed twice while the queue is busy; and Teams' toasts in the call's page (watch).
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, ready: true, url: 'https://teams.cloud.microsoft/', loads: 0, ring: null as object | null, toasts: [] as unknown[],
+const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, ready: true, url: 'https://teams.cloud.microsoft/', loads: 0, ring: null as object | null, toasts: [] as unknown[], other: [] as boolean[],
   fromToast: [] as unknown[], calls: null as number[] | null, slow: false, links: 0, dataIn: [] as unknown[], gone: [] as string[], up: false, onToast: undefined as undefined | ((x: unknown) => void), duringBack: undefined as undefined | (() => void) }));
 vi.mock('electron', () => ({ app: { getVersion: () => '0' } }));
 // serial: the app's queue, one task after another (base.ts)
@@ -34,6 +34,7 @@ vi.mock('../src/linkHandler', () => ({ linkReady() { h.links++; } }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/signin', () => ({ onSignIn() {} }));
 vi.mock('../src/callMotion', () => ({ warmMotion() {} }));
+vi.mock('../src/callMode', () => ({ settled: async () => h.other.shift() ?? false }));
 vi.mock('../src/quickView', () => ({ keepLook: async () => {}, quickUp: () => h.up, closeQuick: (why: string) => { h.gone.push(why); h.up = false; } }));
 for (const m of ['memory', 'aiuse', 'panel', 'agentuse']) vi.doMock(`../src/${m}`, () => ({ aiInfo: [] }));
 const pl = await import('../src/pageLoad');
@@ -173,4 +174,13 @@ test('a page that does not answer holds no F5', async () => {
   await vi.advanceTimersByTimeAsync(0);
   await h.queue;
   expect(h.loads).toBe(1);
+});
+
+// The switch «Вікно дзвінка від Teams» moved while the page loaded (callMode.ts settled): Teams takes it at its start only
+test('a page started with another call mode than the one wanted now loads again, once', async () => {
+  h.other.push(true);
+  await pl.connect(false);
+  await vi.waitFor(() => expect(h.loads).toBe(2));
+  await h.queue; await new Promise(r => setTimeout(r, 20));
+  expect(h.loads).toBe(2);
 });

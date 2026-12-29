@@ -23,6 +23,7 @@ vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/calls', () => ({ ring: null, onRing() {}, onCall() {}, measureCrop() {}, othersClick() {} }));
 vi.mock('../src/watcher', () => ({ tick: async () => {}, fromTeamsToast: async () => {} }));
 vi.mock('../src/signin', () => ({ onSignIn() {} }));
+vi.mock('../src/callMode', () => ({ settled: async () => false }));
 vi.mock('../src/quickView', () => ({ keepLook: async () => {}, quickUp: () => h.up, closeQuick: (why: string) => { h.gone.push(why); h.up = false; } }));
 for (const m of ['toast', 'memory', 'aiuse', 'network', 'panel', 'agentuse', 'callMotion']) vi.doMock(`../src/${m}`, () => ({}));
 const store = await import('../src/store');

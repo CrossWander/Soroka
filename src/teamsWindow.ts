@@ -1,6 +1,7 @@
 // The Teams window and its Teams page: the window's events, the page's (a new one after a call took the old), showing it,
 // and the way back to a chat — the one a call or a load left, the one a card opens, and around Soroka's own work in a chat.
 import { BrowserWindow, WebContentsView, nativeTheme, session } from 'electron';
+import path from 'node:path';
 import * as teams from './teams';
 import * as teamsUi from './teamsUi';
 import * as store from './store';
@@ -72,7 +73,7 @@ export async function applyOfficeMenu() {
 }
 // The Teams page of the main window. A call takes it to a window of its own (popOutCall), and a new one comes here.
 export function newTeamsPage() {
-  const view = teamsView = new WebContentsView({ webPreferences: { session: session.fromPartition('persist:teams'), backgroundThrottling: false, disableBlinkFeatures: teams.NO_PIP } }); // keeps timers running and the page "visible" while hidden
+  const view = teamsView = new WebContentsView({ webPreferences: { session: session.fromPartition('persist:teams'), backgroundThrottling: false, preload: path.join(__dirname, 'teamsPreload.js') } }); // keeps timers running and the page "visible" while hidden
   view.setBackgroundColor(panelBg()); // not white until Teams draws: it may wait unloaded during a call (pageLoad.ts chatsAway)
   teamsWin.contentView.addChildView(view, 0); // under the settings, if they are open
   const page = teamsPage = view.webContents;

@@ -3,7 +3,7 @@
 // is not there offscreen, so the measuring of Windows' buttons (strip:controls) is left to the live check.
 import { createRequire } from 'module';
 import path from 'path';
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, ipcMain, session } from 'electron';
 import { run, lit } from './lib.mts';
 // the built src/teams.ts and src/teamsUi.ts, as far as teamsBar drives them (dist has no types)
 type Teams = { attach(contents: { getURL(): string; executeJavaScript(code: string): Promise<unknown>; debugger: object }): void };
@@ -151,18 +151,24 @@ return {
       JSON.stringify(net) === JSON.stringify(['one on the stage, its stream stopped', [[false, 1], [true, 0]], [[false, 1], [true, 0], [false, 1]],
         'one on the stage, its stream started', [[false, 1], [true, 0], [true, 2]], [[false, 1], [true, 0], [true, 2]]]), JSON.stringify(net));
   },
-  async pip() { // 2026-12-29, «нет отдельного окна звонка»: with this API there Teams asks a window of its own for a chat's audio
-    // call, which Soroka refuses, and shows no plate. The name Chromium knows it by takes it away (src/teams.ts NO_PIP)
-    const { NO_PIP } = require(path.join(import.meta.dirname, '..', '..', 'dist', 'teams.js')) as { NO_PIP: string };
-    const there = async (disableBlinkFeatures?: string) => {
-      const w = new BrowserWindow({ show: false, webPreferences: { offscreen: true, disableBlinkFeatures } });
-      await w.loadFile(path.join(import.meta.dirname, 'fixture.json'));
-      const has = await w.webContents.executeJavaScript('window.documentPictureInPicture != null');
-      w.destroy();
-      return has;
-    };
-    const got = [await there(), await there(NO_PIP)];
-    check('pip: a Teams page has no small window to ask for', got.join() === 'true,false', got.join());
+  async start() { // 2026-12-29, «нет отдельного окна звонка»: with picture-in-picture there Teams asks a window of the browser's for a
+    // chat's audio call, which Soroka refuses. The script of src/callMode.ts takes it from the Teams page (its own test:
+    // test/callMode.test.ts): it runs before the page's own, on the first load too, and not in a window the page opens
+    let asks = 0;
+    ipcMain.on('teams:start', e => { asks++; e.returnValue = 'window.early = 1; delete window.documentPictureInPicture'; });
+    const ses = session.fromPartition('start-check'), PIP = "'documentPictureInPicture' in window";
+    ses.protocol.handle('https', () => new Response(`<script>window.first = [window.early, ${PIP}]</script>`, { headers: { 'content-type': 'text/html', 'content-security-policy': "script-src 'unsafe-inline'" } }));
+    const w = new BrowserWindow({ show: false, webPreferences: { offscreen: true, session: ses, preload: path.join(import.meta.dirname, '..', '..', 'dist', 'teamsPreload.js') } });
+    let child: Electron.BrowserWindow | undefined;
+    w.webContents.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: { show: false } }));
+    w.webContents.on('did-create-window', c => { child = c; });
+    const got: unknown[] = [];
+    for (let i = 0; i < 2; i++) { await w.loadURL('https://teams.example.test/'); got.push(await w.webContents.executeJavaScript('first')); }
+    await w.webContents.executeJavaScript(`window.open('about:blank?minHeight=1'); 0`, true);
+    await sleep(300);
+    got.push(asks, await child?.webContents.executeJavaScript(`[window.early, ${PIP}]`));
+    w.destroy(); if (child && !child.isDestroyed()) child.destroy();
+    check("start: Soroka's script runs before the page's own on every load, and not in its call window", JSON.stringify(got) === '[[1,false],[1,false],2,[null,true]]', JSON.stringify(got));
   },
   async posts() { // «↗ Агент» under a channel's post, and in its thread view (its "open the replies", or the post opened from
     // Activity; 2026-12-21, «открыл пост из действий и пусто»): only on the post, not its replies; a click hands its channel, id

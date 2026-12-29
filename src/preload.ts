@@ -1,4 +1,4 @@
-// Bridge for the app's own pages (answers, settings, summary, toast, the strip above Teams). The Teams page gets no preload.
+// Bridge for the app's own pages (answers, settings, summary, toast, the strip above Teams). The Teams page has teamsPreload.ts, with nothing of this.
 import { contextBridge, ipcRenderer } from 'electron';
 import type { Channel, EventName, Same } from './shared/ipc';
 

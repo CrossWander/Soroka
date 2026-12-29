@@ -1,8 +1,8 @@
-// Teams' own commands called in its page: its Apollo client and its translator, taken from the page's React context, and the documents
+// Teams' own commands called in its page: its Apollo client, its translator and its settings, taken from the page's React context, and the documents
 // built by hand, as the page's own parser is out of reach. Teams does the work: no request and no token of Soroka's.
 // ponytail: an inner API of Teams, as teams.openAt's: a caller must do without it.
 
-export type Services = { client?: any; i18n?: { stringTranslate(ns: string, key: string): string } };
+export type Services = { client?: any; core?: { get(section: string): any }; i18n?: { stringTranslate(ns: string, key: string): string } };
 // Runs in Teams' page. The ones nearest to the page's root: the app's own, a part of the page may have others.
 const services = (): Services => {
   const el = document.querySelector('[data-tid="app-bar-wrapper"]') as any, key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
@@ -11,6 +11,7 @@ const services = (): Services => {
     const v = f.memoizedProps?.value, i18n = typeof v?.stringTranslate === 'function' ? v : v?.i18n;
     if (typeof v?.client?.mutate === 'function' && typeof v.client.query === 'function') found.client = v.client;
     if (typeof i18n?.stringTranslate === 'function') found.i18n = i18n;
+    if (typeof v?.coreSettings?.get === 'function') found.core = v.coreSettings;
   }
   return found;
 };

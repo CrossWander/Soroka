@@ -22,6 +22,7 @@ import { quickUp, closeQuick, keepLook } from './quickView';
 import { postToAgent } from './agentuse';
 import { teamsWin, teamsPage, TEAMS_PAGE, showTeams, windowInUse, touchedAt, wheelAt, backAfterLoad, rememberLeft, forgetLeft } from './teamsWindow';
 import { linkReady } from './linkHandler';
+import { settled } from './callMode';
 import { warmMotion } from './callMotion';
 
 export let status: 'starting' | 'login' | 'ready' | 'call' = 'starting'; // call: the chats page waits unloaded (chatsAway)
@@ -40,6 +41,7 @@ export const watch = () => Promise.all([
   teams.watchSignIn(onSignIn),
   jiraLinks(),
   teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar, ref => void postToAgent(ref)).then(freshPage),
+  void settled().then(again => { if (again) void whenFree('the setting', loadAgain); }), // not waited for: up to 30 s
 ]).catch(e => log('watch:', errorText(e)));
 
 // A call rings or goes on: reloading the page would drop it (linkHandler.ts too).
@@ -180,6 +182,7 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
 // A load in the queue, unless the page loaded meanwhile: the 3-hour refresh and a network's catch-up came due together after
 // a night's sleep, and Teams loaded twice while hidden
 const loadOnce = (at = loadedAt) => serial(async () => { if (loadedAt === at) await connect(false); });
+export const loadAgain = () => void loadOnce();
 // The page's own checks before a look at the chats (watcher.ts tick): true when it connected again or reloaded.
 export async function reloadIfNeeded() {
   if (waiting.size && !(await calling())) callOver(); // the call ended while whenFree asked

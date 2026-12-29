@@ -109,6 +109,8 @@ export const SCHEMA = {
   // how the call window comes and goes (calls.ts popOutCall, callMotion.ts): in the main window's place, out of the button
   // the call started from, out of the tray icon, or at once
   callMotion: choice(keys('set.callMotion.', ['main', 'button', 'tray', 'off'] as const), 'main', { name: 'set.callMotion', note: 'set.callMotionNote' }),
+  // a call in a window Teams opens for it itself (callMode.ts), the chats staying in the main one; off: the page moves (popOutCall)
+  teamsCallWindow: on(true, { name: 'set.teamsCallWindow', note: 'set.teamsCallWindowNote' }),
   // a card a minute before a recurring meeting the user joined in 4 weeks (calls.ts meetingLook)
   meetingCard: on(true, { name: 'set.meetingCard', note: 'set.meetingCardNote' }),
   // a short card for a new letter of the work mail with the user in «To» (letters.ts)
