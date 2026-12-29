@@ -15,7 +15,7 @@ import { showSummary } from './summary';
 import { online } from './network';
 import { overlay, caption, onBar, pushStrip, pushPage, hotkey } from './titleBar';
 import { layout, panelBg, closeSettings } from './panel';
-import { status, watch, chatsBack, teamsStuck, chatsAwayInCall, callHere } from './pageLoad';
+import { status, watch, chatsBack, teamsStuck, chatsAwayInCall, callHere, pageAge } from './pageLoad';
 import { callWin } from './calls';
 import { quickUp, quickPage, openQuick, closeQuick, quickSpot } from './quickView';
 import { pressedInTeams, chatInFront, showChat, drawnIn } from './callWindow';
@@ -220,7 +220,8 @@ export const openAtMessage = (chatId: string, mid: string) => {
 export const openActivity = (id: string) => { opening = () => teams.openActivity(id); openingChat = undefined; showTeamsPlain(); };
 // a channel post's thread (a card for a post's thread: channelPost.ts)
 export const openPostInTeams = (conv: string, mid: string) => { opening = () => teams.openPost(conv, mid); openingChat = undefined; showTeamsPlain(); };
-export const openPlace = (place: teams.Place) => { opening = async () => { if (!await teams.openPlace(place)) log(`taskbar: Teams has no command for the ${place}`); }; openingChat = undefined; showTeamsPlain(); };
+// by a task of the taskbar's menu. Right after a load Teams opens its own last chat by itself, up to 3.5 s on (22 of 86 loads in the log): after it
+export const openPlace = (place: teams.Place) => { opening = async () => { if (pageAge() < 4000) await teams.settledChat(600, 4000); if (!await teams.openPlace(place)) log(`taskbar: Teams has no command for the ${place}`); }; openingChat = undefined; showTeamsPlain(); };
 async function messageIn(chatId: string, text: string) {
   const heads = [text, text.replace(/^[^:\n]{1,80}: /, '')].map(x => teams.plain(x.replace(/…$/, ''))).filter(Boolean);
   if (!heads.length) return undefined;

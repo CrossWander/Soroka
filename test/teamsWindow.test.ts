@@ -109,6 +109,14 @@ test('no garbage collection beside a call in a page of its own; none of the two 
   await tw.trimHidden(); h.sounds = false;
   expect(h.trims).toEqual(['ram']);
 });
+// Teams opens its own last chat by itself up to 3.5 s after a load (22 of 86 loads in the log): the calendar gave way to it
+test('a task of the taskbar\'s menu right after a load waits for the chat Teams opens by itself; later it opens at once', async () => {
+  h.age = 200; h.settled.push('c9');
+  tw.openPlace('calendar'); await h.queue;
+  h.age = 60_000; tw.openPlace('chat'); await h.queue;
+  expect(h.opened).toEqual(['still c9', 'place calendar', 'place chat']);
+});
+
 // Teams on Microsoft's sign-in (the session ended): a reply sent from a card waited in the queue for hours and went out
 // after the next morning's sign-in
 test('work in a chat is refused at once while Teams waits for a sign-in', async () => {
