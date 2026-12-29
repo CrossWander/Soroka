@@ -41,6 +41,26 @@ return {
     check('post: a reply into a post\'s thread shows whose post it answers, Send, Reject and the post — no quote, 😊, ✨, variants, quick replies, ↗, leave',
       gone.every(v => !v) && left.every(Boolean), JSON.stringify({ gone, left }));
   },
+  // an agent's reply with a quote (src/quotes.ts): over the field, as Teams' own box shows it; ✕ sends without it, the checkbox brings it back
+  async quoted() {
+    const quote = { id: '1766000000000', from: '8:orgid:1', who: 'Олена Приклад', text: '<b>Коли</b> реліз?' };
+    const agent = { kind: 'request', from: 'ai', project: 'soroka', last: '', text: 'О третій', quote };
+    const open = () => load(undefined, { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, ...agent } : d)) });
+    const send = async () => { await js(`${button('1', T('drafts.send'))}.click()`); await sleep(100); return (await called('draft:send')).at(-1)?.[2]; };
+    await open();
+    const part = (n: string, sel: string) => `${card(n)}.querySelector(${JSON.stringify(sel)})`;
+    const see = async (n: string) => [await visible(part(n, '.quoted')), await visible(part(n, '.quote'))];
+    const at = await js(`(q => [q.innerText, q.getBoundingClientRect().bottom <= ${field('1')}.getBoundingClientRect().top])(${part('1', '.quoted')})`), first = [await see('1'), await see('2')];
+    await js(`${part('1', '.quoted button')}.click()`); await sleep(50);
+    const off = await see('1');
+    await js(`${part('1', '.quote input')}.click()`); await sleep(50);
+    const back = await see('1'), sent = [await send()];
+    await open(); await js(`${part('1', '.quoted button')}.click()`); await sleep(50);
+    sent.push(await send());
+    check('quoted: whose message, when and its words over the field, as text; ✕ sends without it, the checkbox brings it back; other cards have the checkbox alone',
+      ['Олена Приклад', '2025', '<b>Коли</b> реліз?'].every(s => at[0].includes(s)) && at[1] && same(first, [[true, false], [false, true]]) && same(off, [false, true]) && same(back, [true, false]) && same(sent, [true, false]),
+      JSON.stringify({ at, first, off, back, sent }));
+  },
   async copied() { // Ctrl+C, Ctrl+X or the menu in the field: the part picked goes to the app, which puts it with its table built (sendDirect.forClipboard)
     const text = 'Видано:\n\n| Час | Сума |\n|---|---|\n| 14:58 | 1 500 |';
     await load(undefined, { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, text } : d)) });

@@ -87,7 +87,7 @@ async function handOff(src: AgentSource, { local = false, signal, reply = false,
   const pictures: { name: string; data: Buffer }[] = [];
   let lines: ChatLine[];
   // "Me" for the user's own: Teams lends an own message the author of the one before it
-  const line = (m: teams.Message, images: string[]): ChatLine => ({ author: m.mine ? 'Me' : m.author || 'Other', mine: m.mine, time: when(m.id), text: m.text, images });
+  const line = (m: teams.Message, images: string[]): ChatLine => ({ ...(reply && !('post' in src) && { id: m.id }), author: m.mine ? 'Me' : m.author || 'Other', mine: m.mine, time: when(m.id), text: m.text, images });
   // the pictures Teams gave (data, in the messages' order) saved by number next to chat.md; '' for one it did not give
   const pictured = (msgs: teams.Message[], data: (string | null)[]) => msgs.map(m => line(m, (m.images ?? []).map(() => {
     const d = data.shift();

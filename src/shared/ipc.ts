@@ -62,7 +62,7 @@ export interface Invoke {
   'calendar:join': (id: string) => unknown;
   'drafts:get': () => Card[];
   'drafts:badge': () => Badge;
-  'draft:send': (n: string, text: string, quote: boolean, allow?: boolean, files?: SendFile[]) => unknown; // allow: the agent's leave for today (autoSend.ts); files: those the card shows
+  'draft:send': (n: string, text: string, quote: boolean, allow?: boolean, files?: SendFile[]) => unknown; // quote: the card's own (Draft.quote), else the other side's latest message; allow: the agent's leave for today (autoSend.ts); files: those the card shows
   'draft:suggest': (n: string, hint: string) => { variants: string[]; error?: string }; // hint: what the reply must say
   'draft:open': (n: string) => unknown;
   'draft:reject': (n: string) => unknown;

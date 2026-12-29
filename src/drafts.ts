@@ -22,6 +22,7 @@ import { refreshTray } from './tray';
 import { newer, shownTo } from './later';
 import { allow as allowAgent, live, revoke } from './autoSend';
 import { lookAt } from './agentFiles';
+import { theirLatest, quoteLine } from './quotes';
 import { fileName, fileSize, withFiles } from './shared/files';
 import type { SendFile } from './shared/drafts';
 
@@ -139,7 +140,7 @@ export function agentCard(n: string) {
   const words = text && !d.kept ? withLabel(text) : text, list = files?.map(f => `📎 ${fileName(f.path)} · ${fileSize(f.size, locale)}\n${f.path}`).join('\n');
   const body = [words, list].filter(Boolean).join('\n\n'), rows = body.split('\n').reduce((sum, l) => sum + 1 + Math.floor(l.length / 36), 0);
   toast({ title: t(d.ask ? 'toast.agentAsks' : project === 'Claude' ? 'toast.claudeSuggests' : 'toast.agentSuggests', { project }),
-    message: [d.post ? d.note : d.title, d.alike, d.post && d.last && `↩ ${d.last}`, rows > 11 && list && words ? `${list}\n\n${words}` : body].filter(Boolean).join('\n'), // some 13 rows are in sight: a long text would push the files out of it
+    message: [d.post ? d.note : d.title, d.alike, d.post && d.last && `↩ ${d.last}`, d.quote && quoteLine(d.quote), rows > 11 && list && words ? `${list}\n\n${words}` : body].filter(Boolean).join('\n'), // some 13 rows are in sight: a long text would push the files out of it
     tone: 'accent', long: true, full: true, sends: true, channel: agentKey(n), click: () => showDrafts(true, n),
     actions: [{ label: t('act.send'), run: () => sendShown(n, text, files) }, { label: t('drafts.reject'), run: () => reject(n) }] });
 }
@@ -152,7 +153,7 @@ async function sendShown(n: string, text: string, files?: SendFile[]) {
   const why = d.later?.length || d.kind !== 'request' ? t('drafts.laterNew') : d.text !== text ? t('drafts.textNew') : d.failed && d.error;
   if (why) { d.error = why; draftsChanged(); return showDrafts(true, n); }
   // a failure has a toast of its own (sendFailed)
-  await sendDraft(n, text, false, false, false, files).catch(e => { if ((e as { held?: boolean }).held) showDrafts(true, n); else log('send from the corner:', forLog(e)); });
+  await sendDraft(n, text, !!d.quote, false, false, files).catch(e => { if ((e as { held?: boolean }).held) showDrafts(true, n); else log('send from the corner:', forLog(e)); });
 }
 function reject(n: string) {
   const d = state.drafts[n];
@@ -208,6 +209,7 @@ const flat = (s: string) => s.replace(/\s+/g, '');
 const sending = new Set<string>();
 // allow: «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: the agent may write there by itself today.
 // told: the user told the agent to send it, no card before it (api.ts agentReply): the one after says where it went and shows the whole text
+// quote: with the message the card quotes (Draft.quote), a card with none quotes the other side's latest (its checkbox)
 // seen: the files the card pressed shows; a page that shows others, or none (a toast), sends nothing
 export async function sendDraft(n: string, text: string, quote = false, allow = false, told = false, seen?: unknown) {
   const d = state.drafts[n];
@@ -243,10 +245,14 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
       if (!told && !isDeepStrictEqual(seen, files)) throw new Error(t('err.fileChanged'));
       await same();
     }
+    const c = { id: d.chatId, title: d.title };
     if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
-    else if (files) await sendTo({ id: d.chatId, title: d.title }, out, { files, same }); // no quote with them: it needs the chat opened
-    else if (quote || d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send({ id: d.chatId, title: d.title }, out, d.kind === 'improve' ? { replace: d.last } : { quote }));
-    else await sendTo({ id: d.chatId, title: d.title }, out);
+    else if (d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send(c, out, { replace: d.last }));
+    else {
+      const attach = files && { files, same }, q = !quote ? undefined : d.quote ?? (files ? undefined : await theirLatest(d.chatId));
+      if (quote && !q && !files) await inChat(d.chatId, () => teamsSend.send(c, out, { quote: true })); // no local data to find it in
+      else await sendTo(c, out, attach, q);
+    }
     d.status = 'sent';
     dropChannel(agentKey(n));
     if (d.from === 'ai') d.sentAt = Date.now(); // an agent's message: a new one in its chat answers it (askAnswers.ts agentReplyTo)
@@ -257,7 +263,7 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
       log(`auto-send: ${d.project} may write into a one-on-one by itself today`);
     }
     delete d.error; delete d.context; delete d.msgs;
-    toast(told ? { title: t('toast.agentSentTo', { title: d.title }), message: withFiles(out, d.files), long: true, full: true, click: () => (d.post ? openPostInTeams(d.chatId, d.post) : openInTeams(d.chatId)) }
+    toast(told ? { title: t('toast.agentSentTo', { title: d.title }), message: [quote && d.quote && quoteLine(d.quote), withFiles(out, d.files)].filter(Boolean).join('\n'), long: true, full: true, click: () => (d.post ? openPostInTeams(d.chatId, d.post) : openInTeams(d.chatId)) }
       : { title: t('toast.sent'), message: `${d.title}: ${withFiles(text, d.files)}` });
   } catch (e) {
     // a held send is a look, not a failure (2026-12-17: «сделай удержание спокойнее»): its line stays on the card (d.error, the

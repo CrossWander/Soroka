@@ -16,7 +16,7 @@ const n = props.d.n;
 const LATER = [['', 'drafts.later'], ['30', 'drafts.later30'], ['60', 'drafts.later60'], ['180', 'drafts.later180'], ['-1', 'drafts.laterTomorrow']] as const;
 
 const field = ref<HTMLTextAreaElement>();
-const text = ref(''), later = ref(''), quote = ref(false), sending = ref(false);
+const text = ref(''), later = ref(''), quote = ref(!!props.d.quote), sending = ref(false);
 const err = ref(''), errOk = ref(false); // errOk: a result, not an error («Open in AI chat» done)
 const held = computed(() => [t('drafts.laterNew'), t('drafts.textNew')].includes(err.value)); // Send held for new messages (src/later.ts) or a changed text: a look, not a failure
 let placed = '', keep: ReturnType<typeof setTimeout> | undefined; // placed: the text the app last put in the field
@@ -55,6 +55,8 @@ const login = (k: string) => { const i = issues.value[k]; return !!i && 'login' 
 const issueText = (k: string) => { const i = found(k); return i ? `${k} · ${i.status} · ${i.summary} ↗` : login(k) ? `${k} · ${t('jira.login')} ↗` : `${k} ↗`; };
 const issueTitle = (k: string) => { const i = found(k); return i && `${k} · ${i.status}\n${i.summary}`; };
 const openIssue = (k: string) => void (login(k) ? invoke('jira:login') : invoke('open:jira', k));
+
+const quotedAt = computed(() => new Date(Number(props.d.quote?.id)).toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
 
 const keepNow = () => { clearTimeout(keep); keep = undefined; void invoke('draft:keep', n, text.value); };
 const typed = () => { clearTimeout(keep); keep = setTimeout(keepNow, 600); };
@@ -103,8 +105,10 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
     <div class="busy" :hidden="!d.busy"><span class="spin"></span>{{ t('drafts.busy') }}</div>
     <!-- what goes along with an agent's reply: the whole path, as the user must see what leaves the computer -->
     <ul class="files" v-if="d.files"><li v-for="f in d.files" :key="f.path">📎 <b>{{ fileName(f.path) }}</b> · {{ fileSize(f.size, locale()) }}<span>{{ f.path }}</span></li></ul>
+    <!-- the message an agent's reply quotes, as over Teams' own compose box; taken off by ✕, the checkbox under the field brings it back -->
+    <div class="quoted" v-if="d.quote && quote"><b>{{ d.quote.who }}</b><time>{{ quotedAt }}</time><button :disabled="sending" :title="t('drafts.quoteOff')" :aria-label="t('drafts.quoteOff')" @click="quote = false">✕</button><p>{{ d.quote.text }}</p></div>
     <textarea ref="field" v-model="text" :placeholder="t('drafts.placeholder')" @input="typed" @keydown.enter="enter" @copy="copied" @cut="copied"></textarea>
-    <label class="quote" :hidden="answersNoOne || noChat || !!d.files"><input type="checkbox" v-model="quote">{{ t('drafts.quote') }}</label>
+    <label class="quote" :hidden="answersNoOne || noChat || (d.quote ? quote : !!d.files)"><input type="checkbox" v-model="quote">{{ t('drafts.quote') }}</label>
     <div :class="['err', { ok: errOk, warn: held }]">{{ err }}</div>
     <footer>
       <button class="suggest" :hidden="aiOff || noChat" :disabled="!!d.busy || !ready" :title="ready ? '' : t('ai.needed')" @click="suggest">{{ t(d.variants?.length ? 'drafts.more' : 'drafts.suggest') }}</button>

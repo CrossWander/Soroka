@@ -104,6 +104,11 @@ footer .decide { display: flex; gap: 8px; margin-left: auto; } /* "Dismiss" and 
 .allow { display: flex; justify-content: flex-end; margin-top: 6px; } /* «Send and allow until the end of the day», under Send */
 .allow .link { font-size: 12px; color: var(--accent); border: 0; padding: 0; background: none; cursor: pointer; }
 .allow .link:hover:not(:disabled) { text-decoration: underline; }
+.quoted { display: grid; grid-template-columns: auto 1fr auto; column-gap: 8px; align-items: baseline; margin: 6px 0; padding: 5px 8px; border-left: 3px solid var(--accent); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 13px; }
+.quoted time { color: var(--muted); font-size: 12px; }
+.quoted p { grid-column: 1 / -1; margin: 2px 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--muted); }
+.quoted button { border: 0; padding: 0 4px; color: var(--muted); background: none; }
+.quoted button:hover:not(:disabled) { color: inherit; }
 .quote { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 4px; }
 button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
 button.send { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

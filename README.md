@@ -58,7 +58,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - While the agent works on a channel post you gave it with «↗», it watches the thread: Claude Code tells you at once who added what, the other agents look again between their steps.
 - Ask the agent to put its reply into the chat, and it comes as a card with «Send» and «Dismiss», in the corner and in «Replies». Tell it to send, and in a chat you handed over with «↗» the reply goes at once and Soroka shows you what went; if something new came in the chat meanwhile, it does not go, and the agent gets that instead.
 - In any other chat Soroka asks you first, right in the agent's session: the whole text, to send or to decline, and in a one-on-one a checkbox that lets it send there without asking until the end of the day. An agent whose program cannot show such a question leaves a card.
-- A table, bold text or code in the agent's reply comes into a chat as Teams' own.
+- A table, bold text or code in the agent's reply comes into a chat as Teams' own. The agent can also quote the message it answers: the card shows the quote, and you can take it off before sending.
 - A reply can take files along, up to 5 of 50 MB each, though not into a channel's thread. For files Soroka asks every time and shows each one's full path and size; Teams keeps them in your company OneDrive, as it does with a file you attach yourself.
 - The agent can also ask a colleague in an existing chat — a card sent on your click, and the answer comes back to the agent — and write a note into your «(you)» chat at once.
 

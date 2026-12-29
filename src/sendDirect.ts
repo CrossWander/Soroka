@@ -9,6 +9,7 @@ import { withTeams, inChat } from './teamsWindow';
 import * as store from './store';
 import { log, errorText } from './base';
 import { t } from './i18n';
+import type { Quote } from './shared/drafts';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // an address without the stop or the bracket after it (one with its pair inside stays), or an emoji
@@ -57,6 +58,10 @@ export function asHtml(text: string) {
   return out.join('');
 }
 
+// A quoted message as Teams' own compose box writes one (createBlockquoteTag, 2026-12-29); its card in the chat leads to the message
+const quoteHtml = (q: Quote) => `<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="${esc(q.id)}"><strong itemprop="mri" itemid="${esc(q.from)}">${esc(q.who)}</strong>`
+  + `<span itemprop="time" itemid="${esc(q.id)}"></span><p itemprop="preview">${esc(q.text)}</p></blockquote>`;
+
 // Copied out of a card: the table and the bold as they are sent, for an editor that takes HTML (a sent message being edited in Teams), and
 // the text as it is for the rest. An emoji stays itself: the mark above is for Teams' serializer.
 export const forClipboard = (text: string) => {
@@ -79,7 +84,7 @@ let offUntil = 0; // after a failure: the next try goes the old way
 // true: sent. false: not called (no such command here, or off after a failure), the caller types it. Called and not confirmed,
 // the chat's local data without the message: an error, and never typed by itself — it could go twice.
 // files: uploaded already (sendFiles.ts), Teams opens them to the chat's people as it sends. They have no old way: a failure turns none on.
-export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] = []): Promise<boolean> => (files.length > 0 || Date.now() >= offUntil) && withTeams(async () => {
+export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] = [], quote?: Quote): Promise<boolean> => (files.length > 0 || Date.now() >= offUntil) && withTeams(async () => {
   const at = Date.now(), before = (await store.latest(c.id, 10))?.map(m => m.id);
   // the user's own message, new since then, in Teams' data of the chat: with these words and files, or without (there its text
   // has no bars, stars and dashes of the Markdown asHtml made a table or bold)
@@ -93,7 +98,7 @@ export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] 
       await sleep(1000);
     }
   };
-  const content = text ? asHtml(text) : '<p>&nbsp;</p>'; // files alone: as Teams sends them
+  const content = (quote ? quoteHtml(quote) : '') + (text ? asHtml(text) : '<p>&nbsp;</p>'); // files alone: as Teams sends them
   const pictures = files.flatMap(f => /\/v1(?:\/[^/]+)?\/objects\/([^/]+)/i.exec(f.previewUrl ?? '')?.[1] ?? []); // their previews, as Teams tells of them
   const variables = { convId: c.id, action: 'Create', message: { clientMessageId: `${Date.now()}${String(Math.random()).slice(2, 8)}`, messageType: 'RichText/Html', content, ...(files.length ? { files } : {}), ...(pictures.length ? { computed: { amsReferences: pictures } } : {}) } };
   const r: Answer = await run(withServices(command), { mutation: MUTATION, variables, ms: files.length ? 25_000 : 15_000 }).catch((e: Error & { status?: number }) => {
@@ -102,7 +107,7 @@ export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] 
   });
   if (r.none) { log(`send: no command of Teams' for it in the page${files.length ? '' : ', typed as before'}`); return false; }
   const took = `${Date.now() - at} ms`;
-  if (!r.error) log(`send: by Teams' own command, ${files.length ? `${files.length} files with it, ` : ''}no chat opened, ${took}`);
+  if (!r.error) log(`send: by Teams' own command, ${files.length ? `${files.length} files with it, ` : ''}${quote ? 'with a quote, ' : ''}no chat opened, ${took}`);
   const looked = inData().then(how => { log(`send: ${r.error ? `Teams' own command: ${wordless(r.error, files.map(f => f.title))}, ${took}; ` : ''}in the chat's data: ${how}`); return how; });
   if (!r.error && !files.length) { void looked.catch(() => {}); return true; }
   const how = await looked; // with files Teams' word is not enough: the words could go without them
@@ -110,9 +115,9 @@ export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] 
   if (!files.length) offUntil = Date.now() + 10 * 60_000;
   throw Object.assign(fail(502, t('err.sentUnsure')), { unsure: true });
 });
-// A message into a chat: by Teams' own command, else typed in it as before (a quote and the text in the box in sight: teamsSend.send).
+// A message into a chat, with one of its messages quoted or not: by Teams' own command, else typed in it as before (teamsSend.send).
 // With files by the command only: nothing of theirs is ever put into a compose box.
-export const sendTo = async (c: ChatRef, text: string, attach?: Attach) => {
-  if (attach) { if (!(await sendDirect(c, text, await upload(c, attach)))) throw refused('no command to send by after the upload'); }
-  else if (!(await sendDirect(c, text))) await inChat(c.id, () => send(c, text));
+export const sendTo = async (c: ChatRef, text: string, attach?: Attach, quote?: Quote) => {
+  if (attach) { if (!(await sendDirect(c, text, await upload(c, attach), quote))) throw refused('no command to send by after the upload'); }
+  else if (!(await sendDirect(c, text, [], quote))) await inChat(c.id, () => send(c, text, { quote: quote?.id }));
 };

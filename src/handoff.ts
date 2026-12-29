@@ -50,14 +50,15 @@ export function byQuestion<T extends { id: string }>(msgs: T[], gapMs: number): 
 
 export type { Talk } from './shared/drafts';
 import type { Talk } from './shared/drafts';
-// images: the picture files next to chat.md, '' for one that could not be taken from Teams
-export type ChatLine = { author: string; mine: boolean; time: string; text: string; images: string[] };
+// id: the message's number, where the agent may answer in the chat and quote it (draft_reply); images: the picture files next to
+// chat.md, '' for one that could not be taken from Teams
+export type ChatLine = { id?: string; author: string; mine: boolean; time: string; text: string; images: string[] };
 export function renderChat(o: { header: string; title: string; period: string; lines: ChatLine[]; marks: Marks; talk: Talk[]; fence: string; noImage: string }): string {
   const found = markNames(o.marks).map(k => `- ${k}: ${o.marks[k].join(', ')}`);
   // the chat's name is set by its members: inside the fence, with the messages, not up with Soroka's own words
   const block = [
     `Chat: ${o.title}`, ...(o.period ? [`Period: ${o.period}`] : []), '',
-    ...o.lines.map(l => `[${l.time}] ${l.author}: ${l.text}${l.images.map(f => ` ${f ? `[${f}]` : o.noImage}`).join('')}`),
+    ...o.lines.map(l => `[${l.time}${l.id ? ` #${l.id}` : ''}] ${l.author}: ${l.text}${l.images.map(f => ` ${f ? `[${f}]` : o.noImage}`).join('')}`),
     ...(found.length ? ['', 'Found in the messages:', ...found] : []),
     ...(o.talk.length ? ['', 'Asked about them in Soroka:', ...o.talk.flatMap(x => [`Q: ${x.q}`, `A: ${x.a}`])] : []),
   ];

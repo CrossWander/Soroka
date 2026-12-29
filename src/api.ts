@@ -24,6 +24,7 @@ import { postNews, readChannels, readPost } from './channelRead';
 import { findTalks } from './chatSearch';
 import { given, firstGiven, readBy, sinceFor, maySend, newer } from './later';
 import { lookAt } from './agentFiles';
+import { quoteBy, quoteLine } from './quotes';
 import { fileLine } from './shared/files';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
@@ -49,6 +50,12 @@ const find = (part: string, one = false) => serial(async () => teams.findChat(pa
 async function findOne(part: string) {
   const chats = await serial(store.readChats), c = teams.findChat(part, chats, true), n = chats.filter(x => x.title === c.title).length;
   return { c, alike: n > 1 ? t('agent.sameTitle', { n: String(n), time: c.time }) : undefined };
+}
+// The message an agent's reply quotes, by its number (GET /messages, chat.md); one of a person on «Не в ШІ» is not named to it: as none
+async function quoteFor(chatId: string, of: unknown) {
+  const q = await quoteBy(chatId, String(of).replace(/^#/, ''));
+  if (q && !skippedAuthor(q.who)) return q;
+  throw Object.assign(new Error('no message with this number in the chat: take it from read_chat, or send without a quote'), { status: 404 });
 }
 // The request's nonce when it is signed, fresh (30 s) and not seen before (a request cannot be played again), else ''.
 // The request from this computer's programs only, checked before: no browser page (it sends an Origin) and no other host
@@ -105,7 +112,7 @@ const unasked = (d: AgentDraft) => (d.files ? 'files' : 'leave');
 const leavable = (d: AgentDraft) => !!d.direct && !d.files; // the leave until the end of the day, given with the yes
 async function sendTold(d: AgentDraft, key: string, today = false): Promise<DraftAnswer> {
   const n = addDraft(d);
-  try { await sendDraft(n, d.text, false, today, true); return { sent: true, ...(today ? { today } : {}) }; }
+  try { await sendDraft(n, d.text, !!d.quote, today, true); return { sent: true, ...(today ? { today } : {}) }; }
   catch (e) {
     const { held, later } = e as { held?: boolean; later?: Draft['later'] };
     if (!held) return notSent(n, d, key, e); // sendDraft's own card has said it
@@ -191,9 +198,9 @@ export function startApi() {
       const hide = (c: teams.Chat) => (aiSkipped(c.title) || skippedAuthor(authorOf(c)) ? { ...c, preview: '', lastText: '' } : c);
       // an agent's question: its answers by «Не в ШІ» as now (askAnswers.ts hideAnswers)
       const hideAsk = (d: Draft) => (d.ask?.answers ? { ask: { ...d.ask, answers: hideAnswers(d.ask.answers, who => aiSkipped(d.title) || skippedAuthor(who)) } } : {});
-      const hideDraft = ({ context, ...d }: Draft) => (aiSkipped(d.title) ? { ...d, ...hideAsk(d), last: '', preview: '', msgs: [], later: [] } : { ...d, ...hideAsk(d), last: skipDraft(d) ? '' : d.last,
+      const hideDraft = ({ context, ...d }: Draft) => (aiSkipped(d.title) ? { ...d, ...hideAsk(d), last: '', preview: '', msgs: [], later: [], quote: undefined } : { ...d, ...hideAsk(d), last: skipDraft(d) ? '' : d.last,
         preview: skippedAuthor(authorOf({ type: 'group', preview: d.preview ?? '' })) ? '' : d.preview, msgs: d.msgs?.filter(m => !skippedAuthor(m.who ?? '')),
-        later: d.later?.filter(m => m.mine || !skippedAuthor(m.who)) });
+        later: d.later?.filter(m => m.mine || !skippedAuthor(m.who)), quote: d.quote && !skippedAuthor(d.quote.who) ? d.quote : undefined });
       if (route === 'GET /chats') return json(res, 200, (await serial(store.readChats)).map(hide));
       if (route === 'GET /unread') return json(res, 200, (await serial(store.readChats)).filter(wanted).map(hide));
       if (route === 'GET /drafts') return json(res, 200, Object.fromEntries(Object.entries(state.drafts).map(([n, d]) => [n, hideDraft(d)])));
@@ -243,7 +250,7 @@ export function startApi() {
         return json(res, 200, { chat: c.title, sent: withLabel(text) });
       }
       if (route === 'POST /draft') { // an agent's reply: a card the user sends or rejects, or sent as agentReply and the leave allow
-        const { chat, text: words, note, project, send, asks: canAsk, files: paths } = await body(req); // from tb.mts and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
+        const { chat, text: words, note, project, send, asks: canAsk, files: paths, quote: of } = await body(req); // from tb.mts and from `Soroka.exe --mcp` (mcpStdio.ts, draft_reply)
         need(typeof chat === 'string' && typeof words === 'string' && (words.trim() || paths), 'chat and text');
         const text = words.trim() ? words : '', files = paths === undefined ? undefined
           : await lookAt(paths, data).catch(e => { log(`draft: files refused:${errorText(e).split(':', 2)[1]}`); throw e; }); // the reason alone, never a path
@@ -269,24 +276,24 @@ export function startApi() {
         notToAi(c.title); // an AI session does not get round «Не в ШІ»
         // but where the user let this agent write by itself today (src/autoSend.ts): at once, a card after it says so. An agent asked
         // for a draft only gets a card there too (the review of 2026-12-27); tb.mts has no send
-        const direct = c.type === 'direct';
+        const direct = c.type === 'direct', quote = of ? await quoteFor(c.id, of) : undefined; // a post's reply stands under it anyway: none there
         const after = await news({ chatId: c.id }, sinceFor(c.id));
         const allowed = direct && !files && (how.send || !named) ? allowedFor(state.autoSend, c.id, who, Date.now()) : undefined;
         // the chat moved on since the agent read it: a card to look at, not a message at once
         if (allowed && after.later) log(`auto-send: ${who}'s chat moved on since it read it, a card instead`);
         const leave = after.later ? undefined : allowed;
         const d: AgentDraft = { chatId: c.id, title: c.title, note: typeof note === 'string' && note.trim() ? note : c.title, last: '', text, kind: 'request', preview: c.preview,
-          from: 'ai', project: who, direct, files, alike, ...after };
+          from: 'ai', project: who, direct, files, alike, ...(quote && { quote }), ...after };
         if (leave && takeSlot(leave, Date.now())) {
           saveState();
-          try { await sendTo(c, withLabel(text)); } catch (e) { // the user sees it too, on a card
+          try { await sendTo(c, withLabel(text), undefined, quote); } catch (e) { // the user sees it too, on a card
             log(`auto-send: ${who}'s message failed, a card`);
             const n = addDraft(d);
             sendFailed(n, e);
             return json(res, 200, notSent(n, d, c.id, e));
           }
           log(`auto-send: ${who} wrote into a chat it has leave for`);
-          toast({ title: t('toast.agentSent', { project: who }), message: `${c.title}: ${text}`, long: true, click: () => openInTeams(c.id),
+          toast({ title: t('toast.agentSent', { project: who }), message: `${c.title}: ${quote ? `${quoteLine(quote)}\n` : ''}${text}`, long: true, click: () => openInTeams(c.id),
             actions: [{ label: t('act.openTeams'), run: () => openInTeams(c.id) }, { label: t('act.revoke'), run: () => {
               state.autoSend = revoke(state.autoSend, c.id, who); saveState(); log(`auto-send: ${who}'s leave taken back`);
             } }] });
@@ -294,7 +301,7 @@ export function startApi() {
         }
         if (leave) log(`auto-send: ${who} past 10 an hour, a card instead`);
         const where = c.type === 'self' ? c.title : t(direct ? 'agent.toOne' : 'agent.toMany', { title: c.title });
-        return json(res, 200, await agentReply(d, c.id, { ...how, where: [where, alike].filter(Boolean).join('\n') }));
+        return json(res, 200, await agentReply(d, c.id, { ...how, where: [where, alike, quote && t('agent.quotes', { said: `${quote.who}: ${quote.text}` })].filter(Boolean).join('\n') }));
       }
       if (route === 'POST /note') { // an agent's note into «(вы)», sent at once: only the user reads it (asks.ts)
         const { text, project } = await body(req);

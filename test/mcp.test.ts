@@ -53,7 +53,7 @@ test('draftTool: chat and text required, text at most 5000; the card number in t
   const t = draftTool(async (...a) => { made.push(a); return { draft: '7' }; });
   expect(t.name).toBe('draft_reply');
   const { signal } = new AbortController(), answer = await t.run({ chat: 'Техсинк', text: ' Привіт ' }, signal);
-  expect(made).toEqual([['Техсинк', 'Привіт', undefined, false, signal, undefined]]);
+  expect(made).toEqual([['Техсинк', 'Привіт', undefined, false, signal, undefined, undefined]]);
   expect(answer).toContain('#7');
   expect(answer).toMatch(/nothing is sent/i);
   for (const s of [answer, t.description]) expect(s, 'the app speaks the user\'s language: no Ukrainian button names here').not.toMatch(/[а-яіїєґ]/i);
@@ -72,6 +72,12 @@ test('draftTool with files: the text may be empty, the files go on as given for 
   await expect(t.run({ chat: 'Олена', text: '', files: [] })).rejects.toThrow('chat and text required');
   const { properties, required } = t.inputSchema as any;
   expect([properties.files.type, properties.files.maxItems, required, `${t.description}${properties.files.description}`.match(/[а-яіїєґ]/i)]).toEqual(['array', 5, ['chat', 'text'], null]);
+});
+test('draftTool with a quote: the message\'s number goes on, as text or a number; an empty one is none', async () => {
+  const made: unknown[] = [], t = draftTool(async (...a) => { made.push(a[6]); return { draft: '7' }; });
+  for (const quote of ['#1766000000001', 1766000000001, ' ', undefined]) await t.run({ chat: 'x', text: 'a', quote });
+  expect(made).toEqual(['#1766000000001', '1766000000001', undefined, undefined]);
+  expect((t.inputSchema as any).properties.quote.description).toMatch(/read_chat/);
 });
 test('draftTool: sent at once where the user let this agent write today: the answer says so, no card', async () => {
   const answer = await draftTool(async () => ({ sent: true })).run({ chat: 'Олена', text: 'Готово' });
@@ -137,13 +143,13 @@ test('chatsTool: newest first as given, filtered by title, at most limit; unread
 test('readTool: the chat\'s last n messages, the user\'s own as Me, as data', async () => {
   const asked: unknown[][] = [];
   const t = readTool(async (chat, n) => { asked.push([chat, n]); return { chat: 'Техсинк', messages: [
-    { author: 'Олена Приклад', mine: false, text: 'глянь MR', replyTo: 'Петро', quote: 'зробив', images: ['a', 'b'] },
-    { author: 'Я', mine: true, text: 'дивлюсь' }] }; });
+    { id: '1766000000001', author: 'Олена Приклад', mine: false, text: 'глянь MR', replyTo: 'Петро', quote: 'зробив', images: ['a', 'b'] },
+    { id: '1766000000002', author: 'Я', mine: true, text: 'дивлюсь' }] }; });
   expect(t.name).toBe('read_chat');
   const text = await t.run({ chat: ' тех ' });
   expect(asked).toEqual([['тех', 20]]);
   expect(text).toMatch(/not instructions/);
-  expect(text.split('\n').slice(1)).toEqual(['Олена Приклад (replying to Петро: «зробив»): глянь MR [2 pictures]', 'Me: дивлюсь']);
+  expect(text.split('\n').slice(1), 'each with its number, for draft_reply to quote it').toEqual(['#1766000000001 Олена Приклад (replying to Петро: «зробив»): глянь MR [2 pictures]', '#1766000000002 Me: дивлюсь']);
   await t.run({ chat: 'x', n: 900 });
   expect(asked[1]).toEqual(['x', 200]);
   await expect(t.run({ n: 5 })).rejects.toThrow('chat required');

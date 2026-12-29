@@ -3,7 +3,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ logs: [] as string[], fail: undefined as unknown, sentTo: [] as unknown[][], sendErr: undefined as unknown, copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
-  shown: [] as unknown[], ai: [] as { system: string; prompt: string }[], jira: [] as string[][], st: { autoSend: [] as any[] }, newer: [] as unknown[][], looked: [] as unknown[][],
+  shown: [] as unknown[], ai: [] as { system: string; prompt: string }[], jira: [] as string[][], st: { autoSend: [] as any[] }, newer: [] as unknown[][], looked: [] as unknown[][], theirs: undefined as unknown,
   panel: undefined as undefined | (() => void), at: '', gone: [] as string[], coming: undefined as undefined | ((attach: { same: () => Promise<void> }) => Promise<void>), files: null as null | ((paths: string[]) => { path: string; size: number; at: number }[]) }));
 vi.mock('../src/agentFiles', () => ({ lookAt: async (paths: string[]) => h.files!(paths) }));
 vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {}, clipboard: { writeText: (x: string) => { h.copied.push(x); } } }));
@@ -24,7 +24,8 @@ vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => 
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
 vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); },
   replyInThread: async (...a: unknown[]) => { h.sentTo.push(['thread', ...a]); } }));
-vi.mock('../src/sendDirect', () => ({ sendTo: async (...a: any[]) => { if (h.sendErr) throw h.sendErr; await h.coming?.(a[2]); h.sentTo.push(['direct', ...a]); } }));
+vi.mock('../src/sendDirect', () => ({ sendTo: async (...a: any[]) => { if (h.sendErr) throw h.sendErr; await h.coming?.(a[2]); while (a.at(-1) === undefined) a.pop(); h.sentTo.push(['direct', ...a]); } }));
+vi.mock('../src/quotes', () => ({ theirLatest: async () => h.theirs, quoteLine: (q: { who: string; text: string }) => `↩ ${q.who}: ${q.text}` }));
 for (const m of ['teams', 'store']) vi.doMock(`../src/${m}`, () => ({}));
 const { agentCard, sendDraft, suggestThenShow } = await import('../src/drafts');
 const { FENCED } = await import('../src/cite');
@@ -128,16 +129,38 @@ test('no reply for a chat kept from the AI: the card says whose, the log does no
 });
 
 // 2026-12-26: «а не то что открылся интересующий чат, потом текст набирается…»: a card's text goes without its chat opened (sendDirect.ts);
-// a quote and «Покращити текст» need the compose box, so they are typed as before
-test('a card\'s reply goes without opening its chat; with a quote, or in place of the text in the box, it is typed there', async () => {
-  h.sentTo.length = 0;
+// a quote goes with it (2026-12-29), «Покращити текст» needs the compose box, so it is typed as before
+const Q = { id: '1766000000000', from: '8:orgid:1', who: 'Олена', text: 'коли?' };
+test('a card\'s reply goes without opening its chat, with a quote too; in place of the text in the box, it is typed there', async () => {
+  h.sentTo.length = 0; h.theirs = Q;
   h.drafts['1'] = card({ chatId: 'c1' }); h.drafts['2'] = card({ chatId: 'c2' }); h.drafts['3'] = card({ chatId: 'c3', kind: 'improve', last: 'було' }); h.drafts['4'] = card({ chatId: 'c4', kind: 'improve', last: 'було' });
   await sendDraft('1', 'Так');
   await sendDraft('2', 'Так', true);
   await sendDraft('3', 'Стало', true); // «Покращити текст» quotes nothing
   await sendDraft('4', 'Стало');
-  expect(h.sentTo).toEqual([['direct', { id: 'c1', title: 'Команда' }, 'Так'], ['chat', { id: 'c2', title: 'Команда' }, 'Так', { quote: true }], 
+  expect(h.sentTo).toEqual([['direct', { id: 'c1', title: 'Команда' }, 'Так'], ['direct', { id: 'c2', title: 'Команда' }, 'Так', undefined, Q],
     ['chat', { id: 'c3', title: 'Команда' }, 'Стало', { replace: 'було' }], ['chat', { id: 'c4', title: 'Команда' }, 'Стало', { replace: 'було' }]]);
+});
+
+test('no local data to find the message in: quoted in the chat itself, as before', async () => {
+  h.sentTo.length = 0; h.theirs = undefined;
+  h.drafts['1'] = card();
+  await sendDraft('1', 'Так', true);
+  expect(h.sentTo).toEqual([['chat', { id: 'c1', title: 'Команда' }, 'Так', { quote: true }]]);
+});
+test('an agent\'s card with a quote: that message, whatever came after; taken off, none; the corner card and the toast after it show it', async () => {
+  const own = { kind: 'request', from: 'ai', project: 'soroka', text: 'О третій', quote: Q }, to = { id: 'c1', title: 'Команда' };
+  h.sentTo.length = 0; h.theirs = { ...Q, id: '9' };
+  for (const n of ['1', '2', '3', '4']) h.drafts[n] = card(own);
+  await sendDraft('1', 'О третій', true);
+  await sendDraft('2', 'О третій', false);
+  agentCard('3');
+  const corner = h.toasts.at(-1);
+  await corner.actions[0].run();
+  await sendDraft('4', 'О третій', true, false, true);
+  expect(h.sentTo).toEqual([['direct', to, 'О третій', undefined, Q], ['direct', to, 'О третій'], ['direct', to, 'О третій', undefined, Q], ['direct', to, 'О третій', undefined, Q]]);
+  expect(corner.message).toBe('Команда\n↩ Олена: коли?\nО третій');
+  expect(h.toasts.at(-1).message, 'sent by the user\'s word in the agent\'s session: the whole of it').toBe('↩ Олена: коли?\nО третій');
 });
 
 // The review of 2026-12-27: «Не надіслано» over a message that may be in the chat led to a second one

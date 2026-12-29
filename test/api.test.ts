@@ -6,7 +6,7 @@ import { afterAll, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ found: [] as unknown[][], status: 'ready', back: 0, signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
   drafts: [] as any[], sent: [] as string[], given: [] as string[], looked: [] as unknown[][], newer: [] as unknown[],
-  cards: [] as string[], read: [] as unknown[][], post: null as null | { id: string; author: string; mine: boolean; text: string; subject?: string }[], channels: [] as unknown[], refuse: null as Error | null, may: false, go: true, confirm: [] as unknown[][], sendErr: null as Error | null, twins: [] as object[], failed: [] as string[], mayAsked: 0, seen: [] as unknown[][], logs: [] as string[] }));
+  cards: [] as string[], read: [] as unknown[][], post: null as null | { id: string; author: string; mine: boolean; text: string; subject?: string }[], channels: [] as unknown[], refuse: null as Error | null, may: false, go: true, confirm: [] as unknown[][], sendErr: null as Error | null, twins: [] as object[], failed: [] as string[], mayAsked: 0, seen: [] as unknown[][], logs: [] as string[], quotes: [] as unknown[][] }));
 vi.mock('../src/agentFiles', () => ({ lookAt: async (files: unknown, own: string) => {
   h.seen.push([files, own]);
   if (!Array.isArray(files) || files.includes('bad')) throw Object.assign(new Error('files: not there: bad'), { status: 400 });
@@ -16,7 +16,9 @@ vi.mock('../src/base', () => ({ TOKEN: 'k', data: 'C:\\own', log: (s: string) =>
   settings: { agentAccess: true, aiOff: false }, saveState() {}, state: { calls: [], drafts: {}, get autoSend() { return h.autoSend; }, set autoSend(v) { h.autoSend = v; } } }));
 vi.mock('../src/teams', () => ({ findChat: (p: string, chats: unknown[], one?: boolean) => { h.found.push([p, !!one]); return chats[0]; } }));
 vi.mock('../src/teamsSend', () => ({}));
-vi.mock('../src/sendDirect', () => ({ sendTo: async (c: { id: string }) => { if (h.sendErr) throw h.sendErr; h.sent.push(c.id); } }));
+vi.mock('../src/sendDirect', () => ({ sendTo: async (c: { id: string }, _text: string, _attach?: unknown, quote?: { id: string }) => { if (h.sendErr) throw h.sendErr; h.sent.push(quote ? `${c.id} #${quote.id}` : c.id); } }));
+vi.mock('../src/quotes', () => ({ quoteBy: async (chat: string, id: string) => { h.quotes.push([chat, id]); return { 1001: { id, from: '8:orgid:1', who: 'Марко Тест', text: 'коли реліз?' }, 1002: { id, from: '8:orgid:3', who: 'Прихований', text: 'секрет' } }[id]; },
+  quoteLine: (q: { who: string; text: string }) => `↩ ${q.who}: ${q.text}` }));
 vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: '', time: '10:42', type: h.type }, ...h.twins],
   thread: async () => h.post,
   place: async (conv: string) => (conv === '19:pos@thread.tacv2' ? 'POS 2.0 · General' : '') }));
@@ -30,7 +32,7 @@ vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.pu
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, chatsBack: async () => { h.back++; } }));
 vi.mock('../src/panel', () => ({ showDrafts: () => {} }));
 vi.mock('../src/drafts', () => ({ withLabel: (x: string) => `🤖 ${x}`, addDraft: (d: unknown) => { h.drafts.push(d); return '7'; }, agentCard: (n: string) => { h.cards.push(n); }, sendFailed: (n: string, e: Error) => { h.failed.push(`${n}: ${e.message}`); }, failedCard: (c: { title: string }, e: Error) => { h.failed.push(`${c.title}: ${e.message}`); },
-  sendDraft: async (n: string, text: string, _quote?: boolean, allow?: boolean, told?: boolean) => { if (h.sendErr) throw h.sendErr; h.sent.push(`${n}: ${text}${allow ? ' (today)' : ''}${told ? ' (told)' : ''}`); } }));
+  sendDraft: async (n: string, text: string, quote?: boolean, allow?: boolean, told?: boolean) => { if (h.sendErr) throw h.sendErr; h.sent.push(`${n}: ${text}${quote ? ' (quote)' : ''}${allow ? ' (today)' : ''}${told ? ' (told)' : ''}`); } }));
 vi.mock('../src/summary', () => ({ windowAnswer: (_id: string, _t: string, _p: string, _a: unknown, signal?: AbortSignal) => {
   h.signal = signal; h.asked();
   return new Promise(() => {}); // the AI still thinking
@@ -251,6 +253,31 @@ test('POST /draft with files refused: a bad one, a channel post\'s thread, neith
 });
 
 // An agent reads the channels (channelRead.ts): the two routes hand its parameters on and its refusals back
+// 2026-12-29: «чтобы ответ от агента мог быть с цитатой сообщения, как это в тимсе»
+test('POST /draft with a quote: the message by its number in this chat, on the card, in the question and with what goes at once', async () => {
+  const quote = { id: '1001', from: '8:orgid:1', who: 'Марко Тест', text: 'коли реліз?' };
+  h.drafts.length = h.sent.length = h.quotes.length = 0; h.toast.mockClear(); h.may = false; h.newer = [];
+  expect(await told({ send: false, quote: '#1001' })).toEqual({ status: 200, draft: '7' });
+  expect([h.quotes, h.drafts[0].quote]).toEqual([[['c1', '1001']], quote]);
+  const { ask } = await told({ quote: '1001' });
+  expect(ask.message).toBe(`${t('agent.sendAsk', { where: `${t('agent.toOne', { title: 'Олена' })}\n${t('agent.quotes', { said: 'Марко Тест: коли реліз?' })}` })}\n\n🤖 Так`);
+  expect((await say('/draft-answer', { ask: ask.id, answer: 'accept' })).sent).toBe(true);
+  h.autoSend = [{ chatId: 'c1', title: 'Олена', project: 'soroka', until: Date.now() + 3_600_000, sent: [] }];
+  expect(await told({ quote: '1001' })).toEqual({ status: 200, sent: true });
+  h.autoSend = [];
+  expect(h.sent).toEqual(['7: Так (quote) (told)', 'c1 #1001']);
+  expect(h.toast.mock.lastCall?.[0].message).toBe('Олена: ↩ Марко Тест: коли реліз?\nТак');
+});
+test('POST /draft: no message with this number, or one of a person on «Не в ШІ»: refused alike, no card; a post\'s thread needs none', async () => {
+  h.drafts.length = h.sent.length = h.quotes.length = 0;
+  const no = await told({ quote: '7' });
+  expect(no).toEqual({ status: 404, error: expect.stringContaining('read_chat') });
+  expect(await told({ quote: '1002' })).toEqual(no);
+  expect([h.drafts, h.sent]).toEqual([[], []]);
+  h.quotes.length = 0;
+  expect((await told({ chat: 'post:19:pos@thread.tacv2/1766000000000', send: false, quote: '1001' })).draft).toBe('7');
+  expect([h.quotes, h.drafts[0].quote]).toEqual([[], undefined]);
+});
 test('GET /posts and /post: the parameters, an empty one is none; an error with its status; nothing with the access off', async () => {
   const get = (path: string) => new Promise<any>(r => request('GET', path).on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r({ status: res.statusCode, ...JSON.parse(b) })); }));
   const q = encodeURIComponent, key = 'post:19:ch@thread.tacv2/1000';

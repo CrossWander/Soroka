@@ -130,10 +130,10 @@ export async function react(c: ChatRef, emoticon: string, tab: number) {
 }
 
 // The user's unsent text in the compose box is never sent along or wiped: with `replace` (that text, as "Improve my text"
-// read it) it gives way to the new one, otherwise sending stops. quote: as "Reply with quote" to the other side's latest message.
+// read it) it gives way to the new one, otherwise sending stops. quote: as "Reply with quote" to the message with this id, true: to the other side's latest.
 // A chat not in sight opens by its id, as Teams' notifications open one (openAt): the list draws ~25 chats, and the self-chat
 // or an older chat is not among them (an agent's note, 2026-12-13); without Teams' inner API, the list as before.
-export async function send(c: ChatRef, text: string, { replace, quote }: { replace?: string; quote?: boolean } = {}) {
+export async function send(c: ChatRef, text: string, { replace, quote }: { replace?: string; quote?: boolean | string } = {}) {
   if (!(await isOpen(c))) await openAt(c);
   await boxFree(replace, c.id);
   if (!replace) return typeAndSend(c, text, quote);
@@ -179,14 +179,14 @@ async function putBack(text: string) {
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) { if (i) await press('Enter', SHIFT); if (lines[i]) await insertText(lines[i]); }
 }
-async function typeAndSend(c: ChatRef, text: string, quote?: boolean, at = () => isOpen(c)) {
+async function typeAndSend(c: ChatRef, text: string, quote?: boolean | string, at = () => isOpen(c)) {
   const here = () => at().catch(() => false);
   // Soroka's own out of the box, in this chat only: another chat's is the user's
   const wipe = async () => { if (await here()) await clearBox(); };
   if (quote) {
-    const m = await theirLast();
-    if (!m) throw fail(404, 'no message from the other side to quote, not sent');
-    await hoverBar(m.id, '[data-tid="message-actions-more"]');
+    const mid = quote === true ? (await theirLast())?.id : quote;
+    if (!mid) throw fail(404, 'no message from the other side to quote, not sent');
+    await hoverBar(mid, '[data-tid="message-actions-more"]');
     if (!(await exists('[data-tid="message-actions-quoted-reply"]', 3000))) { await press('Escape'); throw fail(502, 'no "Reply with quote" in Teams, not sent'); }
     await click('[data-tid="message-actions-quoted-reply"]');
     if (!(await waitFor(s => !!document.querySelector(s), `${BOX} card`, 5000))) throw fail(502, 'Teams did not add the quote, not sent');

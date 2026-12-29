@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({ logs: [] as string[], calls: [] as any[], data: []
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: (e: Error) => e.message }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/teamsWindow', () => ({ withTeams: (fn: () => unknown) => { h.queued++; return fn(); }, inChat: (id: string, fn: () => unknown) => { h.typed.push(['opened', id]); return fn(); } }));
-vi.mock('../src/teamsSend', async () => ({ ...(await vi.importActual<object>('../src/teamsSend')), send: async (c: { id: string }, text: string) => { h.typed.push(['typed', c.id, text]); } }));
+vi.mock('../src/teamsSend', async () => ({ ...(await vi.importActual<object>('../src/teamsSend')), send: async (c: { id: string }, text: string, o: { quote?: string }) => { h.typed.push(['typed', c.id, text, ...(o.quote ? [o] : [])]); } }));
 vi.mock('../src/store', () => ({ latest: async () => h.data && [...h.data] }));
 vi.mock('../src/teams', async () => ({ ...(await vi.importActual<object>('../src/teams')), sleep: async (ms: number) => { vi.advanceTimersByTime(ms); },
   run: async (fn: unknown, arg: unknown) => {
@@ -148,6 +148,17 @@ test('sendTo: the command there, no chat opened; not there, typed in the chat as
   Object.assign(h, { fiber, typed: [], answer: async () => { throw new Error('refused'); } });
   await expect(sendTo(CHAT, TEXT)).rejects.toThrow('err.sentUnsure');
   expect(h.typed).toEqual([]);
+});
+
+// 2026-12-29: «чтобы ответ от агента мог быть с цитатой сообщения, как это в тимсе»: Teams' own quote (its createBlockquoteTag)
+test('a quote stands before the text as Teams\' own; with no command, it is typed with that very message quoted', async () => {
+  const quote = { id: '1766000000000', from: '8:orgid:1', who: 'Олена "О" Приклад', text: 'так <b>' };
+  await sendTo(CHAT, 'Готово', undefined, quote);
+  expect(h.calls[0][1].variables.message.content).toBe('<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="1766000000000"><strong itemprop="mri" itemid="8:orgid:1">Олена &quot;О&quot; Приклад</strong>'
+    + '<span itemprop="time" itemid="1766000000000"></span><p itemprop="preview">так &lt;b&gt;</p></blockquote><p>Готово</p>');
+  h.fiber = null;
+  await sendTo(CHAT, 'Готово', undefined, quote);
+  expect(h.typed).toEqual([['opened', '48:notes'], ['typed', '48:notes', 'Готово', { quote: '1766000000000' }]]);
 });
 
 test('copied out of a card: a table and bold for an editor that takes HTML, the text as typed for the rest', () => {
