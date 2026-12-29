@@ -12,7 +12,7 @@ vi.mock('../src/filters', async () => ({ ...(await vi.importActual<object>('../s
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/handoff', () => ({ marksOf: () => [] }));
 vi.mock('../src/toast', () => ({ toast: (x: unknown) => { h.toasts.push(x); }, ding() {}, carded: () => false, intoCard: () => false, toastQueue: [], toastWin: null, toastDraft: undefined }));
-vi.mock('../src/memory', () => ({ trimRam() {}, trimmedAt: Date.now() }));
+vi.mock('../src/memory', () => ({ trimmedAt: Date.now() }));
 vi.mock('../src/aiuse', () => ({ mode: () => 'notify', aiReady: () => false }));
 vi.mock('../src/agentuse', () => ({ pickAgent: () => null }));
 vi.mock('../src/drafts', () => ({ quickReplies: () => [], agentCard: (n: string) => { h.cards.push(n); }, addDraft: (d: { last: string }) => { h.added.push(d.last); return 'new'; }, draftsChanged() {}, suggest: async () => {} }));

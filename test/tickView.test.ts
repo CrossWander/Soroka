@@ -3,7 +3,7 @@
 // had open turned into Chat every 30 s).
 import { expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ store: 'ok', shown: 0, chats: [] as object[], front: '', apart: [] as string[], cards: {} as Record<string, any>, added: [] as string[], logs: [] as string[], state: { drafts: {}, seen: {} as Record<string, unknown>, asked: {}, activitySeen: [] } }));
+const h = vi.hoisted(() => ({ trimmedAt: Date.now(), trims: 0, inUse: false, store: 'ok', shown: 0, chats: [] as object[], front: '', apart: [] as string[], cards: {} as Record<string, any>, added: [] as string[], logs: [] as string[], state: { drafts: {}, seen: {} as Record<string, unknown>, asked: {}, activitySeen: [] } }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, saveState() {}, file: (n: string) => n,
   settings: { activity: false, aiSkip: '', muteFrom: '', onlyFrom: '', keywords: '', groups: false },
   state: h.state, waiting: () => Object.entries(h.cards).filter(([, d]) => d.status === 'pending') }));
@@ -12,11 +12,11 @@ vi.mock('../src/notices', () => ({ keep() {}, dropNotices() {} }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/handoff', () => ({ marksOf: () => [] }));
 vi.mock('../src/toast', () => ({ toast() {}, ding() {}, carded: () => false, intoCard: () => false, toastQueue: [], toastWin: null, toastDraft: undefined }));
-vi.mock('../src/memory', () => ({ trimRam() {}, trimmedAt: Date.now() }));
+vi.mock('../src/memory', () => ({ get trimmedAt() { return h.trimmedAt; } }));
 vi.mock('../src/aiuse', () => ({ mode: () => 'notify', aiReady: () => false }));
 vi.mock('../src/agentuse', () => ({ pickAgent: () => null }));
 vi.mock('../src/drafts', () => ({ quickReplies: () => [], draftsChanged() {}, addDraft: (d: { chatId: string }) => { h.added.push(d.chatId); return '1'; }, suggest: async () => {} }));
-vi.mock('../src/teamsWindow', () => ({ teamsWin: { isVisible: () => false, isFocused: () => false }, windowInUse: () => false, tellHidden() {},
+vi.mock('../src/teamsWindow', () => ({ teamsWin: { isVisible: () => false, isFocused: () => false }, windowInUse: () => h.inUse, tellHidden() {}, trimHidden: async () => { h.trims++; },
   inChat: (_id: unknown, fn: (open?: string) => unknown) => fn(undefined), readsChannel: () => false }));
 vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () => false }));
 vi.mock('../src/callWindow', () => ({ chatInFront: () => h.front, hasWindow: (id: string) => h.apart.includes(id) }));
@@ -32,6 +32,18 @@ test('hidden, from the local data: the view the user left stays; read on screen:
   h.store = 'off';
   await tick();
   expect(h.shown).toBe(1);
+});
+
+// Hidden since the start, or for hours: the page's garbage was collected only as the user hid the window (2026-12-29)
+test('ten minutes after its last trim a hidden Soroka gives its memory back again, the garbage too; one in sight does not', async () => {
+  await tick();
+  expect(h.trims).toBe(0);
+  h.trimmedAt = Date.now() - 11 * 60_000;
+  h.inUse = true; await tick(); h.inUse = false;
+  expect(h.trims).toBe(0);
+  await tick();
+  h.trimmedAt = Date.now();
+  expect(h.trims).toBe(1);
 });
 
 // A chat in a window of its own (callWindow.ts), the user in it: Teams counts its new message as read there a moment later

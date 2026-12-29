@@ -49,10 +49,7 @@ export function createTeamsWindow() {
     closeQuick('hidden'); // shown again before Teams is ready, it comes back on the same chat (openingChat)
     closeSettings();
     tellHidden(true, 'hide');
-    // trimMemory: ~35 MB of a fresh page. Not once the window is back, before its turn in the queue or during its garbage
-    // collection: the page in sight stalled, read back from the page file (2026-12-16). Nor with a call in it, or a chat's own
-    // window in sight, which it draws: it would stutter
-    if (status === 'ready') serial(async () => { if (await callHere() || windowInUse()) return; if (!drawnIn().length) await teams.trimMemory(); if (!windowInUse()) trimRam(); }).catch(e => log('hide:', errorText(e)));
+    void trimHidden();
   });
   teamsWin.on('minimize', () => tellHidden(true, 'minimize'));
   // back by any way (the taskbar too, which showTeams does not see): the page told, the chats if a call left them unloaded.
@@ -225,6 +222,13 @@ async function messageIn(chatId: string, text: string) {
   return (await store.history({ id: chatId }, 200))?.msgs.findLast(x => heads.some(h => teams.plain(x.text).startsWith(h)))?.id;
 }
 export const windowInUse = () => teamsWin.isVisible() && !teamsWin.isMinimized();
+// A hidden Soroka's memory back to Windows: once hidden, and every 10 minutes since (watcher.ts tick; 2026-12-29: only the RAM
+// was then, the page's garbage stayed). trimMemory: ~35 MB of a page just cleaned, ~80 after ten minutes, 180 after hours, the page still for 0.3 s. Not once
+// the window is back, before its turn in the queue or during its garbage collection: the page in sight stalled, read back from
+// the page file (2026-12-16). Nor with a call in it, or a chat's own window in sight, which it draws: it would stutter
+export const trimHidden = async () => {
+  if (status === 'ready') await serial(async () => { if (await callHere() || windowInUse()) return; if (!drawnIn().length) await teams.trimMemory(); if (!windowInUse()) trimRam(); }).catch(e => log('trim:', errorText(e)));
+};
 // The channel the user reads: open in the window, the window active (Teams itself mutes its toasts this way, for a chat only).
 // Its cards go when it comes into sight there, or its window comes to the front (watcher: none come for it meanwhile).
 export const readsChannel = (id?: string) => !!id && id === teams.channelInSight && windowInUse() && teamsWin.isFocused();

@@ -9,14 +9,14 @@ import { file, log, errorText, state, saveState, waiting, settings, type Draft, 
 import { aiSkipped, skippedAuthor, forAi, hhmm, quiet, screenBusy, setDnd, keywordHit, called, groupWide, wanted, teamsNote, authorOf, named, listed, skipDraft, requestDone } from './filters';
 import { agentReplyTo, replyCard } from './askAnswers';
 import { toast, toastWin, toastDraft, carded, toastQueue, intoCard, ding } from './toast';
-import { trimRam, trimmedAt } from './memory';
+import { trimmedAt } from './memory';
 import { aiReady, mode, askAi, modelFor } from './aiuse';
 import { line } from './cite';
 import { verdict, triageRequest, sameNewest, settle } from './triage';
 import { showSummary } from './summary';
 import { pickAgent, toAgent, postToAgent } from './agentuse';
 import { quickReplies, addDraft, agentCard, draftsChanged, suggest, suggestThenShow } from './drafts';
-import { teamsWin, windowInUse, tellHidden, inChat, openInTeams, openActivity, showTeams, readsChannel, noteChannel } from './teamsWindow';
+import { teamsWin, windowInUse, tellHidden, trimHidden, inChat, openInTeams, openActivity, showTeams, readsChannel, noteChannel } from './teamsWindow';
 import { status, reloadIfNeeded } from './pageLoad';
 import { showDrafts } from './panel';
 import { settledNow } from './network';
@@ -270,7 +270,7 @@ export async function tick() {
     });
     announceFound(found);
     await checkActivity();
-    if (!windowInUse() && Date.now() - trimmedAt > 10 * 60_000) trimRam(); // what the work since brought back
+    if (!windowInUse() && Date.now() - trimmedAt > 10 * 60_000) await trimHidden(); // what the work since brought back
   } catch (e) { log('tick:', errorText(e)); }
   finally { ticking = false; if (again) { again = false; void tick(); } }
 }
