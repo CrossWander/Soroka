@@ -24,7 +24,7 @@ import { motionKind, type Motion } from './shared/motion';
 import { trayBounds, refreshTray } from './tray';
 import { quitting } from './main';
 import { pushStrip } from './titleBar';
-import { ownWindow, ownMode, expectCall, callSeen } from './callWindow';
+import { oldPage, ownMode, expectCall, callSeen } from './callWindow';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -114,7 +114,7 @@ async function ringAction(i: number) {
   const join = (f: () => Promise<boolean>) => serial(async () => { before = await teams.leftOff().catch(() => undefined); return teams.keepLeft(f); });
   try {
     // in the page Teams rings in: the main one, or the one gone to a call window. Not through serial(): a call cannot wait for a summary that reads history
-    if (r.live) await teamsCalls.ringClick(i, ownWindow(callPage) ? undefined : callPage ?? undefined);
+    if (r.live) await teamsCalls.ringClick(i, oldPage());
     // the meeting card: its chat opened by id and Teams' Join pressed there
     else if (r.chatId) {
       if (!b.reject) {
@@ -192,7 +192,7 @@ function showMail(card: RingCard) {
   ringTimer = setTimeout(closeRing, card.until! - Date.now());
 }
 // The call window is that meeting's, by its page's title
-export const inMeeting = (subject: string) => !!subject && !!callPage && callName(callPage.getTitle()) === subject;
+export const inMeeting = (subject: string) => !!subject && !!callPage && !callPage.isDestroyed() && callName(callPage.getTitle()) === subject;
 
 // ---------- a call in a window of its own, as in the Teams app ----------
 // The call lives in the Teams page, so the whole page moves to the call window, and the main window gets a fresh page
@@ -314,10 +314,15 @@ export function callArea(): { x?: number; y?: number; width: number; height: num
 // network's look and the traffic line. page: the one drawn in it; peers: the one the call's connections are in; start: when the
 // call began, 0 while it is no call yet. A second call's window gives the first one's its place back when it goes.
 export type Dressed = { hands: { key: number; click: number; pointer: number }; over: boolean; show(): void; undress(): void }; // pointer: moved or scrolled over it
+type Kept = { win: BaseWindow; page: Electron.WebContents | null; since: number; joined: number; gone: boolean; othersOff: boolean; shareHidden: boolean;
+  plaque: (() => void) | null; measure: (() => void) | null; before: Kept | null };
+let behind: Kept | null = null; // the call before this one, on hold, and the one before that
 export function dress(win: BaseWindow, page: Electron.WebContents, o: { peers: Electron.WebContents; joined: boolean; start: () => number; cut: () => { left: number; top: number };
   trace: (what: string) => void }): Dressed {
   if (ring && !ring.live && !ring.now) closeRing(); // a meeting card, Teams' toast gone: its call came, or its Join would miss (onRing)
-  const first = callWin && { win: callWin, page: callPage, since: callSince, joined: callJoined, gone: screenGone, othersOff, shareHidden, plaque, measure };
+  const first: Kept | null = callWin && { win: callWin, page: callPage, since: callSince, joined: callJoined, gone: screenGone, othersOff, shareHidden, plaque, measure, before: behind };
+  behind = first;
+  miniWin?.close(); // the first call's compact view: this one's comes as it is minimized
   const since = callSince = Date.now();
   callWin = win; callPage = page;
   callJoined = o.joined ? since : 0; screenGone = false;
@@ -392,20 +397,23 @@ export function dress(win: BaseWindow, page: Electron.WebContents, o: { peers: E
   win.setContentProtection(true);
   callKeys();
   win.setOverlayIcon(CALL_DOT, t('call.on'));
-  win.on('minimize', showMini);
-  win.on('restore', () => miniWin?.close());
+  win.on('minimize', () => { if (callWin === win) showMini(); });
+  win.on('restore', () => { if (callWin === win) miniWin?.close(); });
   win.on('closed', () => {
     clearInterval(net); clearInterval(traffic);
     if (shareHidden && callWin === win && !page.isDestroyed()) void teamsCalls.hideShare(page, false).catch(() => {}); // the page goes back to the chats
-    shareWin?.close(); // the picker over all windows: nothing left to share to; Teams gets null ('closed')
-    miniWin?.close(); clearTimeout(keyShown);
     if (callWin === win) {
-      const back = first && !first.win.isDestroyed() ? first : null;
+      shareWin?.close(); // the picker over all windows: nothing left to share to; Teams gets null ('closed')
+      miniWin?.close(); clearTimeout(keyShown);
+      let back = first;
+      while (back?.win.isDestroyed()) back = back.before;
+      behind = back?.before ?? null;
       callWin = back?.win ?? null; callPage = back?.page ?? null;
       if (back) { callSince = back.since; callJoined = back.joined; } else shareKnown = [];
       screenGone = !!back?.gone; othersOff = !!back?.othersOff; shareHidden = !!back?.shareHidden; plaque = back?.plaque ?? null; measure = back?.measure ?? null;
       log(`call: window closed${back ? ', the call before it goes on' : ''}`);
       refreshTray(); pushStrip();
+      if (back?.win.isMinimized()) showMini();
     }
     callEnded = Date.now();
     callKeys(); // no call window: the keys are let go
@@ -420,9 +428,11 @@ export function dress(win: BaseWindow, page: Electron.WebContents, o: { peers: E
       void teamsCalls.watchPeers(o.peers).catch(e => log('call net: not watched:', errorText(e)));
     },
     undress() { // its page may come back as the chats page (takeBack)
-      state.callBounds = win.getNormalBounds(); record(); saveState();
+      record(); // first: as the app quits, the window may be gone already
+      if (!win.isDestroyed()) state.callBounds = win.getNormalBounds();
+      saveState();
       page.off('page-title-updated', named); page.off('before-input-event', keyed); page.off('before-mouse-event', moused);
-      plaque = null;
+      if (callWin === win) plaque = null;
       if (!page.isDestroyed()) void teamsCalls.othersPlaque(page, null).catch(() => {});
     } };
   return call;

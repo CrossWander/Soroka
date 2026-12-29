@@ -5,7 +5,7 @@
 import { app, BaseWindow, WebContentsView, systemPreferences } from 'electron';
 import { log, errorText, serial, settings, APP_ICON } from './base';
 import { t } from './i18n';
-import { sleep, backTo, type LeftOff } from './teams';
+import { sleep, backTo, TEAMS_PAGE, type LeftOff } from './teams';
 import { callUi, callStates, callBack, inCall, hangUp } from './teamsCalls';
 import { windowsLetIn, modeHolds, came, missed } from './callMode';
 import { noTransitions, playMotion, fadeOut, toRect } from './callMotion';
@@ -18,17 +18,20 @@ import { panelBg } from './panel';
 import { teamsPage, teamsWin, showTeams, touchedAt } from './teamsWindow';
 import { quitting } from './main';
 
-export type Seen = { calls: number[] | null; hangup: boolean; join: boolean; settled: boolean }; // calls: teamsCalls.callStates; settled: the network
+// calls: teamsCalls.callStates; settled: the network; hung, joined: the calls that are not this window's, by their hang-up button and by their join
+export type Seen = { calls: number[] | null; hangup: boolean; join: boolean; settled: boolean; hung: number; joined: number };
 // hung: Teams' hang-up button was there once; joinedAt: the clock's start; overAt: the button gone since then; close: Teams left its window standing
 export type Life = { hung: boolean; joinedAt: number; overAt: number; close: boolean };
 export const NEW: Life = { hung: false, joinedAt: 0, overAt: 0, close: false };
 // In the lobby (Teams' state 10) the button is there before the call is; Teams not saying, the button alone tells. No button and
 // no join screen: over (Teams closes the window itself, or leaves a page with "Join again"). Closed by Soroka 10 s later, and not
-// while the network is away or just back: the button may go while the call reconnects, and closing hangs up.
+// while the network is away or just back, nor while Teams has the call: the button may go while it reconnects or is transferred,
+// and closing hangs up.
+const taken = (calls: number[]) => calls.filter(c => c !== 1).length; // not one ringing
 export function life(was: Life, s: Seen, now: number): Life {
   const hung = was.hung || s.hangup, overAt = hung && !s.hangup && !s.join ? was.overAt || now : 0;
-  return { hung, overAt, joinedAt: was.joinedAt || (s.hangup && (!s.calls || s.calls.some(c => c >= 3 && c <= 5)) ? now : 0),
-    close: overAt > 0 && now - overAt >= 10_000 && s.settled };
+  return { hung, overAt, joinedAt: was.joinedAt || (s.hangup && (!s.calls || s.calls.filter(c => c >= 3 && c <= 5).length > s.joined) ? now : 0),
+    close: overAt > 0 && now - overAt >= 10_000 && s.settled && (!s.calls || taken(s.calls) <= s.hung) };
 }
 
 type Own = { win: BaseWindow; page: Electron.WebContents; main: Electron.WebContents; since: number; kind: '' | 'call' | 'other'; call?: Dressed; life: Life;
@@ -37,8 +40,12 @@ const own = new Map<Electron.WebContents, Own>();
 export const ownWindow = (page: Electron.WebContents | null) => !!page && own.has(page);
 export const ownWindows = () => own.size;
 export const ownCalls = () => [...own.values()].filter(o => o.kind !== 'other').length; // one not known yet may be a call's
-// From the main Teams page alone, and not once a call has gone the old way (calls.ts popOutCall): it would be there twice
-export const letIn = (asks: Electron.WebContents) => asks === teamsPage && windowsLetIn() && (!callPage || ownWindow(callPage));
+// Drawn by Teams itself: a site in a Teams tab opens windows from the same page, and its own gets no microphone and is not shown
+export const teamsOwn = (page: Electron.WebContents) => own.has(page) && TEAMS_PAGE.test(`${page.mainFrame.origin}/`);
+// The page of a call gone the old way (calls.ts popOutCall). One closed already is none: its window may still be on its way to the tray
+export const oldPage = () => (callPage && !callPage.isDestroyed() && !ownWindow(callPage) ? callPage : undefined);
+// From the main Teams page alone (not its sign-in), and not once a call has gone the old way: it would be there twice
+export const letIn = (asks: Electron.WebContents) => asks === teamsPage && TEAMS_PAGE.test(asks.getURL()) && windowsLetIn() && !oldPage();
 
 // session.ts openWindow
 export const takeWindow = (): Electron.WindowOpenHandlerResponse => ({ action: 'allow', createWindow: options => {
@@ -82,6 +89,7 @@ export const takeWindow = (): Electron.WindowOpenHandlerResponse => ({ action: '
 async function open(o: Own, size: { width: number; height: number }) {
   while (!o.kind && Date.now() - o.since < 3000 && !o.page.isDestroyed()) { await look(o); if (!o.kind) await sleep(50); }
   if (o.kind || o.page.isDestroyed()) return;
+  if (!teamsOwn(o.page)) { o.end = 'opened by a site in a tab'; return o.page.close(); }
   o.kind = 'other';
   const { what } = await callUi(o.page).catch(() => null) ?? {};
   if (o.page.isDestroyed()) return;
@@ -93,6 +101,7 @@ async function open(o: Own, size: { width: number; height: number }) {
 }
 function asCall(o: Own) {
   const trace = (what: string) => log(`call trace +${Date.now() - o.since} ms: ${what}`);
+  if (o.kind === 'other') o.win.setBounds(callArea()); // it had Teams' size
   o.kind = 'call';
   came();
   o.call = dress(o.win, o.page, { peers: o.main, joined: false, start: () => o.life.joinedAt, cut: () => ({ left: 0, top: 0 }), trace });
@@ -126,11 +135,11 @@ async function look(o: Own) {
   try {
     const ui = await callUi(o.page).catch(() => null);
     if (!ui || !own.has(o.page)) return; // no answer: as it was
-    if (o.kind !== 'call') { if (!ui.join && !ui.hangup) return; asCall(o); }
-    const calls = await callStates(), was = o.life;
+    if (o.kind !== 'call') { if (!ui.join && !ui.hangup || !teamsOwn(o.page)) return; asCall(o); }
+    const calls = await callStates(), was = o.life, rest = [...own.values()].filter(x => x !== o && x.kind === 'call');
     if (!own.has(o.page) || o.call!.over) return;
     o.hangup = ui.hangup;
-    o.life = life(was, { ...ui, calls, settled: settledNow() }, Date.now());
+    o.life = life(was, { ...ui, calls, settled: settledNow(), hung: (calls ? left(calls) : 0) + rest.filter(x => x.hangup).length, joined: rest.filter(x => x.life.joinedAt && !x.life.overAt).length }, Date.now());
     if (!was.joinedAt && o.life.joinedAt) log(`call window: joined, ${Date.now() - o.since} ms after it was asked for`);
     if (!was.overAt !== !o.life.overAt) log(`call window: Teams' hang-up button ${o.life.overAt ? 'gone' : 'back'}, calls ${calls?.join() ?? '?'}`);
     callState(o.win, o.life.joinedAt, !!o.life.overAt);
@@ -142,14 +151,17 @@ async function leave(o: Own, why: string) {
   if (o.end !== 'by Teams') return; // going already
   o.end = why;
   if (o.call) { o.call.over = true; callState(o.win, o.life.joinedAt, true); } // the pill goes at once
-  if (held) o.motion = 'off'; // the app quits: a second in all
+  if (held) o.motion = 'off'; // the app quits: no time for it
   await Promise.all([o.win.isDestroyed() ? null : offScreen(o), o.hangup ? hangUp(o.page, true).catch(() => false) : null]);
   if (!o.page.isDestroyed()) o.page.close();
 }
+const GONE = 'its window gone';
 // The last call's window gone: what waited for its end runs once Teams has left the call, ~0.3 s later (tried 2026-12-29)
 async function ended() {
   for (let i = 0; i < 10 && !ownCalls(); i++, await sleep(300)) if (!(await callStates())?.length) { if (!ownCalls()) callOver(); return; }
-  if (!ownCalls() && await expectCall('its window gone') === 'none') callOver(); // its end came late
+  if (ownCalls()) return;
+  given = 0; // the one left in the main window is the call now
+  if (await expectCall(GONE) === 'none') callOver(); // its end came late
 }
 
 // ---------- which way a call goes, in Teams' mode ----------
@@ -161,13 +173,16 @@ export function nextStep(s: { alone: boolean; aloneAt: number; pressedAt: number
   if (s.now - (s.pressedAt || s.aloneAt) < 2000) return 'wait';
   return s.pressedAt ? 'old' : 'plate';
 }
-const asked = () => [...own.values()].some(o => !o.kind); // a window just asked for: in 3 s at most it is known whose
-export const ownMode = () => (callPage ? ownWindow(callPage) : modeHolds()); // a call goes to Teams' own window; not beside one gone the old way
-// More calls than windows, or a call screen in the main page with no window at all; null: Teams does not say. Connecting, connected,
-// on hold, early media, the lobby, connecting again: not one ringing, ending, or made ready before a join (teamsCalls.callStates).
+// A window just asked for: in 3 s it is known whose, unless its call is drawn late (7 s on, on a slow machine)
+const asked = () => [...own.values()].some(o => !o.kind || o.kind === 'other' && Date.now() - o.since < 15_000);
+export const ownMode = () => ownWindow(callPage) || !oldPage() && modeHolds(); // a call goes to Teams' own window; not beside one gone the old way
+// The calls left in the main window beside one in its own (waitCall), not looked for again while they last. A window whose button is gone has none
+let given = 0;
+const left = (calls: number[]) => (given = Math.max(0, Math.min(given, taken(calls) - [...own.values()].filter(o => o.kind !== 'other' && (o.hangup || !o.life.hung)).length)));
+// More calls than windows, or a call screen in the main page with no window at all; null: Teams does not say
 async function alone(): Promise<boolean | null> {
   const calls = await callStates().catch(() => null);
-  if (calls && calls.filter(c => (c >= 2 && c <= 5) || c === 9 || c === 10 || c >= 1000).length > ownCalls()) return true;
+  if (calls && taken(calls) - ownCalls() > left(calls)) return true;
   return !ownCalls() && await inCall().catch(() => false) || (calls ? false : null);
 }
 // A call is on its way: its window waited for, 15 s at most, one wait at a time. since: when it was asked for (the card's press);
@@ -189,15 +204,15 @@ async function waitCall(why: string, w: NonNullable<typeof wait>): Promise<'came
     const is = asked() ? null : await alone(), now = Date.now();
     if (is) aloneAt ||= now;
     const step = is === null ? 'wait' : nextStep({ alone: is, aloneAt, pressedAt: pressed, now });
-    if (step === 'done' || (!is && now > w.until)) return 'none';
+    if (step === 'done' || (!is && !asked() && now > w.until)) return 'none';
     if (step === 'plate') {
       pressed = now;
       log(`call window: none asked for (${why}), Teams' plate ${await callBack(teamsPage).catch(() => false) ? 'pressed' : 'not there'}`);
     }
     if (step === 'old') {
-      missed();
+      if (why !== GONE) missed(); // that one had its window
       log(`call window: none asked for (${why}), ${ownCalls() ? 'the call stays in the main window: its page has the other one too' : 'the old way'}`);
-      if (ownCalls()) showTeams(); else void popOutCall(why, false, w.before).catch(e => log('call:', errorText(e)));
+      if (ownCalls()) { given++; showTeams(); } else void popOutCall(why, false, w.before).catch(e => log('call:', errorText(e)));
       return 'old';
     }
   }
@@ -211,11 +226,12 @@ export function pressedInTeams() {
   clearTimeout(pressLook);
   pressLook = setTimeout(() => void callSeen('a press in Teams'), 3000);
 }
-// Quitting in a call: held till Teams has left it, a second at most (main.ts exits 3 s on whatever happens)
+// Quitting in a call: held till Teams has left it, a second at most, and a second more: its page sends the leave 0.1 s after the call
+// is gone from it, and cut off there the user stayed in the meeting for the others (tried 2026-12-29). main.ts exits 3 s on whatever happens
 let held = false;
 app.on('before-quit', e => {
   if (held || !own.size) return;
   held = true;
   e.preventDefault();
-  void Promise.race([Promise.all([...own.values()].map(o => leave(o, 'the app quits'))), sleep(1000)]).then(() => app.quit());
+  void Promise.race([Promise.all([...own.values()].map(o => leave(o, 'the app quits'))), sleep(1000)]).then(() => sleep(1000)).then(() => app.quit());
 });

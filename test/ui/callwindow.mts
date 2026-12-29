@@ -1,7 +1,7 @@
 // electron test/ui/callwindow.mts: the window Teams asks for itself for a call (src/callWindow.ts, as built), with a real page
 // that opens and draws one as Teams does: window.open('about:blank?…'), filled from the opener. The rest of the app is stood in
 // for; the windows are see-through and take neither the focus nor the mouse.
-import electron, { BrowserWindow, WebContentsView } from 'electron';
+import electron, { BrowserWindow, WebContentsView, session } from 'electron';
 import Module, { createRequire } from 'module';
 import path from 'path';
 import { run } from './lib.mts';
@@ -33,14 +33,18 @@ const { othersPlaque, OTHERS } = require(path.join(dist, 'teamsCalls.js')) as { 
 run('dist/ui/call/index.html', 'true', ({ sleep, check }) => {
   const until = async (what: () => unknown, ms = 4000) => { for (const end = Date.now() + ms; !what() && Date.now() < end;) await sleep(25); return !!what(); };
   let opener: BrowserWindow;
+  // Teams' address with no network behind it: its window at about:blank is Teams' by the origin it takes from there
+  const TEAMS = 'https://teams.cloud.microsoft/v2/';
   // a call: the page opens its window and puts Teams' hang-up button in it, whose press ends the call as Teams does
   async function call() {
     if (!opener || opener.isDestroyed()) {
-      opener = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
+      const ses = session.fromPartition('callwindow');
+      if (!ses.protocol.isProtocolHandled('https')) ses.protocol.handle('https', () => new Response('<body>', { headers: { 'content-type': 'text/html' } }));
+      opener = new BrowserWindow({ show: false, webPreferences: { offscreen: true, session: ses } });
       main = opener.webContents;
       teams.attach(main); // the page asked for the calls it has
       main.setWindowOpenHandler(d => (d.url.startsWith('about:blank') && own.letIn(main) ? own.takeWindow() : { action: 'deny' }));
-      await opener.loadFile(path.join(import.meta.dirname, 'fixture.json'));
+      await opener.loadURL(TEAMS);
     }
     logs.length = 0; over = again = 0;
     await main.executeJavaScript(`window.child = window.open('about:blank?minHeight=360&minWidth=360', '4d1c', 'width=900,height=600'); child.document.title = 'Планування | Microsoft Teams';
@@ -86,9 +90,19 @@ run('dist/ui/call/index.html', 'true', ({ sleep, check }) => {
       win.close(); await until(() => over);
       check('callwindow: a press on the buttons over the call reaches Soroka through the page that opened it', got?.length === 2 && got.includes('share'), JSON.stringify(got));
     },
+    async aSite() { // a site in a Teams tab opens a window from the same page
+      await main.executeJavaScript(`new Promise(r => { const f = document.createElement('iframe'); f.onload = () => r(0); f.src = 'https://app.example.test/'; document.body.append(f); })`);
+      const site = main.mainFrame.frames.at(-1)!, n = wins.length;
+      logs.length = 0;
+      await site.executeJavaScript(`window.child = window.open('about:blank', 'x', 'width=900,height=600'); child.document.body.innerHTML = '<button id="hangup-button">x</button>'; 0`, true);
+      const win = wins.at(-1)!; let shown = false;
+      await until(() => win.isDestroyed() || (shown ||= win.isVisible(), false), 5000);
+      await main.executeJavaScript(`document.querySelector('iframe').remove()`);
+      check('callwindow: a window opened by a site in a Teams tab is closed and never shown', wins.length === n + 1 && win.isDestroyed() && !shown && logs.some(l => l.endsWith('opened by a site in a tab')), JSON.stringify([wins.length - n, shown, logs]));
+    },
     async reloaded() {
       const { win } = await call();
-      await opener.loadFile(path.join(import.meta.dirname, 'fixture.json'));
+      await opener.loadURL(TEAMS);
       await until(() => over);
       check('callwindow: Teams loaded again: the window left without it goes', win.isDestroyed() && logs.some(l => l.endsWith('over, Teams loaded again')), JSON.stringify(logs));
     },

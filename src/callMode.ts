@@ -70,8 +70,10 @@ export async function settled(): Promise<boolean> {
     }
     if (mine !== look) return false; // loaded again meanwhile: its own look
     await run(START, { on: false, ours: OURS }, page).catch(() => {});
-    holds = found?.[0] === MULTI && found[1] === MULTI;
-    why = found ? `Teams has ${found[1] ?? '?'}, set ${found[0] ?? '?'}` : 'Teams did not say in 30 s';
+    // not said: as it was started, not half in it (this page asks for windows either way); a call with none has its way (calls.ts)
+    if (!found) { log('call window: mode on, Teams did not say in 30 s'); return started !== modeOn(); }
+    holds = found[0] === MULTI && found[1] === MULTI;
+    why = `Teams has ${found[1] ?? '?'}, set ${found[0] ?? '?'}`;
   }
   log(`call window: mode ${holds ? 'on' : `off: ${why}`}`);
   return started !== undefined && started !== modeOn();

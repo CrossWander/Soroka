@@ -79,15 +79,15 @@ test('once Teams has started, ours are out of its storage and the mode is known'
   h.settings.teamsCallWindow = false; at(TEAMS); load(); expect(m.modeHolds()).toBe(false); // a new page
 });
 
-test('Teams that does not take it, or never says: the mode is off, and nothing is left in its storage', async () => {
+test('Teams that does not take it: the mode is off; one that never says keeps the page as it was started; nothing is left in its storage', async () => {
   at(TEAMS); load(); h.windowing = 'SingleWindowExperience';
   await m.settled();
   expect(m.modeHolds()).toBe(false); expect(kept()).toBeUndefined();
   expect(h.logs.at(-1)).toBe('call window: mode off: Teams has SingleWindowExperience, set MultiWindowExperience');
   at(TEAMS); load(); h.ready = false;
   const late = m.settled(); await vi.advanceTimersByTimeAsync(31_000); await late;
-  expect(m.modeHolds()).toBe(false); expect(kept()).toBeUndefined();
-  expect(h.logs.at(-1)).toBe('call window: mode off: Teams did not say in 30 s');
+  expect([m.modeHolds(), m.windowsLetIn()]).toEqual([true, true]); expect(kept()).toBeUndefined(); // half in the mode, a call came both ways (2026-12-29 review)
+  expect(h.logs.at(-1)).toBe('call window: mode on, Teams did not say in 30 s');
 });
 
 test('Teams slow to start is waited for', async () => {

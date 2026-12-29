@@ -103,10 +103,11 @@ const PREJOIN = `[data-tid^="prejoin-"]${OUT}`;
 export const CALL_UI = `${HANGUP}, ${PREJOIN}`;
 export const inCall = (): Promise<boolean> => run(s => !!document.querySelector(s), CALL_UI);
 // The calls Teams itself has, whatever window shows them: the state of each (its CallState: 1 ringing, 2 joining, 3 in the call,
-// 4 and 5 on hold, 10 in the lobby…), without the ones being left or over (6, 7). null: Teams did not say.
+// 4 and 5 on hold, 9 early media, 10 in the lobby, from 1000 on connecting again or being transferred), without the ones being left
+// or over (6, 7) and those only made ready (8, 11, 12). null: Teams did not say.
 export const callStates = (): Promise<number[] | null> => run(withServices(async (query, { client }) =>
   client ? (await client.query({ query, fetchPolicy: 'no-cache' })).data.getAllCalls.map((c: { state: number }) => c.state) : null),
-  operation('query', 'TbCalls', 'getAllCalls', {}, ['id', 'state'])).then((s: number[] | null) => s && s.filter(x => x !== 6 && x !== 7)).catch(() => null);
+  operation('query', 'TbCalls', 'getAllCalls', {}, ['id', 'state'])).then((s: number[] | null) => s && s.filter(x => (x >= 1 && x <= 5) || x === 9 || x === 10 || x >= 1000)).catch(() => null);
 // Told at once when a call or a meeting's join screen comes or goes in the page, as the rings are:
 // with what matched (its data-tid or id, for the log), or '' when it is gone.
 const CALL = 'tbCall';
@@ -135,12 +136,15 @@ export async function watchCall(onChange: (on: string) => void) {
 export type CallView = { mic: boolean | null; video: boolean | null; hand: boolean | null; count: number; speaker: string; people: string[]; probe: string };
 const CALL_SEL = { mic: `#microphone-button${OUT}`, video: `#video-button${OUT}`, hand: `#raisehands-button${OUT}`, react: `#reaction-menu-button${OUT}`,
   roster: `#roster-button${OUT}`, msg: MSG };
-const runOn = (page: WebContents, fn: (arg: any) => unknown, arg: unknown, ms = 5_000): Promise<any> =>
+const runOn = async (page: WebContents, fn: (arg: any) => unknown, arg: unknown, ms = 5_000): Promise<any> => // async: a page gone already is a failed answer, not a throw
   within(page.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true), ms, 'a script in the call window');
+// a person's tile is named by their address: it goes to the log as (person), a chat's or a meeting's id stays
+const unnamed = (s: string) => s.replace(/[\w.+-]+@(?!unq\.gbl\.spaces|thread\.)[\w-]+(?:\.[\w-]+)+/g, '(person)');
 // What a window Teams opened for itself shows now (callWindow.ts): its hang-up button, or the screen before joining; what: the
 // name of its first part, for the log
 export const callUi = (page: WebContents): Promise<{ hangup: boolean; join: boolean; what: string }> => runOn(page, ([hangup, join]) => ({
-  hangup: !!document.querySelector(hangup), join: !!document.querySelector(join), what: (document.querySelector('[data-tid]') as HTMLElement | null)?.dataset.tid?.slice(0, 60) ?? '' }), [HANGUP, PREJOIN]);
+  hangup: !!document.querySelector(hangup), join: !!document.querySelector(join), what: (document.querySelector('[data-tid]') as HTMLElement | null)?.dataset.tid ?? '' }), [HANGUP, PREJOIN])
+  .then(r => ({ ...r, what: unnamed(r.what).slice(0, 60) }));
 // Leaving a call in its window (calls.ts leave): Teams' own Leave, seen in a live call, so the others see it at once; then,
 // wait: the call gone from the page, 2 s at most (Teams drops its screen a moment later). false: the call still on there (a
 // Leave not found), or a page that stopped answering (a hung renderer, 5 s): the page goes with its window, not back.
