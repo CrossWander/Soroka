@@ -17,7 +17,7 @@ vi.mock('../src/base', () => ({ TOKEN: 'k', data: 'C:\\own', log: (s: string) =>
 vi.mock('../src/teams', () => ({ findChat: (p: string, chats: unknown[], one?: boolean) => { h.found.push([p, !!one]); return chats[0]; } }));
 vi.mock('../src/teamsSend', () => ({}));
 vi.mock('../src/sendDirect', () => ({ sendTo: async (c: { id: string }, _text: string, _attach?: unknown, quote?: { id: string }) => { if (h.sendErr) throw h.sendErr; h.sent.push(quote ? `${c.id} #${quote.id}` : c.id); } }));
-vi.mock('../src/quotes', () => ({ quoteBy: async (chat: string, id: string) => { h.quotes.push([chat, id]); return { 1001: { id, from: '8:orgid:1', who: 'Марко Тест', text: 'коли реліз?' }, 1002: { id, from: '8:orgid:3', who: 'Прихований', text: 'секрет' } }[id]; },
+vi.mock('../src/quotes', () => ({ quoteBy: async (chat: string, id: string) => { h.quotes.push([chat, id]); return { 1001: { id, from: '8:orgid:1', who: 'Марко Тест', text: 'коли реліз?' }, 1002: { id, from: '8:orgid:3', who: 'Прихований', text: 'секрет' }, 1003: { id, from: '8:orgid:2', who: 'Прихований', text: 'моє', mine: true } }[id]; },
   quoteLine: (q: { who: string; text: string }) => `↩ ${q.who}: ${q.text}` }));
 vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: '', time: '10:42', type: h.type }, ...h.twins],
   thread: async () => h.post,
@@ -277,6 +277,17 @@ test('POST /draft: no message with this number, or one of a person on «Не в 
   h.quotes.length = 0;
   expect((await told({ chat: 'post:19:pos@thread.tacv2/1766000000000', send: false, quote: '1001' })).draft).toBe('7');
   expect([h.quotes, h.drafts[0].quote]).toEqual([[], undefined]);
+});
+test('the user\'s own message may be quoted, whatever «Не в ШІ» has: shown to the agent on its card too, a hidden person\'s not', async () => {
+  h.drafts.length = 0;
+  expect(await told({ send: false, quote: '1003' })).toEqual({ status: 200, draft: '7' });
+  expect(h.drafts[0].quote).toMatchObject({ text: 'моє', mine: true });
+  const { state } = await import('../src/base');
+  const card = (quote: object) => ({ chatId: 'c1', title: 'Олена', text: 'Так', quote });
+  Object.assign(state.drafts, { 1: card({ id: '1003', from: 'x', who: 'Прихований', text: 'моє', mine: true }), 2: card({ id: '1002', from: 'y', who: 'Прихований', text: 'секрет' }) });
+  const got = await new Promise<any>(r => request('GET', '/drafts').on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r(JSON.parse(b))); }));
+  expect([got[1].quote?.text, got[2].quote]).toEqual(['моє', undefined]);
+  delete state.drafts[1]; delete state.drafts[2];
 });
 test('GET /posts and /post: the parameters, an empty one is none; an error with its status; nothing with the access off', async () => {
   const get = (path: string) => new Promise<any>(r => request('GET', path).on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r({ status: res.statusCode, ...JSON.parse(b) })); }));

@@ -25,6 +25,7 @@ import { findTalks } from './chatSearch';
 import { given, firstGiven, readBy, sinceFor, maySend, newer } from './later';
 import { lookAt } from './agentFiles';
 import { quoteBy, quoteLine } from './quotes';
+import type { Quote } from './shared/drafts';
 import { fileLine } from './shared/files';
 
 // The token itself never travels: a program that took the port first (another user of this computer) would get it.
@@ -51,10 +52,12 @@ async function findOne(part: string) {
   const chats = await serial(store.readChats), c = teams.findChat(part, chats, true), n = chats.filter(x => x.title === c.title).length;
   return { c, alike: n > 1 ? t('agent.sameTitle', { n: String(n), time: c.time }) : undefined };
 }
+// of a person on «Не в ШІ»; the user's own is not, whatever part of their name the list has (as filters.ts forAi)
+const hiddenQuote = (q: Quote) => !q.mine && skippedAuthor(q.who);
 // The message an agent's reply quotes, by its number (GET /messages, chat.md); one of a person on «Не в ШІ» is not named to it: as none
 async function quoteFor(chatId: string, of: unknown) {
   const q = await quoteBy(chatId, String(of).replace(/^#/, ''));
-  if (q && !skippedAuthor(q.who)) return q;
+  if (q && !hiddenQuote(q)) return q;
   throw Object.assign(new Error('no message with this number in the chat: take it from read_chat, or send without a quote'), { status: 404 });
 }
 // The request's nonce when it is signed, fresh (30 s) and not seen before (a request cannot be played again), else ''.
@@ -200,7 +203,7 @@ export function startApi() {
       const hideAsk = (d: Draft) => (d.ask?.answers ? { ask: { ...d.ask, answers: hideAnswers(d.ask.answers, who => aiSkipped(d.title) || skippedAuthor(who)) } } : {});
       const hideDraft = ({ context, ...d }: Draft) => (aiSkipped(d.title) ? { ...d, ...hideAsk(d), last: '', preview: '', msgs: [], later: [], quote: undefined } : { ...d, ...hideAsk(d), last: skipDraft(d) ? '' : d.last,
         preview: skippedAuthor(authorOf({ type: 'group', preview: d.preview ?? '' })) ? '' : d.preview, msgs: d.msgs?.filter(m => !skippedAuthor(m.who ?? '')),
-        later: d.later?.filter(m => m.mine || !skippedAuthor(m.who)), quote: d.quote && !skippedAuthor(d.quote.who) ? d.quote : undefined });
+        later: d.later?.filter(m => m.mine || !skippedAuthor(m.who)), quote: d.quote && !hiddenQuote(d.quote) ? d.quote : undefined });
       if (route === 'GET /chats') return json(res, 200, (await serial(store.readChats)).map(hide));
       if (route === 'GET /unread') return json(res, 200, (await serial(store.readChats)).filter(wanted).map(hide));
       if (route === 'GET /drafts') return json(res, 200, Object.fromEntries(Object.entries(state.drafts).map(([n, d]) => [n, hideDraft(d)])));

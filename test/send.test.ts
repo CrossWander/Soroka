@@ -20,6 +20,7 @@ const options = () => {
 // Teams' React context on its app bar, as openAt reaches it: chatById opens any chat, drawn in the list or not
 const appBar = () => ({ __reactFiber$x: { memoizedProps: { value: { entityCommanding: { chat: { chatById: (id: string) => { page.byId.push(id); page.open = id; } } } } }, return: null } });
 const doc = {
+  getElementById: () => null,
   querySelector: (s: string) => (s === BOX ? box() : s === '#autocomplete-picker-list' ? (page.list.length ? {} : null) : s.includes('chiclet') ? (page.attached && s.includes(page.attached) ? {} : null)
     : s === '[data-tid="app-bar-wrapper"]' ? appBar() : s === '[id^="message-body-"]' ? {} : null),
   querySelectorAll: (s: string) => (s === SUGGESTION ? options() : s.startsWith(HEADER) ? [{ id: `chat-header-${page.open}` }] : s === BOX ? [box()] : []),
@@ -69,6 +70,11 @@ test('a refusal says which check stopped it, and the box is never touched', asyn
   page.box = 'my draft'; page.attached = 'chiclet';
   await expect(send({ id: 'c1', title: 'T' }, 'Better text', { replace: 'my draft' })).rejects.toThrow('the compose box has a picture or a file, not sent');
   expect([page.box, page.sent]).toEqual(['my draft', []]);
+});
+
+test('the message to quote not drawn in the chat: said for the user in words of its own, nothing typed', async () => {
+  await expect(send({ id: 'c1', title: 'T' }, 'Готово', { quote: '1766000000000' })).rejects.toMatchObject({ status: 404, say: 'err.quoteNotTaken' });
+  expect([page.box, page.sent]).toEqual(['', []]);
 });
 
 test('the emoji list gone just before the click: the emoji goes in plain too', async () => {

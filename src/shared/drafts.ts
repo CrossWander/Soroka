@@ -36,7 +36,7 @@ export type AgentReply = { project: string; at: number; question: boolean };
 export type SendFile = { path: string; size: number; at: number };
 // quote: the message an agent's reply quotes (src/quotes.ts), over its text on the card, where the user can take it off. id: Teams' id of it, its time in
 // ms; from: its author's id there; text: its first words
-export type Quote = { id: string; from: string; who: string; text: string };
+export type Quote = { id: string; from: string; who: string; text: string; mine?: true };
 // since: when the agent got the chat or the post (a hand-off, a read through the local API), later: what was written there after
 // it, newest last, 10 at most — on the agent's card, and Send looks again before it goes (src/later.ts); at: Teams' time in ms
 export type Later = { who: string; text: string; at: number; mine?: boolean };

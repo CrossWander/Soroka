@@ -63,6 +63,7 @@ const boxHasFiles = (emojiOk = false): Promise<boolean> => run(([b, files, emoji
 const ATTACHED = '[data-tid="chat-pane-compose-message-footer"] :is([data-tid*="chiclet" i], [data-tid*="attachment" i], [data-tid="file-preview-root"], [data-testid="rich-file-preview-button"]), [data-tid="file-chiclet-close"]';
 
 const switched = () => Object.assign(fail(409, 'chat switched before send, not sent'), { say: 'err.sendStopped' });
+const noQuote = (e: Error) => Object.assign(e, { say: 'err.quoteNotTaken' });
 const notSure = (why: string) => Object.assign(fail(502, `${why}, not confirmed`), { unsure: true, say: 'err.sentUnsure' });
 // The text a send cut short by a chat switch left in its chat's box, by the chat: the next send there takes it out, while it is exactly
 // that. Else it is the user's now.
@@ -185,11 +186,11 @@ async function typeAndSend(c: ChatRef, text: string, quote?: boolean | string, a
   const wipe = async () => { if (await here()) await clearBox(); };
   if (quote) {
     const mid = quote === true ? (await theirLast())?.id : quote;
-    if (!mid) throw fail(404, 'no message from the other side to quote, not sent');
-    await hoverBar(mid, '[data-tid="message-actions-more"]');
-    if (!(await exists('[data-tid="message-actions-quoted-reply"]', 3000))) { await press('Escape'); throw fail(502, 'no "Reply with quote" in Teams, not sent'); }
+    if (!mid) throw noQuote(fail(404, 'no message from the other side to quote, not sent'));
+    await hoverBar(mid, '[data-tid="message-actions-more"]').catch(e => { throw noQuote(e); });
+    if (!(await exists('[data-tid="message-actions-quoted-reply"]', 3000))) { await press('Escape'); throw noQuote(fail(502, 'no "Reply with quote" in Teams, not sent')); }
     await click('[data-tid="message-actions-quoted-reply"]');
-    if (!(await waitFor(s => !!document.querySelector(s), `${BOX} card`, 5000))) throw fail(502, 'Teams did not add the quote, not sent');
+    if (!(await waitFor(s => !!document.querySelector(s), `${BOX} card`, 5000))) throw noQuote(fail(502, 'Teams did not add the quote, not sent'));
     if (!(await ensureBoxFocus())) { await clearBox(); throw fail(500, 'compose box lost the focus, not sent'); }
   }
   const lines = text.split('\n');
