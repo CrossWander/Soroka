@@ -24,7 +24,7 @@ const select = (fields: Field[]): object => ({ kind: 'SelectionSet', selections:
   return n.startsWith('... on ') ? { kind: 'InlineFragment', typeCondition: { kind: 'NamedType', name: name(n.slice(7)) }, directives: [], ...inner }
     : { kind: 'Field', name: name(n), arguments: [], directives: [], ...inner };
 }) });
-// One field with its arguments, each a variable of the same name: `mutation <title>($a: A!) { <field>(a: $a) { … } }`
+// One field (none under it: a plain value) with its arguments, each a variable of the same name: `mutation <title>($a: A!) { <field>(a: $a) { … } }`
 export const operation = (kind: 'mutation' | 'query', title: string, field: string, args: Record<string, string>, fields: Field[]) => ({ kind: 'Document', definitions: [{
   kind: 'OperationDefinition', operation: kind, name: name(title), directives: [],
   variableDefinitions: Object.entries(args).map(([v, t]) => {
@@ -32,7 +32,7 @@ export const operation = (kind: 'mutation' | 'query', title: string, field: stri
     return { kind: 'VariableDefinition', variable: variable(v), directives: [], type: t.endsWith('!') ? { kind: 'NonNullType', type } : type };
   }),
   selectionSet: { kind: 'SelectionSet', selections: [{ kind: 'Field', name: name(field), directives: [],
-    arguments: Object.keys(args).map(v => ({ kind: 'Argument', name: name(v), value: variable(v) })), selectionSet: select(fields) }] } }] });
+    arguments: Object.keys(args).map(v => ({ kind: 'Argument', name: name(v), value: variable(v) })), ...(fields.length && { selectionSet: select(fields) }) }] } }] });
 
 // Teams' error for the log, without what is the user's: GraphQL quotes a value it refuses (its own reason stands after the last "; "),
 // a file's error may have the file's name (with a number of Teams' before the extension), its address or its path

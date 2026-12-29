@@ -26,7 +26,7 @@ import { registerLinks, takeLink } from './linkHandler';
 import { startNetwork } from './network';
 import { refreshTray, startTray } from './tray';
 import { panelPages, panelLeft, settingsView, badgeNow, showDrafts, showSettings } from './panel';
-import { status, connect, watchNetwork, checkTeams, report, teamsCheck } from './pageLoad';
+import { status, connect, whenFree, watchNetwork, checkTeams, report, teamsCheck } from './pageLoad';
 import { teamsPage, createTeamsWindow, applyOfficeMenu, showTeams, openAtMessage, openPostInTeams } from './teamsWindow';
 import { callKeys } from './calls';
 import './update';
@@ -71,7 +71,7 @@ export function updateSettings(input: Record<string, unknown>) {
     for (const w of BrowserWindow.getAllWindows()) if (w !== toastWin && w.webContents.getURL().startsWith('file:')) w.webContents.reload();
     settingsView?.webContents.reload(); // layers, not windows
     for (const page of Object.values(panelPages)) page.webContents.reload();
-    void applyTeamsLanguage();
+    if (status === 'ready') void whenFree('the language', applyTeamsLanguage); // Teams loads again in it
   }
   refreshTray();
   return settings;

@@ -2,7 +2,7 @@
 import { BrowserWindow, session } from 'electron';
 import { log, errorText, handle, built, serial } from './base';
 import { teamsPage, windowInUse } from './teamsWindow';
-import { calling } from './pageLoad';
+import { calling, whenFree } from './pageLoad';
 import { TEAMS_URL } from './teams';
 import { refreshTray } from './tray';
 import { cardWindow, corner, placeRing } from './toast';
@@ -18,7 +18,7 @@ import { PLAIN } from './session';
 // signed in: the window hides at once, closes after the check and the chats reload, so Teams signs in quietly again. A call's page is left as it is:
 // reloading it would drop the call.
 // Teams' start, not the page's own address again: that may be a Teams link's, opened a second time. Aborted: it redirects
-const loadTeams = () => { teamsPage.loadURL(TEAMS_URL).catch(() => {}); };
+const loadTeams = () => void whenFree('the sign-in', () => teamsPage.loadURL(TEAMS_URL).catch(() => {}));
 let banner = false; // Teams' banner "sign in again" is up (onSignIn)
 export let signInAsked = false; // and the user is told so: Microsoft wants them
 export let signInWin: BrowserWindow | null = null, signInCard: BrowserWindow | null = null;

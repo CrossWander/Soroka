@@ -43,7 +43,24 @@ export const watch = () => Promise.all([
 ]).catch(e => log('watch:', errorText(e)));
 
 // A call rings or goes on: reloading the page would drop it (linkHandler.ts too).
-export const calling = async () => !!(ring && !ring.now) || teamsPage.isCurrentlyAudible() || await teamsCalls.inCall().catch(() => false);
+export const calling = async () => !!(ring && !ring.now) || teamsPage.isCurrentlyAudible() || await callHere();
+// A call in this very page: its call screen here, or Teams' own word (its window is drawn by this page too: callWindow.ts).
+// A page that does not answer in 3 s has none: F5 is what the user has for a page that hangs.
+export const callHere = () => teams.within(Promise.all([teamsCalls.inCall().catch(() => false), teamsCalls.callStates()]), 3000, 'is a call on')
+  .then(([ui, calls]) => ui || !!calls?.length, () => false);
+// The loads that would drop it, waiting for its end: the newest of each kind
+const waiting = new Map<string, () => unknown>();
+export async function whenFree(who: string, load: () => unknown) {
+  if (!(await callHere())) return void load();
+  log(`teams page: load waits, a call is on (${who})`);
+  waiting.set(who, load);
+}
+export function callOver() {
+  const loads = [...waiting.values()];
+  waiting.clear();
+  for (const load of loads) load();
+  linkReady();
+}
 // loadedMB: the Teams page's size a minute after its load, what a low-memory Soroka measures its growth from
 let loadedAt = 0, loadedMB = 0;
 // how long the Teams page's local data has been current: since its last load, or a wake or the network back after it; 0
@@ -93,9 +110,13 @@ let connecting = false, reloadNow = false, stuck = false;
 export const teamsStuck = () => stuck;
 // F5 and the tray's reload: while Teams does not load, it loads again at once; one reload waiting in the queue is enough
 // (loadOnce: a second press while the queue was busy loaded Teams twice in a row, 2026-12-16)
-export const refresh = () => { if (connecting) reloadNow = true; else void loadOnce(); };
+export const refresh = () => {
+  if (connecting) reloadNow = true;
+  else void callHere().then(on => { if (on) toast({ title: t('toast.noReload'), message: '' }); else void loadOnce(); });
+};
 // url: a Teams link's page (linkHandler.ts), not Teams' start: then no way back to the chat the user was in
 export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
+  if (await callHere()) { stale = true; return log('teams page: load waits, a call is on (its turn came)'); } // loads once hidden (reloadIfNeeded)
   const keep = url === teams.TEAMS_URL && status === 'ready' && windowInUse() ? await teams.currentChatId().catch(() => undefined) : undefined, since = Date.now();
   status = 'starting'; refreshTray();
   let failed = false; // Teams redirects while loading: an aborted load is no failure
@@ -161,6 +182,7 @@ export async function connect(openForLogin: boolean, url = teams.TEAMS_URL) {
 const loadOnce = (at = loadedAt) => serial(async () => { if (loadedAt === at) await connect(false); });
 // The page's own checks before a look at the chats (watcher.ts tick): true when it connected again or reloaded.
 export async function reloadIfNeeded() {
+  if (waiting.size && !(await calling())) callOver(); // the call ended while whenFree asked
   if (!(await teams.ready(10_000)) && !(await calling())) { log('session lost, reconnecting'); await loadOnce(); return true; } // a moment of redrawing is no lost session
   // low on memory: also when it grew 300 MB past its size after the load (700 → 1100 MB over a day and calls, in the log);
   // measured from its own size, as that differs by computer and account

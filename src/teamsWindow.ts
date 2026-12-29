@@ -14,7 +14,7 @@ import { showSummary } from './summary';
 import { online } from './network';
 import { overlay, caption, onBar, pushStrip, pushPage, hotkey } from './titleBar';
 import { layout, panelBg, closeSettings } from './panel';
-import { status, watch, chatsBack, teamsStuck, chatsAwayInCall } from './pageLoad';
+import { status, watch, chatsBack, teamsStuck, chatsAwayInCall, callHere } from './pageLoad';
 import { quickUp, quickPage, openQuick, closeQuick, quickSpot } from './quickView';
 import { quitting } from './main';
 
@@ -48,8 +48,8 @@ export function createTeamsWindow() {
     closeSettings();
     tellHidden(true, 'hide');
     // trimMemory: ~35 MB of a fresh page. Not once the window is back, before its turn in the queue or during its garbage
-    // collection: the page in sight stalled, read back from the page file (2026-12-16)
-    if (status === 'ready') serial(async () => { if (windowInUse()) return; await teams.trimMemory(); if (!windowInUse()) trimRam(); }).catch(e => log('hide:', errorText(e)));
+    // collection: the page in sight stalled, read back from the page file (2026-12-16). Nor with a call in it: it would stutter
+    if (status === 'ready') serial(async () => { if (await callHere() || windowInUse()) return; await teams.trimMemory(); if (!windowInUse()) trimRam(); }).catch(e => log('hide:', errorText(e)));
   });
   teamsWin.on('minimize', () => tellHidden(true, 'minimize'));
   // back by any way (the taskbar too, which showTeams does not see): the page told, the chats if a call left them unloaded.

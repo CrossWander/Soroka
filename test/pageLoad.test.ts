@@ -3,18 +3,18 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ queue: Promise.resolve() as Promise<unknown>, ready: true, url: 'https://teams.cloud.microsoft/', loads: 0, ring: null as object | null, toasts: [] as unknown[],
-  fromToast: [] as unknown[], dataIn: [] as unknown[], gone: [] as string[], up: false, onToast: undefined as undefined | ((x: unknown) => void), duringBack: undefined as undefined | (() => void) }));
+  fromToast: [] as unknown[], calls: null as number[] | null, slow: false, links: 0, dataIn: [] as unknown[], gone: [] as string[], up: false, onToast: undefined as undefined | ((x: unknown) => void), duringBack: undefined as undefined | (() => void) }));
 vi.mock('electron', () => ({ app: { getVersion: () => '0' } }));
 // serial: the app's queue, one task after another (base.ts)
 vi.mock('../src/base', () => ({ log() {}, errorText: String, state: {}, saveState() {}, settings: {}, lowMemory: false, APP_ICON_URL: '',
   serial: (fn: () => unknown) => { const r = h.queue.then(fn); h.queue = r.catch(() => {}); return r; } }));
 vi.mock('../src/teams', () => ({
-  TEAMS_URL: 'https://teams.cloud.microsoft/',
+  TEAMS_URL: 'https://teams.cloud.microsoft/', within: (p: Promise<unknown>, ms: number) => Promise.race([p, new Promise((_r, no) => setTimeout(() => no(new Error('late')), ms))]),
   ready: (ms = 0) => (h.ready ? Promise.resolve(true) : new Promise(r => setTimeout(() => r(h.ready), ms))),
   emulateFocus: async () => {}, currentChatId: async () => undefined, onChatShown() {}, readDataIn: (p: unknown) => { h.dataIn.push(p); },
   selfCheck: async () => ({}), watchChats: async () => {}, watchToasts: async (fn: (x: unknown) => void) => { h.onToast = fn; }, bind: async () => {}, watchSignIn: async () => {},
 }));
-vi.mock('../src/teamsCalls', () => ({ watchRings: async () => {}, watchCall: async () => {}, inCall: async () => false, OTHERS: 'tbOthers' }));
+vi.mock('../src/teamsCalls', () => ({ watchRings: async () => {}, watchCall: async () => {}, inCall: async () => false, callStates: () => (h.slow ? new Promise(() => {}) : Promise.resolve(h.calls)), OTHERS: 'tbOthers' }));
 vi.mock('../src/teamsUi', () => ({ watchUi: async () => {} }));
 vi.mock('../src/teamsWindow', () => ({
   TEAMS_PAGE: /^https:\/\/teams\.cloud\.microsoft\//, teamsWin: { isVisible: () => false, hide() {} },
@@ -30,7 +30,7 @@ vi.mock('../src/watcher', () => ({ tick: async () => {}, fromTeamsToast: async (
 vi.mock('../src/calls', () => ({ get ring() { return h.ring; }, onRing() {}, onCall() {}, measureCrop() {}, othersClick() {} }));
 vi.mock('../src/jira', () => ({ jiraLinks: async () => {} }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
-vi.mock('../src/linkHandler', () => ({ linkReady() {} }));
+vi.mock('../src/linkHandler', () => ({ linkReady() { h.links++; } }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/signin', () => ({ onSignIn() {} }));
 vi.mock('../src/callMotion', () => ({ warmMotion() {} }));
@@ -39,7 +39,7 @@ for (const m of ['memory', 'aiuse', 'panel', 'agentuse']) vi.doMock(`../src/${m}
 const pl = await import('../src/pageLoad');
 const { serial } = await import('../src/base');
 
-afterEach(() => { vi.useRealTimers(); h.ready = true; h.url = 'https://teams.cloud.microsoft/'; h.up = false; h.gone.length = 0; h.loads = 0; h.toasts.length = h.fromToast.length = h.dataIn.length = 0; h.duringBack = undefined; });
+afterEach(() => { vi.useRealTimers(); h.ready = true; h.url = 'https://teams.cloud.microsoft/'; h.up = false; h.gone.length = 0; h.loads = 0; h.toasts.length = h.fromToast.length = h.dataIn.length = 0; h.duringBack = undefined; h.calls = null; h.slow = false; });
 
 // 2026-12-16: a reply in a followed channel during a call, toasted in the call's page, brought no card then or later
 test("a channel's toast in the call's page brings its card during the call", async () => {
@@ -121,4 +121,56 @@ test('the mail meeting\'s card is no call, a ring is', async () => {
   h.ring = { live: true };
   expect(await pl.calling()).toBe(true);
   h.ring = null;
+});
+
+// The call lives in the chats' page when Teams gives it a window of its own (callWindow.ts): a load of that page ends it
+test('the Teams page with a call in it is not loaded, whoever asks; it loads once hidden after the call', async () => {
+  h.calls = [3];
+  pl.refresh(); // F5, the tray
+  await vi.waitFor(() => expect(h.toasts).toEqual([expect.objectContaining({ title: 'toast.noReload' })]));
+  await pl.connect(false); // a load that waited in the queue as the call came
+  expect(h.loads).toBe(0);
+  h.calls = [];
+  expect(await pl.reloadIfNeeded()).toBe(true);
+  expect(h.loads).toBe(1);
+});
+
+test('a load that would drop the call waits for its end, the newest of each kind', async () => {
+  const done: string[] = [];
+  await pl.whenFree('the sign-in', () => done.push('at once'));
+  h.calls = [2];
+  await pl.whenFree('the sign-in', () => done.push('first'));
+  await pl.whenFree('the sign-in', () => done.push('second'));
+  await pl.whenFree('the language', () => done.push('language'));
+  expect(done).toEqual(['at once']);
+  h.calls = [];
+  const links = h.links;
+  pl.callOver(); pl.callOver();
+  expect(done).toEqual(['at once', 'second', 'language']);
+  expect(h.links).toBe(links + 2); // a Teams link that waited too
+});
+
+// The call ended while whenFree asked: no one tells it is over again
+test('a load left waiting runs at the next look at the chats', async () => {
+  const done: string[] = [];
+  h.calls = [3];
+  await pl.whenFree('the language', () => done.push('language'));
+  expect(await pl.reloadIfNeeded()).toBe(false);
+  expect(done).toEqual([]);
+  h.calls = [];
+  await pl.reloadIfNeeded();
+  expect(done).toEqual(['language']);
+});
+
+// F5 is what the user has for a page that hangs
+test('a page that does not answer holds no F5', async () => {
+  vi.useFakeTimers();
+  await vi.advanceTimersByTimeAsync(1000);
+  h.slow = true;
+  pl.refresh();
+  await vi.advanceTimersByTimeAsync(3100); // asked
+  await vi.advanceTimersByTimeAsync(3100); // and again at its turn
+  await vi.advanceTimersByTimeAsync(0);
+  await h.queue;
+  expect(h.loads).toBe(1);
 });

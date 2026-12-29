@@ -73,6 +73,7 @@ const S: Record<string, [string, string, string]> = {
   'toast.teamsLogin': ['Потрібно увійти в Teams', 'Sign in to Teams', 'Нужно войти в Teams'],
   'toast.teamsLoginText': ['Сесія завершилася — сповіщення й відповіді чекають на вхід.', 'The session ended: notifications and replies wait for you to sign in.', 'Сессия закончилась — уведомления и ответы ждут входа.'],
   'toast.teamsLoginHint': ['Натисніть, щоб увійти', 'Click to sign in', 'Нажмите, чтобы войти'],
+  'toast.noReload': ['Під час дзвінка Teams не перезавантажується', 'Teams does not reload during a call', 'Во время звонка Teams не перезагружается'],
   'toast.poorNet': ['Слабкий інтернет — відео інших вимкнено', 'Weak connection: others’ video is off', 'Слабый интернет — видео других выключено'],
   'toast.poorNetText': ['Звук і показ екрана лишаються, вашу камеру не чіпали', 'Audio and the shared screen stay; your camera is untouched', 'Звук и показ экрана остаются, ваша камера не тронута'],
   'ask.reacted': ['Реакція на питання агента, не просто «так» — гляньте: «{question}»', 'A reaction to the agent’s question, not a plain yes — have a look: «{question}»', 'Реакция на вопрос агента, не просто «да» — посмотрите: «{question}»'],

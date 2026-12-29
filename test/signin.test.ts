@@ -24,7 +24,7 @@ vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join('
 // Teams' start loaded, not the page's own address again: that may be a Teams link's, opened a second time
 vi.mock('../src/teams', () => ({ TEAMS_URL: 'https://teams.example.test/' }));
 vi.mock('../src/teamsWindow', () => ({ teamsPage: { loadURL: async (u: string) => { if (u === 'https://teams.example.test/') h.reloads++; throw Object.assign(new Error('ERR_ABORTED'), { code: 'ERR_ABORTED' }); } }, windowInUse: () => h.inUse }));
-vi.mock('../src/pageLoad', () => ({ calling: async () => h.calling }));
+vi.mock('../src/pageLoad', () => ({ calling: async () => h.calling, whenFree: async (_who: string, load: () => void) => { load(); } }));
 vi.mock('../src/tray', () => ({ refreshTray: () => { h.tray++; } }));
 vi.mock('../src/toast', () => ({ cardWindow: () => { const w = new h.Win({ card: true }); h.wins.pop(); h.cards.push(w); return w; }, corner() {}, placeRing() {} }));
 vi.mock('../src/session', () => ({ PLAIN: {} }));

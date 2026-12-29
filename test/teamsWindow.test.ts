@@ -2,7 +2,7 @@
 // meanwhile; Soroka's work in a chat (inChat) refused while Teams waits for a sign-in, and the user's view back after it.
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ local: true, channel: '', summed: [] as unknown[][], toasts: 0, queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, status: 'ready', stuck: false, trims: [] as string[],
+const h = vi.hoisted(() => ({ local: true, channel: '', summed: [] as unknown[][], toasts: 0, queue: Promise.resolve() as Promise<unknown>, visible: false, backInGc: false, status: 'ready', stuck: false, call: false, trims: [] as string[],
   navAt: 0, current: undefined as string | undefined, view: undefined as undefined | (() => Promise<void>), opened: [] as string[], done: [] as string[],
   win: undefined as undefined | { handlers: Record<string, () => void>; opts: object }, page: {} as Record<string, (...a: any[]) => void>,
   // the quick view (quickView.ts): what was opened and closed, whether it is up; the store's state; a call's chats page away
@@ -43,7 +43,7 @@ vi.mock('../src/teams', () => ({
     h.backs.push(`${c.id}${c.spot ? ` ${c.spot.mid} ${c.spot.at}` : ''}`); h.moves.forEach(px => moved?.(px)); return true; },
 }));
 vi.mock('../src/memory', () => ({ trimRam: () => { h.trims.push('ram'); }, memoryBack() {} }));
-vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, teamsStuck: () => h.stuck, watch: async () => {}, chatsBack: async () => {}, chatsAwayInCall: () => h.away }));
+vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, teamsStuck: () => h.stuck, watch: async () => {}, chatsBack: async () => {}, chatsAwayInCall: () => h.away, callHere: async () => h.call }));
 vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickPage: () => undefined, openQuick: (target: string) => { h.quick.push(['open', target]); },
   closeQuick: (why: string) => { h.quick.push(['close', why]); h.up = false; },
   quickSpot: (chat: string) => (h.spot?.chat === chat ? { mid: h.spot.mid, at: h.spot.at } : undefined) }));
@@ -62,7 +62,7 @@ const tw = await import('../src/teamsWindow');
 const { serial } = await import('../src/base');
 tw.createTeamsWindow();
 
-afterEach(() => { h.visible = h.backInGc = h.stuck = h.up = h.away = false; h.status = 'ready'; h.storeState = 'ok'; h.quick.length = h.at.length = 0; h.trims.length = h.opened.length = h.done.length = 0; h.current = h.view = h.onOpen = undefined; h.navAt = 0; h.settled.length = 0; h.backs.length = 0; h.spot = undefined; h.moves.length = h.logs.length = 0; });
+afterEach(() => { h.call = h.visible = h.backInGc = h.stuck = h.up = h.away = false; h.status = 'ready'; h.storeState = 'ok'; h.quick.length = h.at.length = 0; h.trims.length = h.opened.length = h.done.length = 0; h.current = h.view = h.onOpen = undefined; h.navAt = 0; h.settled.length = 0; h.backs.length = 0; h.spot = undefined; h.moves.length = h.logs.length = 0; });
 
 // Closed with ✕ and opened again a second later, the queue busy (a tick, a send): the trim came on the window in sight and
 // the page stalled, read back from the page file (2026-12-16)
@@ -80,6 +80,14 @@ test("the hide's trim leaves the RAM alone once the window is back during its ga
   h.win!.handlers.hide();
   await h.queue;
   expect(h.trims).toEqual(['gc']);
+});
+
+// The call in its own window is drawn by this page (callWindow.ts): its memory given back, the call would stutter
+test("a hidden window's page with a call in it keeps its memory", async () => {
+  h.call = true;
+  h.win!.handlers.hide();
+  await h.queue;
+  expect(h.trims).toEqual([]);
 });
 
 // Teams on Microsoft's sign-in (the session ended): a reply sent from a card waited in the queue for hours and went out
