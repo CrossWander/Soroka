@@ -43,7 +43,7 @@ const h = vi.hoisted(() => {
     try { return (0, eval)(code); } finally { g.document = was; }
   };
   // a Teams page: its call screen as `callUi` says, no sound
-  const page = () => ({ zoomed: 1, setZoomFactor(f: number) { this.zoomed = f; }, getZoomFactor() { return this.zoomed; }, ev: {} as Record<string, ((...a: any[]) => void)[]>, ran: [] as string[], closed: false,
+  const page = () => ({ zoomed: 1, zoomMode: '', setZoomMode(m: string) { this.zoomMode = m; }, setZoomFactor(f: number) { this.zoomed = f; }, getZoomFactor() { return this.zoomed; }, ev: {} as Record<string, ((...a: any[]) => void)[]>, ran: [] as string[], closed: false,
     on(n: string, f: () => void) { (this.ev[n] ??= []).push(f); }, off(n: string, f: () => void) { this.ev[n] = (this.ev[n] ?? []).filter(x => x !== f); },
     emit(n: string, ...a: unknown[]) { for (const f of this.ev[n] ?? []) f(...a); }, close() { this.closed = true; }, once(n: string, f: () => void) { this.on(n, f); }, isDestroyed: () => false, getURL: () => 'https://teams.cloud.microsoft/v2/', mainFrame: { origin: 'https://teams.cloud.microsoft' }, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
     executeJavaScript(code: string) { this.ran.push(code); if (h.parts && code.includes('app-layout-area--nav')) return Promise.resolve(inTeams(h.parts, code)); return code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null); } });
@@ -788,14 +788,20 @@ test('a shared screen taken out of the call: its window at once, off the call\'s
   h.state.contentBounds = null; h.state.zoom = 1.25;
   const call = await ask(IN); h.calls = [3]; await after(4000);
   const { page, win } = await ask(SHOWN as never);
-  expect([call.page.zoomed, page.zoomed]).toEqual([1, 1]); h.state.zoom = 1; // Teams' zoom is the chats' only
-
+  expect([call.page.zoomed, page.zoomed, call.page.zoomMode]).toEqual([1, 1, 'isolated']); h.state.zoom = 1; // Teams' zoom is the chats' only; Chromium keeps one by the address, theirs alike
   expect([win.visible, own.ownCalls(), callWindow() === call.win, win.bounds]).toEqual([true, 1, true, { x: call.win.bounds.x + 28, y: call.win.bounds.y + 28, width: 1331, height: 832 }]);
   win.bounds = { x: 900, y: 40, width: 900, height: 700 }; page.close(); await after(100);
   expect([win.destroyed, h.state.contentBounds, callWindow() === call.win, calls.callOn() > 0]).toEqual([true, { x: 900, y: 40, width: 900, height: 700 }, true, true]);
   const two = await ask(SHOWN as never); expect(two.win.bounds.x).toBe(900);
   two.win.close(); await after(100); expect([two.win.destroyed, h.waits]).toEqual([true, []]); // by the user: the call is not left
   h.calls = []; call.page.close(); await after(1000);
+});
+test('a chat\'s own window that a call takes is at 100%, as any call\'s', async () => {
+  h.state.zoom = 1.25;
+  const { page, win } = await askChat('19:a'), was = page.zoomed;
+  page.ui = JOIN; page.chat = undefined; await after(2100); h.state.zoom = 1;
+  expect([was, page.zoomed, own.chatPages()]).toEqual([1.25, 1, []]);
+  win.close(); await after(5000);
 });
 test('the chat in a window of its own is brought to the front, and the one in front is known', async () => {
   const { page, win } = await askChat('19:a');

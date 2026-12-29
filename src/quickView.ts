@@ -8,6 +8,7 @@ import { built, log, errorText, handle, preload } from './base';
 import * as store from './store';
 import { toQuickChats, toQuickMsgs, pickOpen } from './quickData';
 import { teamsWin, teamsPage, teamsView, openWhenLoaded } from './teamsWindow';
+import { zoom } from './zoom';
 import { layout, panelBg, panelTab } from './panel';
 import { hotkey, pushStrip, quickGone } from './titleBar';
 import type { QuickHead, QuickLook } from './shared/quick';
@@ -156,7 +157,7 @@ export function openQuick(chat: string) {
   head = look?.head && !panelTab && look.head.width === teamsView.getBounds().width ? look.head : null;
   const v = view = new WebContentsView({ webPreferences: { preload } });
   v.setBackgroundColor(panelBg());
-  v.webContents.once('did-navigate', () => v.webContents.setZoomFactor(teamsPage.getZoomFactor()));
+  v.webContents.once('did-navigate', () => v.webContents.setZoomFactor(zoom()));
   void v.webContents.loadFile(built('quick'));
   v.webContents.on('before-input-event', hotkey);
   teamsWin.contentView.addChildView(v, 1); // over Teams, under the panel and the settings

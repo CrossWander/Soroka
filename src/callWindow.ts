@@ -77,6 +77,7 @@ export const takeWindow = (): Electron.WindowOpenHandlerResponse => ({ action: '
   win.contentView.addChildView(view);
   const fit = () => { const [width, height] = win.getContentSize(); view.setBounds({ x: 0, y: 0, width, height }); };
   fit(); win.on('resize', fit);
+  page.setZoomMode('isolated'); // else Chromium keeps one zoom for all windows of an address, a chat's and a call's alike
   page.setBackgroundThrottling(false); // hidden or minimized the call goes on in it; without this full screen hung (tried 2026-12-29)
   const o: Own = { win, page, main: teamsPage, since: Date.now(), kind: '', life: NEW, size: { width, height }, hangup: false, busy: false, end: 'by Teams', motion: 'off', chat: '', draft: '', place: '' };
   own.set(page, o);
@@ -172,6 +173,7 @@ function asCall(o: Own) {
   const trace = (what: string) => log(`call trace +${Date.now() - o.since} ms: ${what}`);
   if (o.kind === 'other') o.win.setBounds(callArea()); // it had Teams' size
   o.kind = 'call'; o.chat = o.place = '';
+  o.page.setZoomFactor(1); // a chat's had the zoom of Teams
   came();
   o.call = dress(o.win, o.page, { peers: o.main, joined: false, start: () => o.life.joinedAt, cut: () => ({ left: 0, top: 0 }), trace });
   onScreen(o, trace);

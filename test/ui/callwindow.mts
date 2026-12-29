@@ -102,6 +102,9 @@ run('dist/ui/call/index.html', 'true', ({ sleep, check }) => {
         child.document.body.innerHTML = '<div data-tid="app-layout-area--title-bar" style="height:32px">Чат</div><div id="chat-header-19:a">Олена Приклад</div><div data-tid="floating-call-monitor"><button id="hangup-button">x</button></div>'; 0`, true);
       const win = wins.at(-1)!, shown = await until(() => win.isVisible(), 2500);
       const bar = await main.executeJavaScript(`child.document.querySelector('[data-tid="app-layout-area--title-bar"]').offsetHeight`), seen = [shown, bar, own.ownCalls(), own.hasWindow('19:a'), dressed.length - n, await main.executeJavaScript('child.devicePixelRatio / devicePixelRatio')];
+      // another window at the very same address (a call's may be): Chromium's zoom is the address's, unless told otherwise
+      const same = await main.executeJavaScript(`window.other = window.open('about:blank?x', 'chat2', 'width=900,height=600'); new Promise(r => setTimeout(() => { r([other.devicePixelRatio / devicePixelRatio, child.devicePixelRatio / devicePixelRatio]); other.close(); }, 300))`, true);
+      check('callwindow: the zoom of a chat\'s window is its own: another at the same address stays at 100%', same.join() === '1,1.25', same.join());
       // «On top of all windows» of the title's menu, as Windows sends its press
       const u32 = require('koffi').load('user32.dll'), hwnd = Number(win.getNativeWindowHandle().readBigUInt64LE()), menu = u32.func('uintptr_t __stdcall GetSystemMenu(uintptr_t w, bool r)')(hwnd, false);
       const send = u32.func('intptr_t __stdcall SendMessageW(uintptr_t w, uint32_t m, uintptr_t a, intptr_t b)'), state = u32.func('uint32_t __stdcall GetMenuState(uintptr_t m, uint32_t i, uint32_t f)'), top = [win.isAlwaysOnTop()];

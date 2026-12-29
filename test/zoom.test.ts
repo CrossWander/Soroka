@@ -2,16 +2,18 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 type Page = { at: number; on(ev: string, fn: (...a: any[]) => void): void; setZoomFactor(f: number): void; key(code: string, more?: object): boolean; wheel(to: string): void };
-const h = vi.hoisted(() => ({ state: { zoom: 1 }, saved: 0, pushed: 0, chats: [] as unknown[], main: null as unknown }));
+const h = vi.hoisted(() => ({ state: { zoom: 1 }, saved: 0, pushed: 0, looks: 0, chats: [] as unknown[], main: null as unknown }));
 vi.mock('../src/base', () => ({ log() {}, state: h.state, saveState: () => { h.saved++; } }));
 vi.mock('../src/teamsWindow', () => ({ get teamsPage() { return h.main; } }));
 vi.mock('../src/callWindow', () => ({ chatPages: () => h.chats }));
 vi.mock('../src/titleBar', () => ({ pushPage: () => { h.pushed++; } }));
+vi.mock('../src/calls', () => ({ measureCrop: async () => { h.looks++; } }));
+vi.mock('../src/quickView', () => ({ keepLook: async () => { h.looks++; } }));
 const { zoomKeys } = await import('../src/zoom');
 const page = (mine = () => true): Page => {
   const on: Record<string, (...a: any[]) => void> = {};
   const p: Page = { at: 1, on: (ev, fn) => { on[ev] = fn; }, setZoomFactor: f => { p.at = f; },
-    key: (code, more = {}) => { let took = false; on['before-input-event']({ preventDefault: () => { took = true; } }, { type: 'keyDown', code, control: true, alt: false, shift: false, meta: false, ...more }); return took; },
+    key: (code, more = {}) => { let took = false; on['before-input-event']({ preventDefault: () => { took = true; } }, { type: 'keyDown', code, key: code.at(-1), control: true, alt: false, shift: false, meta: false, ...more }); return took; },
     wheel: to => on['zoom-changed']({}, to) };
   zoomKeys(p as never, mine);
   return p;
@@ -34,6 +36,18 @@ test('«+» typed with Shift is Ctrl + too; with Alt, without Ctrl, a key let go
   expect(main.at).toBe(1.1);
   expect([main.key('Digit0', { shift: true }), main.key('Equal', { alt: true }), main.key('Equal', { control: false }), main.key('Equal', { type: 'keyUp' }), main.key('KeyN')]).toEqual([false, false, false, false, false]);
   expect(main.at).toBe(1.1);
+});
+test('Ctrl and Ins of the number pad with NumLock off copies, as everywhere', () => {
+  main.key('Equal');
+  expect([main.key('Numpad0', { key: 'Insert' }), main.at, main.key('Numpad0'), main.at]).toEqual([false, 1.1, true, 1]);
+});
+// Taken 10 s after a load, the header's picture and the call's crop were of the old zoom until the next one
+test('what is measured of Teams for a call is measured again, once the zoom is chosen', () => {
+  vi.useFakeTimers();
+  main.key('Equal'); main.key('Equal'); vi.advanceTimersByTime(900);
+  expect(h.looks).toBe(0);
+  vi.advanceTimersByTime(200); vi.useRealTimers();
+  expect(h.looks).toBe(2);
 });
 test('Ctrl and the wheel; no further than half and double', () => {
   main.wheel('in');
