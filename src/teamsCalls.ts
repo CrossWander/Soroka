@@ -246,7 +246,11 @@ export const setIncomingVideo = (page: WebContents, want: 'off' | 'on'): ReturnT
 // stream (bytes × 8 / ms), the biggest first, streams that brought nothing left out; null on the first look
 export const watchPeers = (page: WebContents): Promise<void> => runOn(page, peerWatch, null);
 export type NetSnap = Awaited<ReturnType<typeof videoIn>>;
-export const callIn = (page: WebContents): Promise<NetSnap> => runOn(page, videoIn, SHARE_STAGE);
+// stage: the page the call is drawn in, when it is not the one with its connections (Teams' own call window)
+export const callIn = async (page: WebContents, stage = page): Promise<NetSnap> => {
+  const [seen, share] = await Promise.all([runOn(page, videoIn, SHARE_STAGE), stage === page ? undefined : runOn(stage, s => !!document.querySelector(s), SHARE_STAGE)]);
+  return { ...seen, share: share ?? seen.share };
+};
 export function netLine(prev: NetSnap | undefined, cur: NetSnap, ms: number): string | null {
   if (!prev) return null;
   const before = new Map(prev.streams.map(s => [s.id, s.bytes]));
@@ -326,7 +330,7 @@ export const othersPlaque = (page: WebContents, p: Plaque | null): Promise<void>
       el.id = id;
       (el as HTMLButtonElement).type = 'button';
       for (const ev of ['pointerdown', 'mousedown']) el.addEventListener(ev, e => e.stopPropagation()); // not Teams' stage's
-      el.addEventListener('click', e => { e.stopPropagation(); w[binding]?.(payload); });
+      el.addEventListener('click', e => { e.stopPropagation(); (w[binding] ?? w.opener?.[binding])?.(payload); }); // Teams' own call window: bound in the page that opened it
       const svg = document.createElementNS(ns, 'svg');
       svg.setAttribute('viewBox', '0 0 24 24');
       svg.setAttribute('style', 'width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none');

@@ -17,6 +17,7 @@ test('calls of a day, by the local clock', () => {
 test('a call is named by its page title', () => {
   expect(callName('(3) Щоденна нарада | Microsoft Teams')).toBe('Щоденна нарада');
   expect(callName('Олена Приклад')).toBe('Олена Приклад');
+  expect(callName('(2) Присоединение к собранию | Щоденна нарада | Microsoft Teams')).toBe('Щоденна нарада'); // its join screen in Teams' own call window
   expect([callName('Microsoft Teams'), callName('(2) Microsoft Teams'), callName('')]).toEqual(['', '', '']); // names no call
   // Teams' Chat app before the name (2026-12-16: the compact view said «Чат | Echo»); a name with a bar of its own keeps it
   expect([callName('Чат | Echo | Microsoft Teams'), callName('(1) Chat | POS team | Microsoft Teams'), callName('POS | Backend | Microsoft Teams')])

@@ -8,10 +8,10 @@ export const dayOf = (at: number) => { const d = new Date(at); return `${d.getFu
 // the calls that started on a day of the computer's calendar
 export const callsOn = (calls: readonly CallRecord[], day: string) => calls.filter(c => dayOf(c.start) === day)
   .map(c => ({ start: hm(c.start), end: hm(c.end), minutes: Math.round((c.end - c.start) / 60_000), title: c.title }));
-// as the call page's title names it: Teams' unread count, its Chat app before the name («Чат | Echo», 2026-12-16) and its own
-// name off; Teams' name alone names no call
+// as the call page's title names it: Teams' unread count, its Chat app before the name («Чат | Echo», 2026-12-16), its join
+// screen's (2026-12-29; seen in Russian only: once joined the name stands alone) and its own name off; Teams' name alone names no call
 export const callName = (title: string) => {
-  const name = title.replace(/^\(\d+\)\s*/, '').replace(/^(Чат|Chat)\s*\|\s*/i, '').replace(/\s*\|\s*Microsoft Teams\s*$/i, '');
+  const name = title.replace(/^\(\d+\)\s*/, '').replace(/^(Чат|Chat|Присоединение к собранию)\s*\|\s*/i, '').replace(/\s*\|\s*Microsoft Teams\s*$/i, '');
   return /^Microsoft Teams$/i.test(name) ? '' : name;
 };
 

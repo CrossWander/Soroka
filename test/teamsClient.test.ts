@@ -10,7 +10,7 @@ vi.mock('../src/teams', async () => ({ ...(await vi.importActual<object>('../src
     return JSON.parse(JSON.stringify(await (0, eval)(`(${fn})(${JSON.stringify(arg)})`)));
   } }));
 const { operation } = await import('../src/teamsClient');
-const { callStates } = await import('../src/teamsCalls');
+const { callStates, callIn } = await import('../src/teamsCalls');
 
 beforeEach(() => { h.asked.length = 0; h.client = true; });
 
@@ -35,4 +35,12 @@ test('Teams not saying is not "no calls"', async () => {
   expect(await callStates()).toBe(null);
   h.client = false;
   expect(await callStates()).toBe(null);
+});
+
+// Teams' own call window: drawn in a page of its own, its connections in the one that opened it (src/callWindow.ts)
+const page = (answer: (code: string) => unknown) => ({ executeJavaScript: async (code: string) => answer(code) }) as unknown as Parameters<typeof callIn>[0];
+test('the call\'s traffic: the streams from the page with its connections, the shared screen from the one it is drawn in', async () => {
+  const main = page(() => ({ pcs: 2, share: false, streams: [{ id: '7' }] }));
+  expect(await callIn(main)).toEqual({ pcs: 2, share: false, streams: [{ id: '7' }] });
+  expect(await callIn(main, page(() => true))).toEqual({ pcs: 2, share: true, streams: [{ id: '7' }] });
 });
