@@ -5,9 +5,9 @@ import { app, powerMonitor } from 'electron';
 import { log, errorText, settings } from './base';
 import { t } from './i18n';
 import { run } from './teams';
-import { operation, withServices } from './teamsClient';
+import { operation, withServices, wordless } from './teamsClient';
 import { oldPage } from './callWindow';
-import { showCall } from './calls';
+import { callOn, showCall } from './calls';
 import { teamsPage } from './teamsWindow';
 import { toast } from './toast';
 
@@ -32,7 +32,7 @@ const media = async ({ list, commands }: { list: unknown; commands: typeof COMMA
   for (const c of calls) for (const what of on(c))
     client.mutate({ mutation: commands[what], variables: what === 'share' ? { callId: c.callId } : { teamsCallId: c.id, context: 'lock', ...(what === 'mic' ? { muteCall: true } : { videoOn: false }) } })
       .catch((e: Error) => failed.push(`${what}: ${e?.message}`));
-  while (calls.some(c => on(c).length) && Date.now() < till) { await new Promise(r => setTimeout(r, 200)); calls = await now(); }
+  while (calls.some(c => on(c).length) && Date.now() < till) { await new Promise(r => setTimeout(r, 200)); calls = await now().catch(() => calls); }
   const left = new Set(calls.flatMap(on));
   return { calls: calls.length, off: were.filter(x => !left.has(x)), left: [...left], failed };
 };
@@ -44,15 +44,21 @@ const everywhere = async (commands: typeof COMMANDS | null): Promise<Found> => {
 };
 
 let locked: Promise<Found> | null = null; // what the lock turned off, until it is told
-async function lock() {
-  const found = await everywhere(COMMANDS), { calls, off, left, failed } = found;
-  if (calls) log(`computer locked in a call: ${off.length ? `${off.join(', ')} turned off` : left.length ? 'nothing turned off' : 'nothing to turn off'}${left.length ? `; still on: ${left.join(', ')} (${failed.join('; ') || 'Teams gave no reason'})` : ''}`);
+async function lock(): Promise<Found> {
+  const found = await everywhere(COMMANDS), { calls, off, left, failed } = found, why = wordless(failed.join('; '));
+  if (!calls && failed.length) { // Teams changed, or its page is loading: what is on is not known, and nothing went off
+    log(`computer locked: the calls not read (${why})`);
+    return { ...found, left: ['mic', 'video', 'share'] }; // told if there is a call (unlock)
+  }
+  if (calls) log(`computer locked in a call: ${off.length ? `${off.join(', ')} turned off` : left.length ? 'nothing turned off' : 'nothing to turn off'}${left.length ? `; still on: ${left.join(', ')} (${why || 'Teams gave no reason'})` : ''}`);
   return found;
 }
 async function unlock() {
   const lockedAs = locked; locked = null;
   const was = await lockedAs;
-  if (!was || !(was.off.length || was.left.length) || !(await everywhere(null)).calls) return; // the call over meanwhile
+  if (!was || !(was.off.length || was.left.length)) return;
+  const now = await everywhere(null);
+  if (!now.calls && !(now.failed.length && callOn())) return; // the call over meanwhile; not read, Soroka's own word on it
   const names = (was.left.length ? was.left : was.off).map(x => t(`lock.${x}`)).join(', ');
   toast({ title: t(was.left.length ? 'lock.failed' : 'lock.title'), message: `${names[0].toUpperCase()}${names.slice(1)}. ${t('lock.on')}`, long: true, click: showCall });
 }
