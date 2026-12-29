@@ -56,6 +56,7 @@ export interface Invoke {
   // the mail's list (notices.ts), newest first; a line is opened by its id
   'notices:get': () => Notice[];
   'notices:open': (id: string) => unknown;
+  'notices:read': (ids: string[]) => unknown; // these letters, marked read in the mailbox
   // the mail's calendar (calendar.ts): a month, 0–11, as it is known now; the event `calendar` when a read of one ends
   'calendar:get': (year: number, month: number) => Month;
   'calendar:join': (id: string) => unknown;

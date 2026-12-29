@@ -3,12 +3,13 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { MailMeeting } from '../src/mailbox';
 
-const h = vi.hoisted(() => ({ status: 200, text: '', sent: [] as string[], session: [] as string[] }));
+const h = vi.hoisted(() => ({ status: 200, text: '', then: [] as string[], sent: [] as string[], session: [] as string[] }));
 vi.mock('electron', () => {
   const ses = { clearAuthCache: async () => { h.session.push('login forgotten'); }, closeAllConnections: async () => { h.session.push('connections closed'); } };
   const request = () => {
     const on: Record<string, (a?: unknown) => void> = {}, hs: Record<string, (a?: unknown) => void> = {};
     const res = { statusCode: h.status, on: (ev: string, fn: (a?: unknown) => void) => { hs[ev] = fn; } }, text = h.text;
+    if (h.then.length) h.text = h.then.shift()!; // what the next request gets
     return { on: (ev: string, fn: (a?: unknown) => void) => { on[ev] = fn; }, setHeader() {}, abort() {}, write: (b: string) => { h.sent.push(b); },
       end: () => queueMicrotask(() => { if (!res.statusCode) return on.error!(new Error('off')); on.response!(res); hs.data!(Buffer.from(text)); hs.end!(); }) };
   };
@@ -25,7 +26,7 @@ const inbox = (links: string[]) => success(links.map((l, i) => `<t:Message><t:It
 const meeting = (more: string) => success(`<t:CalendarItem><t:ItemId Id="M" ChangeKey="K"/>${more}</t:CalendarItem>`);
 const WEEK = meeting('<t:Subject>Звіт</t:Subject><t:Start>2026-12-23T08:00:00Z</t:Start><t:End>2026-12-23T08:30:00Z</t:End>'), BODIES = meeting(`<t:Body BodyType="HTML">${TEAMS}</t:Body>`);
 const gives = (status: number, text: string) => { Object.assign(h, { status, text }); }; // 0: no connection
-beforeEach(() => { Object.assign(h, { sent: [], session: [] }); });
+beforeEach(() => { Object.assign(h, { then: [], sent: [], session: [] }); });
 
 test('each question: the value, the server\'s state for the log, whether the login was taken', async () => {
   const box = exchange(LOGIN), day = new Date(2026, 11, 23), all = () => Promise.all([box.counts(), box.letters(day), box.meetings(day, day), box.links([MEETING])]);
@@ -63,4 +64,24 @@ test('a login about to be saved: the connections of the one before closed first,
   expect((await exchange(LOGIN).check())?.signIn).toBe('taken');
   expect([h.session, h.sent.length, h.sent[0]!.includes('<m:CalendarView')]).toEqual([['connections closed', 'login forgotten'], 1, true]);
   expect(exchange(LOGIN).page).toBe(LOGIN.url);
+});
+
+// The server wants a letter's change key of this moment, so they are asked for first
+test('marked read: the letters\' keys asked, then the mark with them; deleted meanwhile: nothing more to do; an error: its own code for the log', async () => {
+  const box = exchange(LOGIN), error = (code: string) => `<s:Body><m:ResponseMessage ResponseClass="Error"><m:ResponseCode>${code}</m:ResponseCode></m:ResponseMessage></s:Body>`;
+  const items = success('<t:Message><t:ItemId Id="A" ChangeKey="NOW"/></t:Message>');
+  gives(200, items); h.then = [success('')];
+  expect(await box.markRead(['A'])).toEqual({ value: true, why: '200', signIn: 'taken' });
+  expect(h.sent.map(x => /<m:(GetItem|UpdateItem)[ >]/.exec(x)?.[1])).toEqual(['GetItem', 'UpdateItem']);
+  expect(h.sent[1]).toContain('<t:ItemId Id="A" ChangeKey="NOW"/>');
+  h.sent = [];
+  gives(200, error('ErrorItemNotFound'));
+  expect([(await box.markRead(['A']))?.value, h.sent.length]).toEqual([true, 1]);
+  gives(200, items); h.then = [error('ErrorAccessDenied')];
+  expect(await box.markRead(['A'])).toEqual({ value: null, why: '200 ErrorAccessDenied', signIn: 'taken' });
+  h.sent = [];
+  gives(500, '<s:Fault><detail><e:ResponseCode xmlns:e="x">ErrorInvalidServerVersion</e:ResponseCode></detail></s:Fault>');
+  expect([await box.markRead(['A']), h.sent.length]).toEqual([{ value: null, why: '500 ErrorInvalidServerVersion' }, 1]);
+  gives(0, '');
+  expect(await box.markRead(['A'])).toBeNull();
 });

@@ -20,7 +20,7 @@ export type Letters = {
   page: string; // where the whole mailbox opens, '' nowhere
   counts(): Promise<Answer<string>>; // differs once the Inbox changed: '3/1204'
   letters(after: Date): Promise<Answer<Letter[]>>; // the newest first
-  opened?(id: string): Promise<Answer<true>>; // the letter the user opened on the mail's site, marked read: where the site does not by its link
+  markRead(ids: string[]): Promise<Answer<true>>; // these letters, in the mailbox itself; one no longer there is no failure
   check(): Promise<Answer<unknown>>; // a login about to be saved: does the mail take it
   close?(): void; // the mailbox is gone or has another login: no connection of its stays
 };

@@ -14,7 +14,7 @@ vi.mock('../src/base', () => ({ file: (n: string) => path.join(h.dir, n), log: (
 vi.mock('../src/accounts', () => ({ accounts: () => h.mailboxes.map(id => ({ id, name: () => (h.mailboxes.length > 1 ? `Пошта ${id}` : '') })), lost: () => h.lost })); // the ids of the mailboxes connected
 vi.mock('../src/panel', () => ({ get panelTab() { return h.tab; }, toPanel: (e: string) => { h.did.push(['panel', e]); } }));
 vi.mock('../src/titleBar', () => ({ pushStrip: () => { h.did.push(['strip']); } }));
-vi.mock('../src/letters', () => ({ letterOpened: (key: string) => { h.did.push(['looked', key]); } }));
+vi.mock('../src/letters', () => ({ letterOpened: (key: string) => { h.did.push(['looked', key]); }, markRead: (l: { of?: number; key: string }[]) => { h.did.push(['read', ...l.map(x => `${x.of} ${x.key}`)]); } }));
 vi.mock('../src/linkHandler', () => ({ takeLink: (a: string) => { h.did.push(['link', a]); } }));
 h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soroka-notices-test-'));
 afterAll(() => { vi.useRealTimers(); fs.rmSync(h.dir, { recursive: true, force: true }); });
@@ -90,6 +90,15 @@ test('a click opens what the line is about', async () => {
     expect(opened(), key).toEqual(did ? [did] : []);
     expect(h.did.filter(d => d[0] === 'looked'), key).toEqual(key === 'letter' ? [['looked', 'letter:A']] : []); // it is read now: the list shows it
   }
+});
+test('marked read: the unread letters among the lines the page names, whose they are with them; nothing else, nothing by itself', () => {
+  h.mailboxes = [1, 2];
+  n.putLetters(1, [one('a'), one('b', 'два', at(11), false), one('c', 'три', at(10))]);
+  n.putLetters(2, [one('d', 'чотири', at(9))]);
+  n.keep({ of: 1, key: 'meeting:1', title: 'Звіт', text: '16:00', open: null });
+  const id = (text: string) => list().find(x => x.text === text)!.id, read = (ids: unknown) => { h.did = []; h.handlers['notices:read']({}, ids); return h.did.filter(d => d[0] === 'read').flatMap(d => d.slice(1)); };
+  expect(read([id('Глянеш до обіду?'), id('два'), id('чотири'), id('16:00'), 'x'])).toEqual(['1 letter:a', '2 letter:d']);
+  expect([read([]), read(['x']), read(undefined)]).toEqual([[], [], []]);
 });
 test('pressed twice: opened once; a line gone or unknown: nothing', async () => {
   letter('a');

@@ -76,7 +76,7 @@ function serve(s: ReturnType<typeof make>, end: Duplex) {
     if (cmd === 'FETCH') { fetch(line); return ok(); }
     if (cmd === 'STORE') {
       if (!writable) return say(`${tag} NO [CANNOT] only looked at`);
-      for (const m of s.mails) if (String(m.uid) === line.split(' ')[3]) m.flags = '\\Seen';
+      for (const m of s.mails) if (line.split(' ')[3]!.split(',').includes(String(m.uid))) m.flags = '\\Seen';
       return ok();
     }
     if (cmd === 'LOGOUT') { say('* BYE'); ok(); return void end.end(); }

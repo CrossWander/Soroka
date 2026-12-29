@@ -10,7 +10,7 @@ import { accounts, lost } from './accounts';
 import { file, handle, log, errorText } from './base';
 import { teamsArg } from './mailbox';
 import { takeLink } from './linkHandler';
-import { letterOpened } from './letters';
+import { letterOpened, markRead } from './letters';
 import { toPanel } from './panel';
 import type { Notice } from './shared/notices';
 import { pushStrip } from './titleBar';
@@ -86,4 +86,8 @@ handle('notices:open', (_e, id: string) => {
   log(`notices: opened, ${n.kind}`);
   if ('letter' in open) { letterOpened(n.key); return shell.openExternal(open.letter); }
   return openMeeting(open.meeting);
+});
+// The letters the page names, by the user's click: the ones it shows unread. Not «all» — one that comes at that moment is not seen yet
+handle('notices:read', (_e, ids: string[]) => {
+  if (Array.isArray(ids)) markRead(lines().filter(n => n.kind === 'letter' && n.unread && ids.includes(n.id)));
 });

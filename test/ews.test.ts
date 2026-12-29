@@ -1,6 +1,6 @@
 // The mail's calendar over EWS (src/ews.ts): the requests and the reading of their answers, on made-up answers only.
 import { expect, test } from 'vitest';
-import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, inboxRequest, lettersRequest, parseInbox, parseLetters } from '../src/ews';
+import { ewsUrl, calendarRequest, bodiesRequest, parseMeetings, parseBodies, inboxRequest, lettersRequest, parseInbox, parseLetters, itemsRequest, parseItems, readRequest, allDone } from '../src/ews';
 import { teamsArg, meetingChat } from '../src/mailbox';
 import { teamsLink } from '../src/teamsLinks';
 
@@ -145,4 +145,26 @@ test('parseLetters: letters and invitations, not cancellations or answers; who, 
   expect(parseLetters(inbox(letter('Message', 'A', ''), 'Error'))).toBeNull();
   expect(parseLetters('<html>sign in</html>')).toBeNull();
   expect(parseLetters(inbox(letter('Message', 'T', '<t:Subject>без часу</t:Subject>')))).toEqual([]); // no time: it could never be told as new
+});
+
+// ---------- letters marked read ----------
+// The senders must get no «read» notice of it: the server is told so, by the version that knows the word (Exchange 2013 SP1)
+test('readRequest: IsRead set on each letter by its own kind and change key, no read receipt sent, nothing else changed', () => {
+  const xml = readRequest([{ kind: 'Message', id: 'A"1', changeKey: 'K&1' }, { kind: 'MeetingRequest', id: 'B', changeKey: 'K2' }]);
+  const set = (kind: string) => `<t:Updates><t:SetItemField><t:FieldURI FieldURI="message:IsRead"/><t:${kind}><t:IsRead>true</t:IsRead></t:${kind}></t:SetItemField></t:Updates></t:ItemChange>`;
+  expect(xml).toContain('<t:RequestServerVersion Version="Exchange2013_SP1"/>');
+  expect(xml).toContain('<m:UpdateItem MessageDisposition="SaveOnly" ConflictResolution="AlwaysOverwrite" SuppressReadReceipts="true"><m:ItemChanges>'
+    + `<t:ItemChange><t:ItemId Id="A&quot;1" ChangeKey="K&amp;1"/>${set('Message')}<t:ItemChange><t:ItemId Id="B" ChangeKey="K2"/>${set('MeetingRequest')}</m:ItemChanges></m:UpdateItem>`);
+  expect(lettersRequest(new Date())).toContain('Version="Exchange2013"'); // the others as before
+});
+test('itemsRequest and parseItems: the letters as they are now, by their ids alone; one deleted meanwhile is left out', () => {
+  expect(itemsRequest(['A"1', 'B'])).toContain('<m:GetItem><m:ItemShape><t:BaseShape>IdOnly</t:BaseShape></m:ItemShape><m:ItemIds><t:ItemId Id="A&quot;1"/><t:ItemId Id="B"/></m:ItemIds></m:GetItem>');
+  const one = (how: string, inner: string) => `<m:GetItemResponseMessage ResponseClass="${how}">${inner}</m:GetItemResponseMessage>`;
+  const here = one('Success', `<m:ResponseCode>NoError</m:ResponseCode><m:Items>${letter('Message', 'A&quot;1', '')}</m:Items>`), asked = one('Success', `<m:Items>${letter('MeetingRequest', 'B', '')}</m:Items>`);
+  const gone = one('Error', '<m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/>'), busy = one('Error', '<m:ResponseCode>ErrorServerBusy</m:ResponseCode><m:Items/>');
+  const all = (...of: string[]) => `<s:Envelope><s:Body><m:GetItemResponse><m:ResponseMessages>${of.join('')}</m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>`;
+  expect(parseItems(all(here, gone, asked))).toEqual([{ kind: 'Message', id: 'A"1', changeKey: 'K' }, { kind: 'MeetingRequest', id: 'B', changeKey: 'K' }]);
+  expect(parseItems(all(gone))).toEqual([]);
+  expect([all(here, busy), all(), '<html>sign in</html>'].map(parseItems)).toEqual([null, null, null]);
+  expect([all(here, gone), all(here, busy), all(), '<html>sign in</html>'].map(allDone)).toEqual([true, false, false, false]);
 });

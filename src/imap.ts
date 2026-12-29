@@ -141,13 +141,13 @@ export function imap(login: Login, say: (line: string) => void): Letters {
       return s && s.unseen !== undefined && s.messages !== undefined ? `${s.unseen}/${s.messages}/${s.uidNext}` : null;
     }),
     letters: after => question(60_000, c => letters(c, +after)),
-    // Gmail does not mark a letter opened by its link (2026-12-24): that one is marked here (the user: «делай отметку прочитанным в самом Gmail»)
-    ...(gmail ? { opened: (id: string) => question(15_000, async c => {
-      const [, of, uid] = id.split(':');
+    markRead: ids => question(15_000, async c => {
+      const of = ids.map(id => id.split(':'));
       try { // the numbers may be other letters' by now
-        return String((await c.mailboxOpen('INBOX')).uidValidity) === of && await c.messageFlagsAdd(uid!, ['\\Seen'], { uid: true }) || null;
+        const now = String((await c.mailboxOpen('INBOX')).uidValidity);
+        return of.every(([, then]) => then === now) && await c.messageFlagsAdd(of.map(([, , uid]) => Number(uid)), ['\\Seen'], { uid: true }) || null;
       } finally { if (c.usable) await c.mailboxOpen('INBOX', { readOnly: true }); }
-    }) } : {}),
+    }),
     async check() { try { return await box.counts(); } finally { close(); } },
     close() { closed = true; close(); },
   };

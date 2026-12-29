@@ -1,8 +1,8 @@
 // The letters to the user of the last 7 days, of every mailbox (accounts.ts): the list behind ✉ (notices.ts) has them as the
 // mailbox does, read or not, and a new one gets one short card (the user, 2026-12-23: «только не долго светились», «только где я в
 // «Кому»», the list «по типу как Gmail»). A click opens the letter on the mail's site. Read by nobody but the user: nothing
-// logs a letter's words or gives them to the AI, nor marks one as read but the one opened here (letterOpened). On the disk: who,
-// the subject and the link, encrypted; the first words in memory only.
+// logs a letter's words or gives them to the AI, nor marks one as read but by the user's own click: the letter
+// opened (letterOpened), the ones ticked (markRead). On the disk: who, the subject and the link, encrypted; the first words in memory only.
 import { powerMonitor, shell } from 'electron';
 import { log, errorText, readJson, writeJson, settings } from './base';
 import { t } from './i18n';
@@ -30,11 +30,18 @@ type State = {
   box: { sign: string; at: number; letters: Letter[] } | null; // as last read; sign: the Inbox's counts then
   lost: boolean; // the letters could not be read the last time: said in the log once, till they are
   blind: boolean; // the server gives no counts: the letters are read every minute then; said once
+  marking: Set<string>; // the letters the mailbox is being told of as read: a look meanwhile has them unread still
   said: string; held: number; // the log's last line of the list; the letters whose card waits
 };
 const states = new WeakMap<Account, State>();
 
-const keyOf = (l: Letter) => `letter:${l.id}`;
+function stateOf(a: Account) {
+  let s = states.get(a);
+  if (!s) states.set(a, s = { asking: false, box: null, lost: false, blind: false, marking: new Set(), said: '', held: 0 });
+  return s;
+}
+
+const KEY = 'letter:', keyOf = (l: Letter) => KEY + l.id;
 const put = (a: Account, list: Letter[]) => putLetters(a.id, list.map(l => { const letter = l.link || a.page;
   return { key: keyOf(l), title: l.from || t('mail.letter'), text: l.subject, words: l.text, at: l.at, unread: l.unread, open: letter ? { letter } : null }; }));
 // The letters as they are now, null when they cannot be read. The Inbox's two counts first, a small answer: the letters themselves
@@ -45,7 +52,7 @@ async function letters(a: Account, s: State) {
   const same = box && sign && sign === box.sign && Date.now() - box.at < AGAIN ? box.letters : null;
   const r = c && !same ? await a.letters!.ask(m => m.letters(new Date(Date.now() - WEEK))) : null;
   if (!alive(a)) return null; // another login saved meanwhile
-  const list = same ?? r?.value?.filter(l => l.toMe) ?? null;
+  const list = same ?? r?.value?.filter(l => l.toMe).map(l => (s.marking.has(l.id) ? { ...l, unread: false } : l)) ?? null;
   if (s.lost !== !list) a.say((s.lost = !list) ? `letters not read${r ? ` (${r.why})` : ''}` : 'letters read again');
   if (!list || same) return list;
   s.box = { sign, at: Date.now(), letters: list };
@@ -85,12 +92,10 @@ function show(letters: Letter[], a: Account) {
 export function lookNow() {
   for (const a of accounts()) {
     if (!a.letters) continue;
-    let s = states.get(a);
-    if (!s) states.set(a, s = { asking: false, box: null, lost: false, blind: false, said: '', held: 0 });
-    const of = s;
-    if (of.asking) continue;
-    of.asking = true;
-    void look(a, of).catch(e => a.say(errorText(e))).finally(() => { of.asking = false; });
+    const s = stateOf(a);
+    if (s.asking) continue;
+    s.asking = true;
+    void look(a, s).catch(e => a.say(errorText(e))).finally(() => { s.asking = false; });
   }
 }
 // A letter opened on the mail's site by a click here: read in the list and in the count at once. The site marks it itself, Gmail's
@@ -101,9 +106,30 @@ export function letterOpened(key: string) {
     if (!l?.link || !l.unread) continue;
     l.unread = false;
     put(a, list!);
-    if (a.kind === 'gmail') void a.letters!.ask(m => m.opened!(l.id)).then(r => a.say(`the letter opened: ${r?.value ? 'marked read' : `not marked read (${r?.why ?? 'no answer'})`}`), e => a.say(errorText(e)));
+    if (a.kind === 'gmail') void a.letters!.ask(m => m.markRead([l.id])).then(r => a.say(`the letter opened: ${r?.value ? 'marked read' : `not marked read (${r?.why ?? 'no answer'})`}`), e => a.say(errorText(e)));
   }
   setTimeout(lookNow, 10_000);
+}
+// The user's word in the list, of these lines: read there and in the count at once, in the mailbox a moment later. Where it was not
+// taken they are unread again, and it is said: a click must not look done when it is not
+export function markRead(lines: { of?: number; key: string }[]) {
+  for (const a of accounts()) {
+    const ids = lines.filter(n => n.of === a.id).map(n => n.key.slice(KEY.length)), s = stateOf(a);
+    if (!a.letters || !ids.length) continue;
+    const show = (unread: boolean) => { if (!s.box) return; for (const l of s.box.letters) if (ids.includes(l.id)) l.unread = unread; put(a, s.box.letters); };
+    for (const id of ids) s.marking.add(id);
+    show(false);
+    void a.letters.ask(m => m.markRead(ids)).catch(e => { a.say(errorText(e)); return null; }).then(r => {
+      for (const id of ids) s.marking.delete(id);
+      if (!alive(a)) return;
+      a.say(`${ids.length} letters ${r?.value ? 'marked read' : `not marked read (${r?.why ?? 'no answer'})`}`);
+      if (r?.value) return;
+      show(true);
+      if (s.box) s.box.sign = ''; // some may be marked all the same: read anew
+      lookNow();
+      toast({ title: t('mail.notMarked'), message: r ? a.name() : t('set.mailAway'), tone: 'error' });
+    });
+  }
 }
 export function startLetters() {
   lookNow();

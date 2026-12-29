@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 type L = { id: string; from?: string; subject?: string; text?: string; at: number; link?: string; toMe?: boolean; unread?: boolean };
-const h = vi.hoisted(() => ({ box: [] as any[], asked: [] as string[], away: false, status: 200, counts: true, site: null as { url: string; savedAt: number } | null, more: null as { url: string; savedAt: number; box: any[]; away?: boolean; opened?: string[] } | null, kept: null as any, logs: [] as string[], toasts: [] as any[], lists: {} as Record<number, any[]>, get list() { return Object.values(this.lists).flat(); },
+const h = vi.hoisted(() => ({ box: [] as any[], asked: [] as string[], away: false, status: 200, counts: true, deaf: false, marks: [] as string[][], site: null as { url: string; savedAt: number } | null, more: null as { url: string; savedAt: number; box: any[]; away?: boolean; opened?: string[] } | null, kept: null as any, logs: [] as string[], toasts: [] as any[], lists: {} as Record<number, any[]>, get list() { return Object.values(this.lists).flat(); },
   changed: (() => {}) as (gone: boolean) => void, puts: 0, dings: [] as boolean[], opened: [] as string[], quiet: false, busy: false, idle: 'active', settings: { mailLetters: true } }));
 vi.mock('electron', () => ({ powerMonitor: { getSystemIdleState: (s: number) => (s === 300 ? h.idle : 'active') }, shell: { openExternal: async (u: string) => { h.opened.push(u); } } }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, settings: h.settings,
@@ -21,6 +21,14 @@ const work = vi.hoisted(() => ({
     h.asked.push('letters');
     if (h.away) return null;
     return { value: h.status === 200 ? JSON.parse(JSON.stringify(h.box.filter(l => l.at > after.getTime()).sort((a, b) => b.at - a.at))) : null, why: String(h.status) };
+  },
+  markRead: async (ids: string[]) => {
+    h.marks.push(ids);
+    if (h.away) return new Promise(r => { setTimeout(r, 15_000, null); });
+    if (h.deaf) return { value: null, why: '500 ErrorServerBusy' };
+    await new Promise(r => { setTimeout(r, 2_000); });
+    for (const l of h.box) if (ids.includes(l.id)) l.unread = false;
+    return { value: true, why: '200' };
   } }));
 vi.mock('../src/accounts', () => {
   let was = { key: '', more: null as object | null, all: [] as { id: number }[] }; // the same objects till a login is saved
@@ -28,7 +36,7 @@ vi.mock('../src/accounts', () => {
     const key = JSON.stringify(h.site), several = !!h.more, more = h.more!;
     if (key !== was.key || more !== was.more) was = { key, more, all: [...(h.site ? [account(h.site, work, several ? ' (exchange)' : '', several ? 'Робоча' : '')] : []), ...(several ? [account(more, {
       counts: async () => (more.away ? null : { value: `${more.box.length}`, why: '200' }), letters: async () => (more.away ? null : { value: more.box, why: '200' }),
-      opened: async (id: string) => { (more.opened ??= []).push(id); return more.away ? null : { value: true, why: 'OK' }; } }, ' (gmail)', 'Gmail')] : [])] };
+      markRead: async (ids: string[]) => { (more.opened ??= []).push(...ids); return more.away ? null : { value: true, why: 'OK' }; } }, ' (gmail)', 'Gmail')] : [])] };
     return was.all;
   };
   return { accounts, alive: (a: object) => accounts().includes(a as never), onChange: (fn: (gone: boolean) => void) => { h.changed = fn; } };
@@ -42,7 +50,7 @@ const list = () => h.list.map(l => [l.key.replace('letter:', ''), l.unread]);
 async function start() { vi.clearAllTimers(); vi.resetModules(); const m = await import('../src/letters'); m.startLetters(); await wait(0); return m; }
 beforeEach(() => {
   vi.useFakeTimers({ now: START });
-  Object.assign(h, { box: [], asked: [], away: false, status: 200, counts: true, site: { url: SITE, savedAt: START - DAY }, more: null, kept: null, logs: [], toasts: [], lists: {}, puts: 0, dings: [], opened: [], quiet: false, busy: false, idle: 'active' });
+  Object.assign(h, { box: [], asked: [], away: false, status: 200, counts: true, deaf: false, marks: [], site: { url: SITE, savedAt: START - DAY }, more: null, kept: null, logs: [], toasts: [], lists: {}, puts: 0, dings: [], opened: [], quiet: false, busy: false, idle: 'active' });
   h.settings.mailLetters = true;
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -332,6 +340,58 @@ test('opened from here: Gmail is told, once and of that letter alone; the work m
   m.letterOpened('letter:G');
   await wait(0);
   expect(h.logs.at(-1)).toBe('mail (gmail): the letter opened: not marked read (no answer)');
+});
+// ---------- marked read by the user's word (the user, 2026-12-29: «кнопку чтобы сделать письма прочтенные») ----------
+const line = (id: string, of = h.site!.savedAt) => ({ of, key: `letter:${id}` });
+test('marked read: in the list at once, in the mailbox after; those alone; a look meanwhile does not bring them back', async () => {
+  for (const [i, id] of ['A', 'B', 'C'].entries()) comes({ id, at: START - 1_000 * (i + 1) });
+  const m = await start();
+  m.markRead([line('A'), line('C')]);
+  expect(list()).toEqual([['A', false], ['B', true], ['C', false]]);
+  comes({ id: 'D', at: START }); // the counts change: the letters are read while the mailbox has them unread still
+  m.lookNow();
+  await wait(1_000);
+  expect(list()).toEqual([['D', true], ['A', false], ['B', true], ['C', false]]);
+  await wait(1_000);
+  expect([h.marks, h.logs.filter(l => /marked/.test(l)), h.toasts.filter(x => x.tone === 'error')]).toEqual([[['A', 'C']], ['mail: 2 letters marked read'], []]);
+  h.box[0].unread = true; // marked unread there later: the mailbox's own word again
+  comes({ id: 'E', at: START + 5_000 });
+  await wait(MIN);
+  expect(list()).toEqual([['E', true], ['D', true], ['A', true], ['B', true], ['C', false]]);
+});
+test('not marked in the mailbox: unread again, and said; no answer at all: the same, with the VPN named', async () => {
+  comes({ id: 'A', at: START - 1_000 });
+  const m = await start();
+  h.deaf = true;
+  m.markRead([line('A')]);
+  expect(list()).toEqual([['A', false]]);
+  await wait(0);
+  expect([list(), h.logs.at(-1), h.toasts.at(-1)]).toEqual([[['A', true]], 'mail: 1 letters not marked read (500 ErrorServerBusy)', { title: 'mail.notMarked', message: '', tone: 'error' }]);
+  h.away = true;
+  m.markRead([line('A')]);
+  await wait(14_000);
+  expect(list()).toEqual([['A', false]]);
+  await wait(1_000);
+  expect([list(), h.logs.filter(l => /not marked/.test(l)).at(-1), h.toasts.at(-1)]).toEqual([[['A', true]], 'mail: 1 letters not marked read (no answer)', { title: 'mail.notMarked', message: 'set.mailAway', tone: 'error' }]);
+});
+test('marked read before the mailbox is read (a restart): the mailbox is told all the same, the list follows', async () => {
+  comes({ id: 'A', at: START - 1_000 });
+  vi.clearAllTimers(); vi.resetModules();
+  const m = await import('../src/letters');
+  m.markRead([line('A')]);
+  await wait(2_000);
+  expect([h.marks, h.box[0].unread]).toEqual([[['A']], false]);
+});
+test('two mailboxes: each is told of its own letters; none of a mailbox: it is not asked', async () => {
+  comes({ id: 'A', at: START - 2_000 });
+  h.more = { url: 'https://mail.example.org/', savedAt: START - DAY + 1, box: [{ id: 'G', from: 'Марко', subject: 'Звіт', text: '', at: START - 1_000, link: '', toMe: true, unread: true }] };
+  const m = await start();
+  m.markRead([line('G', h.more.savedAt)]);
+  await wait(0);
+  expect([h.more.opened, h.marks]).toEqual([['G'], []]);
+  m.markRead([line('A'), line('G', h.more.savedAt)]);
+  await wait(0);
+  expect([h.more.opened, h.marks]).toEqual([['G', 'G'], [['A']]]);
 });
 test('no VPN for an hour: the other mailbox\'s letters come with their cards, the work ones stay in the list', async () => {
   comes({ id: 'W', at: START - 1_000 });

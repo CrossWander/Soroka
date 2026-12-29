@@ -28,6 +28,7 @@ export interface Helpers {
   typeIn: (selector: string, text: string) => Promise<void>;
   size: (width: number, height: number) => Promise<void>;
   key: (keyCode: string, modifiers?: KeyboardInputEvent['modifiers']) => Promise<void>;
+  active: () => Promise<unknown>; // from here on the page is as in the window in use: what has the keyboard looks so (:focus-visible)
   check: (name: string, ok: unknown, detail?: string) => void;
 }
 type Checks = Record<string, () => Promise<void> | void>;
@@ -55,6 +56,7 @@ export function run(page: string, ready: string, make: (h: Helpers) => Checks) {
     typeIn: async (selector, text) => { await js(`(e => { e.focus(); e.select?.(); })(document.querySelector(${JSON.stringify(selector)}))`); await win.webContents.insertText(text); },
     size: async (width, height) => { win.setContentSize(width, height); await sleep(200); }, // the window's; 1000×1000 to start
     key: async (keyCode, modifiers = []) => { win.webContents.focus(); for (const type of ['keyDown', 'keyUp'] as const) win.webContents.sendInputEvent({ type, keyCode, modifiers }); await sleep(200); },
+    active: () => { if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach(); return win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }); },
     check: (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` ${detail}`}`); if (!ok) failed++; },
   };
   const CHECKS = make(h);

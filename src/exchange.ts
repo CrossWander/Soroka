@@ -2,7 +2,7 @@
 // The server takes NTLM only (2026-12-23: 401 with Negotiate and NTLM, no Basic), and this Windows account is not in the
 // mail's domain: Chromium signs in with the login given on the request's 'login' event.
 import { net, session } from 'electron';
-import { ewsUrl, calendarRequest, bodiesRequest, inboxRequest, lettersRequest, parseMeetings, parseBodies, parseInbox, parseLetters } from './ews';
+import { ewsUrl, calendarRequest, bodiesRequest, inboxRequest, lettersRequest, itemsRequest, readRequest, parseMeetings, parseBodies, parseInbox, parseLetters, parseItems, allDone } from './ews';
 import type { Answer, Calendar, Letters, Login } from './mailbox';
 
 // A SOAP request to EWS with this login: the answer, or null with none in 15 s (no VPN; counted from the start, or one that
@@ -56,7 +56,8 @@ function letterUrl(link: string, site: string) {
 export function exchange(login: Login) {
   // An answer the parser throws at (a character code that is none) is one without a value: the login was taken all the same
   async function answer<T>(body: string, parse: (xml: string) => T | null): Promise<Answer<T>> {
-    const r = await post(login, body), why = String(r?.status);
+    const r = await post(login, body), code = /<\w+:ResponseCode[^>]*>(Error\w{2,60})</.exec(r?.text ?? '')?.[1];
+    const why = `${r?.status}${code ? ` ${code}` : ''}`; // the server's own name for what is wrong
     if (r?.status === 200) {
       let value: T | null = null;
       try { value = parse(r.text); } catch { /* none */ }
@@ -68,6 +69,10 @@ export function exchange(login: Login) {
     page: login.url,
     counts: () => answer(inboxRequest, xml => parseInbox(xml) || null),
     letters: after => answer(lettersRequest(after), xml => parseLetters(xml)?.map(l => ({ ...l, link: letterUrl(l.link, login.url) })) ?? null),
+    async markRead(ids) {
+      const now = await answer(itemsRequest(ids), parseItems);
+      return now?.value?.length ? answer(readRequest(now.value), xml => allDone(xml) || null) : now && { ...now, value: now.value && true }; // none is there any more: done
+    },
     meetings: (from, to) => answer(calendarRequest(from, to), parseMeetings),
     links: of => answer(bodiesRequest(of), parseBodies),
     async check() { // one read of today's meetings

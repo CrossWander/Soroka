@@ -13,10 +13,10 @@ export function ewsUrl(owa: string) {
 }
 
 const xmlText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const soap = (body: string) => '<?xml version="1.0" encoding="utf-8"?>'
+const soap = (body: string, version = 'Exchange2013') => '<?xml version="1.0" encoding="utf-8"?>'
   + '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"'
   + ' xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages">'
-  + `<soap:Header><t:RequestServerVersion Version="Exchange2013"/></soap:Header><soap:Body>${body}</soap:Body></soap:Envelope>`;
+  + `<soap:Header><t:RequestServerVersion Version="${version}"/></soap:Header><soap:Body>${body}</soap:Body></soap:Envelope>`;
 const FIELDS = ['item:Subject', 'calendar:Start', 'calendar:End', 'calendar:Location', 'calendar:IsCancelled', 'calendar:MyResponseType', 'calendar:IsAllDayEvent'];
 
 // The meetings between the two times, recurring ones as their occurrences (a calendar view); 1000 at most: a busy month
@@ -34,7 +34,7 @@ export const bodiesRequest = (items: { id: string; changeKey: string }[]) => soa
 const field = (x: string, name: string) => decode(new RegExp(`<t:${name}(?: [^>]*)?>([\\s\\S]*?)</t:${name}>`).exec(x)?.[1] ?? '');
 const items = (xml: string, kinds = 'CalendarItem') => [...xml.matchAll(new RegExp(`<t:(${kinds})>([\\s\\S]*?)</t:\\1>`, 'g'))].map(m => {
   const id = /<t:ItemId Id="([^"]*)" ChangeKey="([^"]*)"/.exec(m[2]);
-  return { x: m[2], id: decode(id?.[1] ?? ''), changeKey: decode(id?.[2] ?? '') };
+  return { kind: m[1], x: m[2], id: decode(id?.[1] ?? ''), changeKey: decode(id?.[2] ?? '') };
 });
 // an answer whose every message succeeded; a fault, an error or anything else is none. By the messages' own tags: a subject
 // or a letter's first words may quote such an answer
@@ -82,3 +82,18 @@ export function parseLetters(xml: string): Letter[] | null {
     subject: line(x, 'Subject'), text: line(x, 'Preview'), at: Date.parse(field(x, 'DateTimeReceived')),
     link: field(x, 'WebClientReadFormQueryString'), toMe: /PropertyTag="0x0*57"[^>]*>\s*<t:Value>true</i.test(x), unread: field(x, 'IsRead') === 'false' })).filter(l => l.at);
 }
+
+// Letters marked read, in two questions: the server takes a change only with the item's change key of this moment. No «read» notice
+// goes to the senders for it (SuppressReadReceipts: Exchange 2013 SP1 and on; an older server refuses the request, so none goes there either)
+type Item = { kind: string; id: string; changeKey: string };
+export const itemsRequest = (ids: string[]) => soap('<m:GetItem><m:ItemShape><t:BaseShape>IdOnly</t:BaseShape></m:ItemShape><m:ItemIds>'
+  + ids.map(id => `<t:ItemId Id="${xmlText(id)}"/>`).join('') + '</m:ItemIds></m:GetItem>');
+export const readRequest = (of: Item[]) => soap('<m:UpdateItem MessageDisposition="SaveOnly" ConflictResolution="AlwaysOverwrite" SuppressReadReceipts="true"><m:ItemChanges>'
+  + of.map(i => `<t:ItemChange><t:ItemId Id="${xmlText(i.id)}" ChangeKey="${xmlText(i.changeKey)}"/><t:Updates><t:SetItemField><t:FieldURI FieldURI="message:IsRead"/>`
+    + `<t:${i.kind}><t:IsRead>true</t:IsRead></t:${i.kind}></t:SetItemField></t:Updates></t:ItemChange>`).join('') + '</m:ItemChanges></m:UpdateItem>', 'Exchange2013_SP1');
+// every letter's own answer is a success, or says that it is no longer there
+export function allDone(xml: string) {
+  const each = [...xml.matchAll(/<m:(\w*ResponseMessage) ResponseClass="(\w+)"[^>]*>([\s\S]*?)<\/m:\1>/g)];
+  return each.length > 0 && each.every(([, , how, x]) => how === 'Success' || x!.includes('>ErrorItemNotFound<'));
+}
+export const parseItems = (xml: string): Item[] | null => (allDone(xml) ? items(xml, 'Message|MeetingRequest').map(({ kind, id, changeKey }) => ({ kind: kind!, id, changeKey })) : null);

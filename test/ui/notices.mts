@@ -2,7 +2,7 @@
 // by default. Its lines come from the overrides (notices), their times by the clock of the run.
 import { run } from './lib.mts';
 
-run('dist/ui/notices/index.html', `!!document.querySelector('.ptabs') && document.documentElement.lang !== ''`, ({ T, js, load, called, emit, size, key, check, sleep, click }) => {
+run('dist/ui/notices/index.html', `!!document.querySelector('.ptabs') && document.documentElement.lang !== ''`, ({ T, js, load, called, emit, size, key, active, check, sleep, click }) => {
 const day = (ago: number, h: number, m = 0) => { const d = new Date(); d.setDate(d.getDate() - ago); d.setHours(h, m, 0, 0); return d.getTime(); };
 let n = 0;
 const line = (over: object = {}) => ({ id: `i${++n}`, kind: 'letter', title: 'Олена Приклад', text: 'Договір на підпис', words: 'Доброго дня! Надсилаю версію', at: day(0, 0, 1), unread: false, opens: true, ...over });
@@ -48,8 +48,9 @@ return {
   },
   async open() { // by the keyboard in their order, by the mouse; each its own id
     await load(undefined, { notices: LINES });
-    for (let i = 0; i < 4; i++) await key('Tab'); // the two tabs, ✕, then the first line
+    for (let i = 0; i < 5; i++) await key('Tab'); // the two tabs, ✕, «Mark all as read», then the first line
     await key('Space'); // a made-up Enter makes no click here: it wants the character too
+    await key('Tab'); // its tick
     await key('Tab'); // past the meeting: nothing to open
     await key('Space');
     await js(`document.querySelectorAll('.line')[3].click(); 0`);
@@ -71,6 +72,34 @@ return {
       a[0] === '700' && a[1] === '600' && a[2] === '400' && b[0] === '400' && b[1] === '400' && a[3] !== b[3] && a[4] !== b[4] && a[5]?.startsWith(`${T('notices.unread')}: `) && b[5] === null, JSON.stringify([a, b]));
     const read = (n: number, form: string) => `${T('notices.head')}, ${n} ${T(form)}`;
     check('unread: the tab counts them, 99+ at most, in words for a screen reader; none: nothing', same([one, ...counts], [['1', read(1, 'unread.one')], ['', null], ['3', read(3, 'unread.few')], ['99+', read(100, 'unread.many')]]), JSON.stringify([one, ...counts]));
+  },
+  async read() { // the tick on an unread letter's line, for the mouse over it and the keyboard; «Mark all as read» over the first day while there are any
+    const three = [line({ id: 'A', unread: true, at: day(0, 0, 5) }), line({ id: 'B', at: day(0, 0, 4) }), line({ id: 'C', unread: true, text: '', words: '', at: day(1, 9) })];
+    const look = () => js(`[[...document.querySelectorAll('.item')].map(e => e.querySelectorAll('.tick').length), [...document.querySelectorAll('header .all')].map(e => e.textContent), document.querySelectorAll('.all').length]`);
+    await load(undefined, { notices: three });
+    await active();
+    const at = () => js(`(e => { const t = e.querySelector('.tick'), r = t.getBoundingClientRect(), w = e.querySelector('.words').getBoundingClientRect(), i = e.getBoundingClientRect(); return [getComputedStyle(t).opacity, r.width >= 24 && r.right < i.right && r.bottom < i.bottom, w.right <= r.left, t.title, t.getAttribute('aria-label'), document.activeElement.className]; })(document.querySelector('.item'))`);
+    const before = [await look(), await at()], high = () => js(`document.querySelector('.item').getBoundingClientRect().top`), top = await high();
+    for (let i = 0; i < 6; i++) await key('Tab');
+    const there = await at();
+    check('read: a tick on each unread letter alone, unseen till the pointer or the keyboard is on the line, the words end before it', same(before, [[[1, 0, 1], [T('notices.readAll')], 1], ['0', true, false, T('notices.read'), `${T('notices.read')}: Олена Приклад`, '']])
+      && same(there, ['1', true, true, T('notices.read'), `${T('notices.read')}: Олена Приклад`, 'tick']), JSON.stringify([before, there]));
+    await key('Space');
+    const on = await js(`document.activeElement.className`);
+    await stub('notices', three.map(n => ({ ...n, unread: n.id === 'C' })));
+    await emit('notices');
+    await sleep(80);
+    await js(`document.querySelector('.line').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); 0`); // the second click of a double one, the line under the pointer by now
+    check('read: the tick marks its letter, opens nothing even pressed twice, the keyboard goes on from the line', same([await called('notices:read'), await called('notices:open'), on], [[[['A']]], [], 'line unread']), JSON.stringify([await called('notices:read'), await called('notices:open'), on]));
+    await stub('notices', three);
+    await emit('notices');
+    await sleep(80);
+    await click(T('notices.readAll'));
+    const all = (await called('notices:read')).at(-1);
+    await stub('notices', three.map(n => ({ ...n, unread: false })));
+    await emit('notices');
+    await sleep(80);
+    check('read: «Mark all» names the letters shown unread; with none it is gone, and nothing moves', same([all, await look(), await high()], [[['A', 'C']], [[0, 0, 0], [], 0], top]), JSON.stringify([all, await look(), await high(), top]));
   },
   async avatar() { // a letter's sender by the first letters, a meeting by the calendar; beside the text, never under it
     await load(undefined, { notices: [line({ title: 'Олена Приклад' }), line({ title: 'Новини' }), line({ title: '+380 44 123' }), LINES[1]] });

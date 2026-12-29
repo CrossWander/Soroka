@@ -411,6 +411,8 @@ const S: Record<string, [string, string, string]> = {
   'notices.days': ['За 7 днів', 'The last 7 days', 'За 7 дней'],
   'notices.empty': ['За 7 днів нічого не приходило.', 'Nothing came in the last 7 days.', 'За 7 дней ничего не приходило.'],
   'notices.unread': ['Непрочитаний лист', 'Unread letter', 'Непрочитанное письмо'], // read aloud before it
+  'notices.read': ['Позначити прочитаним', 'Mark as read', 'Отметить прочитанным'],
+  'notices.readAll': ['Прочитати всі', 'Mark all as read', 'Прочитать все'],
   'cal.tab': ['Календар', 'Calendar', 'Календарь'],
   'cal.prev': ['Попередній місяць', 'Previous month', 'Предыдущий месяц'],
   'cal.next': ['Наступний місяць', 'Next month', 'Следующий месяц'],
@@ -744,6 +746,7 @@ const S: Record<string, [string, string, string]> = {
   'mail.letters': ['Нових листів: {n}', 'New letters: {n}', 'Новых писем: {n}'],
   'mail.lettersMore': ['…ще {n}', '…{n} more', '…ещё {n}'],
   'mail.refused': ['Пошта не приймає пароль — оновіть його в налаштуваннях', 'The mail does not take the password: update it in the settings', 'Почта не принимает пароль — обновите его в настройках'],
+  'mail.notMarked': ['Не вдалося позначити прочитаним', 'Not marked as read', 'Не удалось отметить прочитанным'],
   'mail.notRead': ['Зустрічі з пошти не прочитано — увімкнений VPN?', 'The mail\'s meetings were not read: is the VPN on?', 'Встречи из почты не прочитаны — включён VPN?'],
   'mail.linkGone': ['Адреса календаря більше не діє — збережіть нову в налаштуваннях', 'The calendar\'s address no longer works: save a new one in the settings', 'Адрес календаря больше не действует — сохраните новый в настройках'],
   'mail.linkNotRead': ['Календар не відповідає — зустрічі не прочитано', 'The calendar does not answer: its meetings were not read', 'Календарь не отвечает — встречи не прочитаны'],
