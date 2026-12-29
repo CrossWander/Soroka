@@ -647,7 +647,7 @@ const S: Record<string, [string, string, string]> = {
   'set.teamsCallWindowNote': ['Teams сам відкриває вікно дзвінка, чати лишаються в головному вікні. Вимкніть, якщо з вікном дзвінка щось не так.', 'Teams opens the call window itself, the chats stay in the main window. Turn it off if something is wrong with the call window.', 'Teams сам открывает окно звонка, чаты остаются в главном окне. Выключите, если с окном звонка что-то не так.'],
   'set.callMotion': ['Анімація вікна дзвінка', 'Call window animation', 'Анимация окна звонка'],
   'set.callMotionNote': ['Як вікно дзвінка з’являється і зникає', 'How the call window comes and goes', 'Как окно звонка появляется и исчезает'],
-  'set.callMotion.main': ['На місці головного вікна', 'In the main window’s place', 'На месте главного окна'],
+  'set.callMotion.main': ['З головного вікна', 'From the main window', 'Из главного окна'],
   'set.callMotion.button': ['З кнопки, як в iOS', 'From the button, as on iOS', 'Из кнопки, как в iOS'],
   'set.callMotion.tray': ['Зі значка в треї, як у macOS', 'From the tray icon, as on macOS', 'Из значка в трее, как в macOS'],
   'set.callMotion.off': ['Без анімації', 'None', 'Без анимации'],

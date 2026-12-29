@@ -17,6 +17,7 @@ import { overlay, caption, onBar, pushStrip, pushPage, hotkey } from './titleBar
 import { layout, panelBg, closeSettings } from './panel';
 import { status, watch, chatsBack, teamsStuck, chatsAwayInCall, callHere } from './pageLoad';
 import { quickUp, quickPage, openQuick, closeQuick, quickSpot } from './quickView';
+import { pressedInTeams } from './callWindow';
 import { quitting } from './main';
 
 export let teamsWin: BrowserWindow; // its own page is the strip; Teams is the view below it
@@ -86,6 +87,7 @@ export function newTeamsPage() {
       touchedAt = Date.now();
       const c = teamsWin.getContentBounds(), v = view.getBounds();
       pressAt = { x: c.x + v.x + m.x, y: c.y + v.y + m.y, at: touchedAt };
+      pressedInTeams(); // a call may begin with it
     }
     else if (main() && m.type === 'mouseWheel') wheelAt = Date.now();
   });

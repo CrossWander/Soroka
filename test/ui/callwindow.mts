@@ -18,10 +18,10 @@ function BaseWindow(o: object) { // `new` gives what it returns
 }
 const stubs: Record<string, object> = {
   electron: { ...electron, BaseWindow, WebContentsView, app: { on() {}, quit() {} } },
-  './base': { log: (...a: unknown[]) => { logs.push(a.join(' ')); }, errorText: String, APP_ICON: undefined }, './i18n': { t: (k: string) => k },
-  './callMode': { windowsLetIn: () => true }, './network': { settledNow: () => true }, './panel': { panelBg: () => '#fff' }, './main': { quitting: false },
-  './pageLoad': { callOver() { over++; }, loadAgain() { again++; } }, './teamsWindow': { get teamsPage() { return main; } },
-  './calls': { callPage: null, callArea: () => ({ width: 900, height: 600 }), callState() {}, shareSoon() {},
+  './base': { log: (...a: unknown[]) => { logs.push(a.join(' ')); }, errorText: String, APP_ICON: undefined, serial: (f: () => unknown) => f(), settings: { callMotion: 'off' } }, './i18n': { t: (k: string) => k },
+  './callMode': { windowsLetIn: () => true, modeHolds: () => true, came() {}, missed() {} }, './callMotion': { noTransitions() {} }, './tray': { trayBounds: () => null }, './network': { settledNow: () => true }, './panel': { panelBg: () => '#fff' }, './main': { quitting: false },
+  './pageLoad': { callOver() { over++; }, loadAgain() { again++; } }, './teamsWindow': { get teamsPage() { return main; }, teamsWin: { isVisible: () => false }, showTeams() {}, touchedAt: 0 },
+  './calls': { callPage: null, callArea: () => ({ width: 900, height: 600 }), callState() {}, shareSoon() {}, pressedButton: () => null, pressedAt: () => 0, popOutCall: async () => {},
     dress: (_w: unknown, page: Electron.WebContents) => { dressed.push(page); return { over: false, show() {}, undress() {} }; } },
 };
 const M = Module as unknown as { _load(id: string, from: { filename?: string } | undefined, ...rest: unknown[]): unknown }, real = M._load;

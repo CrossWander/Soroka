@@ -54,6 +54,7 @@ vi.mock('../src/teamsUi', () => ({ pickHint: async () => {}, UI_CSS: '' }));
 vi.mock('../src/panel', () => ({ layout() {}, panelBg: () => '', closeSettings() {} }));
 vi.mock('../src/session', () => ({ teamsSession() {}, flushSession() {} }));
 vi.mock('../src/titleBar', () => ({ overlay: () => ({}), caption() {}, onBar: (b: unknown) => { h.bars.push(b); }, pushStrip() {}, pushPage() {}, hotkey() {} }));
+vi.mock('../src/callWindow', () => ({ pressedInTeams() {} }));
 vi.mock('../src/main', () => ({ quitting: false }));
 vi.mock('../src/summary', () => ({ showSummary: (...a: unknown[]) => { h.summed.push([a[0], a[3]]); } }));
 vi.mock('../src/toast', () => ({ toast: () => { h.toasts++; } }));

@@ -44,13 +44,13 @@ export const missed = () => { misses++; };
 export const came = () => { misses = 0; };
 // for the next load: two such calls in a row turn it off until Soroka starts again, one slow start does not
 export const modeOn = () => !!settings.teamsCallWindow && misses < 2;
-export const modeHolds = () => holds; // this page: what settled() found
+export const modeHolds = () => holds; // this page: as it was started, till settled() has looked
 export const windowsLetIn = () => !!started; // this page asks for windows, whatever the setting says since
 
 // The main Teams page only: a page of Teams' in another window has ours neither put in nor taken out
 ipcMain.on('teams:start', e => {
   if (e.sender !== teamsPage) { e.returnValue = ''; return; }
-  started = modeOn(); holds = false;
+  holds = started = modeOn();
   e.returnValue = `(${START})(${JSON.stringify({ on: started, ours: OURS })})`;
 });
 

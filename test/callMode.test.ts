@@ -72,11 +72,11 @@ test('two calls in a row without a window turn it off, one does not', () => {
 
 test('once Teams has started, ours are out of its storage and the mode is known', async () => {
   at(TEAMS); load();
-  expect(m.modeHolds()).toBe(false); expect(m.windowsLetIn()).toBe(true); // a window may be asked for before the look
+  expect(m.modeHolds()).toBe(true); expect(m.windowsLetIn()).toBe(true); // a call may come before the look: taken as asked for
   expect(await m.settled()).toBe(false);
   expect(kept()).toBeUndefined(); expect(m.modeHolds()).toBe(true);
   expect(h.logs).toEqual(['call window: mode on']);
-  at(TEAMS); load(); expect(m.modeHolds()).toBe(false); // a new page: not known again
+  h.settings.teamsCallWindow = false; at(TEAMS); load(); expect(m.modeHolds()).toBe(false); // a new page
 });
 
 test('Teams that does not take it, or never says: the mode is off, and nothing is left in its storage', async () => {

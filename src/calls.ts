@@ -14,6 +14,7 @@ import { missedCalls } from './storeMap';
 import { quiet, screenBusy } from './filters';
 import { showTeams, openInTeams, teamsView, teamsWin, teamsPage, newTeamsPage, adoptTeamsPage, pressAt } from './teamsWindow';
 import { status, chatsAway, chatsBack, backFromCall } from './pageLoad';
+import { windowsLetIn } from './callMode';
 import { closeSettings } from './panel';
 import { card, speakerHold, tuck, tucked, untucked, onScreens, type Rect, type Side } from './compact';
 import { linkReady, takeLink } from './linkHandler';
@@ -23,7 +24,7 @@ import { motionKind, type Motion } from './shared/motion';
 import { trayBounds, refreshTray } from './tray';
 import { quitting } from './main';
 import { pushStrip } from './titleBar';
-import { ownWindow } from './callWindow';
+import { ownWindow, ownMode, expectCall, callSeen } from './callWindow';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -77,7 +78,8 @@ handle('ring:size', (_e, height: number) => { // bottom right with the other car
 // The button a call started from, for the 'button' motion (settings.callMotion, motionKind): the card pressed (its window, read
 // before it closes), else the user's last press in the main window's Teams as a 44 × 44 square around it; under 10 s old
 let cardPress: { rect: Electron.Rectangle; at: number } | null = null;
-function pressedButton(): Electron.Rectangle | null {
+export const pressedAt = () => Math.max(pressAt?.at ?? 0, cardPress?.at ?? 0);
+export function pressedButton(): Electron.Rectangle | null {
   const now = Date.now(), p = pressAt, card = cardPress;
   cardPress = null;
   if (card && now - card.at < 10_000) return card.rect;
@@ -105,23 +107,29 @@ async function ringAction(i: number) {
   }
   if (!b.reject && (r.chatId || teamsCalls.joins(b.label))) took = { title: r.title, at: Date.now() }; // a join, not a reply by message
   if (!b.reject && ringWin && !ringWin.isDestroyed()) cardPress = { rect: ringWin.getBounds(), at: Date.now() }; // the call comes out of it
+  const since = Date.now();
   let joined = false, before: teams.LeftOff | undefined;
+  // the chat the user was in read first: the call window, opening right after, would find the meeting's still on screen; keepLeft
+  // guards the watcher's copy
+  const join = (f: () => Promise<boolean>) => serial(async () => { before = await teams.leftOff().catch(() => undefined); return teams.keepLeft(f); });
   try {
-    if (r.live) await teamsCalls.ringClick(i, callPage ?? undefined); // not through serial(): a call cannot wait for a summary that reads history
-    // the meeting card: its chat opened by id and Teams' Join pressed there; before: the chat the user was in, read first —
-    // the call window, opening right after, would find the meeting chat still on screen; keepLeft guards the watcher's copy
+    // in the page Teams rings in: the main one, or the one gone to a call window. Not through serial(): a call cannot wait for a summary that reads history
+    if (r.live) await teamsCalls.ringClick(i, ownWindow(callPage) ? undefined : callPage ?? undefined);
+    // the meeting card: its chat opened by id and Teams' Join pressed there
     else if (r.chatId) {
       if (!b.reject) {
         log('meeting card: join');
-        joined = await serial(async () => { before = await teams.leftOff().catch(() => undefined); return teams.keepLeft(() => teamsCalls.joinById(r.chatId!)); });
+        joined = await join(() => teamsCalls.joinById(r.chatId!));
       }
-    } else if (!b.reject) joined = await serial(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
+    } else if (!b.reject) joined = await join(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
   } catch (e) { showTeams(); throw e; } // the card stays and says why; Teams' own buttons are in its window
 
   // Taken or joined here: the call window at once, Teams joining in it, not when its call screen shows (a meeting started in
   // a group chat came ~10 s on as Teams' plate over the chat, the chats window shown meanwhile: 2026-12-10). Another button
-  // (a reply by message): Teams' window, if no call window came in 5 s.
-  if (!callWin && teamsCalls.earlyWindow({ reject: !!b.reject, live: r.live, meeting: !!r.chatId, label: b.label, joined }))
+  // (a reply by message): Teams' window, if no call window came in 5 s. In Teams' own mode its window is waited for (callWindow.ts).
+  const early = teamsCalls.earlyWindow({ reject: !!b.reject, live: r.live, meeting: !!r.chatId, label: b.label, joined });
+  if (early && ownMode()) void expectCall(`card: ${r.kind}`, before, since).then(got => { if (got === 'none') showTeams(); });
+  else if (early && !callWin)
     void popOutCall(`card: ${r.kind}`, true, before).catch(e => log('call:', errorText(e)));
   else if (!b.reject) {
     if (!r.live && !joined) log('meeting card: join not found, Teams\' window instead'); // it shows the meeting chat
@@ -193,7 +201,7 @@ export const inMeeting = (subject: string) => !!subject && !!callPage && callNam
 export let callWin: BaseWindow | null = null;
 export let callPage: Electron.WebContents | null = null;
 export function onCall(on: string) { // either page may report: the main one a call starting, the call window's one its end
-  if (ownWindow(callPage)) return; // Teams' own window: followed by its page (callWindow.ts); this is Teams' plate over a chat
+  if (ownMode()) { if (on) void callSeen(on); return; } // Teams' own window: followed by its page (callWindow.ts); this may be its plate over a chat
   // a start only from the chats window's page: the call window's, in its last second after closing, took that page to a
   // second call window and closed the one with the call (2026-12-08)
   if (on && !callWin) void teamsCalls.inCall().catch(() => false)
@@ -433,13 +441,14 @@ export const shareSoon = (win: BaseWindow, trace: (what: string) => void) => set
   const t0 = Date.now();
   void readShare().then(s => trace(`share list: ${s.length} sources, ${Date.now() - t0} ms`), e => log('share: list:', errorText(e)));
 }, 3000);
-async function popOutCall(what: string, early = false, before?: teams.LeftOff) { // early: from the card, before Teams has the call (ringAction); before: the chat read before its join
+export async function popOutCall(what: string, early = false, before?: teams.LeftOff) { // early: from the card, before Teams has the call (ringAction); before: the chat read before its join
   log(`call: to its own window (${what})`);
   const since = Date.now();
   // The call window's steps and where its page is, in the log with the ms since the call came, no texts: what happened is
   // read from the log alone (the user's ask, 2026-12-15)
   const trace = (what: string) => log(`call trace +${Date.now() - since} ms: ${what}`);
-  const view = teamsView;
+  // started for Teams' own windows (callMode.ts), the page does not come back as the chats page: a new one may start without them
+  const view = teamsView, inMode = windowsLetIn();
   // the main window as the user had it: open, it goes with the call and comes back after it (reopen), unless the user opens
   // it during the call (their choice stands)
   const mainShown = teamsWin.isVisible() && !teamsWin.isMinimized();
@@ -549,9 +558,9 @@ async function popOutCall(what: string, early = false, before?: teams.LeftOff) {
   // Teams' Leave is waited for either way: a page closed before Teams has left (its call screen goes ~1.2–1.5 s after the
   // click) left the user in the meeting for the others, «Presenting» in Teams' status (2026-12-18)
   const leave = async () => {
-    const own = status === 'call'; // no chats page loaded during the call: the page may come back as it
+    const own = status === 'call' && !inMode; // no chats page loaded during the call: the page may come back as it
     const adopt = leaveCall(true).then(async gone => {
-      trace(gone ? `the call gone from its page: ${own ? 'the page comes back' : 'the page closes (a chats page loaded during the call)'}` : 'the page closes (its call still on 2 s after Leave)');
+      trace(gone ? `the call gone from its page: ${own ? 'the page comes back' : `the page closes (${inMode ? 'started for Teams\' own windows' : 'a chats page loaded during the call'})`}` : 'the page closes (its call still on 2 s after Leave)');
       await whereNow().catch(() => {}); // where Teams went after the call
       return gone && own;
     });
