@@ -150,8 +150,18 @@ export const callUi = (page: WebContents): Promise<{ hangup: boolean; join: bool
 // Leaving a call in its window (calls.ts leave): Teams' own Leave, seen in a live call, so the others see it at once; then,
 // wait: the call gone from the page, 2 s at most (Teams drops its screen a moment later). false: the call still on there (a
 // Leave not found), or a page that stopped answering (a hung renderer, 5 s): the page goes with its window, not back.
+// While the user shares, Teams asks first ("you are sharing, leave?" · Stay · Leave, seen 2026-12-30): the user has pressed Leave already,
+// so the page itself answers, within a second.
+const ASKED = '[data-tid="hangup-button-popover"] button';
 export async function hangUp(page: WebContents, wait: boolean) {
-  if (page.isDestroyed() || !(await runOn(page, sel => { (document.querySelector(sel) as HTMLElement | null)?.click(); return true; }, LEAVE).catch(() => false))) return false;
+  if (page.isDestroyed() || !(await runOn(page, ([leave, asked]) => {
+    const answer = () => { const two = document.querySelectorAll<HTMLElement>(asked); if (two.length === 2) two[1].click(); return two.length === 2; }; // more of them: another question, not Soroka's to answer
+    if (answer()) return true; // asked already, by Teams' own button
+    (document.querySelector(leave) as HTMLElement | null)?.click();
+    let looks = 0;
+    const t = setInterval(() => { if (answer() || ++looks === 20) clearInterval(t); }, 50);
+    return true;
+  }, [LEAVE, ASKED]).catch(() => false))) return false;
   for (let i = 0; wait && i < 8; i++, await sleep(250)) {
     const on = await runOn(page, sel => !!document.querySelector(sel), CALL_UI).catch(() => null);
     if (on !== true) return on === false;

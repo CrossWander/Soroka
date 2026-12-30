@@ -4,12 +4,13 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { hangUp, LEAVE, CALL_UI } from '../src/teamsCalls';
 
-const h = { left: 0, onScreen: 0 }; // presses on Leave; looks the call screen stays for
-Object.assign(globalThis, { document: { querySelector: (s: string) =>
-  (s === LEAVE ? { click: () => h.left++ } : s === CALL_UI ? (h.onScreen-- > 0 ? {} : null) : null) } });
+const h = { left: 0, onScreen: 0, asks: false, open: false, buttons: ['stay', 'leave'], answers: [] as string[] }; // presses on Leave; looks the call screen stays for; Teams' question while the user shares, and the buttons pressed in it
+Object.assign(globalThis, { document: {
+  querySelector: (s: string) => (s === LEAVE ? { click: () => h.left++ } : s === CALL_UI ? (h.onScreen-- > 0 ? {} : null) : null),
+  querySelectorAll: (s: string) => (s === '[data-tid="hangup-button-popover"] button' && h.asks && (h.left || h.open) ? h.buttons.map(b => ({ click: () => { h.answers.push(b); h.asks = false; h.onScreen = 0; } })) : []) } });
 const page = (hung = false) => ({ isDestroyed: () => false,
   executeJavaScript: (code: string) => (hung ? new Promise(() => {}) : Promise.resolve((0, eval)(code))) });
-afterEach(() => { vi.useRealTimers(); h.left = h.onScreen = 0; });
+afterEach(() => { vi.useRealTimers(); h.left = h.onScreen = 0; h.asks = h.open = false; h.buttons = ['stay', 'leave']; h.answers = []; });
 
 test('Leave pressed, the call screen gone a moment later: the page comes back', async () => {
   vi.useFakeTimers();
@@ -18,6 +19,31 @@ test('Leave pressed, the call screen gone a moment later: the page comes back', 
   await vi.advanceTimersByTimeAsync(1000);
   expect(await back).toBe(true);
   expect(h.left).toBe(1);
+});
+
+test('Teams asks first while the user shares: answered with its Leave, once', async () => {
+  vi.useFakeTimers();
+  Object.assign(h, { onScreen: 100, asks: true });
+  const back = hangUp(page() as never, true);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(await back).toBe(true);
+  expect(h.answers).toEqual(['leave']);
+});
+
+test('the question is there already, by the user\'s own press in Teams: answered, not pressed away', async () => {
+  vi.useFakeTimers();
+  Object.assign(h, { onScreen: 100, asks: true, open: true });
+  const back = hangUp(page() as never, true);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect([await back, h.left, h.answers]).toEqual([true, 0, ['leave']]);
+});
+
+test('another question, with more to choose from (the meeting ended for all, it may be): left to the user', async () => {
+  vi.useFakeTimers();
+  Object.assign(h, { onScreen: 100, asks: true, buttons: ['stay', 'leave', 'end for all'] });
+  const back = hangUp(page() as never, true);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect([await back, h.answers]).toEqual([false, []]);
 });
 
 test('the call still on 2 s after Leave: the page goes', async () => {
