@@ -41,7 +41,6 @@ const S: Record<string, [string, string, string]> = {
   'tray.reload': ['Перезавантажити Teams', 'Reload Teams', 'Перезагрузить Teams'],
   'tray.recent': ['Останні сповіщення', 'Recent notifications', 'Последние уведомления'],
   'tray.none': ['поки немає', 'none yet', 'пока нет'],
-  'tray.more': ['ще {n}', '{n} more', 'ещё {n}'],
   'tray.quiet': ['Тиша', 'Quiet', 'Тишина'],
   'tray.quietHour': ['на годину', 'for an hour', 'на час'],
   'tray.quietOn': ['до {time}', 'till {time}', 'до {time}'],

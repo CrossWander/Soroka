@@ -15,7 +15,7 @@ export default {
   ready: `true`,
   states: {
     usual: at(), replies: at({ count: 2, status: { availability: 'Busy', activity: 'InACall' }, alerts: [{ act: 'others', label: 'Без відео інших' }] }),
-    status: at({}, `document.querySelector('.status .line').click()`), recent: at({}, `document.querySelector('.more').click()`),
+    status: at({}, `document.querySelector('.status .line').click()`), recent: at({}, `document.querySelector('.recent').scrollTo(0, 999)`),
     quiet: at({ quiet: '12:48', status: { availability: 'DoNotDisturb', activity: 'DoNotDisturb' }, recent: [] }),
     night: at({ mode: 'ШІ лише за кнопкою · не турбувати до 08:00' }),
     login: at({ head: 'Teams просить увійти знову', ready: false, status: null, alerts: [{ act: 'signIn', label: 'Увійти в Teams знову' }] }),
