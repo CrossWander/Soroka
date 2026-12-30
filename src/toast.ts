@@ -73,7 +73,7 @@ function nextToast() {
   if (!next && toastMissed) { next = { title: t('toast.more', { n: toastMissed }), message: t('toast.moreText'), long: true, click: () => showDrafts(true) }; toastMissed = 0; }
   if (next) toast(next, true);
 }
-export const recent: { at: number; title: string; click?: () => void }[] = []; // the last 10 toasts, for the tray menu
+export const recent: { at: number; title: string; click?: () => void }[] = []; // the last 10 toasts, for the tray's panel, which names one by its time
 // A message came and its card shows: Soroka's own sound (tools/card-sound.py: one soft wooden tap), at the volume of Windows'
 // system sounds, as Teams' sound was, its toasts now hidden (teamsUi UI_CSS). By the setting: only for what is the user's
 // own (important: a personal message, a mention of them — a group's every message, everyone's mention, a channel's post
@@ -93,7 +93,7 @@ export function ding(important: boolean) {
 export function toast(item: Toast, fromQueue = false) {
   if (quitting) return; // a card now would open a new window, the quit would wait for it: closing the old card showed the next queued one
   if (!fromQueue) { // a queued one was recorded when it came
-    recent.unshift({ at: Date.now(), title: item.title, click: item.click });
+    recent.unshift({ at: Math.max(Date.now(), (recent[0]?.at ?? 0) + 1), title: item.title, click: item.click });
     recent.splice(10);
     refreshTray();
   }

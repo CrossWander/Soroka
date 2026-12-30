@@ -20,6 +20,7 @@ import { callWin } from './calls';
 import { quickUp, quickPage, openQuick, closeQuick, quickSpot } from './quickView';
 import { pressedInTeams, chatInFront, showChat, drawnIn } from './callWindow';
 import { zoom, zoomKeys } from './zoom';
+import { refreshTray } from './tray';
 import { quitting } from './main';
 
 export let teamsWin: BrowserWindow; // its own page is the strip; Teams is the view below it
@@ -66,6 +67,8 @@ export function createTeamsWindow() {
   newTeamsPage();
 }
 export let teamsView: WebContentsView;
+let hungPage: Electron.WebContents | null = null; // its process is gone or does not answer
+export const teamsHung = () => hungPage === teamsPage; // the tray's panel offers the reload
 // The setting hides the button of Teams' Office menu in the main Teams page; the key takes the rule back.
 let officeMenuKey: string | undefined;
 export async function applyOfficeMenu() {
@@ -97,7 +100,9 @@ export function newTeamsPage() {
   page.on('did-finish-load', () => { if (status === 'ready' && main()) void watch(); });
   // a new document (a load, F5, the sign-in page) has no header until its watcher finds one: Soroka's strip meanwhile.
   // On its commit, not its start: a navigation that never commits (a download, a stopped load) leaves the page as it was.
+  const hung = (is: boolean) => { if (is === (hungPage === page)) return; hungPage = is ? page : null; refreshTray(); };
   page.on('did-navigate', (_e, url) => {
+    hung(false);
     if (!main()) return;
     page.setZoomFactor(zoom()); // Chromium keeps it by the site
     onBar(null); darkSignIn();
@@ -107,9 +112,9 @@ export function newTeamsPage() {
   page.on('did-fail-load', (_e, code, text, url, mainFrame) => { if (mainFrame && code !== -3) log(`teams page: ${URL.parse(url)?.host || url.split(':')[0]} did not load: ${text} (${code})`); });
   // its process gone or stuck: a blank window left nothing in the log otherwise (2026-12-08, black after a card's "go to it")
   const which = () => (main() ? 'teams page' : 'call page');
-  page.on('render-process-gone', (_e, d) => log(`${which()}: process gone: ${d.reason} (${d.exitCode})`));
-  page.on('unresponsive', () => log(`${which()}: unresponsive`));
-  page.on('responsive', () => log(`${which()}: responsive again`));
+  page.on('render-process-gone', (_e, d) => { log(`${which()}: process gone: ${d.reason} (${d.exitCode})`); hung(true); });
+  page.on('unresponsive', () => { log(`${which()}: unresponsive`); hung(true); });
+  page.on('responsive', () => { log(`${which()}: responsive again`); hung(false); });
   // Nothing in the Teams page drags the window but the header watchUi found ([data-tb-bar] in teamsUi.UI_CSS: its empty space).
   // No rule for the rest: Teams sets no app-region of its own (none in its style sheets, checked live 2026-11-23), and an
   // explicit no-drag on every box — the rule here before — cut the drag area under the header wherever a box ran under it

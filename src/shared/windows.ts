@@ -2,6 +2,7 @@
 // sign-in card, the strip over Teams, the call card, the call's compact window and the message card.
 import type { Badge, Msg } from './drafts';
 import type { QuickHead } from './quick';
+import type { OwnStatus } from './status';
 
 export type GuideState = { ai: { ready: boolean; name: string }; aiOff: boolean; jiraUrl: string; quietFrom: string; quietTo: string;
   remindAfter: string; digestAt: string };
@@ -26,6 +27,11 @@ export type SharingView = { look: 'tab' | 'card' | 'panel'; since: number; pause
 export type SharingAct = 'pause' | 'stop' | 'show' | 'mic'; // pause: and back; show: the minimized window
 // The controls' window: its size with the controls open, the part of it on screen now, whether the picture is in sight
 export type SharingBox = { look: SharingView['look']; width: number; height: number; hit: { x: number; y: number; width: number; height: number }; open: boolean };
+// The tray icon's panel (src/tray.ts). alerts: what cannot wait, on top; count: the replies waiting; quiet: till when the
+// hour of quiet started here runs, '' none; ready: Teams is in and answers; status null: not known; recent: open false: nothing to open
+export type TrayView = { head: string; mode: string; alerts: { act: TrayAct; label: string }[]; count: number; quiet: string; ready: boolean;
+  status: OwnStatus | null; recent: { at: number; time: string; title: string; open: boolean }[] };
+export type TrayAct = 'open' | 'signIn' | 'others' | 'drafts' | 'quiet' | 'quietOff' | 'summary' | 'nest' | 'settings' | 'guide' | 'reload' | 'quit' | 'close';
 // The message card as main sends it (src/toast.ts toast()). reply: a message card (its draft n): the AI's variants made
 // already, the quick replies, the chat's messages, whether «In brief» and the agent are offered, what the messages carry
 // (marks); stack: a channel's mentions (key: 'chan:' + the channel); actions: its buttons' labels; life: ms on screen, 0 a

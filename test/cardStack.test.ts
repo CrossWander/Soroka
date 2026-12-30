@@ -22,7 +22,7 @@ vi.mock('../src/handoff', () => ({ marksOf: () => [] }));
 vi.mock('../src/main', () => ({ quitting: false }));
 vi.mock('../src/panel', () => ({ showDrafts() {} }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
-const { cardWindow, confirmSend, corner, setMini, placeRing, toast, toastQueue, dropChannel } = await import('../src/toast');
+const { cardWindow, confirmSend, corner, setMini, placeRing, toast, toastQueue, dropChannel, recent } = await import('../src/toast');
 
 const settle = () => new Promise(r => setImmediate(r)); // the card closes once its message is over, a moment after the answer
 // what an agent asks to send on its own waits for the click
@@ -139,4 +139,10 @@ test('a card that cannot wait: next after the one on screen, before all that wai
   for (let i = 0; i < 9; i++) hide();
   expect(titles).toEqual(['m0', 'soon', 'soon too', 'm1', 'm2', 'm3', 'm4', 'm5', 'toast.more']);
   expect(toastQueue).toEqual([]);
+});
+
+// Review of 2026-12-30: the tray's panel names a notification by its time, and two cards of the same millisecond had one
+test('the recent ones: the newest first, each with a time of its own', () => {
+  for (const title of ['a', 'b', 'c']) toast({ title, message: '' });
+  expect(recent.slice(0, 3).map(r => r.title)).toEqual(['c', 'b', 'a']); expect(new Set(recent.map(r => r.at)).size).toBe(recent.length);
 });

@@ -21,6 +21,7 @@ import { t } from './i18n';
 // Three tries a piece. A Teams menu that moved (502) is said once per Soroka version and step, out of the quiet hours (one
 // met in them is said at their end); a page reloading or slow only goes to the log. A status Teams could not say costs no try.
 const tries = new Map<string, number>();
+let theirs = ''; // the piece whose rest the user took by a pick in the tray's panel
 let busy = false, unsaid = ''; // unsaid: a moved menu's step met in the quiet hours
 function warn(step: string) {
   const warned = `${app.getVersion()}|${step}`;
@@ -57,6 +58,17 @@ async function scheduled(p: Piece) {
   } finally { busy = false; }
 }
 
+// The user picked a status, or its reset, in the tray's panel (tray.ts): the schedule leaves the rest of this piece to them, and Soroka
+// keeps them available in it as at any other time
+export function pickedByHand() {
+  const p = statusWindow(settings.statusWindows, new Date());
+  if (!p) return;
+  theirs = p.key;
+  if (state.statusSet.includes(p.key)) return;
+  state.statusSet = [...state.statusSet, p.key].slice(-6);
+  saveState();
+}
+
 // What Teams shows, in the log at the start and at every change, and the computer's sleep: who set a status, and when
 // Soroka could not have (a status nobody remembers setting, seen 2026-12-07)
 let shown = '';
@@ -69,7 +81,7 @@ setInterval(() => {
   if (status === 'ready') void myStatus().then(statusWord).then(w => { if (w !== shown) { shown = w; log(`teams status: ${w || '?'}`); } }, () => {});
   if (piece) void scheduled(piece);
   if (unsaid) warn(unsaid);
-  if (!settings.presenceDays.includes(now.getDay()) || holdNudge(piece, state.statusSet, now.getTime()) || status !== 'ready'
+  if (!settings.presenceDays.includes(now.getDay()) || (piece?.key !== theirs && holdNudge(piece, state.statusSet, now.getTime())) || status !== 'ready'
     || (settings.presence !== 'always' && powerMonitor.getSystemIdleState(60) !== 'active')) return;
   nudgePresence().catch(() => {}); // reloading: the next minute tries again
 }, 60_000);

@@ -23,7 +23,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 
 **Notifications**
 - Cards for personal messages, @mentions and keywords, also in group chats; "Every message in group chats" brings all of a group's. Mentions in channels come from Teams' Activity feed.
-- Filters: «Only from», «Never from», quiet hours and «Quiet for an hour» in the tray menu. Messages that arrive while it is quiet are announced when the quiet ends; calls always come.
+- Filters: «Only from», «Never from», quiet hours and «Quiet for an hour» in the tray icon's panel. Messages that arrive while it is quiet are announced when the quiet ends; calls always come.
 - Reminders. A message that is still unanswered comes back after a set time, and a question of yours that got no reply can be followed up in one click.
 - Optionally, the AI marks what needs no answer: such a card leaves sooner and sits at the bottom of «Replies». Every card still comes at once.
 - Soroka's cards stand in for Teams' own pop-ups, for calls and meetings too. Important cards (a personal message, a mention of you) come with one soft tap, at most once a minute; Settings → Notifications → «Card sound»: important only, every card or none.
@@ -48,7 +48,7 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 - «Reply in the chat» under an answer about one chat turns it into three reply variants in «Replies».
 - «Extract, no AI» works without any AI: it lists what waits for you, tasks, links, files, dates and who wrote.
 - «While you were away»: at the time you set (the guide offers 09:00), once you are at the computer, a card lists the unread chats and how many new messages each has. By rules, no AI and no tokens; the chats stay unread.
-- «★ Magpie's nest» lists the issue keys, files and links of the last 7 days from every chat and meeting, your own notes included, newest first. It reads Teams' local data only: no chat becomes read, nothing goes to AI. In the summary tab and the tray menu.
+- «★ Magpie's nest» lists the issue keys, files and links of the last 7 days from every chat and meeting, your own notes included, newest first. It reads Teams' local data only: no chat becomes read, nothing goes to AI. In the summary tab and the tray icon's panel.
 
 <p align="center"><img src="docs/screenshots/summary-en.png" width="360" alt="A chat summary in the panel"></p>
 
@@ -82,7 +82,8 @@ Soroka's window is Teams, with Teams' own header as the window's title bar. Soro
 
 **Comfort**
 - Interface in Ukrainian, English and Russian. When you pick Soroka's language or theme, Teams switches to it too, once; a later change in Teams itself stays.
-- Hotkeys in the Teams window: Ctrl+Shift+R suggest a reply, Ctrl+Shift+S summary, Ctrl+Shift+I improve my text, F5 reload Teams (also in the tray menu; not during a call).
+- A right click on the tray icon opens a small panel: your status in Teams and the choice of another, the replies waiting, a quiet hour, a summary, the nest, the last notifications.
+- Hotkeys in the Teams window: Ctrl+Shift+R suggest a reply, Ctrl+Shift+S summary, Ctrl+Shift+I improve my text, F5 reload Teams (also in the tray icon's panel; not during a call).
 - A chat opens in its own window by a double click on it in the list, or Ctrl+O for the open one. It stands where you left the last one, a card of that chat brings it up, and after F5 it comes back.
 - A call's, a chat's or a shared screen's window can stay on top of all the others: right click on its title → «On top of all windows».
 - Ctrl and + or − (or the mouse wheel) make Teams larger or smaller, Ctrl+0 brings it back; Soroka remembers it, for the chats' own windows too.

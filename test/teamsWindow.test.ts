@@ -56,6 +56,7 @@ vi.mock('../src/session', () => ({ teamsSession() {}, flushSession() {} }));
 vi.mock('../src/titleBar', () => ({ overlay: () => ({}), caption() {}, onBar: (b: unknown) => { h.bars.push(b); }, pushStrip() {}, pushPage() {}, hotkey() {} }));
 vi.mock('../src/callWindow', () => ({ pressedInTeams() {}, chatInFront: () => h.front, showChat: (id: string) => id === h.apart, drawnIn: () => h.drawn }));
 vi.mock('../src/main', () => ({ quitting: false }));
+vi.mock('../src/tray', () => ({ refreshTray() {} }));
 vi.mock('../src/calls', () => ({ get callWin() { return h.callWin; } }));
 vi.mock('../src/zoom', () => ({ zoom: () => 1.5, zoomKeys() {} }));
 vi.mock('../src/summary', () => ({ showSummary: (...a: unknown[]) => { h.summed.push([a[0], a[3]]); } }));
@@ -333,6 +334,11 @@ test('a new Teams page in the main window has no header yet', () => {
   expect(h.bars).toEqual([null]);
   h.page['did-navigate']({}, 'https://teams.cloud.microsoft/');
   expect(h.zoomed).toEqual([1.5]); // the user's zoom of Teams, from the last run too (zoom.ts)
+});
+test('its process gone or not answering: the tray offers the reload, till it answers or loads anew', () => {
+  const seen = [tw.teamsHung()], after = (event: string, ...a: unknown[]) => { h.page[event]({}, ...a); seen.push(tw.teamsHung()); };
+  after('unresponsive'); after('responsive'); after('render-process-gone', { reason: 'oom', exitCode: 1 }); after('did-navigate', 'https://teams.cloud.microsoft/');
+  expect(seen).toEqual([false, true, false, true, false]);
 });
 
 // 2026-12-18, recorded (16:28): Teams opened its own last chat 1.3 s after Soroka's, the view gone by then — «видно скачек»,
