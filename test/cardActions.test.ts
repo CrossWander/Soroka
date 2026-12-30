@@ -22,8 +22,7 @@ vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: s
 vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean, n?: string) => h.shown.push(n ? `card ${n}` : show), cardAt: () => { const n = h.at; h.at = ''; return n; }, toPanel: () => { h.panel?.(); } }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
-vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); },
-  replyInThread: async (...a: unknown[]) => { h.sentTo.push(['thread', ...a]); } }));
+vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); } }));
 vi.mock('../src/sendDirect', () => ({ sendTo: async (...a: any[]) => { if (h.sendErr) throw h.sendErr; await h.coming?.(a[2]); while (a.at(-1) === undefined) a.pop(); h.sentTo.push(['direct', ...a]); } }));
 vi.mock('../src/quotes', () => ({ theirLatest: async () => h.theirs, quoteLine: (q: { who: string; text: string }) => `↩ ${q.who}: ${q.text}` }));
 for (const m of ['teams', 'store']) vi.doMock(`../src/${m}`, () => ({}));
@@ -97,7 +96,7 @@ test('send: a post\'s card goes into the post\'s thread', async () => {
   h.sentTo.length = 0;
   h.drafts['3'] = card({ chatId: '19:pos@thread.tacv2', post: '1766000000000', title: 'POS 2.0 · General', kind: 'request', from: 'ai', project: 'soroka', text: 'Так' });
   await h.handlers['draft:send']({}, '3', 'Так', false, true);
-  expect(h.sentTo).toEqual([['thread', { conv: '19:pos@thread.tacv2', mid: '1766000000000', title: 'POS 2.0 · General' }, 'Так']]);
+  expect(h.sentTo).toEqual([['direct', { id: '19:pos@thread.tacv2', title: 'POS 2.0 · General' }, 'Так', undefined, undefined, '1766000000000']]);
   expect([h.drafts['3'].status, h.st.autoSend ?? []]).toEqual(['sent', []]);
 });
 

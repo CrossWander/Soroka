@@ -27,7 +27,8 @@ the post should say it is taken, as a colleague does by hand; «если кто-
 - **The post's key.** The hand-off writes into chat.md, outside the colleagues' fence, the post's key
   `post:<channel id>/<post id>` and says: reply with `draft_reply`, `chat` = that key. `POST /draft` takes such a key
   (also from `tb.mjs draft`), checks «Не в ШІ» by the channel's name, and makes a card `<channel> · відповідь у гілку`.
-- **Sending.** The card's «Надіслати» opens the post as Teams' own links do (the channel, the post in sight), opens its
+- **Sending.** (Since 2026-12-30 by Teams' own command, nothing opened: 2026-12-26-send-without-opening-design.md; this is what is left when it
+  cannot.) The card's «Надіслати» opens the post as Teams' own links do (the channel, the post in sight), opens its
   thread (its hover action «Reply in thread», `message-hover-action-threaded-reply` / `message-actions-threaded-reply`, or
   `response-summary-<post>` when replies are folded), checks the reply box as a chat's, types, sends, closes the thread.
   The 🤖 label setting applies as to every Soroka send.

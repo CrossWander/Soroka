@@ -11,7 +11,7 @@ vi.mock('../src/base', () => ({ log() {}, errorText: (e: Error) => e.message, ha
 vi.mock('../src/i18n', () => ({ t: (k: string, p: Record<string, string> = {}) => [k, ...Object.values(p)].join(' ') }));
 vi.mock('../src/store', () => ({ place: async () => 'Команда · Загальний', postThread: async () => h.thread, state: () => 'ok' }));
 vi.mock('../src/teams', () => ({ postPictures: async () => [], imageData: async () => [], history: async () => h.thread }));
-vi.mock('../src/teamsSend', () => ({ replyInThread: async (p: { conv: string; mid: string }, text: string) => { if (h.send) throw h.send; h.did.push(['reply', p.conv, p.mid, text]); } }));
+vi.mock('../src/sendDirect', () => ({ sendTo: async (c: { id: string }, text: string, _files?: unknown, _quote?: unknown, post?: string) => { if (h.send) throw h.send; h.did.push(['reply', c.id, post, text]); } }));
 vi.mock('../src/filters', () => ({ notToAi() {}, forAi: (m: unknown) => m, skippedAuthor: () => false }));
 vi.mock('../src/toast', () => ({ toast: (o: { title: string; message: string; actions?: unknown }) => { h.did.push(['toast', o.title, o.message, ...(o.actions ? ['asks'] : [])]); }, keepCard() {} }));
 vi.mock('../src/agents', () => ({ detectAgents: () => [{ id: h.agent, name: 'Claude' }], launch: async (_id: string, _dir: string, prompt: string) => { if (h.launch) throw h.launch; h.prompt = prompt; h.did.push(['launch']); } }));

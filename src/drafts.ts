@@ -246,7 +246,7 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
       await same();
     }
     const c = { id: d.chatId, title: d.title };
-    if (d.post) await inChat(undefined, () => teamsSend.replyInThread({ conv: d.chatId, mid: d.post!, title: d.title }, out)); // a channel post's thread
+    if (d.post) await sendTo(c, out, undefined, undefined, d.post); // into that channel post's thread; no quote there, it stands under the post
     else if (d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send(c, out, { replace: d.last }));
     else {
       const attach = files && { files, same }, q = !quote ? undefined : d.quote ?? (files ? undefined : await theirLatest(d.chatId));

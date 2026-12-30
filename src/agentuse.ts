@@ -17,7 +17,7 @@ import { log, errorText, handle, logged, state, saveState, serial, settings, typ
 import { skippedAuthor, notToAi, forAi } from './filters';
 import { toast, toastDraft, keepCard } from './toast';
 import * as teamsUi from './teamsUi';
-import * as teamsSend from './teamsSend';
+import { sendTo } from './sendDirect';
 import { chatKey, markDue, postKey, threadSeen } from './channelPost';
 import { given, handed, takenMark } from './later';
 import { when } from './aiuse';
@@ -190,7 +190,7 @@ export async function postToAgent(ref: teamsUi.PostRef) {
 async function writeMark(ref: teamsUi.PostRef, title: string) {
   const text = takenMark();
   try {
-    await inChat(undefined, () => teamsSend.replyInThread({ conv: ref.conv, mid: ref.mid, title }, text));
+    await sendTo({ id: ref.conv, title }, text, undefined, undefined, ref.mid);
     log('post: the «taken» mark written');
     toast({ title: t('toast.sent'), message: `${title}: ${text}` });
   } catch (e) {

@@ -3,12 +3,13 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 type Vars = { convId: string; action: string; message: { clientMessageId: string; messageType: string; content: string } };
-const h = vi.hoisted(() => ({ logs: [] as string[], calls: [] as any[], data: [] as { id: string; at: number; mine: boolean; text: string }[] | null, answer: undefined as unknown as (v: any) => unknown, fiber: null as unknown, queued: 0, typed: [] as unknown[][] }));
+const h = vi.hoisted(() => ({ logs: [] as string[], calls: [] as any[], data: [] as { id: string; at: number; mine: boolean; text: string }[] | null, answer: undefined as unknown as (v: any) => unknown, fiber: null as unknown, queued: 0, threads: [] as string[][], typed: [] as unknown[][] }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: (e: Error) => e.message }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
-vi.mock('../src/teamsWindow', () => ({ withTeams: (fn: () => unknown) => { h.queued++; return fn(); }, inChat: (id: string, fn: () => unknown) => { h.typed.push(['opened', id]); return fn(); } }));
-vi.mock('../src/teamsSend', async () => ({ ...(await vi.importActual<object>('../src/teamsSend')), send: async (c: { id: string }, text: string, o: { quote?: string }) => { h.typed.push(['typed', c.id, text, ...(o.quote ? [o] : [])]); } }));
-vi.mock('../src/store', () => ({ latest: async () => h.data && [...h.data] }));
+vi.mock('../src/teamsWindow', () => ({ withTeams: (fn: () => unknown) => { h.queued++; return fn(); }, inChat: (id: string | undefined, fn: () => unknown) => { h.typed.push(['opened', id]); return fn(); } }));
+vi.mock('../src/teamsSend', async () => ({ ...(await vi.importActual<object>('../src/teamsSend')), send: async (c: { id: string }, text: string, o: { quote?: string }) => { h.typed.push(['typed', c.id, text, ...(o.quote ? [o] : [])]); },
+  replyInThread: async (p: { conv: string; mid: string }, text: string) => { h.typed.push(['in the thread', p.conv, p.mid, text]); } }));
+vi.mock('../src/store', () => ({ latest: async () => h.data && [...h.data], thread: async (conv: string, mid: string) => { h.threads.push([conv, mid]); return h.data && [...h.data]; } }));
 vi.mock('../src/teams', async () => ({ ...(await vi.importActual<object>('../src/teams')), sleep: async (ms: number) => { vi.advanceTimersByTime(ms); },
   run: async (fn: unknown, arg: unknown) => {
     vi.stubGlobal('document', { querySelector: (s: string) => (s === '[data-tid="app-bar-wrapper"]' && h.fiber ? { __reactFiber$x: h.fiber } : null) });
@@ -21,7 +22,7 @@ const client = (name: string) => ({ query() {}, mutate: (o: { mutation: unknown;
 const sent = (text = TEXT) => { h.data!.push({ id: `m${h.data!.length + 1}`, at: Date.now(), mine: true, text }); };
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(Date.now() + 3_600_000), toFake: ['Date', 'setTimeout'] }); // an hour on: no pause after a failure left from the test before
-  h.logs.length = h.calls.length = h.typed.length = h.queued = 0; h.data = [];
+  h.logs.length = h.calls.length = h.typed.length = h.threads.length = h.queued = 0; h.data = [];
   h.answer = async () => { sent(); return { data: { sendMessage: { id: 'm1' } } }; };
   // a part of the page with a client of its own under the app's
   h.fiber = { memoizedProps: { value: { client: { off: 1 } } }, return: { memoizedProps: { value: { client: client('part') } }, return: { memoizedProps: {}, return: { memoizedProps: { value: { client: client('app') } }, return: null } } } };
@@ -159,6 +160,39 @@ test('a quote stands before the text as Teams\' own; with no command, it is type
   h.fiber = null;
   await sendTo(CHAT, 'Готово', undefined, quote);
   expect(h.typed).toEqual([['opened', '48:notes'], ['typed', '48:notes', 'Готово', { quote: '1766000000000' }]]);
+});
+
+// A reply without its post's id would go out as a new post for the whole channel to see (Teams' code: SendMessageInput.replyChainId)
+const CHANNEL = { id: '19:pos@thread.tacv2', title: 'Команда · Загальний' }, POST = '1766000000000', root = () => { h.data = [{ id: POST, at: Date.now(), mine: false, text: 'Питання' }]; };
+const reply = () => sendTo(CHANNEL, 'Так', undefined, undefined, POST), OLD_WAY = [['opened', undefined], ['in the thread', CHANNEL.id, POST, 'Так']];
+test('a reply into a channel post\'s thread: the channel, the post it answers, told as a channel\'s; looked for in that thread', async () => {
+  root(); h.answer = async () => { sent('Так'); return { data: { sendMessage: { id: 'm1' } } }; };
+  await reply();
+  const { mutation, variables } = h.calls[0][1], field = mutation.definitions[0].selectionSet.selections[0];
+  expect(variables).toEqual({ convId: CHANNEL.id, action: 'Create', sendFromChannel_ToBeRefactored: true,
+    message: { clientMessageId: expect.any(String), messageType: 'RichText/Html', content: '<p>Так</p>', replyChainId: POST } });
+  expect(field.arguments.map((a: any) => a.name.value)).toEqual(expect.arrayContaining(Object.keys(variables)));
+  expect([h.threads, h.typed, h.logs.at(-1)]).toEqual([[[CHANNEL.id, POST], [CHANNEL.id, POST]], [], "send: in the thread's data: as written"]);
+});
+test('a chat\'s message names no post and no channel', async () => {
+  await sendTo(CHAT, 'Так');
+  const { variables } = h.calls[0][1];
+  expect([Object.keys(variables), 'replyChainId' in variables.message, h.threads]).toEqual([['convId', 'action', 'message'], false, []]);
+});
+test('into a thread that cannot be read here, or with no command: typed in the thread, as before', async () => {
+  h.data = null; await reply(); h.data = []; await reply();
+  root(); h.fiber = null; await reply();
+  expect([h.calls, h.typed]).toEqual([[], [...OLD_WAY, ...OLD_WAY, ...OLD_WAY]]);
+});
+// the last of these: no other goes this way till Soroka starts again, however long
+test('Teams says it is sent and the thread has no such reply: the user is told where to look, the next is typed as before; chats are not concerned', async () => {
+  root(); h.answer = async () => ({ data: { sendMessage: { id: 'm1' } } });
+  await expect(reply()).rejects.toMatchObject({ message: 'err.threadUnsure', unsure: true });
+  expect([h.calls.length, h.typed]).toEqual([1, []]);
+  vi.advanceTimersByTime(3_600_000); await reply();
+  expect([h.calls.length, h.typed]).toEqual([1, OLD_WAY]);
+  h.answer = async () => { sent('Так'); return { data: { sendMessage: { id: 'm2' } } }; };
+  await sendTo(CHAT, 'Так'); expect(h.calls.length).toBe(2);
 });
 
 test('copied out of a card: a table and bold for an editor that takes HTML, the text as typed for the rest', () => {

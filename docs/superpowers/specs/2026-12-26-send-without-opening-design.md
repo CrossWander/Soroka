@@ -36,7 +36,9 @@ No request of Soroka's own to Microsoft's services and no token taken from the p
 - **In three steps**, each after the one before was seen working:
   1. An agent's note into the user's own chat «(ви)».
   2. The reply cards, the agents' replies in chats, the snoozed ones. To see first: whether the chat turns read, as it does now.
-  3. The threads of channel posts and «Взяв у роботу»: the thread's address is written another way.
+  3. The threads of channel posts and «Взяв у роботу»: the channel's id with the post's in the message (`replyChainId`). Not tried live before it
+     was turned on (the user, 2026-12-30: there is no channel with them alone): so a reply goes this way only where the thread can be read,
+     and is looked for there after; not found, the user is told it may have become a new post, and threads go the old way till a restart.
 - **Which chat**: always its id, kept in the card. An agent named a chat by its title, and two chats may have one (a meeting held again):
   the hand-off now gives the chat's key `chat:<id>`, as a post's; of several chats with the very title an agent gives, none is picked to
   write into, it is told their keys to ask the user (the user, 2026-12-26: «чтобы не оказалось что ответ попадет не тому»).

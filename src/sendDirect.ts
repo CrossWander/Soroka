@@ -4,7 +4,7 @@
 import { run, plain, sleep, fail, type ChatRef } from './teams';
 import { withServices, operation, wordless, type Services } from './teamsClient';
 import { upload, refused, type Attach, type MessageFile } from './sendFiles';
-import { TEAMS_EMOJI, send } from './teamsSend';
+import { TEAMS_EMOJI, send, replyInThread } from './teamsSend';
 import { withTeams, inChat } from './teamsWindow';
 import * as store from './store';
 import { log, errorText } from './base';
@@ -69,7 +69,8 @@ export const forClipboard = (text: string) => {
   return { 'text/plain': text.replace(/\r?\n/g, '\r\n'), ...(/<(?:table|strong|code)>/.test(html) && { 'text/html': html }) };
 };
 
-const MUTATION = operation('mutation', 'AppsChatSendMessageMutation', 'sendMessage', { convId: 'ID!', message: 'SendMessageInput!', action: 'SendMessageAction!' }, ['id']);
+const ARGS = { convId: 'ID!', message: 'SendMessageInput!', action: 'SendMessageAction!' }, mutationOf = (args: Record<string, string>) => operation('mutation', 'AppsChatSendMessageMutation', 'sendMessage', args, ['id']);
+const MUTATION = mutationOf(ARGS), IN_CHANNEL = mutationOf({ ...ARGS, sendFromChannel_ToBeRefactored: 'Boolean' }); // in a channel one argument more, as Teams' own box there gives it (looked at 2026-12-26 and 30)
 type Answer = { none?: true; error?: string };
 // Runs in Teams' page
 const command = ({ mutation, variables, ms }: { mutation: unknown; variables: unknown; ms: number }, { client }: Services): Answer | Promise<Answer> => {
@@ -80,19 +81,23 @@ const command = ({ mutation, variables, ms }: { mutation: unknown; variables: un
   return Promise.race([sent, new Promise<Answer>(ok => setTimeout(() => ok({ error: `no answer in ${ms / 1000} s` }), ms))]);
 };
 
-let offUntil = 0; // after a failure: the next try goes the old way
+let offUntil = 0, threadsOff = false; // after a failure: the next try goes the old way; into threads, till Soroka starts again
 // true: sent. false: not called (no such command here, or off after a failure), the caller types it. Called and not confirmed,
 // the chat's local data without the message: an error, and never typed by itself — it could go twice.
 // files: uploaded already (sendFiles.ts), Teams opens them to the chat's people as it sends. They have no old way: a failure turns none on.
-export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] = [], quote?: Quote): Promise<boolean> => (files.length > 0 || Date.now() >= offUntil) && withTeams(async () => {
-  const at = Date.now(), before = (await store.latest(c.id, 10))?.map(m => m.id);
+// post: a channel post's id, c the channel: the reply goes into its thread. Astray it would be a new post for the whole channel, so it is
+// sent only where the thread can be read, and looked for there; not found, the user is told to look and no other goes this way.
+export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] = [], quote?: Quote, post?: string): Promise<boolean> => (post ? !threadsOff : files.length > 0 || Date.now() >= offUntil) && withTeams(async () => {
+  const read = () => (post ? store.thread(c.id, post) : store.latest(c.id, 10));
+  const at = Date.now(), before = (await read())?.map(m => m.id);
+  if (post && !before?.includes(post)) { log('send: the thread is not to be read here, typed as before'); return false; }
   // the user's own message, new since then, in Teams' data of the chat: with these words and files, or without (there its text
   // has no bars, stars and dashes of the Markdown asHtml made a table or bold)
   const words = (s: string) => plain(s).replace(/[\s|*`#:\\-]+/g, '');
   const inData = async () => {
     if (!before) return 'not to be read';
     for (let i = 0; ; i++) {
-      const own = (await store.latest(c.id, 10))?.filter(m => m.mine && !before.includes(m.id)) ?? [];
+      const own = (await read())?.filter(m => m.mine && !before.includes(m.id)) ?? [];
       if (own.some(m => words(m.text) === words(text) && (m.files?.length ?? 0) >= files.length)) return 'as written';
       if (i === 8) return own.length ? 'not as written' : 'not there';
       await sleep(1000);
@@ -100,24 +105,25 @@ export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] 
   };
   const content = (quote ? quoteHtml(quote) : '') + (text ? asHtml(text) : '<p>&nbsp;</p>'); // files alone: as Teams sends them
   const pictures = files.flatMap(f => /\/v1(?:\/[^/]+)?\/objects\/([^/]+)/i.exec(f.previewUrl ?? '')?.[1] ?? []); // their previews, as Teams tells of them
-  const variables = { convId: c.id, action: 'Create', message: { clientMessageId: `${Date.now()}${String(Math.random()).slice(2, 8)}`, messageType: 'RichText/Html', content, ...(files.length ? { files } : {}), ...(pictures.length ? { computed: { amsReferences: pictures } } : {}) } };
-  const r: Answer = await run(withServices(command), { mutation: MUTATION, variables, ms: files.length ? 25_000 : 15_000 }).catch((e: Error & { status?: number }) => {
+  const variables = { convId: c.id, action: 'Create', message: { clientMessageId: `${Date.now()}${String(Math.random()).slice(2, 8)}`, messageType: 'RichText/Html', content, ...(files.length ? { files } : {}), ...(pictures.length ? { computed: { amsReferences: pictures } } : {}), ...(post ? { replyChainId: post } : {}) }, ...(post ? { sendFromChannel_ToBeRefactored: true } : {}) };
+  const r: Answer = await run(withServices(command), { mutation: post ? IN_CHANNEL : MUTATION, variables, ms: files.length ? 25_000 : 15_000 }).catch((e: Error & { status?: number }) => {
     if (e.status === 503) throw e; // the page not loaded: nothing was called
     return { error: errorText(e) };
   });
   if (r.none) { log(`send: no command of Teams' for it in the page${files.length ? '' : ', typed as before'}`); return false; }
   const took = `${Date.now() - at} ms`;
-  if (!r.error) log(`send: by Teams' own command, ${files.length ? `${files.length} files with it, ` : ''}${quote ? 'with a quote, ' : ''}no chat opened, ${took}`);
-  const looked = inData().then(how => { log(`send: ${r.error ? `Teams' own command: ${wordless(r.error, files.map(f => f.title))}, ${took}; ` : ''}in the chat's data: ${how}`); return how; });
-  if (!r.error && !files.length) { void looked.catch(() => {}); return true; }
-  const how = await looked; // with files Teams' word is not enough: the words could go without them
-  if (how === 'as written' || (!r.error && how === 'not to be read')) return true;
-  if (!files.length) offUntil = Date.now() + 10 * 60_000;
-  throw Object.assign(fail(502, t('err.sentUnsure')), { unsure: true });
+  if (!r.error) log(`send: by Teams' own command, ${files.length ? `${files.length} files with it, ` : ''}${quote ? 'with a quote, ' : ''}no ${post ? 'post' : 'chat'} opened, ${took}`);
+  const looked = inData().then(how => { log(`send: ${r.error ? `Teams' own command: ${wordless(r.error, files.map(f => f.title))}, ${took}; ` : ''}in the ${post ? "thread's" : "chat's"} data: ${how}`); return how; });
+  if (!r.error && !files.length && !post) { void looked.catch(() => {}); return true; }
+  const how = await looked; // with files Teams' word is not enough: the words could go without them; nor with a thread, see above
+  if (how === 'as written' || (!r.error && (how === 'not to be read' || (post && how === 'not as written')))) return true;
+  if (post) threadsOff = true; else if (!files.length) offUntil = Date.now() + 10 * 60_000;
+  throw Object.assign(fail(502, t(post ? 'err.threadUnsure' : 'err.sentUnsure')), { unsure: true });
 });
-// A message into a chat, with one of its messages quoted or not: by Teams' own command, else typed in it as before (teamsSend.send).
-// With files by the command only: nothing of theirs is ever put into a compose box.
-export const sendTo = async (c: ChatRef, text: string, attach?: Attach, quote?: Quote) => {
+// A message into a chat, with one of its messages quoted or not, or with post into that channel post's thread: by Teams' own command, else
+// typed there as before (teamsSend.ts). With files by the command only: nothing of theirs is ever put into a compose box.
+export const sendTo = async (c: ChatRef, text: string, attach?: Attach, quote?: Quote, post?: string) => {
+  if (post) { if (!(await sendDirect(c, text, [], undefined, post))) await inChat(undefined, () => replyInThread({ conv: c.id, mid: post, title: c.title }, text)); return; }
   if (attach) { if (!(await sendDirect(c, text, await upload(c, attach), quote))) throw refused('no command to send by after the upload'); }
   else if (!(await sendDirect(c, text, [], quote))) await inChat(c.id, () => send(c, text, { quote: quote?.id }));
 };
