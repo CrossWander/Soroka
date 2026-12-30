@@ -3,7 +3,7 @@
 import { expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ zoom: 1, up: false, head: null as unknown, handlers: {} as Record<string, (...a: unknown[]) => any>,
-  call: 0, shown: 0, status: 'starting', uis: [] as any[], tab: null as string | null, unread: 0, mail: true, did: [] as string[], settings: null as object | null })); // call: a call's join in its own window (calls.ts callOn); uis: what Teams' header was given
+  call: 0, share: null as { since: number; paused: boolean } | null, shown: 0, status: 'starting', uis: [] as any[], tab: null as string | null, unread: 0, mail: true, did: [] as string[], settings: null as object | null })); // call: a call's join in its own window (calls.ts callOn); uis: what Teams' header was given
 vi.mock('electron', () => ({ nativeTheme: { shouldUseDarkColors: false } }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, settings: {}, handle: (c: string, fn: (...a: unknown[]) => unknown) => { h.handlers[c] = fn; } }));
 vi.mock('../src/teamsUi', () => ({ showUi: async (ui: unknown) => { h.uis.push(ui); } }));
@@ -22,6 +22,7 @@ vi.mock('../src/panel', () => ({ panelPages: {}, get panelTab() { return h.tab; 
   layout() {}, badgeNow: () => ({ red: 0, dot: false }), closePanel: () => { h.did.push('close'); }, showDrafts: () => { h.did.push('replies'); }, showSettings() {}, closeSettings: () => { h.did.push('settings gone'); h.settings = null; } }));
 vi.mock('../src/quickView', () => ({ quickUp: () => h.up, quickHead: () => h.head }));
 vi.mock('../src/zoom', () => ({ zoom: () => h.zoom }));
+vi.mock('../src/ownShare', () => ({ sharing: () => h.share }));
 vi.mock('../src/calls', () => ({ callOn: () => h.call, showCall: () => { h.shown++; } }));
 const tb = await import('../src/titleBar');
 
@@ -96,7 +97,12 @@ test("the call's pill: in the strip and Teams' header while a call goes on in it
   tb.pushStrip();
   expect(h.handlers['strip:get']()).toMatchObject({ call: 1_700_000_000_000, quick: false });
   expect(h.uis.at(-1).bar.call).toEqual({ since: 1_700_000_000_000, label: 'call.pill', tip: 'call.pillTip' });
-  h.call = 0;
+  h.share = { since: 1_700_000_100_000, paused: false }; // the user shares a screen: red, with the share's own time
+  tb.pushStrip();
+  expect([h.handlers['strip:get']().share, h.uis.at(-1).bar.call]).toEqual([h.share, { since: 1_700_000_100_000, label: 'sharing.pill', tip: 'call.pillTip', share: 'on' }]);
+  h.share.paused = true; tb.pushStrip();
+  expect(h.uis.at(-1).bar.call).toMatchObject({ label: 'sharing.pillPaused', share: 'paused' });
+  h.share = null; h.call = 0;
   tb.pushStrip();
   expect([h.handlers['strip:get']().call, h.uis.at(-1).bar.call]).toEqual([0, null]);
   tb.ACTIONS.call();

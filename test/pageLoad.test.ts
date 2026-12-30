@@ -34,6 +34,7 @@ vi.mock('../src/linkHandler', () => ({ linkReady() { h.links++; } }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/signin', () => ({ onSignIn() {} }));
 vi.mock('../src/callMotion', () => ({ warmMotion() {} }));
+vi.mock('../src/ownShare', () => ({ rowAct() {} }));
 vi.mock('../src/callMode', () => ({ settled: async () => (h.other.length ? h.other.shift() : false) }));
 vi.mock('../src/callWindow', () => ({ ownCalls: () => h.own, ownWindows: (late?: boolean) => (late ? h.own : h.own || h.behind), chatsAgain: async () => { h.chats++; } }));
 vi.mock('../src/quickView', () => ({ keepLook: async () => {}, quickUp: () => h.up, closeQuick: (why: string) => { h.gone.push(why); h.up = false; } }));

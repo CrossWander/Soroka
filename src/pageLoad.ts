@@ -25,6 +25,8 @@ import { linkReady } from './linkHandler';
 import { settled } from './callMode';
 import { ownCalls, ownWindows, chatsAgain } from './callWindow';
 import { warmMotion } from './callMotion';
+import { rowAct } from './ownShare';
+import { SHARE_ACT } from './shareRow';
 
 export let status: 'starting' | 'login' | 'ready' | 'call' = 'starting'; // call: the chats page waits unloaded (chatsAway)
 // Teams reports a change of the unread chats: look at once instead of waiting for the timer
@@ -39,6 +41,7 @@ export const watch = () => Promise.all([
   }),
   teamsCalls.watchCall(onCall),
   teams.bind(teamsCalls.OTHERS, othersClick), // the plaque over a call in its window (teamsCalls.othersPlaque): the page goes there with it
+  teams.bind(SHARE_ACT, rowAct), // the row of the user's own share under the chats (shareRow.ts)
   teams.watchSignIn(onSignIn),
   jiraLinks(),
   teamsUi.watchUi(APP_ICON_URL, act => ACTIONS[act](), onBar, ref => void postToAgent(ref)).then(freshPage),

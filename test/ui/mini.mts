@@ -5,7 +5,7 @@ import { run, lit } from './lib.mts';
 
 run('dist/ui/mini/index.html', `!!document.querySelector('button')`, ({ T, sleep, js, load, called, emit, check }) => {
 const SINCE = 1_800_000_000_000;
-const view = (over = {}) => ({ mic: true, video: true, hand: false, count: 3, speaker: '', people: [], title: 'Планування спринту', since: SINCE, folded: false, tucked: '', others: false, ...over });
+const view = (over = {}) => ({ mic: true, video: true, hand: false, count: 3, speaker: '', people: [], title: 'Планування спринту', since: SINCE, folded: false, tucked: '', others: false, share: null, ...over });
 // `s` seconds into the call, then the call as main sends it (the first one sets the clock's start and whether it is folded)
 const send = async (over?: object, s = 754) => { await js(`Date.now = () => ${SINCE + s * 1000}; 0`); await emit('mini', view(over)); await sleep(100); };
 // a button on screen, by its title or its text
@@ -104,6 +104,26 @@ return {
     await sleep(100);
     const got = (await called('mini:act')).map(a => a[0]).join();
     check('acts: every button of the card and of the bar asks main for its action', got === 'mic,video,hand,roster,others,leave,expand,fold,mic,video,hand,others,leave,unfold', got);
+  },
+  async share() { // the user's own share: a line of its own with the time, the pause and the stop; its window minimized: the way back
+    await load();
+    const own = (over = {}) => ({ look: 'tab', since: SINCE + 562_000, paused: false, canPause: true, gone: false, mic: true, name: 'Екран 1', pic: '', ...over });
+    const line = () => js(`(s => s && [s.querySelector('.what').textContent, ...[...s.querySelectorAll('button')].map(b => b.dataset.act + ':' + b.getAttribute('aria-label'))].join('|'))(document.querySelector('.share'))`);
+    await send({}); const none = await line(), low = (await box())[1];
+    await send({ share: own() }); const on = await line(), high = (await box())[1];
+    await js(`document.querySelectorAll('.share button').forEach(b => b.click())`);
+    await send({ share: own({ paused: true }) }); const paused = await line();
+    await send({ share: own({ gone: true }) }); const gone = await line(); await js(`document.querySelector('.share [data-act="shareShow"]').click()`);
+    await send({ share: own({ canPause: false }) }); const cannot = await line();
+    const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    await send({ share: own({ pic: PIXEL }) }); await sleep(100);
+    const seen = await js(`[document.querySelector('.share img').naturalWidth, document.querySelectorAll('[title]').length]`);
+    await send({}); const tips = await js(`document.querySelectorAll('[title]').length`);
+    check('share: the picture is drawn (the page lets it in); no tips while the user shares, they are windows the viewers would see', JSON.stringify(seen) === '[1,0]' && tips > 5, JSON.stringify({ seen, tips }));
+    const got = (await called('mini:act')).map(a => a[0]).join(), stop = `shareStop:${T('sharing.stop')}`;
+    check('share: the line with the share\'s own time, pause and stop; none without a share', none === null && on === [`${T('sharing.short')} · 3:12`, `sharePause:${T('sharing.pause')}`, stop].join('|')
+      && paused === [`${T('sharing.isPaused')} · 3:12`, `sharePause:${T('sharing.resume')}`, stop].join('|') && gone === [`${T('sharing.gone')} · 3:12`, `shareShow:${T('sharing.show')}`, stop].join('|')
+      && cannot === [`${T('sharing.short')} · 3:12`, stop].join('|') && got === 'sharePause,shareStop,shareShow' && high > low && (await sizes()).at(-1) === (await box()).join('x'), JSON.stringify({ none, on, paused, gone, cannot, got, low, high }));
   },
   async fold() {
     await load();

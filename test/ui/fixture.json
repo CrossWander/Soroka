@@ -45,6 +45,7 @@
     "lockMedia": false,
     "callMotion": "main",
     "teamsCallWindow": true,
+    "shareLook": "tab",
     "desktopKeys": true,
     "saveMemory": "auto",
     "meetingCard": true,

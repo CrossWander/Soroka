@@ -9,12 +9,13 @@ import { strip } from './state';
 
 const icon = new URLSearchParams(location.search).get('icon') ?? undefined;
 // a call going on in its own window (src/titleBar.ts callOn; 2026-12-18, picture Б): its green pill, its time from the user's
-// join ticking as the compact call window's (web/mini); a click shows the call window
+// join ticking as the compact call window's (web/mini); a click shows the call window. The user sharing a screen (src/ownShare.ts): red, amber
+// on a pause, with the share's time
 const now = ref(Date.now());
 let tick = 0;
 watch(() => strip.value.call, c => { clearInterval(tick); now.value = Date.now(); if (c) tick = window.setInterval(() => { now.value = Date.now(); }, 1000); }, { immediate: true });
 const callTime = () => {
-  const s = Math.max(0, Math.floor((now.value - strip.value.call) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = (x: number) => String(x).padStart(2, '0');
+  const s = Math.max(0, Math.floor((now.value - (strip.value.share?.since ?? strip.value.call)) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = (x: number) => String(x).padStart(2, '0');
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 };
 // no network says it in its own pill; the quick view of the chats (src/quickView.ts), its chip, says Teams is loading itself
@@ -58,9 +59,9 @@ if (wco) { wco.addEventListener('geometrychange', measure); addEventListener('re
       {{ strip.net.text }}
     </span>
     <span id="status" :class="{ busy: strip.busy }" :title="line"><span class="text">{{ line }}</span></span>
-    <button v-if="strip.call" id="call" type="button" :title="t('call.pillTip')" :aria-label="t('call.pillTip')" @click="invoke('strip:act', 'call')">
+    <button v-if="strip.call" id="call" type="button" :class="{ share: strip.share, paused: strip.share?.paused }" :title="t('call.pillTip')" :aria-label="t('call.pillTip')" @click="invoke('strip:act', 'call')">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2" /><path d="M2.5 9.5h2v4h-1a1 1 0 0 1-1-1zM13.5 9.5h-2v4h1a1 1 0 0 0 1-1z" /></svg>
-      <span class="live"></span>{{ t('call.pill') }} · {{ callTime() }}
+      <span class="live"></span>{{ t(strip.share ? (strip.share.paused ? 'sharing.pillPaused' : 'sharing.pill') : 'call.pill') }} · {{ callTime() }}
     </button>
     <span class="group">
     <button id="drafts" class="icon" :title="t('strip.draftsTip')" :aria-label="t('strip.draftsTip')" :aria-pressed="strip.panel" @click="invoke('strip:act', 'drafts')">▤<span v-if="strip.badge.red || strip.badge.dot" class="badge" :class="{ dot: !strip.badge.red }">{{ count }}</span></button>
@@ -119,6 +120,7 @@ button:disabled { opacity: .45; cursor: default; }
 #net.back { background: color-mix(in srgb, var(--dot) 18%, transparent); color: var(--dot); }
 /* a call going on in its own window (src/titleBar.ts callOn): green, «on air» (picture Б, 2026-12-18); a click shows the call window */
 #call { gap: 6px; height: 24px; padding: 0 10px; margin-right: 8px; border-radius: 12px; font-size: 12px; white-space: nowrap; flex: none; cursor: pointer; color: var(--call); background: var(--call-bg); }
+#call.share { color: #fff; background: #c4314b; } #call.share.paused { color: #2a1e00; background: #ffb900; }
 #call svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 #call .live { width: 6px; height: 6px; border-radius: 50%; flex: none; background: currentColor; }
 #net svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }

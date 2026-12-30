@@ -108,6 +108,8 @@ export const SCHEMA = {
   poorNetVideo: on(true, { name: 'set.poorNetVideo', note: 'set.poorNetVideoNote' }),
   // Win+L in a call: the user's microphone, camera and shared screen off (callLock.ts)
   lockMedia: on(false, { name: 'set.lockMedia', note: 'set.lockMediaNote' }),
+  // the controls of the user's own share at the screen's edge (ownShare.ts, web/sharing)
+  shareLook: choice(keys('set.shareLook.', ['tab', 'card', 'panel'] as const), 'tab', { name: 'set.shareLook', note: 'set.shareLookNote' }),
   // how the call window comes and goes (calls.ts popOutCall, callMotion.ts): in the main window's place, out of the button
   // the call started from, out of the tray icon, or at once
   callMotion: choice(keys('set.callMotion.', ['main', 'button', 'tray', 'off'] as const), 'main', { name: 'set.callMotion', note: 'set.callMotionNote' }),

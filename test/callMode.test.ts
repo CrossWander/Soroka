@@ -23,7 +23,7 @@ const at = (host: string, stored?: string) => {
 };
 const kept = () => (h.store['tmp.settings'] === undefined ? undefined : JSON.parse(h.store['tmp.settings']));
 const load = () => { const e = { sender: h.page, returnValue: undefined as any }; h.asks(e); (0, eval)(e.returnValue); }; // as src/teamsPreload.ts
-const TEAMS = 'teams.cloud.microsoft', OURS = { calling: { simplifiedCallingWindowingMode: 'MultiWindowExperience', enableContentPopout: true }, host: { isNewContextSupportEnabled: true },
+const TEAMS = 'teams.cloud.microsoft', OURS = { calling: { simplifiedCallingWindowingMode: 'MultiWindowExperience', enableContentPopout: true, enableScreenSharePauseResume: true }, host: { isNewContextSupportEnabled: true },
   chatList: { enablePopoutAction: true }, messaging: { enableChatPopoutInContextMenu: true, enableChatsPopout: true, enableThreadPopoutAction: true },
   chat: { enableNewChatPopOut: true }, autosuggest: { enablePopOutChat: true, enablePeoplePopOutChat: true } };
 const KEYS = { shortcuts: { applyDesktopKeymappingStrategy: true }, core: { enableNavControl: true, enableNavControlHistoryMenu: true, enableMouseButtonNavigation: true } };

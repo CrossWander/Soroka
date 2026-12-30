@@ -3,7 +3,7 @@
 // against these names both ways (Same). A result the page does not use is `unknown`.
 import type { Settings } from './settings';
 import type { AutoSend, Badge, Card, ChatItem, Decision, JiraIssue, Msg, NestItem, Preset, SendFile, Summary, SummaryAsk, Talk } from './drafts';
-import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SignInState, StripState, ToastView } from './windows';
+import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SharingAct, SharingBox, SharingView, SignInState, StripState, ToastView } from './windows';
 import type { MotionMsg } from './motion';
 import type { Month } from './calendar';
 import type { MailBox, MailForm } from './mail';
@@ -102,6 +102,10 @@ export interface Invoke {
   'react:pick': (n: string, id: string, tab: number, quiet?: boolean) => unknown; // the toast's quick reactions too
   'share:sources': () => { sources: ShareSource[]; fresh: boolean }; // fresh: read just now; else the call's earlier list (or none), the fresh one comes as 'share'
   'share:pick': (id: string) => unknown;
+  'sharing:get': () => SharingView | null; // the controls of the user's own share
+  'sharing:act': (what: SharingAct) => unknown;
+  'sharing:box': (box: SharingBox) => unknown;
+  'sharing:drag': (what: 'start' | 'move' | 'end') => unknown;
   'signin:act': (name: 'go' | 'later' | 'show') => unknown;
   'signin:size': (height: number) => unknown;
   'strip:get': () => StripState;
@@ -134,7 +138,7 @@ export interface Events {
   'summary:preset': Preset;
   'summary:shown': unknown; // its tab was pressed: another chat may be open in Teams than when its page last came up
   toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string }; 'toast:mark': { n: string };
-  strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState; share: ShareSource[]; motion: MotionMsg;
+  strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState; share: ShareSource[]; sharing: SharingView | null; motion: MotionMsg;
   'quick:going': null; // the quick view fades out: Teams has the chat
   'quick:open': string; // a card's chat clicked while the quick view is up: shown in it too
 }

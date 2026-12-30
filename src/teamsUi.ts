@@ -20,7 +20,7 @@ export type Chips = { suggest: string; improve: string; summary: string; tips: R
 // controls: the width Windows' buttons take over the window's right end, window: the window's width, in px
 // call: a call going on in its own window, the user's join (its pill ticks from it), its words and tip; null: none
 export type BarUi = { badge: { red: number; dot: boolean }; mail: { unread: number; open: boolean } | null; busy: string; net: NetView; panel: boolean; settings: boolean; controls: number; window: number; zoom: number; tips: { drafts: string; mail: string; settings: string };
-  call: { since: number; label: string; tip: string } | null };
+  call: { since: number; label: string; tip: string; share?: 'on' | 'paused' } | null }; // share: the user shares a screen, a red pill
 // post: the label and tip of «↗ Агент» under a channel's recent posts; null (AI off, no agent): none
 export type PageUi = { chips: Chips; bar: BarUi; post: { label: string; tip: string } | null };
 // A channel post handed to the agent from its «↗ Агент»: the channel, the post's id, the replies Teams counts under it (0: all
@@ -98,6 +98,8 @@ html:not([data-tb-press]) [data-testid="notification-wrapper"], html:not([data-t
   margin: 0 8px 0 0 !important; border: 0 !important; border-radius: 12px !important; box-sizing: border-box !important; font: inherit !important; font-size: 12px !important;
   white-space: nowrap !important; cursor: pointer !important; color: #107c10 !important; background: color-mix(in srgb, #107c10 12%, transparent) !important; }
 [data-tb-dark] .tb-call { color: #8fd88a !important; background: color-mix(in srgb, #6ccb5f 16%, transparent) !important; }
+.tb-call.tb-share { color: #fff !important; background: #c4314b !important; } /* the user shares a screen (ownShare.ts); amber while paused */
+.tb-call.tb-share.tb-paused { color: #2a1e00 !important; background: #ffb900 !important; }
 .tb-call svg { width: 14px !important; height: 14px !important; flex: none !important; fill: none !important; stroke: currentColor !important; stroke-width: 1.4 !important;
   stroke-linecap: round !important; stroke-linejoin: round !important; }
 .tb-call .tb-live { width: 6px !important; height: 6px !important; border-radius: 50% !important; flex: none !important; background: currentColor !important; }
@@ -232,7 +234,7 @@ export async function watchUi(icon: string, onAct: (act: UiAct) => void, onBar: 
       if (!call) { cp?.remove(); clearInterval(w.__tbCallTick); }
       else if ((cp as any)?.__tbKey !== callKey) {
         const p = document.createElement('button'), ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), live = document.createElement('span'), time = document.createElement('span');
-        p.type = 'button'; p.className = 'tb-call'; p.setAttribute('data-tb-call', ''); (p as any).__tbKey = callKey; p.title = call.tip; p.setAttribute('aria-label', call.tip);
+        p.type = 'button'; p.className = call.share ? `tb-call tb-share tb-${call.share}` : 'tb-call'; p.setAttribute('data-tb-call', ''); (p as any).__tbKey = callKey; p.title = call.tip; p.setAttribute('aria-label', call.tip);
         svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('aria-hidden', 'true');
         for (const d of ['M2.5 10V8a5.5 5.5 0 0 1 11 0v2', 'M2.5 9.5h2v4h-1a1 1 0 0 1-1-1zM13.5 9.5h-2v4h1a1 1 0 0 0 1-1z']) { const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); svg.append(path); }
         live.className = 'tb-live';

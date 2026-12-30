@@ -3,7 +3,7 @@
 import { createRequire } from 'module';
 import type { Spec } from './shots.mts';
 const icon = `data:image/png;base64,${(createRequire(import.meta.url)('../../dist/icon') as { png(size: number): Buffer }).png(72).toString('base64')}`;
-const STATE = { badge: { red: 0, dot: false }, mail: { unread: 0, open: false }, busy: '', note: '', net: null, active: true, panel: false, settings: false, covered: false, quick: 0 };
+const STATE = { badge: { red: 0, dot: false }, mail: { unread: 0, open: false }, busy: '', note: '', net: null, active: true, panel: false, settings: false, covered: false, quick: 0, share: null };
 const at = (over: object) => ({ query: { icon }, over: { answers: { 'strip:get': { ...STATE, ...over } } } });
 
 export default {
@@ -27,6 +27,8 @@ export default {
     mailNone: at({ mail: null }),
     pressed: at({ panel: true, settings: true, badge: { red: 0, dot: true } }),
     covered: at({ covered: true }),
+    share: at({ call: Date.now() - 760_000, share: { since: Date.now() - 192_000, paused: false } }), // the user shares a screen: the call's pill in red, on a pause in amber
+    sharePaused: at({ call: Date.now() - 760_000, share: { since: Date.now() - 192_000, paused: true } }),
     quick: at({ quick: Date.now() - 760_000, note: 'Teams завантажується…' }), // the quick view up: its chip, the call's time
   },
 } satisfies Spec;

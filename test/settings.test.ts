@@ -18,7 +18,7 @@ describe('settings schema', () => {
       agent: '', agentAccess: false, projectDir: '', projectAsk: false, handoffKeep: '24', fullScreen: 'urgent', presence: '',
       presenceDays: [1, 2, 3, 4, 5],
       statusWindows: [{ days: [1, 2, 3, 4, 5], from: '13:00', to: '14:00', status: '' }, { days: [1, 2, 3, 4, 5], from: '19:00', to: '09:00', status: '' }],
-      poorNetVideo: true, lockMedia: false, meetingCard: true, mailLetters: true, cardSound: 'important', micKey: 'Ctrl+Alt+M', cameraKey: '', callMotion: 'main', teamsCallWindow: true, desktopKeys: true, saveMemory: 'auto',
+      poorNetVideo: true, lockMedia: false, meetingCard: true, mailLetters: true, cardSound: 'important', micKey: 'Ctrl+Alt+M', cameraKey: '', callMotion: 'main', teamsCallWindow: true, shareLook: 'tab', desktopKeys: true, saveMemory: 'auto',
     });
   });
 
@@ -31,6 +31,7 @@ describe('settings schema', () => {
   test('each choice setting lists its choices', () => {
     expect(choices('wakeMode')).toEqual(['notify', 'drafts', 'monitor']);
     expect(choices('callMotion')).toEqual(['main', 'button', 'tray', 'off']);
+    expect(choices('shareLook')).toEqual(['tab', 'card', 'panel']);
     expect(choices('language')).toEqual(LANGS);
     expect(choices('remindAfter')).toEqual(['', '60', '240', '1440']);
     expect(choices('followUpAfter')).toEqual(['', '60', '240', '1440']);

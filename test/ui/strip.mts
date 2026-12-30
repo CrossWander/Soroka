@@ -7,7 +7,7 @@ import { BrowserWindow, ipcMain, session } from 'electron';
 import { run, lit } from './lib.mts';
 // the built src/teams.ts and src/teamsUi.ts, as far as teamsBar drives them (dist has no types)
 type Teams = { attach(contents: { getURL(): string; executeJavaScript(code: string): Promise<unknown>; debugger: object }): void };
-type TeamsUi = { watchUi(icon: string, ...on: (() => void)[]): Promise<void>; showUi(ui: { chips: object; bar: object; post: { label: string; tip: string } | null }): Promise<void>;
+type TeamsUi = { UI_CSS: string; watchUi(icon: string, ...on: (() => void)[]): Promise<void>; showUi(ui: { chips: object; bar: object; post: { label: string; tip: string } | null }): Promise<void>;
   pickHint(hint: { picture: string; title: string; line: string } | null): Promise<void> };
 type Page = { isDestroyed(): boolean; executeJavaScript(code: string): Promise<unknown> };
 type TeamsCalls = { othersPlaque(page: Page, p: object | null): Promise<void>; hideShare(page: Page, hide: boolean): Promise<string>; callIn(page: Page): Promise<{ share: boolean }> };
@@ -61,8 +61,11 @@ return {
     const later = await read();
     await js(`document.getElementById('call').click()`);
     const acts = (await called('strip:act')).map(a => a[0]);
+    await state({ call: Date.now() - 125_000, share: { since: Date.now() - 32_000, paused: false } }); const shares = await read();
+    await state({ call: Date.now() - 125_000, share: { since: Date.now() - 32_000, paused: true } }); const stands = await read();
     await state({});
     const gone = await js(`!document.getElementById('call')`);
+    check('call: red with the share\'s own time while the user shares a screen, amber on a pause', shares?.[0] === `${T('sharing.pill')} · 0:32` && stands?.[0] === `${T('sharing.pillPaused')} · 0:32` && shares[2] !== stands[2], JSON.stringify({ shares, stands }));
     const [r, g, b] = (first?.[2]?.match(/\d+/g) ?? []).map(Number);
     check('call: a green pill before ▤ ⚙, the call\'s time from the join ticking, its tip; a click shows the call window; none after',
       !!first && first[0] === `${T('call.pill')} · 2:05` && later?.[0] === `${T('call.pill')} · 2:06` && first[1] === T('call.pillTip') && g > r && g > b && first[3] > 0
@@ -94,6 +97,9 @@ return {
     const acts = await js('window.__acts ?? []');
     await show({ call, net: { text: 'Немає мережі', tip: 'мережа', back: false } });
     const order = (await read())?.[2];
+    await js(`document.head.append(Object.assign(document.createElement('style'), { textContent: ${lit(ui.UI_CSS)} }))`); // as the app puts it in (teamsWindow.ts)
+    const colour = () => js(`(c => getComputedStyle(c).backgroundColor)(document.querySelector('[data-tb-call]'))`), red = (await show({ call: { ...call, share: 'on' } }), await colour()), amber = (await show({ call: { ...call, share: 'paused' } }), await colour());
+    check('teamsBar: the pill red while the user shares a screen, amber on a pause', red === 'rgb(196, 49, 75)' && amber === 'rgb(255, 185, 0)', JSON.stringify({ red, amber }));
     await show({ call: null });
     const gone = await js(`!document.querySelector('[data-tb-call]')`);
     // ✉ between ▤ and ⚙ (2026-12-23): drawn, its tip, its unread in red, pressed while the list is up; a click tells 'mail'; no mail connected: none

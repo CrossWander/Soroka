@@ -27,6 +27,7 @@ import { pushStrip } from './titleBar';
 import { oldPage, ownMode, expectCall, callSeen } from './callWindow';
 import { onTopItem } from './onTop';
 import { clearWindow } from './clearWindow';
+import { placeControls, shareAct, shareBegins, sharingInMini } from './ownShare';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -693,6 +694,7 @@ export const callStart = () => callJoined || callSince;
 // The call's pill in the title bar (titleBar.ts; 2026-12-18, «светить всегда если действительно в другом окне тимса идет звонок»):
 // the user's join of the call going on in its own window, 0 without one or before its join; a click on it shows that window
 export const callOn = () => (callWin && !screenGone ? callJoined : 0);
+export const miniBounds = () => (miniWin && !miniWin.isDestroyed() && miniWin.isVisible() ? miniWin.getBounds() : null);
 export const showCall = () => { if (callWin && !callWin.isDestroyed()) { callWin.restore(); callWin.focus(); } };
 let miniTucked: '' | Side = '', miniBefore: Rect | null = null, miniLook: (() => void) | null = null;
 function showMini() {
@@ -710,7 +712,7 @@ function showMini() {
   let first = true;
   const look = () => void teamsCalls.callView(page).then(v => {
     if (first) { first = false; log(`call: compact view: speaker ${v.speaker ? 'found' : 'none'}, people ${v.people.length}, count ${v.count}; ${v.probe}`); }
-    if (!win.isDestroyed()) win.webContents.send('mini', { ...v, speaker: speaker(v.speaker, Date.now()), probe: undefined, title: title(), since: callStart(), folded: state.miniMode === 'bar', tucked: miniTucked, others: othersOff });
+    if (!win.isDestroyed()) win.webContents.send('mini', { ...v, speaker: speaker(v.speaker, Date.now()), probe: undefined, title: title(), since: callStart(), folded: state.miniMode === 'bar', tucked: miniTucked, others: othersOff, share: sharingInMini() });
   }, () => {});
   miniLook = look;
   win.webContents.on('did-finish-load', look);
@@ -731,7 +733,7 @@ function showMini() {
     saveState();
     look();
   });
-  win.on('closed', () => { clearInterval(timer); if (miniWin === win) { miniWin = null; miniTucked = ''; miniBefore = null; miniLook = null; setMini(null); } });
+  win.on('closed', () => { clearInterval(timer); if (miniWin === win) { miniWin = null; miniTucked = ''; miniBefore = null; miniLook = null; setMini(null); placeControls(); } });
 }
 
 // ---------- the microphone and the camera from any program during a call: the user's keys (settings micKey, cameraKey) ----------
@@ -773,13 +775,15 @@ handle('mini:size', (e, width: number, height: number) => {
   const size = { width: Math.ceil(width), height: Math.ceil(height) };
   if (miniWin.isVisible()) {
     const b = miniWin.getBounds(), next = { ...size, x: b.x + b.width - size.width, y: b.y + b.height - size.height }, wa = screen.getDisplayMatching(b).workArea;
-    return miniWin.setBounds(miniTucked ? tucked(miniTucked, next, wa) : onScreens(next, screen.getAllDisplays().map(d => d.workArea)) ? next : untucked(next, wa));
+    miniWin.setBounds(miniTucked ? tucked(miniTucked, next, wa) : onScreens(next, screen.getAllDisplays().map(d => d.workArea)) ? next : untucked(next, wa));
+    return placeControls();
   }
   const at = state.miniAt, wa = screen.getDisplayNearestPoint(at ?? screen.getCursorScreenPoint()).workArea;
   const seen = at && at.x >= wa.x && at.x < wa.x + wa.width && at.y >= wa.y && at.y < wa.y + wa.height;
   const top = callWin ? screen.getDisplayMatching(callWin.getNormalBounds()).workArea : wa;
   miniWin.setBounds({ ...size, ...(seen ? at : { x: top.x + top.width - size.width - 16, y: top.y + top.height - size.height - 16 }) });
   miniWin.showInactive();
+  placeControls();
 });
 
 // ---------- sharing a screen or a window in a call ----------
@@ -826,8 +830,9 @@ handle('share:sources', e => e.sender !== shareWin?.webContents ? { sources: [],
   : { sources: shareView(shareSources), fresh: shareFresh });
 handle('share:pick', (e, id: unknown) => {
   if (e.sender !== shareWin?.webContents) return;
-  const source = shareSources.find(s => s.id === id);
+  const source = shareSources.find(s => s.id === id), screens = shareSources.filter(s => s.id.startsWith('screen:'));
   shareDone?.(source ? { video: source } : null);
+  if (source) shareBegins(source, !screens.includes(source) ? source.name : screens.length > 1 ? t('share.screenN', { n: screens.indexOf(source) + 1 }) : t('share.screen')); // as the picker names them (web/share)
   shareDone = null;
   shareWin.close();
 });
@@ -864,6 +869,7 @@ handle('mini:act', logged('compact view', async (e, what: string) => {
   if (what === 'fold' || what === 'unfold') { state.miniMode = what === 'fold' ? 'bar' : ''; return saveState(); } // the page folds itself
   if (what === 'leave') return callWin.close(); // as closing the call window: Teams' "Leave", then the page goes
   if (what === 'others') return void othersVideo(!othersOff, 'the compact view');
+  if (what.startsWith('share')) return shareAct(what.slice(5).toLowerCase());
   if (what === 'back') { // the tab of the view tucked at an edge: back where it was dropped
     if (miniTucked && miniBefore) miniWin.setBounds(miniBefore);
     miniTucked = '';

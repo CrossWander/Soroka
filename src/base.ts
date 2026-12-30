@@ -89,6 +89,7 @@ export const state = readJson('state.json', { nextDraft: 1, drafts: {} as Record
   chatBounds: null as Electron.Rectangle | null, contentBounds: null as Electron.Rectangle | null, // where the user left a chat's own window, and a shared screen's
   miniAt: null as { x: number; y: number } | null, // miniAt: where the user left the call's compact view
   miniMode: '', // miniMode: 'bar' when the user folded the compact view to its buttons
+  shareTabY: null as number | null, sharePanelAt: null as { x: number; y: number } | null, // where the user left the controls of their own share: the tab, from the top of its screen; the panel (ownShare.ts)
   calls: [] as CallRecord[], // calls: the call window's start, end and the call's name, 60 days (calls.ts popOutCall, GET /calls)
   missedSeen: [] as string[], missedFrom: Date.now(), // missedSeen: Teams' call ids told as missed; missedFrom: the first start with these cards, no call before it told (calls.ts missedLook)
   lastDir: '' }); // lastDir: the project folder last picked for an agent, where the next pick starts

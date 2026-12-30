@@ -9,10 +9,11 @@ import { log, settings, lowMemory } from './base';
 import { run, sleep } from './teams';
 import { withServices, operation } from './teamsClient';
 import { teamsPage } from './teamsWindow';
+import { KEEP_STREAM } from './shareRow';
 
 const MULTI = 'MultiWindowExperience';
-// both are needed: with the first alone the call stayed in the page (tried 2026-12-29)
-const OURS = { calling: { simplifiedCallingWindowingMode: MULTI, enableContentPopout: true }, host: { isNewContextSupportEnabled: true },
+// both are needed: with the first alone the call stayed in the page (tried 2026-12-29). The pause of the user's own share: ownShare.ts
+const OURS = { calling: { simplifiedCallingWindowingMode: MULTI, enableContentPopout: true, enableScreenSharePauseResume: true }, host: { isNewContextSupportEnabled: true },
   // a chat by a double click, Ctrl+O or its menu; a shared screen out of the call's window (above)
   chatList: { enablePopoutAction: true }, messaging: { enableChatPopoutInContextMenu: true, enableChatsPopout: true, enableThreadPopoutAction: true },
   chat: { enableNewChatPopOut: true }, autosuggest: { enablePopOutChat: true, enablePeoplePopOutChat: true } };
@@ -66,7 +67,7 @@ export const windowsLetIn = () => !!started; // this page asks for windows, what
 ipcMain.on('teams:start', e => {
   if (e.sender !== teamsPage) { e.returnValue = ''; return; }
   holds = started = modeOn(); keys = !!settings.desktopKeys;
-  e.returnValue = `(${START})(${JSON.stringify(sets(started, keys, lowMemory))})`;
+  e.returnValue = `(${START})(${JSON.stringify(sets(started, keys, lowMemory))}); (${KEEP_STREAM})()`;
 });
 
 // After each load (pageLoad.ts watch): once Teams has started, ours are taken out of its storage, and whether it took them is

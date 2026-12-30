@@ -23,6 +23,7 @@ vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/calls', () => ({ ring: null, onRing() {}, onCall() {}, measureCrop() {}, othersClick() {} }));
 vi.mock('../src/watcher', () => ({ tick: async () => {}, fromTeamsToast: async () => {} }));
 vi.mock('../src/signin', () => ({ onSignIn() {} }));
+vi.mock('../src/ownShare', () => ({ rowAct() {} }));
 vi.mock('../src/callMode', () => ({ settled: async () => false }));
 vi.mock('../src/callWindow', () => ({ ownCalls: () => 0, ownWindows: () => 0, chatsAgain: async () => {} }));
 vi.mock('../src/quickView', () => ({ keepLook: async () => {}, quickUp: () => h.up, closeQuick: (why: string) => { h.gone.push(why); h.up = false; } }));

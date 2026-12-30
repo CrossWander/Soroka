@@ -33,9 +33,11 @@ const shown = (w: BrowserWindow | null | undefined) => (w && !w.isDestroyed() &&
 // The call's compact view (calls.ts): over the cards where it stands in their corner, raised each time one comes or
 // changes. The cards stay where they always open (2026-12-23: standing on its top, they opened higher as it was dragged
 // higher; «у свернутого звонка приоритет видимости выше чем у тостов»)
-let mini: BrowserWindow | null = null;
+// The controls of the user's own share (ownShare.ts) the same way, under it.
+let mini: BrowserWindow | null = null, shareControls: BrowserWindow | null = null;
 export const setMini = (win: BrowserWindow | null) => { mini = win; };
-export const raiseMini = () => { if (mini && !mini.isDestroyed() && mini.isVisible()) mini.moveTop(); };
+export const setShareControls = (win: BrowserWindow | null) => { shareControls = win; };
+export const raiseMini = () => { for (const w of [shareControls, mini]) if (w && !w.isDestroyed() && w.isVisible()) w.moveTop(); };
 // On the primary screen: bottom right, `above` px higher (never past the top)
 export function corner(win: BrowserWindow, height: number, above = 0) {
   const { workArea: wa } = screen.getPrimaryDisplay(), h = Math.ceil(height);

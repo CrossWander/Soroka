@@ -17,6 +17,7 @@ import { mailUnread } from './notices';
 import { mailOn } from './accounts';
 import { quickUp, quickHead } from './quickView';
 import { callOn, showCall } from './calls';
+import { sharing } from './ownShare';
 import { zoom } from './zoom';
 
 // One bar: once Teams' header is found (bar), it is the window's title bar — the Teams page, the panel and the settings start at
@@ -85,7 +86,7 @@ const activity: string[] = []; // a list, not a set: two runs with the same labe
 const replies = () => !!panelTab && panelTab !== 'notices'; // ▤'s own: the replies, or the summary beside them
 const mail = () => (mailOn() ? { unread: mailUnread(), open: panelTab === 'notices' } : null); // ✉; no mail connected: none
 const stripState = () => ({ badge: badgeNow(), mail: mail(), busy: activity.at(-1) ?? '', note: status === 'ready' ? '' : t(`teams.${status}`), net: netView(),
-  active: teamsWin?.isFocused() ?? true, panel: replies(), settings: !!settingsView, covered: !!bar && !quickUp(), quick: quickUp(), call: callOn(), head: quickHead() });
+  active: teamsWin?.isFocused() ?? true, panel: replies(), settings: !!settingsView, covered: !!bar && !quickUp(), quick: quickUp(), call: callOn(), share: sharing(), head: quickHead() });
 // the network where the strip and Teams' header show it (network.ts netShown): after 10 s without it, with its minutes
 function netView(): NetView {
   const { kind, since } = netShown();
@@ -102,11 +103,16 @@ function once(name: teamsUi.UiAct, fn: () => Promise<unknown>) {
   running.add(name); pushPage();
   void fn().catch(e => log(`${name}:`, forLog(e))).finally(() => { running.delete(name); pushPage(); });
 }
+// the call's pill, ticking in the page; red while the user shares, with the share's own time (ownShare.ts)
+const callPill = () => {
+  const share = sharing();
+  return !callOn() ? null : share ? { since: share.since, label: t(share.paused ? 'sharing.pillPaused' : 'sharing.pill'), tip: t('call.pillTip'), share: share.paused ? 'paused' as const : 'on' as const } : { since: callOn(), label: t('call.pill'), tip: t('call.pillTip') };
+};
 const pageUi = (): teamsUi.PageUi => ({ chips: { suggest: t('strip.suggest'), improve: t('strip.improve'), summary: t('strip.summary'),
   tips: { suggest: t('strip.suggestTip'), improve: t('strip.improveTip'), summary: t('strip.summaryTip') }, empty: t('strip.improveEmpty'),
   ai: !settings.aiOff && aiReady(), running: [...running] }, // no AI (turned off, or none ready): only the summary, without AI
   bar: { badge: badgeNow(), mail: mail(), busy: activity.at(-1) ?? '', net: netView(), panel: replies(), settings: !!settingsView,
-    call: callOn() ? { since: callOn(), label: t('call.pill'), tip: t('call.pillTip') } : null, // the call's pill, ticking in the page
+    call: callPill(),
     controls, window: teamsWin.getContentSize()[0], zoom: zoom(), // the page works out what of its header is under Windows' buttons
     tips: { drafts: t('strip.draftsTip'), mail: t('strip.mailTip'), settings: t('strip.settingsTip') } },
   post: !settings.aiOff && pickAgent() ? { label: t('card.agent'), tip: t('post.tip') } : null }); // «↗» as on the cards
