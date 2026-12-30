@@ -374,7 +374,7 @@ return {
   async twoAtOnce() { // «если нужно запустить для 2х одновременно, в отдельных пидсумках» (2026-12-28)
     const mark = () => js(`[...document.querySelectorAll('#chat option')].filter(o => o.textContent.endsWith(' ⏳')).map(o => o.value)`);
     const busy = async () => [await chat(), await seen(T('summary.stop')), await js(`!!document.querySelector('.spin')?.checkVisibility()`), await js(`document.querySelector('#period').disabled`)];
-    await load(undefined, { takes: { c1: 1500, c2: 700 }, summaries: { c1: { text: 'Про перший.', count: 3, from: '' }, c2: { text: 'Про другий.', count: 4, from: '' } } });
+    await load(undefined, { takes: { c1: 2500, c2: 700 }, summaries: { c1: { text: 'Про перший.', count: 3, from: '' }, c2: { text: 'Про другий.', count: 4, from: '' } } });
     await click(T('summary.go'));
     await sleep(100);
     const a = await busy(), free = !(await js(`document.querySelector('#chat').disabled`));
@@ -393,7 +393,7 @@ return {
     await pick('c2');
     await sleep(100);
     const second = [await has('Про другий.'), await seen(T('summary.copy')), (await statusLine()).startsWith(T('summary.lastAt', { time: '' }).split('·')[0])];
-    await sleep(700);
+    await sleep(1700); // the first is done too
     const stays = [await has('Про другий.'), await has('Про перший.')];
     await pick('c1');
     await sleep(100);
