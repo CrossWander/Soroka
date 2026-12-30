@@ -48,7 +48,7 @@ const h = vi.hoisted(() => {
     emit(n: string, ...a: unknown[]) { for (const f of this.ev[n] ?? []) f(...a); }, close() { this.closed = true; }, once(n: string, f: () => void) { this.on(n, f); }, isDestroyed: () => false, getURL: () => 'https://teams.cloud.microsoft/v2/', mainFrame: { origin: 'https://teams.cloud.microsoft' }, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
     executeJavaScript(code: string) { this.ran.push(code); if (h.parts && code.includes('app-layout-area--nav')) return Promise.resolve(inTeams(h.parts, code)); return code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null); } });
   const makeView = () => ({ webContents: page(), at: {}, setBounds(b: object) { this.at = b; }, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
-  const h = { AREA, Win, makeView, page, mode: false, noBox: false, inPage: true, still: true, tray: null as object | null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, apart: [] as string[], canOpen: true, backs: [] as string[], rung: [] as unknown[], motions: [] as unknown[][], calls: [] as number[] | null, settled: true, overs: 0, reloads: 0, quits: 0, onQuit: undefined as undefined | ((e: { preventDefault(): void }) => void), view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
+  const h = { AREA, Win, makeView, page, mode: false, lists: 0, noBox: false, inPage: true, still: true, tray: null as object | null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, apart: [] as string[], canOpen: true, backs: [] as string[], rung: [] as unknown[], motions: [] as unknown[][], calls: [] as number[] | null, settled: true, overs: 0, reloads: 0, quits: 0, onQuit: undefined as undefined | ((e: { preventDefault(): void }) => void), view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
     handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, parts: null as null | Parameters<typeof inTeams>[0], hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], plaque: null as { left: number; top: number } | null, waits: [] as boolean[], more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '', zoom: 1 } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
@@ -58,7 +58,7 @@ vi.mock('electron', () => {
   const display = { id: 1, bounds: h.AREA, workArea: h.AREA };
   return { app: { on: (e: string, f: typeof h.onQuit) => { if (e === 'before-quit') h.onQuit = f; }, quit() { h.quits++; } },
     WebContentsView: class { webContents; constructor(o: { webContents: unknown }) { this.webContents = o.webContents; } setBounds() {} setBackgroundColor() {} },
-    BaseWindow: h.Win, BrowserWindow: h.Win, desktopCapturer: { getSources: async () => [] }, globalShortcut: { register: () => true, unregister() {} },
+    BaseWindow: h.Win, BrowserWindow: h.Win, desktopCapturer: { getSources: async () => (h.lists++, []) }, globalShortcut: { register: () => true, unregister() {} },
     nativeImage: { createFromBitmap: () => ({}) }, powerMonitor: { getSystemIdleState: () => 'active' }, shell: { openExternal: async (u: string) => { h.opened.push(u); } },
     screen: { getDisplayMatching: () => display, getPrimaryDisplay: () => display, getAllDisplays: () => [display, ...h.more], getDisplayNearestPoint: () => display,
       getCursorScreenPoint: () => ({ x: 0, y: 0 }) },
@@ -117,7 +117,7 @@ async function openCall() { // Teams' call screen in the chats window's page: th
 }
 beforeEach(() => {
   Object.assign(h, { logs: [], toasts: [], cards: [], status: 'ready', callUi: false, parts: null, hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [], waits: [],
-    mode: false, inPage: true, still: true, tray: null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, apart: [], canOpen: true, backs: [], rung: [], motions: [], calls: [], settled: true, overs: 0, reloads: 0, quits: 0 });
+    mode: false, inPage: true, still: true, tray: null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, lists: 0, apart: [], canOpen: true, backs: [], rung: [], motions: [], calls: [], settled: true, overs: 0, reloads: 0, quits: 0 });
   h.settings.poorNetVideo = false;
 });
 afterEach(async () => {
@@ -509,6 +509,15 @@ test('a mail meeting whose Teams chat had Soroka\'s own card: none more, and the
   Object.assign(h, { meetings: [], events: [] });
   h.settings.meetingCard = false;
 });
+// 2026-12-30: joined on Soroka's card at 09:30:05, the mail's card of the same meeting came with its sound 6 s later, the call's window not there yet
+test('a mail meeting just joined on its other card: no card of the mail\'s', async () => {
+  h.dings = 0;
+  calls.mailMeetingCard(mailed({ chat: '', start: Date.now() - 60_000 }));
+  await h.handlers['ring:click']({}, 0, 'Звіт');
+  expect([calls.mailMeetingCard(mailed({ chat: '19:other', start: Date.now() + 1 })), calls.ring, h.dings]).toEqual([true, null, 1]);
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect([calls.mailMeetingCard(mailed({ chat: '19:other' })), calls.ring?.title]).toEqual([true, 'Звіт']);
+});
 test('a ring up at a mail meeting\'s start: its card waits its turn', async () => {
   const m = mailed();
   calls.onRing(CALL);
@@ -569,12 +578,13 @@ test('the mail meeting joined by Teams\' own toast over its card: the card does 
   expect(calls.ring).toBe(null);
 });
 test('Join on the mail meeting\'s card: a Teams link opens in Soroka, another in the browser', async () => {
+  await vi.advanceTimersByTimeAsync(30_000); // the Join of the test before: that meeting has no card of the mail's for 30 s
   h.taken.length = h.opened.length = 0;
   calls.mailMeetingCard(mailed());
   await h.handlers['ring:click']({}, 0, calls.ring?.title);
   expect([h.taken, h.opened, calls.ring]).toEqual([['msteams://teams.microsoft.com/l/meetup-join/19%3ameeting_AbC%40thread.v2/0?context=%7b%7d'], [], null]);
   await vi.advanceTimersByTimeAsync(1_000);
-  calls.mailMeetingCard(mailed({ link: 'https://example.zoom.us/j/123?pwd=x', chat: '' }));
+  calls.mailMeetingCard(mailed({ title: 'Zoom', link: 'https://example.zoom.us/j/123?pwd=x', chat: '' }));
   await h.handlers['ring:click']({}, 0, calls.ring?.title);
   expect([h.taken.length, h.opened, calls.ring]).toEqual([1, ['https://example.zoom.us/j/123?pwd=x'], null]);
 });
@@ -768,6 +778,34 @@ test('a window with no call in it: a plain one with Teams\' title and size, and 
   expect([win.visible, win.title, win.bounds.width, calls.callWin, own.ownCalls(), own.ownWindows()]).toEqual([true, 'Планування | Microsoft Teams', 1331, null, 0, 1]);
   page.ui = JOIN; await after(2100);
   expect([callWindow() === win, own.ownCalls()]).toEqual([true, 1]);
+});
+// 2026-12-30, the daily: Teams drew the join screen 6 s after it asked for the window; an empty one of Teams' size came at 3 s and gave way to the call's
+test('Join pressed on a card: the call\'s window at once, empty till Teams draws in it, the same one in the same place after', async () => {
+  h.still = false; h.settings.callMotion = 'main'; h.main.visible = true;
+  calls.mailMeetingCard({ title: 'Планування', line: '', link: LINK, chat: '', start: Date.now() });
+  await h.handlers['ring:click']({}, 0, 'Планування');
+  const { page, win } = await ask(NONE), at = win.getBounds();
+  expect([win.visible, h.motions.length, own.ownCalls(), calls.callWin]).toEqual([true, 1, 1, null]);
+  await after(6000);
+  page.ui = JOIN; await after(100);
+  expect([callWindow() === win, win.getBounds(), h.motions.length, page.css]).toEqual([true, at, 1, 1]); // css: Teams' strip with the title, right under the window's
+  expect(h.logs.filter(l => l.startsWith('Teams\' other window'))).toEqual([]);
+  h.settings.callMotion = 'off'; h.main.visible = false;
+  win.close(); await after(15_000);
+});
+test('a site\'s window in a Teams tab is not shown for a call either', async () => {
+  calls.mailMeetingCard({ title: 'Планування', line: '', link: LINK, chat: '', start: Date.now() });
+  await h.handlers['ring:click']({}, 0, 'Планування');
+  const { win } = await ask(NONE, 100, 'https://app.example.test');
+  expect(win.visible).toBe(false);
+  await after(3000); expect(win.destroyed).toBe(true);
+  await after(15_000);
+});
+test('the share list, which stops the whole app while it is read, waits for the join', async () => {
+  const { page, win } = await ask(JOIN);
+  await after(10_000); expect(h.lists).toBe(0);
+  page.ui = IN; h.calls = [3]; await after(6000); expect(h.lists).toBe(1);
+  h.calls = []; win.close(); await after(5000);
 });
 const askChat = (id: string) => ask(NONE, 100, undefined, id);
 test('a chat\'s own window: shown once its chat is there, where the last one stood, the next one a step lower; no call of any kind', async () => {

@@ -13,7 +13,7 @@ import { motionKind, type Motion } from './shared/motion';
 import { trayBounds } from './tray';
 import { memoryBack } from './memory';
 import { settledNow } from './network';
-import { callPage, callArea, placed, callState, dress, shareSoon, pressedButton, pressedAt, popOutCall, type Dressed } from './calls';
+import { callPage, callArea, callTaken, placed, callState, dress, shareSoon, pressedButton, pressedAt, popOutCall, type Dressed } from './calls';
 import { callOver, loadAgain, status } from './pageLoad';
 import { panelBg } from './panel';
 import { teamsPage, teamsWin, showTeams, touchedAt } from './teamsWindow';
@@ -38,7 +38,7 @@ export function life(was: Life, s: Seen, now: number): Life {
 }
 
 type Own = { win: BaseWindow; page: Electron.WebContents; main: Electron.WebContents; since: number; kind: '' | 'call' | 'other'; call?: Dressed; life: Life;
-  size: Electron.Size; hangup: boolean; busy: boolean; end: string; motion: Motion; chat: string; draft: string; place: '' | 'chatBounds' | 'contentBounds' }; // chat: its id, in a chat's window; draft: what is typed there; place: where the user left the last such one (state), '' for a call's and a plain one; size: Teams' own for it; main: the Teams page that opened it; '': not known yet; hangup: the button there now; end: why it goes; motion: how it came
+  size: Electron.Size; hangup: boolean; busy: boolean; end: string; motion: Motion; shown: boolean; chat: string; draft: string; place: '' | 'chatBounds' | 'contentBounds' }; // chat: its id, in a chat's window; draft: what is typed there; place: where the user left the last such one (state), '' for a call's and a plain one; size: Teams' own for it; main: the Teams page that opened it; '': not known yet; hangup: the button there now; end: why it goes; motion: how it came; shown: up as a call's (onScreen)
 const own = new Map<Electron.WebContents, Own>();
 export const ownWindow = (page: Electron.WebContents | null) => !!page && own.has(page);
 export const windowOf = (page: Electron.WebContents) => own.get(page)?.win;
@@ -79,7 +79,7 @@ export const takeWindow = (): Electron.WindowOpenHandlerResponse => ({ action: '
   fit(); win.on('resize', fit);
   page.setZoomMode('isolated'); // else Chromium keeps one zoom for all windows of an address, a chat's and a call's alike
   page.setBackgroundThrottling(false); // hidden or minimized the call goes on in it; without this full screen hung (tried 2026-12-29)
-  const o: Own = { win, page, main: teamsPage, since: Date.now(), kind: '', life: NEW, size: { width, height }, hangup: false, busy: false, end: 'by Teams', motion: 'off', chat: '', draft: '', place: '' };
+  const o: Own = { win, page, main: teamsPage, since: Date.now(), kind: '', life: NEW, size: { width, height }, hangup: false, busy: false, end: 'by Teams', motion: 'off', shown: false, chat: '', draft: '', place: '' };
   own.set(page, o);
   const ago = Date.now() - pressedAt();
   log(`call window: asked for by Teams${ago < 10_000 ? `, ${ago} ms after a press` : ''}${own.size > 1 ? `, ${own.size} now` : ''}`);
@@ -114,8 +114,11 @@ export const takeWindow = (): Electron.WindowOpenHandlerResponse => ({ action: '
 // Hidden until it is known what it is: a call's has the join screen or the call in it from the start. With neither in 3 s it is a
 // plain window of Teams' size and title, and a call's once one shows in it (look). A chat's shows with its header and a
 // shared screen's with its stage, in ~1 s; a chat's opened again right after a load took 3.1 s (tried 2026-12-29).
+// Asked for just after a Join on a card, or while a call is waited for, it is the call's: up at once in the call's place, Teams
+// drawing in it (the day's first took 6 s: at 3 s a plain empty window came and gave way to the call's, 2026-12-30).
 async function open(o: Own) {
-  const most = reopen.length ? 10_000 : 3000;
+  const due = teamsOwn(o.page) && (!!wait || callTaken()), most = due ? 15_000 : reopen.length ? 10_000 : 3000;
+  if (due) onScreen(o);
   while (!o.kind && !o.place && Date.now() - o.since < most && !o.page.isDestroyed()) { await look(o); if (!o.kind && !o.place) await sleep(50); }
   if (o.kind || o.page.isDestroyed()) return;
   if (!teamsOwn(o.page)) { o.end = 'opened by a site in a tab'; return o.page.close(); }
@@ -169,27 +172,31 @@ export async function chatsAgain() {
     r.asked = false; r.failed = true;
   }
 }
+const tracer = (o: Own) => (what: string) => log(`call trace +${Date.now() - o.since} ms: ${what}`);
 function asCall(o: Own) {
-  const trace = (what: string) => log(`call trace +${Date.now() - o.since} ms: ${what}`);
+  const trace = tracer(o);
   if (o.kind === 'other') o.win.setBounds(callArea()); // it had Teams' size
   o.kind = 'call'; o.chat = o.place = '';
   o.page.setZoomFactor(1); // a chat's had the zoom of Teams
   came();
   o.call = dress(o.win, o.page, { peers: o.main, joined: false, start: () => o.life.joinedAt, cut: () => ({ left: 0, top: 0 }), trace });
-  onScreen(o, trace);
+  void o.page.insertCSS(NO_BAR, { cssOrigin: 'user' }).catch(() => {});
+  onScreen(o);
   o.call.show();
-  shareSoon(o.win, trace);
 }
 // How it comes and goes, by the user's choice (settings.callMotion), as the old way's (calls.ts popOutCall): out of the main
 // window, which stays with its chats, out of the button pressed or the tray icon; back into the tray icon, or with a fade
 const still = () => systemPreferences.getAnimationSettings().prefersReducedMotion;
-function onScreen(o: Own, trace: (what: string) => void) {
+function onScreen(o: Own) {
+  if (o.shown) return;
+  o.shown = true;
   const { win } = o, main = teamsWin.isVisible() && !teamsWin.isMinimized(), button = pressedButton();
   const kind = still() ? 'off' : motionKind(settings.callMotion as Motion, false, main, !!button);
   const from = kind === 'main' ? teamsWin.getBounds() : kind === 'button' ? button : kind === 'tray' ? trayBounds() : null;
   o.motion = from ? kind : 'off';
-  trace(`opens ${o.motion}, the main window ${main ? 'open' : 'closed'}, set ${settings.callMotion}`);
+  tracer(o)(`opens ${o.motion}, the main window ${main ? 'open' : 'closed'}, set ${settings.callMotion}`);
   noTransitions(win);
+  if (win.isVisible()) return; // a plain one till now
   const show = () => { if (!win.isDestroyed()) win.show(); };
   if (from) void playMotion(kind === 'tray' ? 'tray' : 'button', true, toRect(from), toRect(win.getContentBounds()), { hide() {}, show }); else show();
 }
@@ -220,7 +227,10 @@ async function look(o: Own) {
     o.hangup = ui.hangup;
     const inMain = calls ? left(calls) : 0;
     o.life = life(was, { ...ui, calls, settled: settledNow(), hung: inMain + rest.filter(x => x.hangup).length, joined: inMain + rest.filter(x => x.life.joinedAt && !x.life.overAt).length }, now);
-    if (!was.joinedAt && o.life.joinedAt) log(`call window: joined, ${Date.now() - o.since} ms after it was asked for`);
+    if (!was.joinedAt && o.life.joinedAt) {
+      log(`call window: joined, ${Date.now() - o.since} ms after it was asked for`);
+      shareSoon(o.win, tracer(o)); // not at the join screen: the app stands still while the list is read, the press on Join with it (4.7 s, 2026-12-30)
+    }
     if (!was.overAt !== !o.life.overAt) log(`call window: Teams' hang-up button ${o.life.overAt ? 'gone' : 'back'}, calls ${calls?.join() ?? '?'}`);
     callState(o.win, o.life.joinedAt, !!o.life.overAt);
     if (o.life.close) void leave(o, 'closed after 10 s with no call');

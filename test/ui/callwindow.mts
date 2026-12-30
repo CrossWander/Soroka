@@ -8,7 +8,7 @@ import { run } from './lib.mts';
 
 const dist = path.join(import.meta.dirname, '..', '..', 'dist'), require = createRequire(import.meta.url);
 const logs: string[] = [], dressed: Electron.WebContents[] = [], wins: Electron.BaseWindow[] = [];
-let over = 0, again = 0, main: Electron.WebContents;
+let over = 0, again = 0, taken = false, main: Electron.WebContents;
 function BaseWindow(o: object) { // `new` gives what it returns
   const w = new electron.BaseWindow({ ...o, focusable: false, skipTaskbar: true, opacity: 0 });
   w.setIgnoreMouseEvents(true);
@@ -21,7 +21,7 @@ const stubs: Record<string, object> = {
   './base': { log: (...a: unknown[]) => { logs.push(a.join(' ')); }, errorText: String, APP_ICON: undefined, serial: (f: () => unknown) => f(), settings: { callMotion: 'off' }, state: {}, saveState() {} }, './i18n': { t: (k: string) => k },
   './callMode': { windowsLetIn: () => true, modeHolds: () => true, came() {}, missed() {} }, './callMotion': { noTransitions() {} }, './tray': { trayBounds: () => null }, './network': { settledNow: () => true }, './panel': { panelBg: () => '#fff' }, './main': { quitting: false }, './zoom': { zoom: () => 1.25, zoomKeys() {} },
   './pageLoad': { callOver() { over++; }, loadAgain() { again++; }, status: 'ready' }, './memory': { memoryBack() {} }, './teamsWindow': { get teamsPage() { return main; }, teamsWin: { isVisible: () => false }, showTeams() {}, touchedAt: 0 },
-  './calls': { callPage: null, callArea: () => ({ width: 900, height: 600 }), placed: (_was: unknown, first: object) => first, callState() {}, shareSoon() {}, pressedButton: () => null, pressedAt: () => 0, popOutCall: async () => {},
+  './calls': { callPage: null, callArea: () => ({ width: 900, height: 600 }), callTaken: () => taken, placed: (_was: unknown, first: object) => first, callState() {}, shareSoon() {}, pressedButton: () => null, pressedAt: () => 0, popOutCall: async () => {},
     dress: (_w: unknown, page: Electron.WebContents) => { dressed.push(page); return { over: false, show() {}, undress() {} }; } },
 };
 const M = Module as unknown as { _load(id: string, from: { filename?: string } | undefined, ...rest: unknown[]): unknown }, real = M._load;
@@ -67,6 +67,20 @@ run('dist/ui/call/index.html', 'true', ({ sleep, check }) => {
       await until(() => over);
       check('callwindow: Teams\' window in Soroka\'s, whole; Teams closes it and the window goes',
         seen.slice(0, 3).join() === 'true,1,true' && Number(seen[3]) > 800 && win.isDestroyed() && own.ownCalls() === 0 && over === 1 && logs.includes('call window: over, by Teams'), JSON.stringify([seen, over, logs]));
+    },
+    async drawnLate() { // the day's first call: Join pressed on a card, Teams fills its window 6 s later (2026-12-30)
+      logs.length = 0; over = 0; const n = dressed.length;
+      taken = true;
+      await main.executeJavaScript(`window.child = window.open('about:blank?minHeight=360', 'late', 'width=700,height=500'); child.document.title = 'Планування | Microsoft Teams'; 0`, true);
+      const win = wins.at(-1)!, soon = await until(() => win.isVisible(), 300), at = win.getBounds();
+      taken = false;
+      await sleep(3500);
+      const empty = [win.isVisible(), dressed.length - n];
+      await main.executeJavaScript(`child.document.body.innerHTML = '<div data-tid="app-layout-area--title-bar" style="height:32px">Планування</div><button id="hangup-button">x</button>'; 0`);
+      await until(() => dressed.length > n); await sleep(200);
+      const bar = await main.executeJavaScript(`child.document.querySelector('[data-tid="app-layout-area--title-bar"]').offsetHeight`), same = JSON.stringify(win.getBounds()) === JSON.stringify(at);
+      await main.executeJavaScript('child.close()'); await until(() => over);
+      check('callwindow: Join on a card: its window at once, in its place while Teams draws late, without Teams\' strip', JSON.stringify([soon, empty, bar, same]) === '[true,[true,0],0,true]' && !logs.some(l => l.startsWith('Teams\' other')), JSON.stringify([soon, empty, bar, same, logs]));
     },
     async byUser() {
       const { win } = await call();

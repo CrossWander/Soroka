@@ -40,7 +40,8 @@ let under: RingCard | null = null; // the mail's card a ring took the place of: 
 let ringWin: BrowserWindow | null = null;
 let ringTimer: NodeJS.Timeout | undefined;
 let ringHidden = ''; // the caller whose toast the user hid with its cross: not shown again while that call rings
-let took = { title: '', at: 0 }; // the call or meeting the user took on the ring card (ringAction): its name for state.calls
+let took: { title: string; at: number; chat?: string } = { title: '', at: 0 }; // the call or meeting the user took on the ring card (ringAction): its name for state.calls; chat: the meeting's
+export const callTaken = () => Date.now() - took.at < 15_000; // its window is on the way (callWindow.ts open)
 export function onRing(r: teamsCalls.Ring | null) {
   if (r) {
     if (r.title === ringHidden) return;
@@ -106,7 +107,7 @@ async function ringAction(i: number) {
     closeRing();
     return arg ? takeLink(arg) : shell.openExternal(r.link);
   }
-  if (!b.reject && (r.chatId || teamsCalls.joins(b.label))) took = { title: r.title, at: Date.now() }; // a join, not a reply by message
+  if (!b.reject && (r.chatId || teamsCalls.joins(b.label))) took = { title: r.title, at: Date.now(), chat: r.chatId }; // a join, not a reply by message
   if (!b.reject && ringWin && !ringWin.isDestroyed()) cardPress = { rect: ringWin.getBounds(), at: Date.now() }; // the call comes out of it
   const since = Date.now();
   let joined = false, before: teams.LeftOff | undefined;
@@ -179,6 +180,7 @@ setInterval(() => void meetingLook().catch(e => log('meeting card:', errorText(e
 export function mailMeetingCard(m: { title: string; line: string; link?: string; chat: string; start: number }) {
   const key = `${m.chat}|${m.start}`; // no chat (not a Teams meeting): mail.ts keeps what it showed
   if (m.chat && (ring?.chatId === m.chat || (meetingsShown.get(key) ?? 0) >= m.start)) return true;
+  if (Date.now() - took.at < 30_000 && (took.title === m.title || m.chat && took.chat === m.chat)) return true; // just joined on that card: no call window yet (inMeeting)
   if (ring) return false;
   if (m.chat) meetingsShown.set(key, Date.now());
   log(`meeting card: the mail's, shown${m.link ? '' : ', no link'}`);
