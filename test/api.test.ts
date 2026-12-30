@@ -4,7 +4,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { afterAll, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ found: [] as unknown[][], status: 'ready', back: 0, signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', autoSend: [] as any[],
+const h = vi.hoisted(() => ({ found: [] as unknown[][], status: 'ready', back: 0, signal: undefined as AbortSignal | undefined, asked: () => {}, toast: vi.fn(), type: 'direct', lastFrom: '8:olena', autoSend: [] as any[],
   drafts: [] as any[], sent: [] as string[], given: [] as string[], looked: [] as unknown[][], newer: [] as unknown[],
   cards: [] as string[], read: [] as unknown[][], post: null as null | { id: string; author: string; mine: boolean; text: string; subject?: string }[], channels: [] as unknown[], refuse: null as Error | null, may: false, go: true, confirm: [] as unknown[][], sendErr: null as Error | null, twins: [] as object[], failed: [] as string[], seen: [] as unknown[][], logs: [] as string[], quotes: [] as unknown[][], listed: [] as string[], preview: '' }));
 vi.mock('../src/agentFiles', () => ({ lookAt: async (files: unknown, own: string) => {
@@ -19,14 +19,14 @@ vi.mock('../src/teamsSend', () => ({}));
 vi.mock('../src/sendDirect', () => ({ sendTo: async (c: { id: string }, _text: string, _attach?: unknown, quote?: { id: string }) => { if (h.sendErr) throw h.sendErr; h.sent.push(quote ? `${c.id} #${quote.id}` : c.id); } }));
 vi.mock('../src/quotes', () => ({ quoteBy: async (chat: string, id: string) => { h.quotes.push([chat, id]); return { 1001: { id, from: '8:orgid:1', who: 'Марко Тест', text: 'коли реліз?' }, 1002: { id, from: '8:orgid:3', who: 'Прихований', text: 'секрет' }, 1003: { id, from: '8:orgid:2', who: 'Прихований', text: 'моє', mine: true } }[id]; },
   quoteLine: (q: { who: string; text: string }) => `↩ ${q.who}: ${q.text}` }));
-vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: h.preview, time: '10:42', type: h.type }, ...h.twins],
+vi.mock('../src/store', () => ({ readChats: async () => [{ id: 'c1', title: 'Олена', preview: h.preview, time: '10:42', type: h.type, lastFrom: h.lastFrom }, ...h.twins],
   thread: async () => h.post,
   place: async (conv: string) => (conv === '19:pos@thread.tacv2' ? 'POS 2.0 · General' : '') }));
 vi.mock('../src/channelRead', () => ({ readChannels: async (o: unknown) => { h.channels.push(o); if (h.refuse) throw h.refuse; return { channels: [], skipped: 0 }; },
   postNews: async (key: string, q: object) => { h.channels.push(['news', key, q]); return { channel: 'Команда · Загальний', total: 0, messages: [] }; },
   readPost: async (...a: unknown[]) => { h.channels.push(a); return { channel: 'Команда · Загальний', total: 1, messages: [] }; } }));
 vi.mock('../src/chatSearch', () => ({ findTalks: async (o: unknown) => { h.channels.push(o); if (h.refuse) throw h.refuse; return { chats: 2, total: 0, skipped: 0, talks: [] }; } }));
-vi.mock('../src/filters', () => ({ aiSkipped: (title: string) => h.listed.includes(title), skippedAuthor: (who: string) => who === 'Прихований', authorOf: () => '', skipDraft: () => false,
+vi.mock('../src/filters', () => ({ aiSkipped: (title: string) => h.listed.includes(title), skippedAuthor: (who: string, id?: string) => who === 'Прихований' || id === '8:hidden', lastHidden: (c: { lastFrom?: string }) => c.lastFrom === '8:hidden', skipDraft: () => false,
   wanted: () => true, notToAi: () => {}, forAi: (m: unknown) => m }));
 vi.mock('../src/teamsWindow', () => ({ inChat: async (id: string) => { h.sent.push(`opened ${id}`); }, readHistory: vi.fn(), openInTeams() {} }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, chatsBack: async () => { h.back++; } }));
@@ -173,6 +173,9 @@ test('POST /draft with send: news since the agent got the chat goes to the agent
   h.given.length = 0; h.newer = [...news, { who: 'Прихований', text: 'секрет', at: 1400 }];
   expect(await answer()).toEqual({ draft: '7', why: 'hidden', later: news });
   expect([h.sent, h.given, h.drafts[0].later.length]).toEqual([[], [], 3]);
+  // one of them under a new name, known by the id alone; no id goes to the agent, the others' neither
+  h.newer = [{ ...news[0]!, from: '8:olena' }, { who: 'Марік', text: 'секрет', at: 1400, from: '8:hidden' }];
+  expect(await answer()).toEqual({ draft: '7', why: 'hidden', later: [news[0]] });
   // a full list: more may have come before it, so the chat counts as told only once the agent reads it again
   const ten = Array.from({ length: 10 }, (_, i) => ({ who: 'Олена', text: `${i}`, at: 1200 + i }));
   h.given.length = 0; h.newer = ten;
@@ -185,6 +188,15 @@ test('POST /draft with send: news since the agent got the chat goes to the agent
 const say = (path: string, body: object) => new Promise<any>(r => request('POST', `${path}?via=mcp`, body)
   .on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r({ status: res.statusCode, ...JSON.parse(b) })); }));
 const told = (over: object = {}) => say('/draft', { chat: 'Олена', text: 'Так', project: 'soroka', send: true, asks: true, ...over });
+test('GET /chats and /unread: the last words of a listed person under a new name stay out, and nobody\'s id goes along', async () => {
+  const list = (path: string) => new Promise<any>(r => request('GET', path).on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r(JSON.parse(b))); }));
+  const was = h.preview; h.preview = 'Марік: секрет';
+  for (const [from, shown] of [['8:olena', 'Марік: секрет'], ['8:hidden', '']] as const) {
+    h.lastFrom = from;
+    for (const path of ['/chats', '/unread']) expect((await list(path))[0], path).toEqual({ id: 'c1', title: 'Олена', preview: shown, time: '10:42', type: 'direct', ...(shown ? {} : { lastText: '' }) });
+  }
+  h.lastFrom = '8:olena'; h.preview = was;
+});
 test('POST /draft with asks: a question with the chat and the whole text, no card and nothing sent; not with news', async () => {
   h.drafts.length = h.sent.length = 0; h.toast.mockClear(); h.may = true; h.newer = [];
   const { ask } = await told();

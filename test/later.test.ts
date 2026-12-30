@@ -1,7 +1,7 @@
 // What came into a chat or a post's thread after an agent got it (src/later.ts): the agent's card shows it, Send looks again.
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ settings: { takenText: '', aiSkip: 'Марко Тест' }, asked: [] as unknown[], msgs: null as { id: string; author: string; mine: boolean; text: string }[] | null }));
+const h = vi.hoisted(() => ({ settings: { takenText: '', aiSkip: 'Марко Тест' }, asked: [] as unknown[], msgs: null as { id: string; author: string; mine: boolean; text: string; from?: string }[] | null }));
 vi.mock('../src/base', () => ({ settings: h.settings, state: { aiKept: {} }, log() {} }));
 vi.mock('../src/store', () => ({
   history: async (c: unknown, n: number, o: unknown) => { h.asked.push(['history', c, n, o]); return h.msgs && { msgs: h.msgs }; },
@@ -9,6 +9,7 @@ vi.mock('../src/store', () => ({
 }));
 import { firstGiven, given, handed, isHanded, newer, readBy, shownTo, sinceFor } from '../src/later';
 import { t } from '../src/i18n';
+import { skippedAuthor } from '../src/filters';
 
 const m = (id: number, author: string, text: string, mine = false) => ({ id: String(id), author, mine, text });
 beforeEach(() => { h.asked = []; h.msgs = null; });
@@ -77,6 +78,15 @@ test('shownTo: the hand-off, or the newest message the card lists', () => {
   expect(shownTo({ since: 100, later: [{ who: 'Іван', text: 'а', at: 150 }, { who: 'Іван', text: 'б', at: 170 }] })).toBe(170);
 });
 
+// The scan of the fixes, 2026-12-30: known by the id among the messages, let through by the name after it
+test('a listed person under a new name: their message is news with their id, and still holds what the agent sends', async () => {
+  expect(skippedAuthor('Марко Тест', '8:marko')).toBe(true); // met under the listed name once
+  h.msgs = [{ ...m(220, 'Марік', 'не пишіть туди'), from: '8:marko' }, m(230, 'Олена', 'Дякую')];
+  expect(await newer({ chatId: 'c1' }, 200)).toEqual([{ who: 'Марік', text: 'не пишіть туди', at: 220, from: '8:marko' }, { who: 'Олена', text: 'Дякую', at: 230 }]);
+  given('k4', 200);
+  await readBy('k4', { chatId: 'c1' }, 300);
+  expect(sinceFor('k4')).toBe(219);
+});
 // An agent told «надішли» reads the chat or the thread first (review, 2026-12-25): it gets it without the words of those on «Не в ШІ», and
 // their message, newer than the hand-off, was counted as given to it: the reply went past «не пишіть туди»
 test('readBy: up to the reading; with a hidden person\'s message since the last one, up to just before it', async () => {

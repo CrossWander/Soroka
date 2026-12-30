@@ -67,6 +67,15 @@ test('"Brief" and "Ask": the card\'s messages inside a random mark; one of sever
   expect(h.ai[0].system).toContain(FENCED);
 });
 
+test('"Brief" and "Ask": a person kept from the AI is out under a new name too', async () => {
+  h.drafts['1'] = card({ msgs: [{ who: 'Петро Тест', from: '8:p', text: 'пароль', time: '10:00' }, { who: 'Олена', from: '8:o', text: 'ок DEMO-1', time: '10:01' }] });
+  await h.handlers['draft:brief']({}, '1'); // met under the listed name
+  h.drafts['1'].msgs[0].who = 'Петрик';
+  await h.handlers['draft:brief']({}, '1');
+  await h.handlers['draft:ask']({}, '1', 'Що там?');
+  expect(h.ai.map(r => [r.prompt.includes('Олена: ок'), r.prompt.includes('пароль')])).toEqual([[true, false], [true, false], [true, false]]);
+});
+
 // «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: sent, and the agent may write there by itself today
 // (src/autoSend.ts); a group's card gives no leave, whatever the page asks (2026-12-16)
 test('send with leave: given for an agent\'s one-on-one card, to its folder; never for a group\'s, nor to an agent known by a name alone', async () => {

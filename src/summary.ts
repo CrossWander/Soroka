@@ -5,7 +5,7 @@ import { t } from './i18n';
 import * as i18n from './i18n';
 import { byQuestion, marksOf, type Talk } from './handoff';
 import { log, errorText, forLog, settings, state, saveState, serial, type Summary } from './base';
-import { aiSkipped, skippedAuthor, authorOf, forAi, notToAi, quiet, screenBusy } from './filters';
+import { aiSkipped, lastHidden, forAi, notToAi, quiet, screenBusy } from './filters';
 import { askAi, aiReady, when, type Request } from './aiuse';
 import { fenced, FENCED, indented, HOW, DAYS, CITE, today, transcript, cited, linked, aged, type Source } from './cite';
 import { toast } from './toast';
@@ -149,7 +149,7 @@ async function channelRequest(id: string, title: string, { since = 0, signal, pl
 
 // Several chats in one request, a block each, headed by its name (chatLine). Read on screen, Teams marks the chats it reads as read;
 // with keepUnread, unread ones go in by their chat-list preview only and stay unread.
-type Picked = Pick<teams.Chat, 'id' | 'title'> & Partial<Pick<teams.Chat, 'unread' | 'preview' | 'type'>>;
+type Picked = Pick<teams.Chat, 'id' | 'title'> & Partial<Pick<teams.Chat, 'unread' | 'preview' | 'type' | 'lastMine' | 'lastAuthor' | 'lastFrom'>>;
 async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain: open, session, gap, local, cite, ...period }: Range & { keepUnread?: boolean }, question?: string, history?: Talk[]): Promise<Found | undefined> {
   const plain = open && !session;
   if (!plain) list = list.filter(c => !aiSkipped(c.title, c.id));
@@ -161,7 +161,7 @@ async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain
     for (const c of list) { // ponytail: 150 messages a chat, raise for busier chats
       if (signal?.aborted) break;
       if (keepUnread && c.unread) { // its preview, unless a "Not to AI" person wrote it
-        if (plain || !skippedAuthor(authorOf({ type: c.type ?? 'group', preview: c.preview ?? '' }))) out.push({ id: c.id, title: c.title, msgs: [], preview: c.preview ?? '' });
+        if (plain || !lastHidden({ ...c, type: c.type ?? 'group', preview: c.preview ?? '' })) out.push({ id: c.id, title: c.title, msgs: [], preview: c.preview ?? '' });
         continue;
       }
       const { msgs: all } = await readHistory(c, Math.min(n, 150), { ...period, signal, held, local, veil: t('veil.reading', { title: c.title }) }).catch(e => {

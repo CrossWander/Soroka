@@ -7,7 +7,7 @@ import { linkIn, oneLine, plainAddress, type MailMeeting } from './mailbox';
 export type Job = { text: string; from: number; to: number; user: string; gmail: boolean; of: number };
 const LINKED = ['location', 'description', 'conference', 'x-google-conference', 'x-microsoft-skypeteamsmeetingurl', 'url'];
 const DAY = 86_400_000;
-const ANSWER: Record<string, string> = { declined: 'Decline', accepted: 'Accept' }; // the user's own, as Exchange names it (mailbox.ts)
+const ANSWER = new Map([['declined', 'Decline'], ['accepted', 'Accept']]); // the user's own, as Exchange names it (mailbox.ts); a Map: the word is the sender's, and an object has a «constructor»
 
 // The library looks for a rule's next time, and for a far date's month, with no end to it: «every 7th day, on Mondays» begun on a Tuesday, a
 // zone that changes every second, a meeting of a billion days. Invitations are strangers' writing, so its steps are counted: past STEPS
@@ -21,7 +21,7 @@ const counted = (on: unknown, name: string, cost: number) => {
 counted(ICAL.RecurIterator.prototype, 'check_contracting_rules', 10);
 counted(ICAL.RecurIterator.prototype, 'expand_year_days', 400);
 counted(ICAL.Time, 'daysInMonth', 1);
-const OFTEN = 10; // times a day: a meeting more often is no meeting, and a reminder comes of each
+const OFTEN = 10; // times a day: a meeting more often is no meeting, and a reminder comes of each. Nor more than so many for each day asked for, however long one is
 
 // A zone by the computer's own list, for a file that names one and does not describe it; throws where nobody knows it (Outlook's
 // «FLE Standard Time»): then it is the computer's own clock
@@ -95,7 +95,7 @@ export function meetingsIn({ text, from, to, user, gmail, of }: Job): { meetings
     let id = `${of}:${uid}:${time}`;
     if ((found.get(id)?.start ?? start) !== start) id += `:${start}`; // two with one id, or with none
     found.set(id, { id, changeKey: '', subject: oneLine(str(v, 'summary')), start, end, place: oneLine(str(v, 'location')), cancelled: /^cancelled$/i.test(str(v, 'status')),
-      response: ANSWER[String(mine?.getParameter('partstat')).toLowerCase()] ?? (isMe(v.getFirstProperty('organizer')) || own ? 'Organizer' : ''), allDay: startDate.isDate, link: linkIn(LINKED.flatMap(name => all(v, name)).join('\n')) });
+      response: ANSWER.get(String(mine?.getParameter('partstat')).toLowerCase()) ?? (isMe(v.getFirstProperty('organizer')) || own ? 'Organizer' : ''), allDay: startDate.isDate, link: linkIn(LINKED.flatMap(name => all(v, name)).join('\n')) });
   }
   for (const { v, uid } of events) {
     steps = 0;
@@ -117,7 +117,8 @@ export function meetingsIn({ text, from, to, user, gmail, of }: Job): { meetings
           if (d > last) break;
           const time = ms(t);
           if (m?.times.has(time)) continue;
-          if (listed.push([time, e.getOccurrenceDetails(t)]) > OFTEN * (+until - +since) / DAY) { listed.length = 0; throw new Error('too often'); }
+          const most = OFTEN * ((to - from) / DAY + 4), before = listed.at(-OFTEN)?.[0] ?? -Infinity; // 22 h: a day the clocks change
+          if (listed.push([time, e.getOccurrenceDetails(t)]) > most || time - before < 22 * 3_600_000) { listed.length = 0; throw new Error('too often'); }
         }
       } catch { broken++; first = true; steps = 0; }
       if (first && !m?.times.has(start)) add(v, uid, String(start), e.startDate, e.endDate);

@@ -141,7 +141,7 @@ test('answersIn: a reaction by someone unnamed in a group; a person on «Не в
     { id: `${sent + 50}:surprised:${sent + 200}`, who: 'Петро', text: '', hidden: true },
     { id: `${sent + 50}:yes:${sent + 300}`, who: 'Іван', text: 'yes (reaction: not a plain yes)', reaction: 'yes' }]);
   // a key that names no character at all is given as it is, not thrown on
-  expect(answersIn([{ ...q, reactions: [{ key: 'facade_x', who: 'Іван', at: sent + 300 }] }], sent, () => false)[0]!.reaction).toBe('facade_x');
+  for (const key of ['facade_x', 'constructor', '__proto__']) expect(answersIn([{ ...q, reactions: [{ key, who: 'Іван', at: sent + 300 }] }], sent, () => false)[0]!.reaction).toBe(key);
 });
 
 // A reaction brings the user a card of its own (watched a day after the question went): each reaction once, the card

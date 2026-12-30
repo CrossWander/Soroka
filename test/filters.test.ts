@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ settings: { aiSkip: '' }, state: { aiKept: {} as Record<string, string> } }));
 vi.mock('../src/base', () => ({ settings: h.settings, state: h.state, log() {} }));
-const { aiSkipped, forAi, keptFromAi, notToAi, skippedAuthor } = await import('../src/filters');
+const { aiSkipped, forAi, keptFromAi, lastHidden, notToAi, skipDraft, skippedAuthor } = await import('../src/filters');
 beforeEach(() => { h.settings.aiSkip = ''; h.state.aiKept = {}; });
 
 test('a name counts however its apostrophe, «ё», capitals and spaces are written, with characters that draw nothing in it too', () => {
@@ -26,6 +26,16 @@ test('a chat whose name is not known goes to no AI while the list has any name',
   for (const title of ['', '19:abc@thread.v2', '19:1_2@unq.gbl.spaces']) expect(aiSkipped(title)).toBe(true);
   expect(keptFromAi('19:abc@thread.v2')).toMatchObject({ status: 403 });
   expect(skippedAuthor('')).toBe(false); // an author not known is no listed person
+});
+test('a chat\'s last message, and the one a card answers: a listed person\'s under a new name too', () => {
+  h.settings.aiSkip = 'Марко Тест';
+  const last = (preview: string, more: object = {}) => lastHidden({ type: 'group', preview, ...more });
+  expect(last('Марік: пароль', { lastAuthor: 'Марік', lastFrom: '8:m' })).toBe(false); // not met yet
+  expect([last('Марко Тест: пароль'), last('Марко: пароль', { lastAuthor: 'Марко Тест', lastFrom: '8:m' })]).toEqual([true, true]);
+  expect([last('Марік: пароль', { lastAuthor: 'Марік', lastFrom: '8:m' }), last('Олена: так', { lastAuthor: 'Олена', lastFrom: '8:o' })]).toEqual([true, false]);
+  expect(last('Вы: так', { lastAuthor: 'Марко Тест', lastFrom: '8:me', lastMine: true })).toBe(false); // the user's own
+  const card = (who: string, from: string) => skipDraft({ title: 'Каса', chatId: '19:k@thread.v2', last: `${who}: пароль`, msgs: [{ who, from, text: 'пароль', time: '10:00' }] });
+  expect([card('Марік', '8:m'), card('Олена', '8:o')]).toEqual([true, false]);
 });
 test('forAi: a listed person is out under a new name too; their quotes go, the others\' further ones stand in the text', () => {
   h.settings.aiSkip = 'Марко Тест';

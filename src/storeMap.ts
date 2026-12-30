@@ -24,7 +24,7 @@ export function toChats(data: { me: string; chats: StoreChat[] }, now: number): 
     return { id: c.id, title: c.title || c.lastFromName, type, time: listTime(c.lastAt, now), unread, mention: unread && c.mentionsMe,
       // no stored preview (Teams' startup jobs leave some without): as the list draws it, a group's with its author
       preview: c.preview || (mine ? `${ME}: ${c.lastText}` : type !== 'direct' && c.lastFromName && c.lastText ? `${c.lastFromName}: ${c.lastText}` : c.lastText),
-      lastId: c.lastId, lastAt: c.lastAt, lastMine: mine, lastAuthor: c.lastFromName, lastKind: c.lastKind, lastText: c.lastText };
+      lastId: c.lastId, lastAt: c.lastAt, lastMine: mine, lastAuthor: c.lastFromName, lastFrom: c.lastFrom, lastKind: c.lastKind, lastText: c.lastText };
   });
 }
 

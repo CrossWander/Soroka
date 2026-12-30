@@ -58,10 +58,10 @@ export const agreed = (e: string) => ['👍', '❤'].includes(e.replace(/[\u{1F3
 export const newReactions = (found: Answer[], carded: string[]) => found.filter(a => a.reaction && !agreed(a.reaction) && !carded.includes(a.id));
 export const reactionTitle = (list: Answer[]) => list.map(a => `${a.who} ${a.reaction}`).join(' · ');
 // a reaction's kind as its emoji: Teams' names for its six, an emoji's code ("1f44d_thumbsup"), else the name itself
-const NAMED: Record<string, string> = { like: '👍', heart: '❤️', laugh: '😆', surprised: '😮', sad: '😢', angry: '😡' };
+const NAMED = new Map(Object.entries({ like: '👍', heart: '❤️', laugh: '😆', surprised: '😮', sad: '😢', angry: '😡' })); // a Map: the key is another's, and an object has a «constructor»
 export function emoji(key: string) {
   const codes = /^([0-9a-f]{4,6}(?:-[0-9a-f]{4,6})*)_/i.exec(key)?.[1]?.split('-').map(h => parseInt(h, 16));
-  return NAMED[key] ?? (codes?.every(c => c <= 0x10ffff) ? String.fromCodePoint(...codes) : key); // no such character ("facade_…"): fromCodePoint throws
+  return NAMED.get(key) ?? (codes?.every(c => c <= 0x10ffff) ? String.fromCodePoint(...codes) : key); // no such character ("facade_…"): fromCodePoint throws
 }
 
 // The answers kept so far and those found now, by id: one that scrolled out of the read stays; the last 20, as found

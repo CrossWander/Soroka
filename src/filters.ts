@@ -82,11 +82,15 @@ export const teamsNote = (c: teams.Chat) => /^(ThreadActivity|Event)\//.test(c.l
 // listed people only; keyword hits always count. A name counts in the chat's title and as the author of its last message
 // ("Author: text" in a group's preview), as a whole word: a name in a message's text, or a part of another name, does not.
 export const authorOf = (c: Pick<teams.Chat, 'type' | 'preview'>) => (c.type === 'direct' ? '' : /^([^:\n]{1,80}): /.exec(c.preview)?.[1] ?? '');
+// Whether a chat's last message is a listed person's: by the name and id Teams' data has (first: it remembers the id), and by the name in the preview
+export const lastHidden = (c: Pick<teams.Chat, 'type' | 'preview' | 'lastMine' | 'lastAuthor' | 'lastFrom'>) =>
+  (!c.lastMine && skippedAuthor(c.lastAuthor ?? '', c.lastFrom)) || skippedAuthor(authorOf(c));
 export const named = (c: teams.Chat, names: string) => hasName(c.title, names) || hasName(authorOf(c), names);
 export const listed = (c: teams.Chat) => !named(c, settings.muteFrom) && (!list(settings.onlyFrom).length || keywordHit(c) || named(c, settings.onlyFrom));
 
 // a card the AI does not get: its chat, or the author of the message it answers, is on the "Not to AI" list
-export const skipDraft = (d: Pick<Draft, 'title' | 'last' | 'chatId'>) => aiSkipped(d.title, d.chatId) || skippedAuthor(authorOf({ type: 'group', preview: d.last }));
+export const skipDraft = (d: Pick<Draft, 'title' | 'last' | 'chatId' | 'msgs'>) => aiSkipped(d.title, d.chatId) || skippedAuthor(authorOf({ type: 'group', preview: d.last }))
+  || skippedAuthor(d.msgs?.at(-1)?.who ?? '', d.msgs?.at(-1)?.from);
 // A card made on request (✨ a reply, ✍ improve) is answered once the user wrote in its chat since it was made (preview: the
 // chat's last message then and now; mine: the last is the user's). A Claude session's draft (from 'ai') is not: the user may
 // write there before sending it (2026-12-10, two drafts gone unsent). Either goes after a day untouched, unless reminded.

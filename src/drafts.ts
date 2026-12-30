@@ -373,7 +373,7 @@ handle('draft:brief', logged('brief', async (_e, n: string) => {
 }));
 // A card's messages for the AI ("Brief", "Ask"): the words of people kept from the AI stay out.
 function cardChat(d: Draft, msgs: Msg[]) {
-  const told = msgs.filter(m => !m.who || !skippedAuthor(m.who));
+  const told = msgs.filter(m => !m.who || !skippedAuthor(m.who, m.from));
   if (!told.length) throw keptFromAi(msgs[0]?.who ?? d.title);
   return fenced([chatLine(d.title), ...told.map(m => indented(`${other(m.who ?? d.title)}: ${m.text}`))].join('\n'));
 }
@@ -384,7 +384,7 @@ handle('draft:ask', logged('card question', async (_e, n: string, question: unkn
   if (settings.aiOff) throw new Error(t('toast.aiOff'));
   await cardToAi(d);
   const msgs = await wholeMsgs(String(n)).catch(() => d.msgs ?? []);
-  const told = msgs.filter(m => !m.who || !skippedAuthor(m.who)); // the issues they name stay out too, as their words (2026-12-16)
+  const told = msgs.filter(m => !m.who || !skippedAuthor(m.who, m.from)); // the issues they name stay out too, as their words (2026-12-16)
   const text = await working(t('summary.asking', { title: d.title }), async () => askAi(asked(q, cardChat(d, msgs) + await jiraBrief(told.map(m => m.text))), 'summaryModel', AbortSignal.timeout(60_000)));
   return { text: text.trim(), msgs };
 }));

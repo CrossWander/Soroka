@@ -43,6 +43,19 @@ test("an agent's draft: the other side's new message keeps its text and red mark
   expect(agent).toMatchObject({ status: 'pending', text: 'Так, гляну до обіду' });
 });
 
+test("a group's card keeps who wrote, by the id too: «Не в ШІ» knows them after a new name; one the preview does not name has none", async () => {
+  const group = (preview: string, time: string) => ({ ...chat(preview, time), id: 'g1', title: 'Каса', type: 'group', mention: true, lastAuthor: 'Марко Тест', lastFrom: '8:m' });
+  const card: Partial<Draft> = { chatId: 'g1', title: 'Каса', note: '', last: '', text: '', kind: 'incoming', status: 'pending', at: Date.now() };
+  h.drafts['9'] = card;
+  h.chats = [group('Марко: де чек?', '10:05')];
+  await tick();
+  expect(card.msgs!.at(-1)).toMatchObject({ who: 'Марко', from: '8:m', text: 'де чек?' });
+  h.chats = [group('Олена: ось', '10:06')];
+  await tick();
+  expect([card.msgs!.at(-1)!.who, card.msgs!.at(-1)!.from]).toEqual(['Олена', undefined]);
+  delete h.drafts['9'];
+});
+
 // A toast's Reply shows no files: from there one left the computer unseen (review of 2026-12-27)
 test("an agent's draft with files: a new message in its chat gets a card of its own; back from a snooze it is the agent's card again (drafts.ts agentCard), as a reply without files is till a message joins it", async () => {
   const files = [{ path: 'C:\\Звіти\\каса.log', size: 12, at: 1 }];

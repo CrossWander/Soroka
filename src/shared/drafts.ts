@@ -28,7 +28,8 @@ export type Draft = { chatId: string; title: string; note: string; last: string;
 // opened: the app opened its chat for it (drafts mode, read on screen): the chat read then says nothing of the user
 // msgs: the messages of an incoming card, as they came one by one (the chat list's preview, or the opened chat's text in
 // drafts mode); who: their author in a group; me: the message the card came for in a group (the mention, the keyword)
-export type Msg = { who?: string; text: string; time: string; me?: boolean };
+// from: the author's id there, for «Не в ШІ» (src/filters.ts): a new name does not take one off the list; never given to an AI, here and in Later
+export type Msg = { who?: string; from?: string; text: string; time: string; me?: boolean };
 // sentAt: when an agent's card was sent; agentReply: a new message's card in a chat where an agent's message went (a question
 // or a reply, within 3 days before it: src/askAnswers.ts agentReplyTo) — its project, its send, whether it asked
 export type AgentReply = { project: string; at: number; question: boolean };
@@ -40,7 +41,7 @@ export type SendFile = { path: string; size: number; at: number };
 export type Quote = { id: string; from: string; who: string; text: string; mine?: true };
 // since: when the agent got the chat or the post (a hand-off, a read through the local API), later: what was written there after
 // it, newest last, 10 at most — on the agent's card, and Send looks again before it goes (src/later.ts); at: Teams' time in ms
-export type Later = { who: string; text: string; at: number; mine?: boolean };
+export type Later = { who: string; from?: string; text: string; at: number; mine?: boolean };
 // an agent's leave to write into a one-on-one by itself until `until` (src/autoSend.ts); agent: whose, by its project's folder; sent: its messages' times this hour
 export type AutoSend = { chatId: string; title: string; project: string; agent: string; until: number; sent: number[] };
 // ask: a question an agent asks a colleague through Soroka (MCP ask_colleague): from which project, the question as asked, when;

@@ -20,7 +20,7 @@ export const firstGiven = (key: string, at: number) => { if (!gave.has(key)) gav
 // stays news, so a reply told to go still stops at it and the user sees it on the card (api.ts agentReply, why 'hidden')
 export async function readBy(key: string, d: Pick<Draft, 'chatId' | 'post'>, at: number) {
   const since = gave.get(key);
-  const hidden = since === undefined ? undefined : (await newer(d, since).catch(() => null))?.find(m => !m.mine && skippedAuthor(m.who));
+  const hidden = since === undefined ? undefined : (await newer(d, since).catch(() => null))?.find(m => !m.mine && skippedAuthor(m.who, m.from));
   given(key, hidden ? hidden.at - 1 : at);
 }
 
@@ -47,7 +47,7 @@ export async function newer(d: Pick<Draft, 'chatId' | 'post'>, after: number): P
   if (!msgs) return null;
   const all = msgs.filter(m => Number(m.id) > after && m.id !== d.post && !isMark(m)), ten = all.slice(-NEWS), hidden = all.findLast(m => !m.mine && skippedAuthor(m.author, m.from));
   return (hidden && !ten.includes(hidden) ? [hidden, ...ten.slice(1 - NEWS)] : ten)
-    .map(m => ({ who: m.author, text: m.text, at: Number(m.id), ...(m.mine ? { mine: true } : {}) }));
+    .map(m => ({ who: m.author, text: m.text, at: Number(m.id), ...(m.from ? { from: m.from } : {}), ...(m.mine ? { mine: true } : {}) }));
 }
 // what the card has shown of its chat: up to the hand-off, or the newest message it lists
 export const shownTo = (d: Pick<Draft, 'since' | 'later'>) => Math.max(d.since ?? 0, ...(d.later ?? []).map(m => m.at));

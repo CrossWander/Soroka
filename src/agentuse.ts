@@ -97,7 +97,7 @@ async function handOff(src: AgentSource, { local = false, signal, reply = false,
     pictures.push({ name, data: Buffer.from(d.slice(d.indexOf(',') + 1), 'base64') });
     return name;
   })));
-  if ('msgs' in src) lines = src.msgs.filter(m => !m.who || !skippedAuthor(m.who)).map(m => ({ author: other(m.who ?? src.title), mine: false, time: m.time, text: m.text, images: [] }));
+  if ('msgs' in src) lines = src.msgs.filter(m => !m.who || !skippedAuthor(m.who, m.from)).map(m => ({ author: other(m.who ?? src.title), mine: false, time: m.time, text: m.text, images: [] }));
   else if ('post' in src) { // from Teams' local data; its pictures through the page, the channel open there (the click was in it)
     const { conv, mid, total } = src.post;
     // the thread opened, its close given back; null: no button to open it. A click that fails (the button gone) leaves the

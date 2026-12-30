@@ -100,6 +100,12 @@ test('a rule, a zone or a length with no end to it costs its own meeting alone, 
     expect(got.filter(m => m !== '12-22T10:00 30'), bad.join()).toHaveLength(5); // the daily one whole; of the bad one its first time at most
     expect(got.length, bad.join()).toBeLessThanOrEqual(6);
   }
+  // however long one is: its length is the sender's too, and once lifted the count
+  for (const often of ['MINUTELY', 'HOURLY', 'MINUTELY;COUNT=20', 'DAILY;BYHOUR=1,2,3,4,5,6,7,8,9,10,11']) expect(when([['UID:long', at, 'DURATION:P1200D', `RRULE:FREQ=${often}`], DAILY]), often).toHaveLength(6);
+  const tens = (begun: string) => when([['UID:ten', kyiv('DTSTART', begun), 'DURATION:P1200D', 'RRULE:FREQ=DAILY;BYHOUR=9,10,11,12,13,14,15,16,17,18']], { from: day(12, 1), to: day(12, 9) }).length;
+  expect([tens('20261205T090000'), tens('20240105T090000')]).toEqual([40, 1]); // ten a day are meetings; of years of them, each of 1200 days, the first alone
+  const spring = { from: new Date(2026, 2, 27).getTime(), to: new Date(2026, 3, 1).getTime() }; // the clocks go on by an hour on the 29th
+  expect(when([['UID:s', kyiv('DTSTART', '20260327T090000'), 'RRULE:FREQ=DAILY;BYHOUR=9,10,11,12,13,14,15,16,17,18']], spring)).toHaveLength(50);
   const zone = (rule: string) => file(DAILY, ['UID:z', 'DTSTART;TZID=Чужа зона:20261224T120000']).replace('BEGIN:VEVENT', ['BEGIN:VTIMEZONE', 'TZID:Чужа зона', 'BEGIN:STANDARD',
     'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0300', 'DTSTART:19700101T000000', `RRULE:${rule}`, 'END:STANDARD', 'END:VTIMEZONE', 'BEGIN:VEVENT'].join('\r\n'));
   for (const rule of ['FREQ=SECONDLY', 'FREQ=DAILY;INTERVAL=7;BYDAY=MO']) // begun on a Thursday
@@ -138,6 +144,9 @@ test('cancelled and declined are marked so: by the user\'s own answer, however G
   // somebody's invitation, not answered: nothing is taken from it for another meeting (mail.ts linkOf)
   for (const theirs of [['ORGANIZER:mailto:x@evil.test'], ['ORGANIZER:mailto:x@evil.test', 'ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:olena@example.test'], ['X-MICROSOFT-CDO-BUSYSTATUS:TENTATIVE'], ['STATUS:TENTATIVE']])
     expect(of(theirs), theirs.join()).toEqual([false, '']);
+  // an answer of the sender's own making is none: «constructor» gave a function, which no message to another thread can carry
+  for (const made of ['CONSTRUCTOR', '__PROTO__', 'TOSTRING', 'X-YES'])
+    expect(of(['ORGANIZER:mailto:x@evil.test', `ATTENDEE;PARTSTAT=${made}:mailto:olena@example.test`]), made).toEqual([false, '']);
   expect(of(['STATUS:CONFIRMED', 'ATTENDEE;CN=Олена;PARTSTAT=DECLINED:mailto:Olena@Example.test'])).toEqual([false, 'Decline']);
   expect(of(['ATTENDEE;PARTSTAT=DECLINED:mailto:marko@example.test', 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:olena@example.test'])).toEqual([false, 'Accept']);
   expect(of(['ATTENDEE;PARTSTAT=DECLINED:mailto:olena.pryklad+x@gmail.com'], { user: 'olenapryklad@gmail.com', gmail: true })).toEqual([false, 'Decline']);

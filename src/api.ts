@@ -6,7 +6,7 @@ import * as teamsSend from './teamsSend';
 import { sendTo } from './sendDirect';
 import * as store from './store';
 import { TOKEN, data, log, errorText, serial, settings, state, saveState, type Draft } from './base';
-import { aiSkipped, skippedAuthor, authorOf, wanted, notToAi, forAi } from './filters';
+import { aiSkipped, skippedAuthor, lastHidden, wanted, notToAi, forAi } from './filters';
 import { t, current } from './i18n';
 import { inChat, readHistory, openInTeams } from './teamsWindow';
 import { status, chatsBack } from './pageLoad';
@@ -103,7 +103,7 @@ async function news(d: Pick<Draft, 'chatId' | 'post'>, since: number): Promise<{
 // more: the list is full, others may have come before it: the agent reads the chat again, and only that makes them no news (later.ts readBy)
 function tell(key: string, later: Draft['later']) {
   if (!later) return { hidden: false };
-  const seen = later.filter(m => m.mine || !skippedAuthor(m.who)), hidden = seen.length < later.length, more = later.length >= NEWS;
+  const seen = later.filter(m => m.mine || !skippedAuthor(m.who, m.from)).map(({ from: _, ...m }) => m), hidden = seen.length < later.length, more = later.length >= NEWS;
   if (!hidden && !more) given(key, later.at(-1)!.at);
   return { hidden, later: seen, ...(more ? { more } : {}) };
 }
@@ -223,7 +223,7 @@ export function startApi() {
       // a Claude session is AI too: the chats on the "Not to AI" list come without their messages
       // the chats on the "Not to AI" list, and the messages of the people on it, come without their text
       // nor do the user's own notes
-      const hide = (c: teams.Chat) => (c.type === 'self' || aiSkipped(c.title, c.id) || skippedAuthor(authorOf(c)) ? { ...c, preview: '', lastText: '' } : c);
+      const hide = ({ lastFrom, ...c }: teams.Chat) => (c.type === 'self' || aiSkipped(c.title, c.id) || lastHidden({ ...c, lastFrom }) ? { ...c, preview: '', lastText: '' } : c);
       if (route === 'GET /chats') return json(res, 200, (await serial(store.readChats)).map(hide));
       if (route === 'GET /unread') return json(res, 200, (await serial(store.readChats)).filter(wanted).map(hide));
       if (route === 'GET /drafts') {
