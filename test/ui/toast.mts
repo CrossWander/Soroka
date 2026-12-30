@@ -575,6 +575,24 @@ return {
     const not = [await locked(), await up(), await called('toast:click')];
     check('confirm: «Send» locks the card and keeps it up; «Don\'t send» slides it away', same(before, FREE) && same(sent, [LOCKED, true, [[0, null]]]) && left && same(not, [FREE, false, [[1, null]]]), JSON.stringify({ before, sent, left, not }));
   },
+  // The scan of 2026-12-30: a long note or quote pushed the words, or a file, out of the box, next to a live «Send»
+  async readOn() {
+    const long = Array.from({ length: 40 }, (_, i) => `рядок ${i}`).join('\n'), ask = plain({ message: long, sends: true, full: true, life: 0, actions: [T('act.send'), T('act.dontSend')] });
+    const at = () => js(`(m => [Math.round(m.scrollTop), m.scrollTop + m.clientHeight >= m.scrollHeight - 4])(${q('#message')})`), clicks = async () => (await called('toast:click')).length;
+    await show(ask);
+    const steps: unknown[] = [];
+    for (let i = 0; i < 12 && !(await clicks()); i++) { await press('#actions button'); steps.push([...await at(), await clicks()]); }
+    const hint = await text('#hint'), pages = steps.map(s => (s as number[])[0]!);
+    await show(ask);
+    await js(`(m => { m.scrollTop = m.scrollHeight; m.dispatchEvent(new Event('scroll')); m.scrollTop = 0; })(${q('#message')})`); await sleep(50);
+    await press('#actions button');
+    const read = await clicks();
+    await show({ ...ask, message: 'коротко' });
+    await press('#actions button');
+    check('readOn: «Send» on a text longer than the card shows its next part, and sends only once its end was in sight; read by the wheel, or short, it sends at once',
+      steps.length > 2 && steps.slice(0, -1).every(s => (s as unknown[])[2] === 0) && same((steps.at(-1) as unknown[]).slice(1), [true, 1]) && pages.slice(1, -1).every((p, i) => p > pages[i]!) && hint === T('card.readOn') && read === 1 && await clicks() === 1,
+      JSON.stringify({ steps, hint, read }));
+  },
   async escape() {
     await show(card(TWO, { quick: ['Дякую!'] }));
     await press('#open');

@@ -28,15 +28,15 @@ export function noteGate() {
 // other person), else "(someone)". The question is the user's message nearest to the send, a minute off at most; one on their
 // later message is no answer: a joke's 😆 was carded for three old questions, its 👍 read as a yes (2026-12-24). In time
 // order, the last 20.
-type Read = { id: string; author: string; mine: boolean; text: string; reactions?: { key: string; who: string; at: number }[] };
-export function answersIn(msgs: Read[], sent: number, hidden: (who: string) => boolean, other = ''): Answer[] {
+type Read = { id: string; author: string; mine: boolean; text: string; from?: string; reactions?: { key: string; who: string; at: number }[] };
+export function answersIn(msgs: Read[], sent: number, hidden: (who: string, from?: string) => boolean, other = ''): Answer[] {
   const after = sent - 5000;
-  const said = msgs.filter(m => !m.mine && Number(m.id) > after).map(m => ({ at: Number(m.id), id: m.id, who: m.author, text: m.text }));
+  const said = msgs.filter(m => !m.mine && Number(m.id) > after).map(m => ({ at: Number(m.id), id: m.id, who: m.author, from: m.from, text: m.text }));
   const off = (m: Read) => Math.abs(Number(m.id) - sent), [q] = msgs.filter(m => m.mine && off(m) < 60_000).sort((a, b) => off(a) - off(b));
   const reacted = (q?.reactions ?? []).filter(r => r.at > after)
-    .map(r => { const e = emoji(r.key); return { at: r.at, id: `${q!.id}:${r.key}:${r.at}`, who: r.who || other || '(someone)', text: `${e} (reaction: ${agreed(e) ? 'a yes' : 'not a plain yes'})`, reaction: e }; });
+    .map(r => { const e = emoji(r.key); return { at: r.at, id: `${q!.id}:${r.key}:${r.at}`, who: r.who || other || '(someone)', from: undefined, text: `${e} (reaction: ${agreed(e) ? 'a yes' : 'not a plain yes'})`, reaction: e }; });
   return [...said, ...reacted].sort((a, b) => a.at - b.at).slice(-20)
-    .map(({ at: _, ...a }): Answer => (hidden(a.who) ? { id: a.id, who: a.who, text: '', hidden: true } : a));
+    .map(({ at: _, from, ...a }): Answer => (hidden(a.who, from) ? { id: a.id, who: a.who, text: '', hidden: true } : a));
 }
 // A reaction brings the user a card of its own (asks.ts watchReactions): it changes nothing in the chat list, so no chat card
 // comes for it. Watched 3 days after the question went; each reaction carded once; the title says who, with what. 👍 and ❤️
@@ -60,16 +60,17 @@ export const reactionTitle = (list: Answer[]) => list.map(a => `${a.who} ${a.rea
 // a reaction's kind as its emoji: Teams' names for its six, an emoji's code ("1f44d_thumbsup"), else the name itself
 const NAMED: Record<string, string> = { like: '👍', heart: '❤️', laugh: '😆', surprised: '😮', sad: '😢', angry: '😡' };
 export function emoji(key: string) {
-  const code = /^([0-9a-f]{4,6}(?:-[0-9a-f]{4,6})*)_/i.exec(key)?.[1];
-  return NAMED[key] ?? (code ? String.fromCodePoint(...code.split('-').map(h => parseInt(h, 16))) : key);
+  const codes = /^([0-9a-f]{4,6}(?:-[0-9a-f]{4,6})*)_/i.exec(key)?.[1]?.split('-').map(h => parseInt(h, 16));
+  return NAMED[key] ?? (codes?.every(c => c <= 0x10ffff) ? String.fromCodePoint(...codes) : key); // no such character ("facade_…"): fromCodePoint throws
 }
 
 // The answers kept so far and those found now, by id: one that scrolled out of the read stays; the last 20, as found
 export const mergeAnswers = (kept: Answer[], found: Answer[]) => [...kept, ...found.filter(f => !kept.some(k => k.id === f.id))].slice(-20);
 
-// «Не в ШІ» decided as the answers are handed out, not only when found: a person, or the whole chat, put on the list since
-export const hideAnswers = (answers: Answer[], hide: (who: string) => boolean) =>
-  answers.map(a => (hide(a.who) ? { id: a.id, who: a.who, text: '', hidden: true } : a));
+// «Не в ШІ» decided as the answers are handed out, not only when found: a person, or the whole chat, put on the list since. A reaction's
+// id says which one it is, so a hidden answer's is its place in the list
+export const hideAnswers = (answers: Answer[], hide: (who: string) => boolean): Answer[] =>
+  answers.map((a, i) => (a.hidden || hide(a.who) ? { id: `hidden-${i}`, who: a.who, text: '', hidden: true } : a));
 
 // Whether to read the chat at this look: once the question went; from Teams' local data at every look (cheap, no chat opened);
 // on screen only when the chat's list entry (its time and preview) changed since the last read — reading on screen opens the

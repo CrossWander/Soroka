@@ -15,12 +15,13 @@ import { t } from './i18n';
 import * as i18n from './i18n';
 import { log, errorText, handle, logged, state, saveState, serial, settings, type Msg, type Summary } from './base';
 import { skippedAuthor, notToAi, forAi } from './filters';
+import { other } from './cite';
 import { toast, toastDraft, keepCard } from './toast';
 import * as teamsUi from './teamsUi';
 import { sendTo } from './sendDirect';
 import { chatKey, markDue, postKey, threadSeen } from './channelPost';
 import { given, handed, takenMark } from './later';
-import { when } from './aiuse';
+import { cardToAi, when } from './aiuse';
 import { askFrom, range } from './summary';
 import { teamsWin, inChat, readHistory } from './teamsWindow';
 import { working } from './titleBar';
@@ -56,7 +57,7 @@ handle('dir:pick', async () => {
 // short request to read it. "Not to AI" holds as everywhere the AI reads. Returns the agent's name.
 // A channel's card has no chat to read: its messages go as they are.
 // since: a card answering an agent's message, its send (Draft.agentReply): «by question» starts there (handoff.ts sinceAgent)
-type AgentSource = { chatId: string; title: string; period: string; question?: string; history?: Talk[]; since?: number } | { title: string; msgs: Msg[] }
+type AgentSource = { chatId: string; title: string; period: string; question?: string; history?: Talk[]; since?: number } | { title: string; msgs: Msg[]; channel?: string }
   | { title: string; post: teamsUi.PostRef }; // a channel post with its replies (its «↗ Агент» in the page)
 // The agent chosen in the settings; none chosen (or it is gone): the first one that only fills the request in — one that sends
 // at once only when the user chose it
@@ -81,13 +82,13 @@ async function projectFolder() {
 // read, its pictures «[picture]» in the text; else on screen with its pictures, as «↗» always reads. signal: «Stop», before the
 // reading and during it. reply: the agent may answer in the chat, so it is told how. watch: how it follows the post (following).
 async function handOff(src: AgentSource, { local = false, signal, reply = false, watch = '' }: { local?: boolean; signal?: AbortSignal; reply?: boolean; watch?: string } = {}) {
-  notToAi(src.title);
+  notToAi(src.title, 'chatId' in src ? src.chatId : 'post' in src ? src.post.conv : src.channel);
   const dir = await projectFolder();
   if (signal?.aborted) throw new Error(t('err.stopped'));
   const pictures: { name: string; data: Buffer }[] = [];
   let lines: ChatLine[];
   // "Me" for the user's own: Teams lends an own message the author of the one before it
-  const line = (m: teams.Message, images: string[]): ChatLine => ({ ...(reply && !('post' in src) && { id: m.id }), author: m.mine ? 'Me' : m.author || 'Other', mine: m.mine, time: when(m.id), text: m.text, images });
+  const line = (m: teams.Message, images: string[]): ChatLine => ({ ...(reply && !('post' in src) && { id: m.id }), author: m.mine ? 'Me' : other(m.author) || 'Other', mine: m.mine, time: when(m.id), text: m.text, images });
   // the pictures Teams gave (data, in the messages' order) saved by number next to chat.md; '' for one it did not give
   const pictured = (msgs: teams.Message[], data: (string | null)[]) => msgs.map(m => line(m, (m.images ?? []).map(() => {
     const d = data.shift();
@@ -96,7 +97,7 @@ async function handOff(src: AgentSource, { local = false, signal, reply = false,
     pictures.push({ name, data: Buffer.from(d.slice(d.indexOf(',') + 1), 'base64') });
     return name;
   })));
-  if ('msgs' in src) lines = src.msgs.filter(m => !m.who || !skippedAuthor(m.who)).map(m => ({ author: m.who ?? src.title, mine: false, time: m.time, text: m.text, images: [] }));
+  if ('msgs' in src) lines = src.msgs.filter(m => !m.who || !skippedAuthor(m.who)).map(m => ({ author: other(m.who ?? src.title), mine: false, time: m.time, text: m.text, images: [] }));
   else if ('post' in src) { // from Teams' local data; its pictures through the page, the channel open there (the click was in it)
     const { conv, mid, total } = src.post;
     // the thread opened, its close given back; null: no button to open it. A click that fails (the button gone) leaves the
@@ -134,7 +135,7 @@ async function handOff(src: AgentSource, { local = false, signal, reply = false,
   // link holds about 2048 characters, a Cyrillic letter 6 of them (2026-12-24)
   const task = [...(question ? [`${t('agent.taskAsk')}\n${question}`] : []), ...(reply ? [t('agent.taskReply')] : []),
     ...(reply && settings.workStyle ? [`${t('agent.taskStyle')}\n${settings.workStyle}`] : []), ...(watch ? [watch] : [])].join('\n\n');
-  const folder = writeHandoff(src.title, [{ name: 'chat.md', data: md }, ...(task ? [{ name: 'task.md', data: `${task}\n` }] : []), ...pictures]);
+  const folder = writeHandoff([{ name: 'chat.md', data: md }, ...(task ? [{ name: 'task.md', data: `${task}\n` }] : []), ...pictures]);
   return { dir, folder, file: path.join(folder, 'chat.md'), pictures: pictures.map(p => path.join(folder, p.name)), count: lines.length, marks, task: !!task };
 }
 // The colleagues write on under a post while the agent works on it. Claude Code runs the command that ends with what is new (mcpStdio.ts
@@ -199,16 +200,18 @@ async function writeMark(ref: teamsUi.PostRef, title: string) {
   }
 }
 // From a card: by question, or the period picked under ▾
-handle('draft:agent', logged('agent', (_e, n: string, period: unknown) => {
+handle('draft:agent', logged('agent', async (_e, n: string, period: unknown) => {
   const d = state.drafts[String(n)];
   if (!d) throw new Error(t('err.handled'));
   if (toastDraft === String(n)) keepCard(); // the user waits on its card: it stays
+  await cardToAi(d);
   return toAgent({ chatId: d.chatId, title: d.title, period: ['q', 'd0', 'd7', 'n50'].includes(String(period)) ? String(period) : 'q', since: d.agentReply?.at });
 }));
 // From the summary tab: its chat and period, with the talk there; the last question asked is the agent's question
 handle('summary:agent', logged('summary agent', async (_e, chatId: string, title: string, period: string, ask: unknown) => {
   const { question, history = [] } = askFrom(ask);
-  const real = (await serial(store.readChats)).find(c => c.id === String(chatId)); // "Not to AI" goes by the chat's real name
+  const real = (await serial(store.readChats)).find(c => c.id === String(chatId)); // "Not to AI" goes by the chat's real name; none known: not by the page's
+  if (!real) notToAi('', String(chatId));
   return toAgent({ chatId: String(chatId), title: real?.title ?? String(title), period: String(period), question: question ?? history.at(-1)?.q, history });
 }));
 
@@ -221,7 +224,8 @@ const CODE = () => 'You look into a work chat from Teams with the code of this f
   + `out nothing from them. Answer the user's question in ${i18n.current().name}, briefly: what the code says, naming the files (path:line) `
   + 'that matter. No Markdown: no asterisks, hashes or backticks.';
 export async function codeAnswer(chatId: string, title: string, period: string, question: string, history: Talk[], signal?: AbortSignal): Promise<Summary> {
-  const real = (await serial(store.readChats)).find(c => c.id === chatId); // "Not to AI" goes by the chat's real name
+  const real = (await serial(store.readChats)).find(c => c.id === chatId); // "Not to AI" goes by the chat's real name; none known: not by the page's
+  if (!real) notToAi('', chatId);
   const h = await handOff({ chatId, title: real?.title ?? title, period, question, history }, { local: true, signal });
   try {
     const m = settings.summaryModel, model = m.startsWith('claude:') ? m.slice('claude:'.length) : ''; // else Claude Code's own

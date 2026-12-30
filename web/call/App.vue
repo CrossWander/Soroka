@@ -57,9 +57,10 @@ watch(ring, async r => {
   </svg>
   <div v-if="ring" ref="card" :class="['card', { live: ring.live, shown }]">
     <button class="close" :title="t(ring.now ? 'toast.close' : 'call.hide')" @click="invoke('ring:dismiss', ring.title)">✕</button>
+    <!-- no native tips with the caller's name: viewers of a running share see them (web/sharing/App.vue) -->
     <div class="head">
       <div class="avatar">{{ avatar }}</div>
-      <div class="who"><div :class="['kind', { error }]" :title="line">{{ line }}</div><div class="title" :title="title">{{ title }}</div></div>
+      <div class="who"><div :class="['kind', { error }]">{{ line }}</div><div class="title">{{ title }}</div></div>
     </div>
     <div v-if="buttons.length" class="buttons">
       <button v-for="b in buttons" :key="b.i" :class="b.kind" :title="b.label" :aria-label="b.kind === 'video' ? b.label : undefined" :disabled="busy" @click="click(b.i)">

@@ -1,6 +1,6 @@
 // Calls in Teams' page: the ringing toast and its buttons, joining a meeting, a call going on, the call window's compact view.
 import type { WebContents } from 'electron';
-import { run, bind, click, exists, within, sleep, chatList, openChat, openAt, OUT, MSG, SETTINGS, dropVeil } from './teams';
+import { run, bind, click, exists, within, sleep, chatList, openChat, openAt, OUT, MSG, SETTINGS, TOAST_ID, dropVeil } from './teams';
 import { withServices, operation } from './teamsClient';
 import { netBad, incomingVideo, peerWatch, videoIn, SHARE_STAGE } from './netPage';
 
@@ -11,7 +11,8 @@ import { netBad, incomingVideo, peerWatch, videoIn, SHARE_STAGE } from './netPag
 // (reject-call-button / reject-meeting-button, looked for before, belong to a meeting room console: a web Teams never shows them.)
 // The buttons are taken as they are, with Teams' own labels, and numbered for ringClick.
 // title/message: the toast's text lines that are not button labels (the caller first). outline: its data-testid ids, for the log.
-export type Ring = { kind: 'call' | 'meeting'; title: string; message: string; buttons: { label: string; reject: boolean }[]; outline: string };
+// chat: the chat's id, where the toast has it (as teams.watchToasts reads it).
+export type Ring = { kind: 'call' | 'meeting'; title: string; message: string; chat?: string; buttons: { label: string; reject: boolean }[]; outline: string };
 // a button of the card that takes the call or joins the meeting (Teams' own labels, uk/ru/en): its window opens at once
 export const joins = (label: string) => /^(прийняти|приєднатися|принять|присоединиться|accept|join)/i.test(label.trim());
 // Taken or joined from Soroka's card: the call window at once (calls.ts ringAction) only when Teams took it — a live call's
@@ -25,10 +26,10 @@ export async function watchRings(onChange: (ring: Ring | null) => void) {
   await bind(RING, payload => {
     const r = payload ? JSON.parse(payload) : null;
     if (!r) return onChange(null);
-    if (Array.isArray(r.buttons)) onChange({ kind: r.kind === 'call' ? 'call' : 'meeting', title: String(r.title ?? ''), message: String(r.message ?? ''),
+    if (Array.isArray(r.buttons)) onChange({ kind: r.kind === 'call' ? 'call' : 'meeting', title: String(r.title ?? ''), message: String(r.message ?? ''), ...(/^19:[^/\s]+@thread\.v2$/.test(String(r.chat)) ? { chat: String(r.chat) } : {}),
       buttons: r.buttons.map((b: { label?: unknown; reject?: unknown }) => ({ label: String(b?.label ?? ''), reject: b?.reject === true })), outline: String(r.outline ?? '') });
   });
-  await run(([name, toastSel]) => {
+  await run(([name, toastSel, idPrefix]) => {
     const w = window as any;
     w.__tbRing?.disconnect();
     const read = () => {
@@ -53,6 +54,7 @@ export async function watchRings(onChange: (ring: Ring | null) => void) {
       buttons.forEach((b, i) => b.setAttribute('data-tb-ring', String(i)));
       const lines = texts(toast);
       return JSON.stringify({ kind, title: lines[0] || '', message: lines.slice(1, 3).join(' · '),
+        chat: (toast.closest('[data-testid="notification-wrapper"]')?.querySelector(`[id^="${idPrefix}"]`)?.id ?? '').slice(idPrefix.length),
         buttons: buttons.map((_b, i) => ({ label: labels[i], reject: i === reject })),
         outline: [toast, ...toast.querySelectorAll('[data-testid]')].map(e => e.getAttribute('data-testid')).join(' ') });
     };
@@ -63,7 +65,7 @@ export async function watchRings(onChange: (ring: Ring | null) => void) {
       timer = window.setTimeout(() => { timer = 0; const now = read(); if (now !== last) { last = now; w[name]?.(now); } }, 300);
     });
     w.__tbRing.observe(document.body, { subtree: true, childList: true });
-  }, [RING, TOAST]);
+  }, [RING, TOAST, TOAST_ID]);
 }
 // A button of the ringing toast, by its number in Ring.buttons: a real click, so the veil of a summary reading goes first.
 // Teams' toasts are hidden (teamsUi UI_CSS): shown for the press, and left shown if it fails, for the user's own click.
@@ -75,10 +77,14 @@ export async function ringClick(i: number, page?: WebContents) {
   await run(() => document.documentElement.removeAttribute('data-tb-press'), null, page);
 }
 
-// "Join" after Teams' own meeting toast is gone: the meeting chat named in the toast, and its Join button.
-// The longest title in it: a meeting named with a part of another's title ("Daily") does not take its place.
-export async function joinMeeting(text: string) {
-  const c = (await chatList()).filter(x => x.type === 'meeting' && x.title && text.includes(x.title)).sort((a, b) => b.title.length - a.title.length)[0];
+// "Join" after Teams' own meeting toast is gone, one with no chat's id in it: the only chat titled as a line of the toast, and its Join
+// button. A part of the text or one of two alike is no answer: anyone who invites the user names a meeting as they like.
+export const namedIn = <C extends { type?: string; title: string }>(lines: string[], chats: C[]) => {
+  const [c, ...more] = chats.filter(x => (x.type === 'meeting' || x.type === 'group') && x.title && lines.includes(x.title));
+  return more.length ? undefined : c;
+};
+export async function joinMeeting(lines: string[]) {
+  const c = namedIn(lines, await chatList());
   if (!c) return false;
   await openChat(c);
   return pressJoin();

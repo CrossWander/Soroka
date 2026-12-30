@@ -3,7 +3,7 @@
 // had open turned into Chat every 30 s).
 import { expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ trimmedAt: Date.now(), trims: 0, inUse: false, store: 'ok', shown: 0, chats: [] as object[], front: '', apart: [] as string[], cards: {} as Record<string, any>, added: [] as string[], logs: [] as string[], state: { drafts: {}, seen: {} as Record<string, unknown>, asked: {}, activitySeen: [] } }));
+const h = vi.hoisted(() => ({ trimmedAt: Date.now(), trims: 0, inUse: false, store: 'ok', shown: 0, chats: [] as object[], front: '', apart: [] as string[], cards: {} as Record<string, any>, added: [] as string[], logs: [] as string[], state: { aiKept: {}, drafts: {}, seen: {} as Record<string, unknown>, asked: {}, activitySeen: [] } }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, saveState() {}, file: (n: string) => n,
   settings: { activity: false, aiSkip: '', muteFrom: '', onlyFrom: '', keywords: '', groups: false },
   state: h.state, waiting: () => Object.entries(h.cards).filter(([, d]) => d.status === 'pending') }));
@@ -22,7 +22,7 @@ vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () =>
 vi.mock('../src/callWindow', () => ({ chatInFront: () => h.front, hasWindow: (id: string) => h.apart.includes(id) }));
 vi.mock('../src/network', () => ({ settledNow: () => true }));
 vi.mock('../src/teams', () => ({ myStatus: async () => '', leftOff: async () => {}, showChats: async () => { h.shown++; } }));
-vi.mock('../src/store', () => ({ readChats: async () => h.chats, state: () => h.store }));
+vi.mock('../src/store', () => ({ places: () => ({}), readChats: async () => h.chats, state: () => h.store }));
 for (const m of ['triage', 'summary', 'panel']) vi.doMock(`../src/${m}`, () => ({}));
 const { tick } = await import('../src/watcher');
 

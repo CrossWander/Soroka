@@ -18,7 +18,7 @@ vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/failPage', () => ({ failPage() {} }));
 vi.mock('../src/icon', () => ({ magpiePicture() {} }));
 Object.defineProperty(process, 'versions', { value: { ...process.versions, chrome: '1.0' } }); // Electron's
-const { teamsSession } = await import('../src/session');
+const { teamsSession, whose } = await import('../src/session');
 teamsSession();
 
 const TEAMS = 'https://teams.cloud.microsoft/v2/', BLANK = 'about:blank?minHeight=360', SITE = 'https://app.example.test/';
@@ -37,4 +37,10 @@ test('the microphone: Teams\' page and its own call window; no site, nor an empt
 test('Office\'s links start it from the call window too, none from a site\'s frame there', () => {
   const doc = 'ms-word:ofe|u|https://x.example.test/a.docx';
   expect([may('openExternal', BLANK, true, h.call, doc), may('openExternal', 'about:blank', false, h.call, doc), may('openExternal', BLANK, true, h.call, 'calc:')]).toEqual([true, false, false]);
+});
+// The scan of 2026-12-30: the title is the only sign of whose page a window shows
+test('whose page it is: by its address, an empty page or a blob: by the site that made it; one that hides it is «?»; the app\'s own have no such word', () => {
+  expect([whose('https://evil.example.test/x', 'https://evil.example.test'), whose('https://teams.microsoft.com@evil.example.test/', 'null'), whose('about:blank', 'https://evil.example.test'),
+    whose('blob:https://evil.example.test/1', 'https://evil.example.test'), whose('about:blank', 'null'), whose('', '')]).toEqual([...Array(4).fill('evil.example.test'), '?', '?']);
+  expect([whose('file:///C:/app/dist/ui/toast/index.html', 'file://'), whose('data:text/html,x', 'null')]).toEqual(['', '']);
 });

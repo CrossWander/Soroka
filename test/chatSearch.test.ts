@@ -6,7 +6,7 @@ import type { Words } from '../src/words';
 
 const h = vi.hoisted(() => ({ chats: [] as object[] | null, places: {} as Record<string, string> | null, talks: [] as unknown[], skipped: 0, none: [] as string[], asked: [] as unknown[][], logs: [] as string[], titles: [] as string[] }));
 vi.mock('electron', () => ({}));
-vi.mock('../src/base', () => ({ settings: { aiSkip: 'Кадри, Марко Тест' }, state: {}, errorText: String, log: (...a: unknown[]) => { h.logs.push(a.join(' ')); } }));
+vi.mock('../src/base', () => ({ settings: { aiSkip: 'Кадри, Марко Тест' }, state: { aiKept: {} }, errorText: String, log: (...a: unknown[]) => { h.logs.push(a.join(' ')); } }));
 vi.mock('../src/store', () => ({ chats: async () => h.chats, channels: async () => h.places,
   // as the page gives them: whole talks, the hidden people in them too
   search: async (places: { id: string; title: string }[], any: Words[], since: number, by: string) => { const ids = places.map(p => p.id); h.asked.push([ids, any, since, by]); h.titles = places.map(p => p.title); return h.none.includes(by) ? null : { found: (h.talks as StoreTalk[]).filter(x => ids.includes(x.id)), skipped: h.skipped }; } }));
@@ -15,7 +15,7 @@ const later = await import('../src/later');
 const { wordsOf, hasWords, fold } = await import('../src/words');
 
 const now = new Date(2026, 11, 26, 12, 0).getTime(), HIDDEN = { author: 'Марко Тест' };
-const m = (at: number, text: string, more: Partial<StoreMessage> = {}): StoreMessage => ({ id: String(at), at, author: 'Олена Приклад', from: 'a', mine: false, text, images: [], files: [], links: [], ...more });
+const m = (at: number, text: string, more: Partial<StoreMessage> = {}): StoreMessage => ({ id: String(at), at, author: 'Олена Приклад', from: more.author ?? 'a', mine: false, text, images: [], files: [], links: [], ...more });
 const chat = (id: string, title: string, over = {}) => ({ id, title, type: 'group', lastAt: now - 1000, ...over });
 const find = async (query: string, over: Partial<Parameters<typeof searchChats>[0]> = {}) => searchChats({ any: [wordsOf(query)], around: 5, ...over }, now);
 const got = async (...a: Parameters<typeof find>) => (await find(...a)).found.map(f => [f.title, f.runs.map(r => r.map(x => x.text))]);

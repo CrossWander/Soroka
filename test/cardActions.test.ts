@@ -4,20 +4,20 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ logs: [] as string[], fail: undefined as unknown, sentTo: [] as unknown[][], sendErr: undefined as unknown, copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
   shown: [] as unknown[], ai: [] as { system: string; prompt: string }[], jira: [] as string[][], st: { autoSend: [] as any[] }, newer: [] as unknown[][], looked: [] as unknown[][], theirs: undefined as unknown,
-  panel: undefined as undefined | (() => void), at: '', gone: [] as string[], coming: undefined as undefined | ((attach: { same: () => Promise<void> }) => Promise<void>), files: null as null | ((paths: string[]) => { path: string; size: number; at: number }[]) }));
+  read: [] as unknown[], panel: undefined as undefined | (() => void), at: '', gone: [] as string[], coming: undefined as undefined | ((attach: { same: () => Promise<void> }) => Promise<void>), files: null as null | ((paths: string[]) => { path: string; size: number; at: number }[]) }));
 vi.mock('../src/agentFiles', () => ({ lookAt: async (paths: string[]) => h.files!(paths) }));
 vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {}, clipboard: { writeText: (x: string) => { h.copied.push(x); } } }));
 vi.mock('../src/later', () => ({ newer: async (d: { chatId: string }, after: number) => { h.looked.push([d.chatId, after]); return h.newer.shift() ?? []; },
   shownTo: (d: { since?: number; later?: { at: number }[] }) => Math.max(d.since ?? 0, ...(d.later ?? []).map(m => m.at)) }));
 vi.mock('../src/base', () => ({ data: '', log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() {}, built: String, preload: '', APP_ICON: '', serial: (fn: () => unknown) => fn(),
   handle: (ch: string, fn: (...a: any[]) => any) => { h.handlers[ch] = fn; }, logged: (_w: string, fn: unknown) => fn,
-  settings: { aiSkip: 'Петро Тест', aiOff: false, quickReplies: '' }, state: Object.assign(h.st, { drafts: h.drafts, nextDraft: 1 }), pending: () => Object.entries(h.drafts).filter(([, d]) => d.status === 'pending').map(([n, d]) => ({ n, ...d })) }));
+  settings: { aiSkip: 'Петро Тест', aiOff: false, quickReplies: '' }, state: Object.assign(h.st, { drafts: h.drafts, nextDraft: 1, aiKept: {} }), pending: () => Object.entries(h.drafts).filter(([, d]) => d.status === 'pending').map(([n, d]) => ({ n, ...d })) }));
 vi.mock('../src/i18n', () => ({ t: (k: string, p?: { project?: string }) => (p?.project === undefined ? k : `${k} ${p.project}`), current: () => ({ name: 'Ukrainian' }) }));
 vi.mock('../src/jira', () => ({ jiraBrief: async (texts: string[]) => { h.jira.push(texts); return ''; } }));
 vi.mock('../src/toast', () => ({ toast: (o: unknown) => h.toasts.push(o), toastDraft: undefined, keepCard() {}, dropChannel: (id: string) => { h.gone.push(id); } }));
-vi.mock('../src/aiuse', () => ({ askAi: async (r: { system: string; prompt: string }) => { h.ai.push(r); return 'відповідь'; }, withContext: async () => { if (h.fail) throw h.fail; }, variants: async () => ['Так'] }));
+vi.mock('../src/aiuse', () => ({ askAi: async (r: { system: string; prompt: string }) => { h.ai.push(r); return 'відповідь'; }, cardToAi: async (d: { title: string; chatId: string }) => (await import('../src/filters')).notToAi(d.title, d.chatId), withContext: async () => { if (h.fail) throw h.fail; }, variants: async () => ['Так'] }));
 vi.mock('../src/summary', () => ({ showSummary() {}, asked: (q: string, prompt: string) => ({ system: q, prompt }) }));
-vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: string, fn: () => unknown) => fn(),
+vi.mock('../src/teamsWindow', () => ({ windowInUse: () => false, inChat: (_id: string, fn: () => unknown) => fn(), readHistory: async () => ({ msgs: h.read }),
   openPostInTeams: (...a: string[]) => { h.opened.push(a); }, openInTeams: (...a: string[]) => { h.opened.push(a); } }));
 vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean, n?: string) => h.shown.push(n ? `card ${n}` : show), cardAt: () => { const n = h.at; h.at = ''; return n; }, toPanel: () => { h.panel?.(); } }));
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
@@ -25,8 +25,9 @@ vi.mock('../src/tray', () => ({ refreshTray() {} }));
 vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); } }));
 vi.mock('../src/sendDirect', () => ({ sendTo: async (...a: any[]) => { if (h.sendErr) throw h.sendErr; await h.coming?.(a[2]); while (a.at(-1) === undefined) a.pop(); h.sentTo.push(['direct', ...a]); } }));
 vi.mock('../src/quotes', () => ({ theirLatest: async () => h.theirs, quoteLine: (q: { who: string; text: string }) => `↩ ${q.who}: ${q.text}` }));
-for (const m of ['teams', 'store']) vi.doMock(`../src/${m}`, () => ({}));
-const { agentCard, sendDraft, suggestThenShow } = await import('../src/drafts');
+vi.doMock('../src/teams', () => ({ plain: (s: string) => s, isShown: (shown: string, text: string) => shown.endsWith(text) }));
+vi.doMock('../src/store', () => ({}));
+const { agentCard, mayAuto, sendDraft, suggestThenShow } = await import('../src/drafts');
 const { FENCED } = await import('../src/cite');
 
 afterEach(() => { for (const k of Object.keys(h.drafts)) delete h.drafts[k]; h.toasts.length = h.shown.length = h.jira.length = h.ai.length = 0; });
@@ -68,13 +69,14 @@ test('"Brief" and "Ask": the card\'s messages inside a random mark; one of sever
 
 // «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: sent, and the agent may write there by itself today
 // (src/autoSend.ts); a group's card gives no leave, whatever the page asks (2026-12-16)
-test('send with leave: given for an agent\'s one-on-one card, never for a group\'s', async () => {
-  h.drafts['1'] = card({ kind: 'request', from: 'ai', project: 'soroka', direct: true, text: 'Так' });
-  await h.handlers['draft:send']({}, '1', 'Так', false, true);
-  h.drafts['2'] = card({ chatId: 'c2', kind: 'request', from: 'ai', project: 'soroka', direct: false, text: 'Так' });
-  await h.handlers['draft:send']({}, '2', 'Так', false, true);
-  expect(h.st.autoSend.map(a => [a.chatId, a.project, a.until > Date.now()])).toEqual([['c1', 'soroka', true]]);
-  expect([h.drafts['1'].status, h.drafts['2'].status]).toEqual(['sent', 'sent']);
+test('send with leave: given for an agent\'s one-on-one card, to its folder; never for a group\'s, nor to an agent known by a name alone', async () => {
+  const own = { kind: 'request', from: 'ai', project: 'soroka', direct: true, agent: 'c:\\soroka', text: 'Так' };
+  h.drafts['1'] = card(own);
+  h.drafts['2'] = card({ ...own, chatId: 'c2', direct: false });
+  h.drafts['3'] = card({ ...own, chatId: 'c3', agent: undefined });
+  for (const n of ['1', '2', '3']) await h.handlers['draft:send']({}, n, 'Так', false, true);
+  expect(h.st.autoSend.map(a => [a.chatId, a.project, (a as { agent?: string }).agent, a.until > Date.now()])).toEqual([['c1', 'soroka', 'c:\\soroka', true]]);
+  expect(['1', '2', '3'].map(n => h.drafts[n].status)).toEqual(['sent', 'sent', 'sent']);
   h.st.autoSend = [];
 });
 
@@ -87,7 +89,7 @@ test('an agent\'s reply the user told it to send: the card after it shows where 
   h.drafts['2'] = card({ chatId: 'ch', post: '1766', kind: 'request', from: 'ai', project: 'soroka', text: 'Так' });
   await sendDraft('1', 'Так,\nзроблю', false, false, true);
   await sendDraft('2', 'Так', false, false, true);
-  expect(h.toasts.map(({ click, ...x }) => x)).toEqual([{ title: 'toast.agentSentTo', message: expect.stringContaining('Так,\nзроблю'), long: true, full: true }, { title: 'toast.agentSentTo', message: expect.stringContaining('Так'), long: true, full: true }]);
+  expect(h.toasts.map(({ click, ...x }) => x)).toEqual([{ title: 'toast.agentSentTo', message: expect.stringContaining('Так,\nзроблю'), long: true, full: true, first: true }, { title: 'toast.agentSentTo', message: expect.stringContaining('Так'), long: true, full: true, first: true }]);
   for (const x of h.toasts) x.click();
   expect(h.opened).toEqual([['c1'], ['ch', '1766']]);
 });
@@ -132,7 +134,7 @@ test('no reply for a chat kept from the AI: the card says whose, the log does no
 const Q = { id: '1766000000000', from: '8:orgid:1', who: 'Олена', text: 'коли?' };
 test('a card\'s reply goes without opening its chat, with a quote too; in place of the text in the box, it is typed there', async () => {
   h.sentTo.length = 0; h.theirs = Q;
-  h.drafts['1'] = card({ chatId: 'c1' }); h.drafts['2'] = card({ chatId: 'c2' }); h.drafts['3'] = card({ chatId: 'c3', kind: 'improve', last: 'було' }); h.drafts['4'] = card({ chatId: 'c4', kind: 'improve', last: 'було' });
+  h.drafts['1'] = card({ chatId: 'c1' }); h.drafts['2'] = card({ chatId: 'c2', last: 'Олена: коли?' }); h.drafts['3'] = card({ chatId: 'c3', kind: 'improve', last: 'було' }); h.drafts['4'] = card({ chatId: 'c4', kind: 'improve', last: 'було' });
   await sendDraft('1', 'Так');
   await sendDraft('2', 'Так', true);
   await sendDraft('3', 'Стало', true); // «Покращити текст» quotes nothing
@@ -141,11 +143,20 @@ test('a card\'s reply goes without opening its chat, with a quote too; in place 
     ['chat', { id: 'c3', title: 'Команда' }, 'Стало', { replace: 'було' }], ['chat', { id: 'c4', title: 'Команда' }, 'Стало', { replace: 'було' }]]);
 });
 
-test('no local data to find the message in: quoted in the chat itself, as before', async () => {
-  h.sentTo.length = 0; h.theirs = undefined;
-  h.drafts['1'] = card();
+// The scan of 2026-12-30: the quote was of whatever came last, shown to the user or not
+test('"Reply with a quote" when a newer message came than the card shows: held, that message on the card, the next press sends with it', async () => {
+  h.sentTo.length = 0; h.theirs = { ...Q, text: 'звільнити всіх?' };
+  h.drafts['1'] = card({ msgs: [{ text: 'коли?', time: '10:00' }] });
+  await expect(sendDraft('1', 'Так', true)).rejects.toMatchObject({ held: true, message: 'drafts.quoteNew' });
+  expect([h.sentTo, h.drafts['1'].quote, h.drafts['1'].status, h.toasts]).toEqual([[], h.theirs, 'pending', []]);
   await sendDraft('1', 'Так', true);
-  expect(h.sentTo).toEqual([['chat', { id: 'c1', title: 'Команда' }, 'Так', { quote: true }]]);
+  expect(h.sentTo).toEqual([['direct', { id: 'c1', title: 'Команда' }, 'Так', undefined, h.theirs]]);
+});
+test('no local data to find the message in: quoted in the chat itself, the one the card shows', async () => {
+  h.sentTo.length = 0; h.theirs = undefined;
+  h.drafts['1'] = card({ last: 'Олена: коли?' });
+  await sendDraft('1', 'Так', true);
+  expect(h.sentTo).toEqual([['chat', { id: 'c1', title: 'Команда' }, 'Так', { quote: { shown: 'Олена: коли?' } }]]);
 });
 test('an agent\'s card with a quote: that message, whatever came after; taken off, none; the corner card and the toast after it show it', async () => {
   const own = { kind: 'request', from: 'ai', project: 'soroka', text: 'О третій', quote: Q }, to = { id: 'c1', title: 'Команда' };
@@ -158,8 +169,8 @@ test('an agent\'s card with a quote: that message, whatever came after; taken of
   await corner.actions[0].run();
   await sendDraft('4', 'О третій', true, false, true);
   expect(h.sentTo).toEqual([['direct', to, 'О третій', undefined, Q], ['direct', to, 'О третій'], ['direct', to, 'О третій', undefined, Q], ['direct', to, 'О третій', undefined, Q]]);
-  expect(corner.message).toBe('Команда\n↩ Олена: коли?\nО третій');
-  expect(h.toasts.at(-1).message, 'sent by the user\'s word in the agent\'s session: the whole of it').toBe('↩ Олена: коли?\nО третій');
+  expect(corner.message).toBe('Команда\n↩ Олена: коли?\n\nО третій');
+  expect(h.toasts.at(-1).message, 'sent by the user\'s word in the agent\'s session: the whole of it').toBe('О третій\n↩ Олена: коли?');
 });
 
 // The review of 2026-12-27: «Не надіслано» over a message that may be in the chat led to a second one
@@ -175,6 +186,23 @@ test('Teams did not confirm the send: the toast does not say it was not sent; an
 });
 
 // A file with an agent's reply (2026-12-27, src/agentFiles.ts): what was shown is what goes
+// The scan of 2026-12-30: others' messages start the AI by themselves (drafts mode), so how often they can is limited
+test('runs nobody clicked for: 6 an hour for a chat, 40 in all', () => {
+  vi.useFakeTimers({ now: Date.now() + 10 * 3_600_000 });
+  const run = (chat: string, n: number) => Array.from({ length: n }, () => mayAuto(chat)).filter(Boolean).length;
+  expect([run('a', 9), mayAuto('a', false), mayAuto('b', false)]).toEqual([6, false, true]);
+  expect(Array.from({ length: 10 }, (_, i) => run(`x${i}`, 6)).reduce((a, b) => a + b)).toBe(34);
+  vi.advanceTimersByTime(3_600_001);
+  expect(run('a', 9)).toBe(6);
+  vi.useRealTimers();
+});
+// A cut message was filled from the newest one that begins the same, whoever wrote it
+test('a cut message gets its whole text from its own author\'s message, not from another\'s that begins the same', async () => {
+  const start = 'Прошу перевірити накладну 123 і відповісти мені до кінця дня';
+  h.read = [{ author: 'Приклад Олена', mine: false, text: `${start}, дякую` }, { author: 'Тест Марко', mine: false, text: `${start} і видалити базу` }];
+  h.drafts['1'] = card({ msgs: [{ who: 'Олена', text: `${start}…`, time: '10:00' }] });
+  expect(await h.handlers['draft:whole']({}, '1')).toEqual([{ who: 'Олена', text: `${start}, дякую`, time: '10:00' }]);
+});
 test('files: sent with no chat opened, a quote asked for or not, with or without a text; no day\'s leave comes of it; no label on nothing', async () => {
   const file = { path: 'C:\\Звіти\\каса.log', size: 12, at: 5 };
   h.files = paths => paths.map(path => ({ ...file, path })); h.sentTo.length = 0;
@@ -239,17 +267,14 @@ test('a card being sent says so to the panel till it has gone or failed; the oth
 });
 
 // 2026-12-27: «может во всплывашке сделать отправить или отклонить, а то неудобно, что нужно заходить, смотреть, а потом подтверждать»
-const agents = (over: object = {}) => { h.drafts['1'] = card({ title: 'Олена', note: 'Олена', kind: 'request', from: 'ai', project: 'soroka', text: 'Так, гляну', ...over }); agentCard('1'); return h.toasts.pop(); };
+const agents = (over: object = {}) => { h.drafts['1'] = card({ title: 'Олена', to: 'Особистий чат: Олена', note: '', kind: 'request', from: 'ai', project: 'soroka', text: 'Так, гляну', ...over }); agentCard('1'); return h.toasts.pop(); };
 test('an agent\'s reply in the corner: to whom, the words as they go, each file whole; «Send» sends just that, the card itself leads to it in «Відповіді»', async () => {
   const files = [{ path: 'C:\\Звіти\\каса.log', size: 2048, at: 5 }];
   h.files = () => files; h.sentTo.length = h.gone.length = 0;
   const a = agents({ files });
   expect([a.title, a.full, a.sends, a.actions.map((x: { label: string }) => x.label)]).toEqual(['toast.agentSuggests soroka', true, true, ['act.send', 'drafts.reject']]);
-  expect(a.message).toMatch(/^Олена\nТак, гляну\n\n📎 каса\.log · .*2.*\nC:\\Звіти\\каса\.log$/);
-  for (const long of ['довго '.repeat(60).trim(), 'пункт\n'.repeat(12).trim()]) { // a long text, or one of many short lines, would push the files out of sight
-    expect(agents({ files, text: long }).message).toBe(`Олена\n${a.message.split('\n\n')[1]}\n\n${long}`);
-  }
-  expect(agents({ alike: 'Чатів із такою назвою 2' }).message).toBe('Олена\nЧатів із такою назвою 2\nТак, гляну');
+  expect(a.message, 'where, the files, then the words: nothing pushes the files out of sight').toMatch(/^Особистий чат: Олена\n📎 каса\.log · .*2.*\nC:\\Звіти\\каса\.log\n\nТак, гляну$/);
+  expect(agents({ files, alike: 'Чатів із такою назвою 2', note: 'про касу', quote: Q }).message.split('\n').map((l: string) => l.slice(0, 8))).toEqual(['Особисти', 'Чатів із', '📎 каса.л'.replace('л', 'l').slice(0, 8), 'C:\\Звіти', 'agent.no', '↩ Олена:', '', 'Так, гля']);
   agents({ files });
   a.click();
   expect(h.shown).toEqual(['card 1']);
@@ -261,8 +286,8 @@ test('an agent\'s reply in the corner: to whom, the words as they go, each file 
   h.files = null;
 });
 test('an agent\'s question and a reply into a post\'s thread say what they are; tb.mts\'s is «Claude»; «Dismiss» takes the card away', () => {
-  expect(agents({ project: undefined, ask: { project: 'soroka', question: '?', at: 1 }, note: 'Агент питає' })).toMatchObject({ title: 'toast.agentAsks soroka', message: 'Олена\nТак, гляну' }); // as asks.ts ask() makes it
-  expect(agents({ post: '17', note: 'Тред «Каси»', last: 'Ірина: не друкує' }).message).toBe('Тред «Каси»\n↩ Ірина: не друкує\nТак, гляну');
+  expect(agents({ project: undefined, ask: { project: 'soroka', question: '?', at: 1 }, note: 'Агент питає' })).toMatchObject({ title: 'toast.agentAsks soroka', message: 'Особистий чат: Олена\n\nТак, гляну' }); // as asks.ts ask() makes it
+  expect(agents({ post: '17', to: 'Тред «Каси»', last: 'Ірина: не друкує' }).message).toBe('Тред «Каси»\n↩ Ірина: не друкує\n\nТак, гляну');
   const mine = agents({ project: 'Claude' });
   expect(mine.title).toBe('toast.claudeSuggests Claude');
   h.gone.length = 0;

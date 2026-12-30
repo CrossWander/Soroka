@@ -90,6 +90,34 @@ test('a rule that never comes true: its own first time alone, and at once', () =
   expect(when([['UID:n', 'DTSTART;VALUE=DATE:20240229', 'RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29']], { from: day(1, 1), to: new Date(2028, 2, 2).getTime() })).toHaveLength(1);
 });
 
+// The scan of 2026-12-30: anyone's invitation is in this file, and one that the library never finishes took the whole calendar with it
+test('a rule, a zone or a length with no end to it costs its own meeting alone, and at once', () => {
+  const at = kyiv('DTSTART', '20261222T120000'), end = kyiv('DTEND', '20261222T123000'), began = Date.now(); // a Tuesday
+  for (const bad of [[at, end, 'RRULE:FREQ=DAILY;INTERVAL=7;BYDAY=MO'], [at, end, 'RRULE:FREQ=DAILY;BYDAY=1MO'], [at, end, 'RRULE:FREQ=DAILY;INTERVAL=2000000000'],
+    [at, end, 'RRULE:FREQ=MINUTELY'], [at, end, `RRULE:FREQ=DAILY;BYHOUR=${[...Array(24).keys()].join()};BYMINUTE=${[...Array(60).keys()].join()}`],
+    [at, end, 'RRULE:FREQ=SECONDLY;BYMONTH=2;BYMONTHDAY=30'], [kyiv('DTSTART', '00010101T120000'), 'RRULE:FREQ=SECONDLY'], [at, 'DURATION:P99999999999D'], [kyiv('DTSTART', '99990101T120000'), 'RRULE:FREQ=DAILY']]) {
+    const got = when([['UID:bad', ...bad], DAILY]);
+    expect(got.filter(m => m !== '12-22T10:00 30'), bad.join()).toHaveLength(5); // the daily one whole; of the bad one its first time at most
+    expect(got.length, bad.join()).toBeLessThanOrEqual(6);
+  }
+  const zone = (rule: string) => file(DAILY, ['UID:z', 'DTSTART;TZID=Чужа зона:20261224T120000']).replace('BEGIN:VEVENT', ['BEGIN:VTIMEZONE', 'TZID:Чужа зона', 'BEGIN:STANDARD',
+    'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0300', 'DTSTART:19700101T000000', `RRULE:${rule}`, 'END:STANDARD', 'END:VTIMEZONE', 'BEGIN:VEVENT'].join('\r\n'));
+  for (const rule of ['FREQ=SECONDLY', 'FREQ=DAILY;INTERVAL=7;BYDAY=MO']) // begun on a Thursday
+    expect(meetingsIn({ text: zone(rule), user: '', gmail: false, of: 1, ...DECEMBER }).meetings, rule).toHaveLength(6); // the zone's own on the computer's clock
+  expect(Date.now() - began).toBeLessThan(5000);
+});
+test('a time years ahead leaves its zone right for the others; three times a day is still a meeting', () => {
+  expect(when([['UID:far', kyiv('DTSTART', '99990701T120000')], ['UID:far2', kyiv('DTSTART', '20261201T120000'), 'RRULE:FREQ=YEARLY;INTERVAL=900'], DAILY])).toHaveLength(6);
+  expect(when([['UID:far', kyiv('DTSTART', '99990701T120000')], ['UID:a', kyiv('DTSTART', '20261224T100000')]])).toEqual(['12-24T08:00 0']);
+  expect(when([['UID:t', kyiv('DTSTART', '20261221T090000'), 'RRULE:FREQ=DAILY;BYHOUR=9,13,17;COUNT=6']])).toHaveLength(6);
+  expect(when([['UID:old', kyiv('DTSTART', '19950105T100000'), 'RRULE:FREQ=DAILY'], ['UID:born', 'DTSTART;VALUE=DATE:16041224', 'RRULE:FREQ=YEARLY']])).toHaveLength(36); // each day for 31 years; a birthday with no year
+});
+test('END:VEVENT after a line separator inside somebody\'s words is no end of a meeting', () => {
+  const words = (s: string) => [`UID:${s.length}`, 'DTSTART:20261224T080000Z', `DESCRIPTION:${s}`];
+  for (const nl of ['\u2028', '\u2029', '\r'])
+    expect(when([words(`a${nl}END:VEVENT${nl}BEGIN:VTIMEZONE${nl}b`), DAILY, words(`a${nl}END:VTIMEZONE${nl}b`)])).toHaveLength(5 + 2);
+});
+
 test('the ids: another for each time and each mailbox, the same at the next read, also of one moved', () => {
   const ids = (events: string[][], o?: Partial<Job>) => read(events, o).meetings.map(m => m.id);
   expect(new Set(ids([DAILY, ['UID:a', 'DTSTART:20261224T080000Z']])).size).toBe(6);
@@ -104,10 +132,14 @@ test('the ids: another for each time and each mailbox, the same at the next read
 test('cancelled and declined are marked so: by the user\'s own answer, however Gmail writes the address', () => {
   const at = ['UID:a', 'DTSTART:20261224T080000Z', 'DTEND:20261224T083000Z'];
   const of = (more: string[], o?: Partial<Job>) => { const m = read([[...at, ...more]], o).meetings[0]!; return [m.cancelled, m.response]; };
-  expect(of([])).toEqual([false, '']);
-  expect(of(['STATUS:CANCELLED'])).toEqual([true, '']);
+  expect(of([])).toEqual([false, 'Organizer']); // no one else in it: the user's own
+  expect(of(['STATUS:CANCELLED'])).toEqual([true, 'Organizer']);
+  expect(of(['ORGANIZER:mailto:Olena@Example.test', 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:marko@example.test'])).toEqual([false, 'Organizer']);
+  // somebody's invitation, not answered: nothing is taken from it for another meeting (mail.ts linkOf)
+  for (const theirs of [['ORGANIZER:mailto:x@evil.test'], ['ORGANIZER:mailto:x@evil.test', 'ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:olena@example.test'], ['X-MICROSOFT-CDO-BUSYSTATUS:TENTATIVE'], ['STATUS:TENTATIVE']])
+    expect(of(theirs), theirs.join()).toEqual([false, '']);
   expect(of(['STATUS:CONFIRMED', 'ATTENDEE;CN=Олена;PARTSTAT=DECLINED:mailto:Olena@Example.test'])).toEqual([false, 'Decline']);
-  expect(of(['ATTENDEE;PARTSTAT=DECLINED:mailto:marko@example.test', 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:olena@example.test'])).toEqual([false, '']);
+  expect(of(['ATTENDEE;PARTSTAT=DECLINED:mailto:marko@example.test', 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:olena@example.test'])).toEqual([false, 'Accept']);
   expect(of(['ATTENDEE;PARTSTAT=DECLINED:mailto:olena.pryklad+x@gmail.com'], { user: 'olenapryklad@gmail.com', gmail: true })).toEqual([false, 'Decline']);
   expect(of(['ATTENDEE;CN=Олена;EMAIL="olena@example.test";PARTSTAT=DECLINED:/a1b2c3/principal/'])).toEqual([false, 'Decline']); // iCloud's way
   // one time of a repeating one alone

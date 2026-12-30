@@ -168,3 +168,12 @@ test('itemsRequest and parseItems: the letters as they are now, by their ids alo
   expect([all(here, busy), all(), '<html>sign in</html>'].map(parseItems)).toEqual([null, null, null]);
   expect([all(here, gone), all(here, busy), all(), '<html>sign in</html>'].map(allDone)).toEqual([true, false, false, false]);
 });
+
+// The scan of 2026-12-30: for each tag left open the lazy regex read the whole answer again
+test('an answer of tags left open is read in one pass', () => {
+  const success = '<m:FindItemResponseMessage ResponseClass="Success">', began = Date.now();
+  for (const open of ['<t:CalendarItem>', '<t:CalendarItem><t:Subject>', '<t:Subject ']) expect(parseMeetings(success + open.repeat(300_000))).toEqual([]);
+  expect(parseLetters(`${success}<t:Message><t:ItemId Id="1" ChangeKey="2"/>${'<t:From>'.repeat(300_000)}</t:Message>`)).toEqual([]);
+  expect(allDone('<m:UpdateItemResponseMessage ResponseClass="Success">'.repeat(100_000))).toBe(false);
+  expect(Date.now() - began).toBeLessThan(2000);
+});

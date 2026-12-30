@@ -109,8 +109,9 @@ export const morningAgain = (count: number, pageAge: number) => count === 0 && p
 const CAP: Record<NestItem['kind'], number> = { task: 40, file: 100, link: 100 };
 const ISSUE_LINK = /\/browse\/([A-Z][A-Z0-9]{1,9}-\d{1,6})(?![\w-])/;
 const lastSegment = (url: string) => { try { return decodeURIComponent(new URL(url).pathname.split('/').pop() ?? ''); } catch { return ''; } };
-export function nest(parts: { title: string; msgs: StoreMessage[] }[]): NestItem[] {
-  const items = new Map<string, NestItem>();
+// jira: the address of the user's Jira, '' none: a link is an issue's there alone, another site's with such a path is a link as any
+export function nest(parts: { title: string; msgs: StoreMessage[] }[], jira: string): NestItem[] {
+  const items = new Map<string, NestItem>(), home = URL.parse(jira)?.origin;
   for (const p of parts) for (const m of p.msgs) {
     const here = new Set<string>(); // a thing counts once per message
     const put = (kind: NestItem['kind'], key: string, label: string, url: string) => {
@@ -125,11 +126,11 @@ export function nest(parts: { title: string; msgs: StoreMessage[] }[]): NestItem
     for (const l of [...(m.links ?? []), ...bare]) {
       if (TEAMS_PAGE.test(l.url)) continue;
       const issue = ISSUE_LINK.exec(l.url)?.[1];
-      if (issue) { put('task', issue, issue, l.url); continue; }
+      if (issue && URL.parse(l.url)?.origin === home) { put('task', issue, issue, l.url); continue; }
       const words = l.text && l.text !== l.url ? l.text : '', seg = lastSegment(l.url);
       const name = words ? (words.match(FILE) ? words : '') : seg.match(FILE) ? seg : ''; // the host never makes a file
       if (name) put('file', l.url, name, l.url);
-      else put('link', l.url, words || l.url, l.url);
+      else put('link', l.url, issue ? l.url : words || l.url, l.url); // one that looks like an issue's shows whose it is
     }
     for (const k of m.text.match(JIRA) ?? []) put('task', k, k, '');
   }

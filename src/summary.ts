@@ -7,7 +7,7 @@ import { byQuestion, marksOf, type Talk } from './handoff';
 import { log, errorText, forLog, settings, state, saveState, serial, type Summary } from './base';
 import { aiSkipped, skippedAuthor, authorOf, forAi, notToAi, quiet, screenBusy } from './filters';
 import { askAi, aiReady, when, type Request } from './aiuse';
-import { FENCED, HOW, DAYS, CITE, today, transcript, cited, linked, aged, type Source } from './cite';
+import { fenced, FENCED, indented, HOW, DAYS, CITE, today, transcript, cited, linked, aged, type Source } from './cite';
 import { toast } from './toast';
 import { jiraBrief } from './jira';
 import { showTeams, teamsWin, inChat, readHistory, openId } from './teamsWindow';
@@ -95,7 +95,8 @@ type Found = Request & { count: number; from: string; parts: digest.Part[]; sour
 // «Запитати»: the user's own question about the chats instead of a summary, answered from the transcripts only.
 // history: this talk's earlier questions and answers, so a follow-up ("and who does it?") is understood; more: rules for messages with
 // times or numbers (a card's have none).
-export const earlier = (history: Talk[]) => (history.length ? `\n\nEarlier in this conversation:\n${history.map(x => `Q: ${x.q}\nA: ${x.a}`).join('\n')}` : '');
+// The answers were made from others' messages: data too, inside marks of their own
+export const earlier = (history: Talk[]) => (history.length ? `\n\nEarlier in this conversation:\n${fenced(history.flatMap(x => [`Q: ${x.q}`, `A: ${x.a}`]).map(indented).join('\n'))}` : '');
 export const asked = (question: string, prompt: string, history: Talk[] = [], more = ''): Request => ({
   system: 'You answer the user\'s question about their work chats; "Me" in the transcripts is the user. '
     + `Use only the transcripts; when they do not have the answer, say so. Write in ${i18n.current().name}, briefly. `
@@ -110,7 +111,7 @@ const summarize = (what: string, rules: string, cite?: boolean) => `You summariz
 // Reads the chat (read on screen, Teams marks it read) and builds the request; undefined when the period has no messages.
 async function summaryRequest(chatId: string, title: string, { n = 500, signal, plain: open, session, gap, cite, ...period }: Range, question?: string, history?: Talk[]): Promise<Found | undefined> {
   const plain = open && !session;
-  if (!plain) notToAi(title);
+  if (!plain) notToAi(title, chatId);
   const { msgs: all, cacheFrom } = await working(t('busy.reading', { title }), () => readHistory({ id: chatId, title }, Math.min(n, 500), { ...period, signal, veil: t('veil.reading', { title }) })
     .catch(e => { throw (e as { switched?: boolean }).switched ? new Error(t('err.chatSwitched')) : e; }));
   const read = gap ? byQuestion(all, gap) : all;
@@ -121,7 +122,7 @@ async function summaryRequest(chatId: string, title: string, { n = 500, signal, 
   const { text, sources } = transcript([{ id: chatId, title, msgs }], !!cite), rules = DAYS + (cite ? CITE : '');
   const found = { count: msgs.length, sources, from: cacheFrom ? t('sum.cacheFrom', { when: when(String(cacheFrom)) }) : when(msgs[0].id), parts: [{ id: chatId, title, msgs }] };
   const prompt = `${today()} Messages: ${msgs.length}, from ${when(msgs[0].id)} to ${when(msgs.at(-1)!.id)}\n${text}`
-    + (plain ? '' : await jiraBrief(msgs.map(m => m.text)));
+    + (plain || session ? '' : await jiraBrief(msgs.map(m => m.text))); // an agent (session) was given the chats, not the user's Jira
   if (question) return { ...found, ...asked(question, prompt, history, rules) };
   return { ...found, prompt, system: summarize('a work conversation for the user', rules, cite) };
 }
@@ -131,7 +132,7 @@ export const pageBack = (signal?: AbortSignal) =>
 // A channel: its posts with their threads, and the older ones nobody answered (channelSummary.ts); never read on the screen
 async function channelRequest(id: string, title: string, { since = 0, signal, plain: open, session, cite }: Range, question?: string, history?: Talk[]): Promise<Found | undefined> {
   const plain = !!open && !session;
-  if (!plain) notToAi(title);
+  if (!plain) notToAi(title, id);
   const got = await channelPosts(id, title, since, plain);
   if (signal?.aborted) throw new Error(t('err.stopped'));
   if (!got) return undefined;
@@ -140,7 +141,7 @@ async function channelRequest(id: string, title: string, { since = 0, signal, pl
   const found = { count: msgs.length, sources, from: got.short ? t('sum.cacheFrom', { when: day }) : day, posts: { read: parts.length, of, cut: got.cut }, settled: got.settled,
     parts: [{ id, title, msgs: [...msgs].sort((a, b) => Number(a.id) - Number(b.id)), threads: parts.map(p => p.msgs) }], postOf: new Map(parts.flatMap(p => p.msgs.map(m => [m, p.post] as const))) };
   const prompt = `${today()} Posts: ${parts.length < of ? `the latest ${parts.length} of ${of}` : of}, messages: ${msgs.length}\n${text}`
-    + (plain ? '' : await jiraBrief([...parts, ...old].flatMap(p => p.msgs.map(m => m.text))));
+    + (plain || session ? '' : await jiraBrief([...parts, ...old].flatMap(p => p.msgs.map(m => m.text))));
   if (question) return { ...found, ...asked(question, prompt, history, rules) };
   const older = old.length ? `The posts headed "${OLDER}" are for the section "${t('sum.open')}" alone, and only those that ask for something and still wait for it. ` : '';
   return { ...found, prompt, system: summarize('a channel of the user\'s work Teams for them, its posts each with its replies', older + rules, cite) };
@@ -151,7 +152,7 @@ async function channelRequest(id: string, title: string, { since = 0, signal, pl
 type Picked = Pick<teams.Chat, 'id' | 'title'> & Partial<Pick<teams.Chat, 'unread' | 'preview' | 'type'>>;
 async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain: open, session, gap, local, cite, ...period }: Range & { keepUnread?: boolean }, question?: string, history?: Talk[]): Promise<Found | undefined> {
   const plain = open && !session;
-  if (!plain) list = list.filter(c => !aiSkipped(c.title));
+  if (!plain) list = list.filter(c => !aiSkipped(c.title, c.id));
   // read on screen, the page is held for all the chats and the user's chat comes back after; from Teams' local data nothing opens
   const held = store.state() !== 'ok';
   if (local && held) throw new Error('Teams\' local data is off: nothing is read on screen');
@@ -176,7 +177,7 @@ async function chatsRequest(list: Picked[], { n = 150, signal, keepUnread, plain
   if (!parts.length) return undefined;
   const { text, sources } = transcript(parts, !!cite), rules = DAYS + (cite ? CITE : ''), found = { count: parts.length, from: '', parts, sources };
   const prompt = `${today()}\n${text}`
-    + (plain ? '' : await jiraBrief(parts.flatMap(p => (p.msgs.length ? p.msgs.map(m => m.text) : [p.preview ?? '']))));
+    + (plain || session ? '' : await jiraBrief(parts.flatMap(p => (p.msgs.length ? p.msgs.map(m => m.text) : [p.preview ?? '']))));
   if (question) return { ...found, ...asked(question, prompt, history, rules) };
   return { ...found, prompt,
     system: 'You summarize several of the user\'s work chats; "Me" in the transcripts is the user. '
@@ -199,16 +200,20 @@ export async function windowRequest(chatId: string, title: string, period: strin
   if (chatId === '*') return chatsRequest(all.filter(c => /^\d{1,2}:\d{2}/.test(c.time)).slice(0, 15), { since: new Date().setHours(0, 0, 0, 0), signal, plain, session, cite, keepUnread: true }, question, history);
   if (chatId === '!') return chatsRequest(all.filter(c => c.unread).slice(0, 10), { n: 100, afterMine: true, signal, plain, session, cite, local }, question, history);
   // the chats and their names as Teams has them, not as the page said: "Not to AI" goes by the real name
-  const real = (id: string) => all.find(c => c.id === id);
-  if (chatId === '+') return chatsRequest(chats.slice(0, 10).map((c): Picked => real(c.id) ?? c), { ...range(period), signal, plain, session, cite }, question, history);
+  // and an AI gets no chat whose name is not known while that list has any (aiSkipped of no name)
+  const real = (id: string) => all.find(c => c.id === id), toAi = !plain || !!session;
+  if (chatId === '+') return chatsRequest(chats.slice(0, 10).map((c): Picked => real(c.id) ?? c).filter(c => !toAi || real(c.id) || !aiSkipped('', c.id)), { ...range(period), signal, plain, session, cite }, question, history);
   const place = real(chatId) ? '' : await store.place(chatId);
   if (channel && !place) throw Object.assign(new Error(t('err.channelNoData')), { status: 503 });
   if (place) return channelRequest(chatId, place, { ...range(period), signal, plain, session, cite }, question, history);
+  if (toAi && !real(chatId)) notToAi('', chatId);
   return summaryRequest(chatId, real(chatId)?.title ?? title, { ...range(period), signal, plain, session, cite }, question, history);
 }
 export const windowAnswer = (chatId: string, title: string, period: string, ask: Ask, signal?: AbortSignal): Promise<Summary> =>
   working(ask.code ? t('summary.askingCode', { title }) : ask.plain ? t('summary.reading', { title }) : chatId === '*' ? t('busy.digest') : chatId === '?' ? t('busy.all') : t('busy.summary', { title }), async () => {
     if (settings.aiOff && !ask.plain) throw Object.assign(new Error(t('toast.aiOff')), { status: 403 }); // before reading: reading marks chats read
+    // no AI ready (askFrom): an extract is no answer, and in the talk it would go to the AI with the next question, the «Не в ШІ» chats' words too
+    if (ask.question && ask.plain && chatId !== '?') throw new Error(t('toast.aiMissing'));
     if (chatId === '?') {
       if (ask.plain || !ask.question) throw new Error(t('summary.allNoAi')); // the page shows the question alone, and with an AI alone
       return askAll(ask.question, ask.history, signal);
@@ -255,7 +260,7 @@ export async function nest(): Promise<NestItem[] | null> {
   await chatsBack(); // during a call the chats page waits unloaded
   const got = await store.allSince(range('d7').since!);
   if (!got) return null;
-  const items = digest.nest(got.parts);
+  const items = digest.nest(got.parts, settings.jiraUrl);
   log(`nest: ${got.parts.length} chats, ${items.length} items, ${got.skipped} not read`);
   return items;
 }

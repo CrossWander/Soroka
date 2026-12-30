@@ -7,7 +7,7 @@ import type { Words } from '../src/words';
 const h = vi.hoisted(() => ({ asked: [] as { system: string; prompt: string }[], answers: [] as (string | (() => string))[], talks: [] as unknown[], any: [] as unknown[][], since: [] as number[], skipped: 0, logs: [] as string[], during: null as null | (() => void), back: () => Promise.resolve() as Promise<void> }));
 vi.mock('electron', () => ({ powerMonitor: {} }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, forLog: String, saveState() {}, serial: (fn: () => unknown) => fn(),
-  settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { summaries: {} } }));
+  settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { aiKept: {}, summaries: {} } }));
 vi.mock('../src/aiuse', () => ({ aiReady: () => true, when: () => '', askAi: async (req: { system: string; prompt: string }) => { h.asked.push(req); const a = h.answers.shift() ?? ''; return typeof a === 'string' ? a : a(); } }));
 vi.mock('../src/teamsWindow', () => ({}));
 vi.mock('../src/store', () => ({ chats: async () => [{ id: 'c1', title: 'Команда каси', type: 'group', lastAt: 9e15 }, { id: 'c2', title: 'Ірина Зразок', type: 'direct', lastAt: 9e15 }],
@@ -53,11 +53,11 @@ test('the first request has the question, the talk and the date, no message; the
   const r = await ask({ history });
   expect(h.asked).toHaveLength(2);
   const [plan, answer] = h.asked as [typeof h.asked[0], typeof h.asked[0]];
-  expect(plan.prompt).toMatch(/^Today is [\s\S]*Q: А каса\?\nA: Стоїть\n\nQuestion: Де ми вирішили/);
+  expect(plan.prompt).toMatch(/^Today is [\s\S]*<<< (\w+)\nQ: А каса\?\nA: Стоїть\n>>> \1\n\nQuestion: Де ми вирішили/);
   expect(plan.prompt + plan.system).not.toMatch(/1000|Олена/);
   expect(h.any).toEqual([[[['повернен', 'возврат'], ['чек']], [['повернен', 'возврат']]], [[['повернен', 'возврат'], ['чек']], [['повернен', 'возврат']]]]); // the chats, the channels
   expect(inside(answer.prompt)).toBe('Chat: Команда каси\n— Thu, 24 Dec 2026 —\n[m1] 16:20 Олена Приклад: Повернення без чека до 1000');
-  expect(answer.prompt).toMatch(/^Today is [\s\S]*Q: А каса\?\nA: Стоїть\n\nQuestion: Де ми вирішили/);
+  expect(answer.prompt).toMatch(/^Today is [\s\S]*<<< (\w+)\nQ: А каса\?\nA: Стоїть\n>>> \1\n\nQuestion: Де ми вирішили/);
   expect(answer.prompt).not.toContain('JIRA'); // twenty talks name many issues: none asked of Jira
   for (const rule of [DAYS, CITE, FENCED, 'pieces']) expect(answer.system).toContain(rule);
   expect(r).toEqual({ text: 'Так.', refs: [{ at: 4, chat: 'c1', mid: String(at(24, 16, 20)), who: 'Олена Приклад' }], count: 1, from: '',

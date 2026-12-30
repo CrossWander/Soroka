@@ -3,7 +3,7 @@
 // comes into sight then is told in the log as Soroka's only when it is the one Soroka opened.
 import { beforeEach, expect, test, vi } from 'vitest';
 import { attach, openAt, openChat, openPlace, openPost, shownBy } from '../src/teams';
-import { joinById } from '../src/teamsCalls';
+import { joinById, namedIn } from '../src/teamsCalls';
 
 type Command = { entityCommand: { stateTransition: string } };
 let page: { open: string; byId: string[]; deaf: number; presses: number; apart: number; joined: number; links: boolean }; // links: Teams has its command for links; deaf: chatById calls Teams lets pass; apart: windows it opened
@@ -50,6 +50,15 @@ test("the taskbar's tasks: the calendar, a new chat and a new meeting come in th
 // while a chat's tabs load, one lies over Join for a frame (2026-12-29, measured: 16 ms): the mouse pressed «Whiteboard» and no call came
 test("a meeting's Join is pressed by its own click, not by the mouse", async () => {
   expect([await joinById('P'), page.open, page.joined, page.presses]).toEqual([true, 'P', 1, 0]);
+});
+
+// The scan of 2026-12-30: the longest title found anywhere in the toast's text was opened, whoever made that meeting
+test('a meeting whose toast is gone: the only chat titled as a line of it; a part of the text, or one of two alike, is none', () => {
+  const chat = (id: string, title: string, type = 'meeting') => ({ id, title, type });
+  const lines = ['Щоденна', 'Іван Петренко'];
+  expect(namedIn(lines, [chat('1', 'Щоденна'), chat('2', 'Щоденн'), chat('3', 'Іван Петренко', 'oneOnOne'), chat('4', '')])?.id).toBe('1');
+  expect(namedIn(lines, [chat('1', 'Щоденна'), chat('2', 'Щоденна')])).toBeUndefined();
+  expect(namedIn(['Планування: Щоденна'], [chat('1', 'Щоденна')])).toBeUndefined();
 });
 
 test("a chat in sight is Soroka's in the log only when it is the one Soroka opened", async () => {

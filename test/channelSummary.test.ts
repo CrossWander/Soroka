@@ -5,7 +5,7 @@ import type { StoreMessage } from '../src/storePage';
 
 const h = vi.hoisted(() => ({ threads: [] as { root: string; msgs: unknown[] }[], ends: [] as object[], off: false, asked: [] as unknown[] }));
 vi.mock('electron', () => ({}));
-vi.mock('../src/base', () => ({ settings: { aiSkip: 'Марко Тест' }, state: {}, errorText: String, log() {} }));
+vi.mock('../src/base', () => ({ settings: { aiSkip: 'Марко Тест' }, state: { aiKept: {} }, errorText: String, log() {} }));
 vi.mock('../src/store', () => ({ channelThreads: async (ids: string[], since: number) => {
   h.asked.push([ids, since]);
   return h.off ? null : { read: { [ids[0]!]: { threads: h.threads, ends: h.ends } }, skipped: [] };

@@ -26,9 +26,9 @@ export async function note(text: string, project: string) {
 
 // The question as an answer card, as the agent wrote it: the 🤖 mark by the label setting, as any AI text (no signature: the
 // user, 2026-12-13); the card's note says which agent asks
-export function ask(c: teams.Chat, question: string, project: string, alike?: string) {
+export function ask(c: teams.Chat, question: string, project: string, to: string, alike?: string) {
   const n = addDraft({ chatId: c.id, title: c.title, note: t('mcp.askNote', { project, title: c.title }), last: '', text: question,
-    kind: 'request', from: 'ai', preview: c.preview, since: Date.now(), alike, ask: { project, question, at: Date.now() } });
+    kind: 'request', from: 'ai', preview: c.preview, since: Date.now(), to, alike, ask: { project, question, at: Date.now() } });
   agentCard(n);
   log(`question #${n} from ${project}`);
   return n;
@@ -43,10 +43,12 @@ export async function answers(q: string | undefined, project: string): Promise<Q
   let chats: teams.Chat[] | undefined, changed = false;
   for (const [n, d] of mine) {
     const ask = d.ask!;
-    if (!canRead || !ask.sent || aiSkipped(d.title)) continue; // a chat on «Не в ШІ» since the question: not read
+    if (!canRead || !ask.sent || aiSkipped(d.title, d.chatId)) continue; // a chat on «Не в ШІ» since the question: not read
     chats ??= await serial(store.readChats);
     const c = chats.find(x => x.id === d.chatId);
     if (!c) continue;
+    if (c.title) d.title = c.title; // renamed since: the list goes by its name now
+    if (aiSkipped(d.title, d.chatId)) continue;
     const key = `${c.time}|${c.preview}`;
     if (!readNow(ask, key, store.state() === 'ok')) continue;
     const { msgs } = await readHistory(c, 30); // Teams' local data, else the screen (the chat opened, marked read)
@@ -56,7 +58,7 @@ export async function answers(q: string | undefined, project: string): Promise<Q
     Object.assign(ask, { answers: found, seen: key });
   }
   if (changed) saveState();
-  return mine.map(([n, d]) => questionView(n, d, Date.now(), inCall, who => aiSkipped(d.title) || skippedAuthor(who)));
+  return mine.map(([n, d]) => questionView(n, d, Date.now(), inCall, who => aiSkipped(d.title, d.chatId) || skippedAuthor(who)));
 }
 
 // A colleague's reaction to an agent's question other than 👍 or ❤️ (a yes, askAnswers agreed): a card for the user to look at

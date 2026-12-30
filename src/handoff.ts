@@ -4,6 +4,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { chatLine, indented } from './cite';
 
 // What the messages carry for a look into code and logs: found by patterns, with no AI.
 export type Marks = { ray: string[]; stack: string[]; jira: string[]; code: string[] };
@@ -57,10 +59,10 @@ export function renderChat(o: { header: string; title: string; period: string; l
   const found = markNames(o.marks).map(k => `- ${k}: ${o.marks[k].join(', ')}`);
   // the chat's name is set by its members: inside the fence, with the messages, not up with Soroka's own words
   const block = [
-    `Chat: ${o.title}`, ...(o.period ? [`Period: ${o.period}`] : []), '',
-    ...o.lines.map(l => `[${l.time}${l.id ? ` #${l.id}` : ''}] ${l.author}: ${l.text}${l.images.map(f => ` ${f ? `[${f}]` : o.noImage}`).join('')}`),
+    chatLine(o.title), ...(o.period ? [`Period: ${o.period}`] : []), '',
+    ...o.lines.map(l => indented(`[${l.time}${l.id ? ` #${l.id}` : ''}] ${l.author}: ${l.text}${l.images.map(f => ` ${f ? `[${f}]` : o.noImage}`).join('')}`)),
     ...(found.length ? ['', 'Found in the messages:', ...found] : []),
-    ...(o.talk.length ? ['', 'Asked about them in Soroka:', ...o.talk.flatMap(x => [`Q: ${x.q}`, `A: ${x.a}`])] : []),
+    ...(o.talk.length ? ['', 'Asked about them in Soroka:', ...o.talk.flatMap(x => [`Q: ${x.q}`, `A: ${x.a}`]).map(indented)] : []),
   ];
   // the fence goes only on its own lines: a message that has it inside cannot pass for one
   return [o.header, '', `<<< ${o.fence}`, ...block.map(l => l.split(o.fence).join('')), `>>> ${o.fence}`, ''].join('\n');
@@ -77,14 +79,11 @@ const stamp = (d = new Date()) => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 };
-export function writeHandoff(title: string, files: { name: string; data: string | Buffer }[]): string {
-  // letters, digits, "_" and "-" only: any member names a group chat, and the path goes through the request (";"), cmd ("%")
-  // and links (an emoji cut in half throws in encodeURIComponent) — so whole characters, by code point
-  const slug = Array.from(title.replace(/[^\p{L}\p{N}_-]+/gu, ' ').trim().replace(/\s+/g, '-')).slice(0, 40).join('') || 'chat';
-  fs.mkdirSync(ROOT, { recursive: true });
-  let dir = path.join(ROOT, `${stamp()}-${slug}`);
-  for (let k = 2; fs.existsSync(dir); k++) dir = path.join(ROOT, `${stamp()}-${slug}-${k}`); // two in one second
-  fs.mkdirSync(dir);
+// Named by its time and a random part: the path goes through the request, a command line and links, and into an error's text, which is
+// logged, so the chat's name has no place in it
+export function writeHandoff(files: { name: string; data: string | Buffer }[]): string {
+  const dir = path.join(ROOT, `${stamp()}-${randomBytes(4).toString('hex')}`);
+  fs.mkdirSync(dir, { recursive: true });
   try { for (const f of files) fs.writeFileSync(path.join(dir, f.name), f.data); }
   catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; } // the disk full: no half a chat left behind
   return dir;

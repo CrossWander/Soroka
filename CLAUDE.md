@@ -26,7 +26,7 @@ another way; HTTP 503: still connecting, or Teams wants a sign-in.
 | Command | Does |
 |---|---|
 | `chats` · `unread` | the chat list · unread personal chats and @mentions, without opening them |
-| `read "<chat>" [n]` | the last n messages (opening a chat marks it read for the user) |
+| `read "<chat>" [n]` | the last n messages (opening a chat marks it read for the user); the user's own notes chat is never given (403) |
 | `summary "<chat>" [n] [plain]` | a summary; `plain` without AI |
 | `draft "<chat or post:key>" "<text>" ["<note>"]` | an answer card; it goes only on the user's «Надіслати» |
 | `send "<chat>" "<text>"` | a card that asks the user first; waits up to 3 min |

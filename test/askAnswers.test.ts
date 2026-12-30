@@ -98,9 +98,11 @@ test('mergeAnswers: the last 20 kept, as the spec says — a busy group fills no
 
 test('hideAnswers / questionView: «Не в ШІ» decided when handed out — a person or a chat put on the list after the answer came', () => {
   const answers = [{ id: '1', who: 'Олена Приклад', text: 'у четвер' }, { id: '2', who: 'Петро', text: 'пароль від стенду' }];
-  expect(hideAnswers(answers, who => who === 'Петро')).toEqual([answers[0], { id: '2', who: 'Петро', text: '', hidden: true }]);
+  expect(hideAnswers(answers, who => who === 'Петро')).toEqual([answers[0], { id: 'hidden-1', who: 'Петро', text: '', hidden: true }]);
+  // one found hidden already: its id would still say which reaction it was
+  expect(hideAnswers([{ id: '7:heart:9', who: 'Марко', text: '', hidden: true }], () => false)).toEqual([{ id: 'hidden-0', who: 'Марко', text: '', hidden: true }]);
   const d = card({ status: 'sent' }, { sent: 1500, answers });
-  expect(questionView('7', d, 2000, false, who => who === 'Петро').answers[1]).toEqual({ id: '2', who: 'Петро', text: '', hidden: true });
+  expect(questionView('7', d, 2000, false, who => who === 'Петро').answers[1]).toEqual({ id: 'hidden-1', who: 'Петро', text: '', hidden: true });
   expect(questionView('7', d, 2000, false, () => true).answers.every(a => a.hidden && !a.text)).toBe(true); // the whole chat on the list
   expect(questionView('7', d, 2000).answers).toEqual(answers);
 });
@@ -138,6 +140,8 @@ test('answersIn: a reaction by someone unnamed in a group; a person on «Не в
     { id: `${sent + 50}:heart:${sent + 100}`, who: '(someone)', text: '❤️ (reaction: a yes)', reaction: '❤️' },
     { id: `${sent + 50}:surprised:${sent + 200}`, who: 'Петро', text: '', hidden: true },
     { id: `${sent + 50}:yes:${sent + 300}`, who: 'Іван', text: 'yes (reaction: not a plain yes)', reaction: 'yes' }]);
+  // a key that names no character at all is given as it is, not thrown on
+  expect(answersIn([{ ...q, reactions: [{ key: 'facade_x', who: 'Іван', at: sent + 300 }] }], sent, () => false)[0]!.reaction).toBe('facade_x');
 });
 
 // A reaction brings the user a card of its own (watched a day after the question went): each reaction once, the card

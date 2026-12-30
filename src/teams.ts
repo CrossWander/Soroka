@@ -11,17 +11,22 @@ export const TEAMS_URL = 'https://teams.cloud.microsoft/';
 // last*: only from Teams' local data (store.ts), not from the screen
 export type Chat = { id: string; title: string; preview: string; time: string; type: string; unread: boolean; mention: boolean;
   lastId?: string; lastAt?: number; lastMine?: boolean; lastAuthor?: string; lastKind?: string; lastText?: string }; // last*: from Teams' local data only
-// replyTo, quote: a quoted reply's author and text, kept out of the message's own text
+// replyTo, quote: a quoted reply's author and text, kept out of the message's own text; quotes: its further ones, for filters.ts forAi
 // images: the srcs of the message's pictures (not its emoji), for imageData
-// reactions, ai (an AI wrote it: storePage.ts): from Teams' local data only (store.ts history); who by name ('' unknown)
-export type Message = { id: string; author: string; mine: boolean; text: string; replyTo?: string; quote?: string; images?: string[];
-  reactions?: { key: string; who: string; at: number }[]; ai?: true };
+// reactions, ai (an AI wrote it: storePage.ts), from (the author's id, never given to an AI): from Teams' local data only (store.ts history); who by name ('' unknown)
+export type Message = { id: string; author: string; mine: boolean; text: string; replyTo?: string; quote?: string; quotes?: { who: string; text: string }[]; images?: string[];
+  reactions?: { key: string; who: string; at: number }[]; ai?: true; from?: string };
 export type ChatRef = Pick<Chat, 'id' | 'title'>;
 
 export const fail = (status: number, message: string) => Object.assign(new Error(message), { status });
 export const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 // Teams may render emoji as images, so text checks compare without them.
 export const plain = (t: string) => t.replace(/[\p{Extended_Pictographic}️​-‍⁠﻿]/gu, '').replace(/\s+/g, ' ').trim();
+// Whether what a card shows («Name: words», with or without the name; either may end with «…», cut) is this message
+export function isShown(shown: string, text: string) {
+  const cut = (s: string) => s.trimEnd().endsWith('…'), of = (s: string) => { const w = s.replace(/…\s*$/, ''); return plain(w) || w.trim(); }, whole = of(text);
+  return [shown, shown.replace(/^[^:\n]{1,80}: /, '')].some(s => { const seen = of(s); return seen === whole || (!!seen && cut(s) && whole.startsWith(seen)) || (!!whole && cut(text) && seen.startsWith(whole)); });
+}
 
 // Teams' own pages: the app talks to these only.
 export const TEAMS_PAGE = /^https:\/\/([\w-]+\.)*(teams\.cloud\.microsoft|teams\.microsoft\.com|teams\.live\.com)\//;
@@ -302,7 +307,8 @@ export const BOX = `[id^="new-message-"]${OUT}`;
 // lines: its text lines outside its buttons (the first is the title), 4 at most. id: Teams' own, from its title's element id
 // (cn-normal-notification-toast-title-<id>): a chat's id, or a channel's {"channelId","replyChainId"} as JSON; '' for none
 export type TeamsToast = { kind: string; title: string; outline: string; lines: string[]; id: string };
-const TOASTS = 'tbToasts', TOAST_ID = 'cn-normal-notification-toast-title-';
+export const TOAST_ID = 'cn-normal-notification-toast-title-';
+const TOASTS = 'tbToasts';
 export async function watchToasts(onToast: (toast: TeamsToast) => void) {
   await bind(TOASTS, payload => {
     const x = JSON.parse(payload);
@@ -370,7 +376,7 @@ export async function watchSignIn(onChange: (what: 'shown' | 'gone' | 'click') =
       timer = window.setTimeout(() => { timer = 0; const now = read(); if (now !== last) { last = now; w[name]?.(now); } }, 1000);
     });
     w.__tbSignInSeen.observe(document.body, { subtree: true, childList: true });
-  }, [SIGNIN, MSG]);
+  }, [SIGNIN, `${MSG}, [data-tid="channel-pane-message"], [data-tid="channel-replies-pane-message"]`]); // a card in a post may have such a button too
 }
 
 // Chromium's "memory is short" pass and a full garbage collection: the page drops what it can rebuild.
@@ -653,16 +659,17 @@ export const lastMessages = (n: number): Promise<Message[]> => run(n => {
     // the message element itself also holds reactions ("1 реакция"); content-<id> is the text alone
     // looked for inside this message: another message cannot lend it its text
     const content = ([...m.querySelectorAll('[id^="content-"]')].find(e => e.id === `content-${mid}`) ?? m) as HTMLElement;
-    // "Reply with quote" draws the quoted message as a card inside the content: its author and text are not this message's
-    const card = content.querySelector('[data-tid="quoted-reply-card"]') as HTMLElement | null;
-    const box = (card?.closest('[data-track-module-name="messageQuotedReply"]') ?? card) as HTMLElement | null;
+    // "Reply with quote" draws each quoted message as a card inside the content: their authors and texts are not this message's
+    const cards = [...content.querySelectorAll<HTMLElement>('[data-tid="quoted-reply-card"]')];
+    const boxes = cards.map(card => card.closest<HTMLElement>('[data-track-module-name="messageQuotedReply"]') ?? card);
     const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
-    const quote = card && { replyTo: flat((card.querySelector('[data-tid="quoted-reply-timestamp"]')?.previousElementSibling as HTMLElement | null)?.innerText ?? ''),
-      quote: flat((card.querySelector('[data-tid="quoted-reply-preview-content"]') as HTMLElement | null)?.innerText ?? '') };
+    const quoted = cards.map(card => ({ who: flat((card.querySelector('[data-tid="quoted-reply-timestamp"]')?.previousElementSibling as HTMLElement | null)?.innerText ?? ''),
+      text: flat((card.querySelector('[data-tid="quoted-reply-preview-content"]') as HTMLElement | null)?.innerText ?? '') }));
+    const quote = quoted.length ? { replyTo: quoted[0]!.who, quote: quoted[0]!.text, ...(quoted.length > 1 ? { quotes: quoted.slice(1) } : {}) } : {};
     // pictures pasted in a chat: AMSImage, a blob: src (seen live 2026-11-13); emoji are pictures too and stay out
-    const images = [...content.querySelectorAll('img')].filter(i => i.src && !box?.contains(i) && !/\/emoticons\//.test(i.src) && !/Emoji/i.test(i.getAttribute('itemtype') || ''))
+    const images = [...content.querySelectorAll('img')].filter(i => i.src && !boxes.some(b => b.contains(i)) && !/\/emoticons\//.test(i.src) && !/Emoji/i.test(i.getAttribute('itemtype') || ''))
       .map(i => i.src);
-    return { id: mid, author, mine: m.className.includes('ChatMyMessage'), text: flat(box ? content.innerText.replace(box.innerText, '') : content.innerText), ...quote,
+    return { id: mid, author, mine: m.className.includes('ChatMyMessage'), text: flat(boxes.reduce((s, b) => s.replace(b.innerText, () => ''), content.innerText)), ...quote,
       ...(images.length ? { images } : {}) };
   }).filter(m => m.id).slice(-n);
 }, n);

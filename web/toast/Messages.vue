@@ -6,7 +6,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { invoke } from '../shared/bridge';
 import { plural, t } from '../shared/i18n';
 import type { Msg } from '../../src/shared/drafts';
-import { act, all, askable, askField, askOpen, briefDone, briefOk, busy, came, cut, fit, first, focus, fresh, leave, many, msgs, n, openAsk, request, scroll, showMsgs,
+import { act, all, askable, askField, askOpen, briefDone, briefOk, busy, came, cut, fit, first, focus, fresh, leave, many, msgs, n, openAsk, request, scroll, seen, showMsgs,
   stillHere, sum, typing, view, whole } from './card';
 
 const talk = ref<HTMLElement>();
@@ -62,7 +62,7 @@ function carryOn() { // the talk goes on there
     id="brief" class="link brief" :hidden="!briefable" :title="readFirst" :disabled="busy" @click.stop="brief">{{ t('card.brief') }}</button><button
     id="ask-open" class="link brief" :hidden="!askable || askOpen" :title="readFirst" @click.stop="openAsk">{{ t('card.ask') }}</button></div>
   <!-- the text to confirm (whole, the card waiting for an answer): reading it is none -->
-  <div id="message" :class="['message', { full: view?.full, asks: view?.full && !view.life }]" :hidden="many" @click="view?.full && !view.life && $event.stopPropagation()">{{ view?.message || '' }}</div>
+  <div id="message" :class="['message', { full: view?.full, asks: view?.full && !view.life }]" :hidden="many" @scroll="seen($event.target as HTMLElement)" @click="view?.full && !view.life && $event.stopPropagation()">{{ view?.message || '' }}</div>
   <div id="talk" ref="talk" class="talk" :hidden="!many || !!sum">
     <button v-if="first" class="link" @click.stop="older">{{ t('card.older', { count: plural(first) }) }}</button>
     <div v-for="(r, k) in runs" :key="k" class="run">

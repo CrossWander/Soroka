@@ -12,6 +12,7 @@ import type { Answer, Calendar, Letters, Login } from './mailbox';
 // itself, so a refused password went twice, and a new wrong one passed by the old one's word (tried 2026-12-23).
 // A session of its own for each login: Windows signs in a connection, not a request, so on a shared one a login's question could go
 // over a connection signed in with another's
+const MOST = 20 * 1024 * 1024; // of an answer, as of a calendar's file (icalLink.ts)
 const sessionOf = (login: Login) => `mail-${login.since}`;
 async function post(login: Login, body: string): Promise<{ status: number; text: string } | null> {
   let url: string, host: string;
@@ -33,7 +34,8 @@ async function post(login: Login, body: string): Promise<{ status: number; text:
     });
     req.on('response', res => {
       const chunks: Buffer[] = [];
-      res.on('data', c => chunks.push(c));
+      let size = 0;
+      res.on('data', c => { chunks.push(c); if ((size += c.length) > MOST) { req.abort(); none(); } });
       res.on('error', none); // the connection lost mid-answer: not heard here, it would be Electron's error dialog
       res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }); });
     });
@@ -56,7 +58,7 @@ function letterUrl(link: string, site: string) {
 export function exchange(login: Login) {
   // An answer the parser throws at (a character code that is none) is one without a value: the login was taken all the same
   async function answer<T>(body: string, parse: (xml: string) => T | null): Promise<Answer<T>> {
-    const r = await post(login, body), code = /<\w+:ResponseCode[^>]*>(Error\w{2,60})</.exec(r?.text ?? '')?.[1];
+    const r = await post(login, body), code = /<\w+:ResponseCode[^<>]*>(Error\w{2,60})</.exec(r?.text ?? '')?.[1];
     const why = `${r?.status}${code ? ` ${code}` : ''}`; // the server's own name for what is wrong
     if (r?.status === 200) {
       let value: T | null = null;

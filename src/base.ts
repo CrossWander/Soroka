@@ -82,6 +82,7 @@ export const state = readJson('state.json', { nextDraft: 1, drafts: {} as Record
   checkWarned: '', // checkWarned: "version|missing parts" the self-check last warned about
   statusSet: [] as string[], statusWarned: '', // the status schedule's pieces set (presence.ts); "version|step" last said failed
   quietUntil: 0, // quietUntil: the end of «Тиша на годину» from the tray (ms), 0 when off
+  aiKept: {} as Record<string, string>, // aiKept: by the id of a chat, a channel or a person, the entry of «Не в ШІ» that matched its name (filters.ts)
   toolsOk: [] as string[], // toolsOk: the AIs with tools of their own the user let read chats
   autoSend: [] as AutoSend[], // autoSend: the agents the user let write into a one-on-one by itself today (autoSend.ts)
   callBounds: null as Electron.Rectangle | null, // callBounds: where the user left the call window
@@ -101,9 +102,9 @@ ai.usage.onSpent = tokens => {
   state.spent.tokens += tokens;
   saveState();
 };
-// What is about chats — names, texts — is not kept plain: these seven lie in texts.bin, encrypted (sealed.ts), the rest in state.json. Encryption
+// What is about chats — names, texts — is not kept plain: these eight lie in texts.bin, encrypted (sealed.ts), the rest in state.json. Encryption
 // works only once the app is ready, so they are read then, before any other module's turn (this file is loaded first).
-const TEXTS = ['drafts', 'seen', 'asked', 'summaries', 'decisions', 'calls', 'autoSend'] as const, BIN = file('texts.bin');
+const TEXTS = ['drafts', 'seen', 'asked', 'summaries', 'decisions', 'calls', 'autoSend', 'aiKept'] as const, BIN = file('texts.bin');
 const texts = () => Object.fromEntries(TEXTS.map(k => [k, state[k]]));
 let written: string | null | undefined; // the texts as last written; undefined: not read yet; null: Windows cannot encrypt, in memory only
 let held = false;

@@ -1,11 +1,11 @@
 // electron test/ui/drafts.mts [page.html]: the panel's «Replies» tab and its head against a stand-in of the app (lib.mts),
-// the built page by default. Cards are the page's <article>s, found by their note; everything else by its visible text.
+// the built page by default. Cards are the page's <article>s, found by their chat; everything else by its visible text.
 import { run } from './lib.mts';
 import fixture from './fixture.json' with { type: 'json' };
 
 run('dist/ui/drafts/index.html', `!!document.querySelector('[role="tablist"]') && !!document.querySelector('article, p')`, ({ T, sleep, js, load, shown, click, called, emit, typeIn, key, check }) => {
-// in the page: card n's element (by its note), and one of its parts
-const card = (n: string) => `[...document.querySelectorAll('article')].find(a => a.textContent.includes(${JSON.stringify(fixture.drafts.find(d => d.n === n)!.note)}))`;
+// in the page: card n's element (by its chat's title, which every card has), and one of its parts
+const card = (n: string) => `[...document.querySelectorAll('article')].find(a => a.textContent.includes(${JSON.stringify(fixture.drafts.find(d => d.n === n)!.title)}))`;
 const field = (n: string) => `${card(n)}.querySelector('textarea')`;
 const button = (n: string, text: string) => `[...${card(n)}.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)})`;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -29,6 +29,17 @@ return {
     const whole = await js(`(f => f.scrollHeight <= f.clientHeight + 2)(${field('1')})`); // the whole question in sight, not under a scroll
     check('ask: an agent\'s question shows the whole question, Send, Reject, the chat and later — no ✨, 😊, quote, variants, quick replies, ↗',
       gone.every(v => !v) && left.every(Boolean) && text.endsWith('в цей спринт.') && whole, JSON.stringify({ gone, left, text, whole }));
+  },
+  // The scan of 2026-12-30: the agent's own note stood in place of the chat's name, and a long text under the field's fold
+  async goes() {
+    const text = ['Так', ...Array.from({ length: 12 }, (_, i) => `рядок ${i}`), 'кінець'].join('\n'), agent = { kind: 'request', from: 'ai', project: 'soroka', last: '', text };
+    const to = `Груповий чат: ${fixture.drafts.find(d => d.n === '1')!.title}`;
+    await load(undefined, { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, ...agent, to, alike: 'Чатів із такою назвою 2', note: 'Марко Тест' } : d.n === '2' ? { ...d, ...agent, note: 'Марко Тест' } : d)) });
+    const head = (n: string) => js(`${card(n)}.querySelector('.note span').textContent`), aside = (n: string) => js(`[...${card(n)}.querySelectorAll('.aside')].map(e => e.innerText)`);
+    const got = [await head('1'), await aside('1'), await head('2'), await head('3')], said = T('agent.note', { note: 'Марко Тест' });
+    const whole = await js(`(f => f.scrollHeight <= f.clientHeight + 2)(${field('1')})`);
+    check('goes: an agent\'s card is headed by where it goes, its kind and which one; the agent\'s note apart, as its words; the whole text in sight; the user\'s own card as before',
+      same(got, [to, ['Чатів із такою назвою 2', said], fixture.drafts.find(d => d.n === '2')!.title, fixture.drafts.find(d => d.n === '3')!.note]) && whole, JSON.stringify({ got, whole }));
   },
   async post() { // an agent's reply into a channel post's thread: no quote, 😊, ✨, variants, quick replies, ↗ — the post opens, Send, Reject
     const post = { kind: 'request', from: 'ai', project: 'soroka', post: '1766000000000', last: 'Олена Приклад: Каса 3 — Повернення не йде', text: 'Це очікувана поведінка', variants: ['а'] };
@@ -87,14 +98,14 @@ return {
       && two.includes(T('drafts.laterThread')) && !three && tones[0] && !tones[1], JSON.stringify({ one, two, three, tones }));
   },
   async allow() { // an agent's card in a one-on-one: «Send and allow until the end of the day»; none on a group's or the user's own
-    const agent = { kind: 'request', from: 'ai', project: 'soroka', text: 'Так, о 15:00' };
-    const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...agent, direct: true } : d.n === '2' ? { ...d, ...agent, direct: false } : d));
+    const agent = { kind: 'request', from: 'ai', project: 'soroka', agent: 'c:\\soroka', text: 'Так, о 15:00' };
+    const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...agent, direct: true } : d.n === '2' ? { ...d, ...agent, direct: false } : d.n === '3' ? { ...d, ...agent, direct: true, agent: undefined } : d));
     await load(undefined, { drafts });
     const seen = [await visible(button('1', T('drafts.allow'))), await visible(button('2', T('drafts.allow'))), await visible(button('3', T('drafts.allow')))];
     await js(`${button('1', T('drafts.allow'))}.click()`);
     await sleep(100);
     const [sent] = (await called('draft:send')).slice(-1);
-    check('allow: an agent\'s one-on-one card sends with leave for today; a group\'s card and the user\'s own have no such button',
+    check('allow: an agent\'s one-on-one card sends with leave for today; a group\'s card, and an agent known by its name alone, have no such button',
       JSON.stringify(seen) === JSON.stringify([true, false, false]) && sent?.[0] === '1' && sent?.[3] === true, JSON.stringify({ seen, sent }));
   },
   async files() { // what an agent's reply takes along (src/agentFiles.ts): each file's name, size and whole path, as text; no leave for the day, no quote

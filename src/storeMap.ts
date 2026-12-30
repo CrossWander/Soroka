@@ -58,7 +58,7 @@ export const mergeChats = (screen: Chat[], data: Chat[]): Chat[] => {
   return data.map(d => { const s = drawn.get(d.id); return s && FLAGS.some(k => s[k] !== d[k]) ? s : d; });
 };
 
-// reactions: who by their own messages among `all` (the whole read), '' when none of theirs is there; their ids stay here.
+// reactions: who by their own messages among `all` (the whole read), '' when none of theirs is there. from: the author's id, for «Не в ШІ» (filters.ts forAi)
 // The user's own left out (by the id of their messages): no colleague's answer (asks.ts)
 export const toMessages = (msgs: StoreMessage[], all: StoreMessage[] = msgs): Message[] => {
   const names = new Map(all.filter(m => m.from && m.author).map(m => [m.from, m.author]));
@@ -66,7 +66,7 @@ export const toMessages = (msgs: StoreMessage[], all: StoreMessage[] = msgs): Me
   return msgs.map(m => {
     const reactions = (m.reactions ?? []).filter(r => !me.has(r.from));
     return { id: m.id, author: m.author, mine: m.mine, text: m.text,
-      ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), ...(m.images.length ? { images: m.images } : {}),
+      ...(m.from ? { from: m.from } : {}), ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), ...(m.quotes ? { quotes: m.quotes } : {}), ...(m.images.length ? { images: m.images } : {}),
       ...(reactions.length ? { reactions: reactions.map(r => ({ key: r.key, who: names.get(r.from) ?? '', at: r.at })) } : {}), ...(m.ai ? { ai: true as const } : {}) };
   });
 };

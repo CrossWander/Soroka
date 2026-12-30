@@ -392,8 +392,10 @@ export async function backAfterLoad(keep: string | undefined, since: number, fir
 export const currentChat = <T = undefined>(more?: () => Promise<T>) => serial(async () => {
   const id = await teams.currentChatId();
   if (!id) return undefined;
-  const c = (await store.readChats()).find(x => x.id === id) ?? { id, title: id };
-  return { ...c, more: await more?.() as T };
+  const c = (await store.readChats()).find(x => x.id === id) ?? { id, title: id }, got = await more?.() as T;
+  // the user, or Teams, opened another chat meanwhile: what was read may be that one's, not this name's
+  if (more && await teams.currentChatId() !== id) throw new Error(t('err.chatSwitched'));
+  return { ...c, more: got };
 });
 // The chat's or the channel's id alone, for the summary tab to come up with what the user is in (2026-12-27)
 const channelOpen = () => (teams.channelInSight.startsWith('19:') ? teams.channelInSight : undefined);

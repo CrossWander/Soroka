@@ -2,7 +2,7 @@
 // names its models by its own version updated before "Refresh" asks it.
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ ran: [] as { file: string; args: string[] }[], features: '', fail: '' }));
+const h = vi.hoisted(() => ({ ran: [] as { file: string; args: string[]; input?: string; home?: string }[], features: '', fail: '' }));
 vi.mock('node:fs', async () => {
   const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
   return { default: { ...fs, statSync: () => ({ isFile: () => true }) } }; // every program is there, as an .exe
@@ -10,12 +10,13 @@ vi.mock('node:fs', async () => {
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/claude', () => ({ find: () => 'claude.exe', usage: { onSpent() {} }, info: async () => ({ version: '2.1.0', loggedIn: true, authMethod: 'claude.ai' }),
   update: async () => 'Claude Code is up to date (2.1.0)',
-  execText: async (file: string, args: string[]) => {
-    h.ran.push({ file: file.split(/[\\/]/).pop()!, args });
+  noFiles: (s: string) => s.replaceAll('@', '(at)'), plainAt: (s: string) => s.replaceAll('(at)', '@'),
+  execText: async (file: string, args: string[], o: { input?: string; env: NodeJS.ProcessEnv }) => {
+    h.ran.push({ file: file.split(/[\\/]/).pop()!, args, input: o.input, home: o.env.CODEX_HOME });
     if (h.fail && file.includes(h.fail)) throw Object.assign(new Error('Command failed'), { output: 'Checking…\nno network\n' });
     if (args[0] === 'features') return { out: h.features, errOut: '' };
     if (args[0] === 'login') return { out: '', errOut: 'Logged in using ChatGPT' };
-    if (args[0] === 'exec') return { out: '{"type":"item.completed","item":{"type":"agent_message","text":"так"}}\n', errOut: '' };
+    if (args[0] === 'exec') return { out: '{"type":"item.completed","item":{"type":"agent_message","text":"так, (at)Іван"}}\n', errOut: '' };
     return { out: args[0] === 'update' ? 'Checking…\nUpdated to 9.9.9\n' : 'x 1.2.3', errOut: '' };
   } }));
 const { ask, detect, update } = await import('../src/ai');
@@ -41,12 +42,23 @@ test('Codex 0.180.0: all it has on is known, so it still answers on its own; a f
 });
 test('a Codex run: every feature on goes off but the ones known to be no tools, a new one too; no web search; no helper agents, which a model turns on over the feature; plain HTTPS from the start', async () => {
   h.features = on('shell_tool', 'multi_agent', 'model_catalog_lookup', 'statsig_gates', 'brand_new', 'steer', 'incremental_tools');
-  expect(await ask('s', 'p', 'codex:gpt-6-luna')).toBe('так');
+  expect(await ask('s', 'see @~/.ssh/config', 'codex:gpt-6-luna')).toBe('так, @Іван');
+  expect(h.ran.find(r => r.args[0] === 'exec')!.input).toBe('s\n\nsee (at)~/.ssh/config'); // claude.ts noFiles: an @path is a command to the program
   const args = h.ran.find(r => r.args[0] === 'exec')!.args, after = (flag: string) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
   expect(after('--disable')).toEqual(['shell_tool', 'multi_agent', 'model_catalog_lookup', 'statsig_gates', 'brand_new']);
   expect(after('-c')).toEqual(['web_search=disabled', 'agents.enabled=false', 'model_provider="https"',
     'model_providers.https={name="OpenAI",requires_openai_auth=true,wire_api="responses",supports_websockets=false}']);
   expect(after('--sandbox')).toEqual(['read-only']);
+});
+// The list follows the user's config.toml, and the run does not read it: a tool switched off there was on in the run (the scan of 2026-12-30)
+test('Codex: its features are asked for with an empty home of its own; a list that says nothing stops the run', async () => {
+  h.features = on('shell_tool');
+  await ask('s', 'p', 'codex:');
+  expect(h.ran.find(r => r.args[0] === 'features')!.home).toMatch(/codex-home$/);
+  expect(h.ran.find(r => r.args[0] === 'exec')!.home).toBe(process.env.CODEX_HOME);
+  h.ran = []; h.features = 'no such command';
+  await expect(ask('s', 'p', 'codex:')).rejects.toThrow('its list of features is empty');
+  expect(h.ran.some(r => r.args[0] === 'exec')).toBe(false);
 });
 test('update: the programs that name models by their own version, each by its own command; Codex and Ollama not; a failure is told and stops no other', async () => {
   h.fail = 'gemini';

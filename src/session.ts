@@ -110,28 +110,64 @@ export const flushSession = () => { const ses = session.fromPartition('persist:t
 // could start one with no click). Logged by the scheme; Office's links go by the permission above.
 // "Links: in the browser" sends the pages to the default browser; Microsoft's sign-in stays here, Teams needs it, and so do the apps of Teams' Office menu (the dotted grid), whose
 // Microsoft addresses carry the account: login_hint. A page asks for no frameless, transparent or always-on-top window,
-// which could pass for a card of the app or a sign-in prompt: its window is a plain one, its address in the title.
+// which could pass for a card of the app or a sign-in prompt, nor an unseen one that takes the keyboard: its window is a plain one of
+// Soroka's own options, its address in the title. Of the page's features (Electron takes any window option by its name there) the size alone.
 const MICROSOFT = /^https:\/\/([\w-]+\.)*(microsoft\.com|microsoft365\.com|office\.com|office365\.com|sharepoint\.com|live\.com|cloud\.microsoft)\//;
 export const PLAIN: Electron.BrowserWindowConstructorOptions = { frame: true, transparent: false, alwaysOnTop: false, skipTaskbar: false, fullscreen: false,
   kiosk: false, titleBarStyle: 'default', icon: APP_ICON, autoHideMenuBar: true };
+const plainWindow = (size?: Electron.Size): Electron.WindowOpenHandlerResponse => ({ action: 'allow', createWindow: options => {
+  // the page comes with the options (Electron's types do not say so)
+  const { webContents, webPreferences, width, height } = options as Electron.BrowserWindowConstructorOptions & { webContents: Electron.WebContents };
+  const side = (n: unknown, normal: number) => Math.min(Math.max(Number(n) || normal, 320), 1600);
+  return new BrowserWindow({ ...PLAIN, width: side(width, 800), height: side(height, 600), ...size, webContents, webPreferences } as Electron.BrowserWindowConstructorOptions).webContents;
+} });
+// A page may call window.open in a loop: it would fill the screen, or the user's browser. ponytail: by the number alone; which frame asked, and
+// whether the user pressed anything in it, Electron does not say
+const opened: number[] = [];
+function tooMany() {
+  const now = Date.now();
+  while (opened.length && now - opened[0]! > 10_000) opened.shift();
+  if (opened.length < 5 && BrowserWindow.getAllWindows().length < 30) { opened.push(now); return false; }
+  if (now - saidMany > 60_000) { saidMany = now; log('link refused: too many windows at once'); }
+  return true;
+}
+let saidMany = 0;
 const refusedLinks = new Set<string>();
 function openWindow(wc: Electron.WebContents, { url }: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse {
   if (/^about:blank/.test(url) && letIn(wc)) return takeWindow(); // a call's
-  if (/^https:\/\/login\.(microsoftonline|live)\.com\//.test(url)) return { action: 'allow', overrideBrowserWindowOptions: PLAIN };
   if (!/^https?:\/\//.test(url)) {
     const scheme = url.split(':')[0]; // once a run each, 20 at most: a page may try one in a loop, or make new ones up
     if (refusedLinks.size < 20 && !refusedLinks.has(scheme)) { refusedLinks.add(scheme); log(`link refused: ${scheme}:`); }
     return { action: 'deny' };
   }
+  if (tooMany()) return { action: 'deny' };
+  if (/^https:\/\/login\.(microsoftonline|live)\.com\//.test(url)) return plainWindow();
   // Teams' own windows (a meeting's content, an app, its pages) stay in the app with its session, as in the Teams app
   if (settings.links === 'browser' && !TEAMS_PAGE.test(url) && !(MICROSOFT.test(url) && /[?&]login_hint=/.test(url))) { void shell.openExternal(url); return { action: 'deny' }; }
-  return { action: 'allow', overrideBrowserWindowOptions: { ...PLAIN, width: 1200, height: 820 } };
+  return plainWindow({ width: 1200, height: 820 });
 }
 // a page must not veto closing its window: a sign-in popup Teams opened did, and that cancelled the quit from the tray.
 // The app's own pages never leave for the web: a link there opens in the browser.
 // A server asking for a Windows or a password sign-in of its own (a company's sign-in server, a proxy): not answered, the
 // page stops there. Logged by host and scheme, to tell this from a network failure.
 app.on('login', (_e, _wc, details, info) => log(`auth asked: ${info.host} (${info.scheme}${info.isProxy ? ', proxy' : ''}) for ${URL.parse(details.url)?.host ?? '?'}`));
+// A server asking for the user's certificate, their name in it: Electron would give the first one of Windows' store to any site by itself.
+// The user is asked, once a run for each site, one question at a time; with one up the others get none
+const certificates = new Map<string, Electron.Certificate | undefined>();
+let certAsked = false;
+app.on('select-client-certificate', (e, _wc, url, list, give) => {
+  e.preventDefault();
+  const site = URL.parse(url)?.host || url, none = Math.min(list.length, 5);
+  if (certificates.has(site) || certAsked) return give(certificates.get(site));
+  certAsked = true;
+  void dialog.showMessageBox({ type: 'question', title: 'Soroka', message: t('cert.ask', { site }), detail: t('cert.askText'), noLink: true, defaultId: none, cancelId: none,
+    buttons: [...list.slice(0, none).map(c => `${c.subjectName} (${c.issuerName})`), t('cert.none')] }).then(r => list[r.response === none ? -1 : r.response], () => undefined).then(c => {
+    certAsked = false;
+    certificates.set(site, c);
+    log(`certificate asked: ${site}: ${c ? 'given' : 'not given'}`);
+    give(c);
+  });
+});
 // Right-click in a text field or on selected text: the spelling's suggestions and "Add to dictionary", then cut, copy and
 // paste, done in the page clicked: a menu role acts on the focused window, and a card is focusable only once its reply
 // field opens (toast:focus). The page may be gone under the open menu (a card's own timer): then a pick does nothing.
@@ -167,10 +203,18 @@ app.on('web-contents-created', (_e, wc) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
   });
 });
-// A web page in a window of the app has no address bar: its title says whose page it is ("login.microsoftonline.com — Sign in").
-app.on('browser-window-created', (_e, win) => win.webContents.on('page-title-updated', (e, title) => {
-  const url = win.webContents.getURL();
-  if (!/^https?:/.test(url)) return;
-  e.preventDefault();
-  win.setTitle(`${new URL(url).host} — ${title}`);
-}));
+// A web page in a window of the app has no address bar: its title says whose page it is ("login.microsoftonline.com — Sign in"), from the
+// moment the page comes: one without a title of its own kept the host of the page before it. An empty page or a blob: a site has made goes
+// by the site; '' of the app's own pages and its error page (failPage), which no site can open here; '?' of one that hides whose it is.
+const hostOf = (url: string) => (/^https?:/.test(url) ? URL.parse(url)?.host ?? '' : '');
+export const whose = (url: string, origin: string) => (/^(?:file|data):/.test(url) ? '' : hostOf(url) || hostOf(origin) || '?');
+app.on('browser-window-created', (_e, win) => {
+  const host = () => whose(win.webContents.getURL(), win.webContents.mainFrame.origin);
+  win.webContents.on('did-navigate', () => { const h = host(); if (h) win.setTitle(h); });
+  win.webContents.on('page-title-updated', (e, title) => {
+    const h = host();
+    if (!h) return;
+    e.preventDefault();
+    win.setTitle(`${h} — ${title}`);
+  });
+});

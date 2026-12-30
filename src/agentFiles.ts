@@ -7,8 +7,9 @@ import type { SendFile } from './shared/drafts';
 const MOST = 5, MB = 50;
 const no = (why: string) => Object.assign(new Error(`files: ${why}`), { status: 400 });
 // C:\… only. A network or a device path is turned down by its text alone: a look at \\server\… would give that server the user's
-// Windows sign-in. No second colon (a file's hidden stream), no line break, right-to-left mark or character that is not drawn: the user would read another name.
-const FULL = /^[a-z]:[\\/][^:\p{Cc}\p{Zl}\p{Zp}\p{Cf}]+$/iu;
+// Windows sign-in. No second colon (a file's hidden stream), no line break, right-to-left mark, character that is not drawn or space but the
+// ordinary one, two in a row at most: the user would read another name, or not see its end.
+const FULL = /^(?!.* {3})[a-z]:[\\/](?:[^:\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800\s]| )+$/iu;
 
 // own: Soroka's data folder (the Teams session, the token): never sent
 export async function lookAt(files: unknown, own: string): Promise<SendFile[]> {

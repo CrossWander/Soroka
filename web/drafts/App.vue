@@ -65,6 +65,7 @@ article { position: relative; overflow-wrap: anywhere; background: var(--card); 
 article.here { scroll-margin-top: 4px; animation: here 2s ease-out; } /* a toast led to it */
 @keyframes here { from, 50% { box-shadow: 0 0 0 2px var(--accent); } }
 .note { font-weight: 600; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+.aside { font-size: 12px; color: var(--muted); }
 .note .link { font: 400 12px "Segoe UI", system-ui, sans-serif; color: var(--accent); cursor: pointer; white-space: nowrap; border: 0; padding: 0; background: none; }
 .note .link:hover { text-decoration: underline; }
 .links { display: flex; gap: 10px; align-items: baseline; }
@@ -91,7 +92,7 @@ blockquote { margin: 6px 0; padding-left: 8px; border-left: 3px solid var(--line
 .files span { display: block; font-size: 12px; color: var(--muted); }
 textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
 .all { display: contents; } /* the whole card, locked while it goes (Sending.vue) */
-article.ask textarea { field-sizing: content; height: auto; max-height: 50vh; } /* an agent's question: the whole of it in sight, its signature too */
+article.whole textarea { field-sizing: content; height: auto; max-height: 50vh; } /* an agent's words: the whole of them in sight, a user sends what they read */
 textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .err { color: var(--error); font-size: 12px; }
 .err:not(:empty) { margin-top: 4px; }

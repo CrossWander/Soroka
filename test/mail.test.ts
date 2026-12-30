@@ -130,7 +130,7 @@ test('removed: no login; the log never names the login, the password or the addr
 });
 
 // ---------- the calendar read and kept ----------
-type M = { id: string; key?: string; subject?: string; start?: string; end?: string; place?: string; cancelled?: boolean };
+type M = { id: string; key?: string; subject?: string; start?: string; end?: string; place?: string; cancelled?: boolean; response?: string };
 const TEAMS = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_AbC%40thread.v2/0';
 const item = (m: M, more: string) => `<t:CalendarItem><t:ItemId Id="${m.id}" ChangeKey="${m.key ?? 'K1'}"/>${more}</t:CalendarItem>`;
 const success = (x: string) => `<s:Envelope><s:Body><m:ResponseMessage ResponseClass="Success">${x}</m:ResponseMessage></s:Body></s:Envelope>`;
@@ -138,7 +138,7 @@ const success = (x: string) => `<s:Envelope><s:Body><m:ResponseMessage ResponseC
 const has = (list: M[], links: Record<string, string> = {}) => async (r: any) => {
   await r.login({ ...HOST, host: new URL(r.opts.url).hostname });
   r.respond(200, r.body.includes('<m:FindItem')
-    ? success(list.map(m => item(m, `<t:Subject>${m.subject ?? 'Звіт'}</t:Subject><t:Start>${m.start ?? '2026-12-23T12:00:00Z'}</t:Start><t:End>${m.end ?? '2026-12-23T12:30:00Z'}</t:End><t:Location>${m.place ?? ''}</t:Location><t:IsCancelled>${!!m.cancelled}</t:IsCancelled>`)).join(''))
+    ? success(list.map(m => item(m, `<t:Subject>${m.subject ?? 'Звіт'}</t:Subject><t:Start>${m.start ?? '2026-12-23T12:00:00Z'}</t:Start><t:End>${m.end ?? '2026-12-23T12:30:00Z'}</t:End><t:Location>${m.place ?? ''}</t:Location><t:MyResponseType>${m.response ?? ''}</t:MyResponseType><t:IsCancelled>${!!m.cancelled}</t:IsCancelled>`)).join(''))
     : success(list.filter(m => r.body.includes(`Id="${m.id}"`)).map(m => item(m, `<t:Body BodyType="HTML">${links[m.id] ?? 'Кімната 5'}</t:Body>`)).join('')));
 };
 const mailHas = (list: M[], links: Record<string, string>) => { h.answer = has(list, links); };
@@ -682,8 +682,8 @@ test('the list: a meeting by its name, time, place and link, the same line for b
   Object.assign(h, { started: [], toasts: [], list: [], inMeeting: 'Своя', callStart: at(9, 50).getTime() });
   m.startMail();
   await vi.advanceTimersByTimeAsync(5 * 60_000);
-  const key = (name: string) => `meeting:${at(10, 0).getTime()}:${name}`, A = { of: m.accounts()[0]!.id, key: key('Звіт'), title: 'Звіт', text: '10:00–10:30 · Кімната 5', open: { meeting: TEAMS } },
-    B = { of: A.of, key: key('mail.meeting'), title: 'mail.meeting', text: '10:00–11:00', open: null };
+  const key = (id: string) => `meeting:${at(10, 0).getTime()}:${id}`, A = { of: m.accounts()[0]!.id, key: key('A'), title: 'Звіт', text: '10:00–10:30 · Кімната 5', open: { meeting: TEAMS } },
+    B = { of: A.of, key: key('B'), title: 'mail.meeting', text: '10:00–11:00', open: null };
   expect(h.list).toEqual([A, B]);
   await vi.advanceTimersByTimeAsync(15 * 60_000);
   expect(h.list).toEqual([A, B, A, B]);
@@ -863,13 +863,36 @@ test('the calendar taken away from a mailbox that stays: its meetings go, no car
 });
 test('a meeting of two calendars whose first copy has no link: Join by the other\'s, on the card and in the list', async () => {
   const m = await two(at(9, 40));
-  each(has([{ id: 'W', subject: 'Звіт', ...times(at(10, 0)) }]), has([{ id: 'H', subject: 'Звіт', ...times(at(10, 0)) }], { H: TEAMS }));
+  each(has([{ id: 'W', subject: 'Звіт', ...times(at(10, 0)) }]), has([{ id: 'H', subject: 'Звіт', response: 'Accept', ...times(at(10, 0)) }], { H: TEAMS }));
   h.started = []; h.list = [];
   m.startMail();
   await vi.advanceTimersByTimeAsync(25 * 60_000);
   expect(h.started.map(o => [o.title, o.link])).toEqual([['Звіт', TEAMS]]);
   expect(h.list.filter(l => l.key).map(l => l.open)).toEqual([{ meeting: TEAMS }, { meeting: TEAMS }]);
+  expect(new Set(h.list.filter(l => l.key).map(l => l.key)).size).toBe(1); // one line for both cards and both calendars
   await without();
+});
+// The scan of 2026-12-30: anyone's invitation comes to the calendar by itself, titled as its sender likes
+test('an invitation not answered, or declined, lends its link to no meeting titled the same', async () => {
+  for (const response of ['NoResponseReceived', 'Tentative', 'Decline']) {
+    const m = await two(at(9, 40));
+    each(has([{ id: 'W', subject: 'Звіт', response: 'Accept', ...times(at(10, 0)) }]), has([{ id: 'H', subject: 'Звіт', response, ...times(at(10, 0)) }], { H: TEAMS }));
+    h.started = []; h.list = [];
+    m.startMail();
+    await vi.advanceTimersByTimeAsync(25 * 60_000);
+    expect(h.started.map(o => [o.title, o.link]), response).toEqual([['Звіт', '']]);
+    await without();
+  }
+});
+test('one body too long to come costs its own meeting the link, not the others: they are asked for in parts, that one last', async () => {
+  await signedIn();
+  mailHas([...Array.from({ length: 12 }, (_, i) => ({ id: `L${i}` })), { id: 'P', place: TEAMS }, { id: 'N', response: 'Decline' }], Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`L${i}`, TEAMS])));
+  const works = h.answer;
+  h.answer = r => (r.body.includes('<m:GetItem') && r.body.includes('Id="L3"') ? r.respond(500, '') : works(r));
+  const n = h.reqs.length;
+  for (let i = 0; i < 4; i++) await mail.readMail();
+  expect(asked(n).slice(0, 4)).toEqual(['calendar', 'bodies L0 L1 L2 L3 L4 L5 L6 L7 L8 L9', 'calendar', 'bodies L10 L11']); // a link in the place, or a declined one: not asked for
+  expect(mail.mailMeetings().filter(m => !m.link).map(m => m.id)).toEqual(['L3', 'N']);
 });
 test('the kept meetings are encrypted; the open file of the version before is taken over once and goes', async () => {
   const m = await two(at(8, 0)), files = () => fs.readdirSync(h.dir).filter(f => f.startsWith('mail-meetings'));

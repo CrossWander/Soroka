@@ -17,7 +17,7 @@ const point = (text: string, whens: number[], over: number[] = [], who?: string)
 const put = (...found: ReturnType<typeof point>[]) => keep('c1', 'Команда каси', found, keptFor('c1'), NOW);
 const list = () => h.state.decisions.filter(d => !d.gone), texts = () => list().map(d => d.text);
 const by = (text: string) => list().find(d => d.text === text)!;
-beforeEach(() => { Object.assign(h.state, { decisions: [], decisionsFilled: true, summaries: {} }); h.settings.aiSkip = ''; h.saved = 0; h.logs = []; h.chats = []; h.places = []; h.off = false; h.open = true; });
+beforeEach(() => { Object.assign(h.state, { aiKept: {}, decisions: [], decisionsFilled: true, summaries: {} }); h.settings.aiSkip = ''; h.saved = 0; h.logs = []; h.chats = []; h.places = []; h.off = false; h.open = true; });
 
 const OLD = 'Без чека повертають до 500 грн.', NEW = 'Без чека повертають до 1000 грн, більше з керівником зміни.';
 test('a decision is kept with its messages, its chat and its time; one without a message is not', () => {

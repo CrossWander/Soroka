@@ -16,7 +16,8 @@ export type StoreMeeting = { startTime?: string; endTime?: string; isCancelled?:
 // links: the message's own <a href> (http(s)) with their words; files: its attachments, name and https address — both only
 // with rich (the nest): every other reader keeps today's messages, and nothing new runs for them
 // subject: a channel post's own, when it has one; ai: it begins with Teams' own 🤖, Soroka's mark on what an AI wrote
-export type StoreMessage = { id: string; at: number; author: string; from: string; mine: boolean; text: string; replyTo?: string; quote?: string; images: string[];
+// replyTo, quote: the first message it quotes; quotes: the further ones, which the text has not (filters.ts forAi)
+export type StoreMessage = { id: string; at: number; author: string; from: string; mine: boolean; text: string; replyTo?: string; quote?: string; quotes?: { who: string; text: string }[]; images: string[];
   links?: { url: string; text: string }[]; files?: { name: string; url: string }[]; subject?: string; reactions?: StoreReaction[]; ai?: true };
 // a reaction on a message: its kind (like, heart… or an emoji's code), who put it by their id, when
 export type StoreReaction = { key: string; from: string; at: number };
@@ -37,7 +38,7 @@ export type StoreThread = { root: string; msgs: StoreMessage[] };
 // a chat's messages with no pause over 2 hours, or a channel post (root) with its replies; oldest first
 export type StoreTalk = { id: string; root?: string; msgs: StoreMessage[] };
 // a thread's last message, when and by whom: since when Teams keeps the channel (channelRead.ts)
-export type StoreEnd = { at: number; author: string; mine: boolean };
+export type StoreEnd = { at: number; author: string; from: string; mine: boolean };
 // a call in a chat as Teams writes it there: started (someone joined) or ended; no one's name leaves the page
 export type StoreCallEvent = { at: number; ended: boolean };
 // a call in Teams' call history (its Calls view): at is Teams' ISO time; from, to: people's ids; thread: a group call's chat
@@ -76,13 +77,36 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
   // (p, br, span, strong, a, img, blockquote), so it is read as text: tags out, entities decoded, pictures (emoji too) left
   // out of the text as the screen's innerText leaves them.
   const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', nbsp: ' ' };
-  const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => e[0] !== '#' ? ENT[e.toLowerCase()] ?? m
-    : String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)));
+  // a number past the last character stays as written: fromCodePoint throws on it, and one message turned the store off for every reader
+  const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] !== '#') return ENT[e.toLowerCase()] ?? m;
+    const code = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : m;
+  });
   const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
-  // tags out till none is left (CodeQL js/incomplete-multi-character-sanitization: one pass is not proof)
-  const untag = (s: string) => { for (let was = ''; was !== s;) { was = s; s = s.replace(/<[^>]+>/g, ''); } return s; };
-  const text = (html: string) => flat(decode(untag((html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d|t[rdh]|pre)>/gi, ' ')
-    .replace(/<img\b[^>]*>/gi, ''))));
+  // The tags of a message's HTML, each from its "<" to the next ">", in one pass. Others write this HTML: a pattern with several open ends
+  // (an anchor to its </a>, a quote to its end) takes minutes on a message made for it, and the page stands still meanwhile
+  type Tag = { tag: string; at: number; end: number };
+  const tagsOf = (html: string) => {
+    const out: Tag[] = [];
+    for (let at = html.indexOf('<'); at >= 0;) {
+      const end = html.indexOf('>', at) + 1;
+      if (!end) break;
+      if (end - at > 2) out.push({ tag: html.slice(at, end), at, end });
+      at = html.indexOf('<', end);
+    }
+    return out;
+  };
+  const text = (html: string) => {
+    let out = '', at = 0;
+    for (const { tag, at: from, end } of tagsOf(html || '')) { out += html.slice(at, from) + (/^<(?:br\s*\/?|\/(?:p|div|li|h\d|t[rdh]|pre))>$/i.test(tag) ? ' ' : ''); at = end; }
+    return flat(decode(out + (html || '').slice(at)));
+  };
+  // what stands between the first tag that opens it and the next one that closes it
+  const between = (html: string, open: RegExp, close: RegExp) => {
+    const tags = tagsOf(html), i = tags.findIndex(x => open.test(x.tag)), j = i < 0 ? -1 : tags.findIndex((x, k) => k > i && close.test(x.tag));
+    return j < 0 ? undefined : html.slice(tags[i]!.end, tags[j]!.at);
+  };
   // a meeting chat's threadProperties.meeting (a JSON string of Teams' whole record): its series' fields only
   const meetingOf = (json: unknown): { meeting?: StoreMeeting } => {
     let m: any;
@@ -92,11 +116,30 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
     return { meeting: { startTime: m.startTime, endTime: m.endTime, isCancelled: m.isCancelled, eventType: m.eventType, endDate: m.eventRecurrenceRange?.endDate,
       patternType: p.patternType, interval: p.weekly?.interval, days: p.weekly?.daysOfTheWeek } };
   };
-  const QUOTE = /<blockquote\b[^>]*itemtype="[^"]*schema\.skype\.com\/Reply"[^>]*>([\s\S]*?)<\/blockquote>/i;
-  const pictures = (html: string) => [...(html || '').matchAll(/<img\b[^>]*>/gi)].map(([tag]) => ({ tag, src: decode(/\bsrc="([^"]+)"/i.exec(tag)?.[1] ?? '') }))
+  // A message without the messages it quotes ("Reply with quote", each a blockquote of its own) and those apart: all of them, or the second one's
+  // words stay under the replier's name, past «Не в ШІ» too. One never closed goes on to the end, as a browser draws it
+  const unquoted = (html: string) => {
+    const boxes: string[] = [];
+    let rest = '', at = 0, from = 0, depth = 0;
+    for (const x of tagsOf(html)) {
+      if (depth ? /^<blockquote\b/i.test(x.tag) : /^<blockquote\b[^>]*itemtype="[^"]*schema\.skype\.com\/Reply"/i.test(x.tag)) { if (!depth++) { rest += html.slice(at, x.at); from = x.end; } }
+      else if (depth && /^<\/blockquote\b/i.test(x.tag) && !--depth) { boxes.push(html.slice(from, x.at)); at = x.end; }
+    }
+    if (depth) { boxes.push(html.slice(from)); at = html.length; }
+    return { rest: rest + html.slice(at), boxes };
+  };
+  const pictures = (html: string) => tagsOf(html).filter(x => /^<img\b/i.test(x.tag)).map(({ tag }) => ({ tag, src: decode(/\bsrc="([^"]+)"/i.exec(tag)?.[1] ?? '') }))
     .filter(p => p.src && !/\/emoticons\//.test(p.src) && !/itemtype="[^"]*Emoji/i.test(p.tag)).map(p => p.src);
-  const anchors = (html: string) => [...html.matchAll(/<a\b[^>]*\bhref=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)]
-    .map(([, , href, inner]) => ({ url: decode(href), text: text(inner) })).filter(l => /^https?:\/\//i.test(l.url));
+  const anchors = (html: string) => {
+    const out: { url: string; text: string }[] = [];
+    let open: { url: string; from: number } | undefined;
+    for (const x of tagsOf(html)) {
+      const href = open ? null : /^<a\b/i.test(x.tag) && /\bhref=(?:"([^"]*)"|'([^']*)')/i.exec(x.tag);
+      if (href) open = { url: decode(href[1] ?? href[2] ?? ''), from: x.end };
+      else if (open && /^<\/a>$/i.test(x.tag)) { out.push({ url: open.url, text: text(html.slice(open.from, x.at)) }); open = undefined; }
+    }
+    return out.filter(l => /^https?:\/\//i.test(l.url));
+  };
   // a message's attachments (seen 2026-12-11, Teams 26304): properties.files, a JSON string of { fileName, title, objectUrl,
   // fileInfo: { shareUrl, … } }; the sharing link opens in Office's viewer, the file's own address may download it
   const attached = (m: any): { name: string; url: string }[] => {
@@ -141,8 +184,8 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
         id: c.id, type: c.type, title: flat(String(tp.topic || c.chatTitle?.shortTitle || '')), preview: text(String(lm.preview ?? '')),
         memberIds: (c.members ?? []).map((m: { id: string }) => m.id).filter(Boolean),
         lastId: String(lm.id ?? ''), lastAt: Number(c.lastMessageTimeUtc) || Date.parse(lm.originalarrivaltime) || 0,
-        lastFrom: String(lm.fromUserId ?? ''), lastFromName: String(lm.imdisplayname ?? ''),
-        lastText: SYSTEM.test(lm.messagetype ?? '') ? '' : text(String(lm.content ?? '').replace(QUOTE, '')), lastKind: String(lm.messagetype ?? ''),
+        lastFrom: String(lm.fromUserId ?? ''), lastFromName: flat(String(lm.imdisplayname ?? '')),
+        lastText: SYSTEM.test(lm.messagetype ?? '') ? '' : text(unquoted(String(lm.content ?? '')).rest), lastKind: String(lm.messagetype ?? ''),
         horizon: Number(String(c.properties?.consumptionhorizon ?? '').split(';')[0]) || 0, mentionsMe,
         ...(c.type === 'Meeting' ? meetingOf(tp.meeting) : {}),
       };
@@ -167,14 +210,14 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
   const toStore = (all: any[], rich?: boolean, every?: boolean): StoreMessage[] => {
     const msgs = all.filter(m => real(m) && (!!every || (m.content ?? '') !== '' || (!!rich && attached(m).length > 0)))
       .map((m): StoreMessage => {
-        const html = String(m.content ?? ''), box = QUOTE.exec(html)?.[1];
-        // "Reply with quote": the quoted author (itemprop="mri", else the first strong) and the quoted text (itemprop="preview")
-        const quote = box === undefined ? undefined : {
-          replyTo: text(/<[a-z]+\b[^>]*itemprop="mri"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<strong\b[^>]*>([\s\S]*?)<\/strong>/i.exec(box)?.[1] ?? ''),
-          quote: text(/<[a-z]+\b[^>]*itemprop="preview"[^>]*>([\s\S]*?)<\/[a-z]+>/i.exec(box)?.[1] ?? /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(box)?.[1] ?? ''),
-        };
-        const rest = html.replace(QUOTE, ''), subject = flat(String(m.properties?.subject ?? '')), reactions = reacted(m);
-        return { id: String(m.id), at: Number(m.originalArrivalTime) || Number(m.id), author: String(m.imDisplayName ?? ''), from: String(m.creator ?? ''),
+        // the quoted author (itemprop="mri", else the first strong) and the quoted text (itemprop="preview")
+        const { rest, boxes } = unquoted(String(m.content ?? '')), quoted = boxes.map(box => ({
+          who: text(between(box, /^<[a-z][^>]*itemprop="mri"/i, /^<\/[a-z]+>$/i) ?? between(box, /^<strong\b/i, /^<\/strong>$/i) ?? ''),
+          text: text(between(box, /^<[a-z][^>]*itemprop="preview"/i, /^<\/[a-z]+>$/i) ?? between(box, /^<p\b/i, /^<\/p>$/i) ?? ''),
+        }));
+        const quote = quoted.length ? { replyTo: quoted[0]!.who, quote: quoted[0]!.text, ...(quoted.length > 1 ? { quotes: quoted.slice(1) } : {}) } : undefined;
+        const subject = flat(String(m.properties?.subject ?? '')), reactions = reacted(m);
+        return { id: String(m.id), at: Number(m.originalArrivalTime) || Number(m.id), author: flat(String(m.imDisplayName ?? '')), from: String(m.creator ?? ''),
           mine: !!m.isSentByCurrentUser, text: text(rest), ...quote, images: pictures(rest), ...(rich ? { links: anchors(rest), files: attached(m) } : {}),
           ...(subject ? { subject } : {}), ...(reactions.length ? { reactions } : {}), ...(ROBOT.test(rest) ? { ai: true as const } : {}) };
       })
@@ -197,7 +240,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
     const all = chains.map(ch => ({ root: String(ch.replyChainId), msgs: (Object.values(ch.messageMap ?? {}) as any[]).filter(real) })).filter(t => t.msgs.length)
       .map(t => ({ ...t, last: t.msgs.reduce((a, b) => (time(b) > time(a) ? b : a)) }));
     return { threads: all.filter(t => time(t.last) >= arg.since).map(t => ({ root: t.root, msgs: toStore(t.msgs, true, true) })),
-      ends: all.map(({ last }) => ({ at: time(last), author: String(last.imDisplayName ?? ''), mine: !!last.isSentByCurrentUser })) };
+      ends: all.map(({ last }) => ({ at: time(last), author: flat(String(last.imDisplayName ?? '')), from: String(last.creator ?? ''), mine: !!last.isSentByCurrentUser })) };
   }
 
   if (arg.op === 'search') { // chat after chat: only what was found leaves the page, and one that fails is named, the others come
@@ -245,7 +288,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
     return items.filter(c => !c.isDeleted).map((c): StoreCall => ({ id: String(c.callId ?? ''), at: String(c.startTime ?? ''),
       state: String(c.callState ?? ''), direction: String(c.callDirection ?? ''), kind: String(c.callType ?? ''),
       from: String(c.originatorParticipant?.id ?? ''), to: String(c.targetParticipant?.id ?? ''),
-      name: String(c.originatorParticipant?.displayName ?? ''), thread: String(c.groupChatThreadId ?? '') }));
+      name: flat(String(c.originatorParticipant?.displayName ?? '')), thread: String(c.groupChatThreadId ?? '') }));
   }
 
   {
@@ -258,7 +301,7 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
           IDBKeyRange.bound([a.sourceThreadId, Number(a.sourceMessageId) - 1], [a.sourceThreadId, Infinity])).catch(() => []);
         for (const ch of chains) {
           const m = (Object.values(ch.messageMap ?? {}) as any[]).find(x => String(x.id) === String(a.sourceMessageId));
-          if (m) { author = String(m.imDisplayName ?? ''); body = text(String(m.content ?? '').replace(QUOTE, '')); root = String(ch.replyChainId ?? ''); break; }
+          if (m) { author = flat(String(m.imDisplayName ?? '')); body = text(unquoted(String(m.content ?? '')).rest); root = String(ch.replyChainId ?? ''); break; }
         }
       }
       out.push({ id: String(a.activityId), type: String(a.activityType ?? ''), subtype: String(a.activitySubtype ?? ''), at: Number(a.timestamp) || 0,

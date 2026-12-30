@@ -12,15 +12,15 @@ import { skippedAuthor, notToAi, keptFromAi, forAi } from './filters';
 import { replyCard } from './askAnswers';
 import { jiraBrief } from './jira';
 import { toast, toastDraft, keepCard, dropChannel } from './toast';
-import { variantsRequest, handoff, askAi, withContext, variants } from './aiuse';
-import { fenced, FENCED, chatLine, indented, line } from './cite';
+import { cardToAi, variantsRequest, handoff, askAi, withContext, variants } from './aiuse';
+import { fenced, FENCED, chatLine, indented, line, other } from './cite';
 import { showSummary, asked } from './summary';
 import { inChat, readHistory, openInTeams, openPostInTeams, currentChat, windowInUse } from './teamsWindow';
 import { cardAt, showDrafts, toPanel } from './panel';
 import { working } from './titleBar';
 import { refreshTray } from './tray';
 import { newer, shownTo } from './later';
-import { allow as allowAgent, live, revoke } from './autoSend';
+import { allow as allowAgent, live, revoke, takeSlot } from './autoSend';
 import { lookAt } from './agentFiles';
 import { theirLatest, quoteLine } from './quotes';
 import { fileName, fileSize, withFiles } from './shared/files';
@@ -64,8 +64,8 @@ export async function suggestThenShow(n: string, hint = '') {
 // «Відповісти в чат» (the summary tab): an answer about one chat becomes reply variants — on that chat's request card, or a
 // new one, with the answer as what the reply must say.
 export async function replyFrom(chatId: string, title: string, answer: string) {
-  const real = (await serial(store.readChats)).find(c => c.id === chatId), name = real?.title ?? title; // "Not to AI" goes by the real name
-  notToAi(name);
+  const real = (await serial(store.readChats)).find(c => c.id === chatId), name = real?.title ?? title; // "Not to AI" goes by the real name; none known: not by the page's
+  notToAi(real?.title ?? '', chatId);
   let n = pending().find(d => d.chatId === chatId && replyCard(d))?.n;
   if (!n) {
     const msgs = forAi((await readHistory({ id: chatId, title: name }, 15)).msgs);
@@ -93,17 +93,30 @@ export function draftsChanged() {
 // "Suggest a reply": three variants into the answer card; the first one also into its text field. One run per card at a time:
 // asked again meanwhile (the toast's ✨ while drafts mode is at it), the caller waits for the run going on.
 const suggesting = new Map<string, Promise<void>>();
+// auto: a run nobody clicked for (drafts mode, a message that joined a card, one that came while the AI wrote). Others' messages start those, so
+// they go to an AI without tools alone (aiuse.ts askAi) and are few: 3 at once, 6 an hour for a chat, 40 in all. Past them the card has
+// none, its ✨ still makes them. take: false only asks
+const autoRuns = new Map<string, { sent: number[] }>([['', { sent: [] }]]);
+let autoNow = 0;
+export function mayAuto(chatId: string, take = true) {
+  const now = Date.now(), all = autoRuns.get('')!, chat = autoRuns.get(chatId) ?? { sent: [] }, room = (a: { sent: number[] }, most: number) => a.sent.filter(x => now - x < 3_600_000).length < most;
+  if (autoNow >= 3 || !room(all, 40) || !room(chat, 6)) return false;
+  if (take) { takeSlot(all, now, 40); takeSlot(chat, now, 6); autoRuns.set(chatId, chat); }
+  return true;
+}
 export function suggest(n: string, { hint = '', auto = false } = {}): Promise<void> {
   const d = state.drafts[n];
   if (d?.status !== 'pending') return Promise.resolve();
   const going = suggesting.get(n);
   if (going) return hint ? going.then(() => suggest(n, { hint, auto })) : going; // what the user asked for comes after the run going on
   d.busy = true; delete d.error; delete d.failed; draftsChanged(); // a send's error leaves the card, and its red mark with it
+  if (auto) autoNow++;
   const run = (async () => {
     let stale = false; // a newer message came while the AI wrote: these answered the one before
     try {
       await working(t('busy.reply', { title: d.title }), async () => {
         const was = d.last;
+        await cardToAi(d);
         await withContext(d);
         const made = await variants(d, hint.trim().slice(0, 1000), auto);
         if ((stale = d.last !== was)) return;
@@ -113,10 +126,11 @@ export function suggest(n: string, { hint = '', auto = false } = {}): Promise<vo
     } catch (e) { d.error = errorText(e); log('suggest:', forLog(e)); }
     finally {
       d.busy = false; suggesting.delete(n);
+      if (auto) autoNow--;
       if (!auto) d.ready = Date.now(); // the user asked (✨, "Improve", "Nudge"); drafts mode's own runs are auto
       draftsChanged();
     }
-    if (stale) await suggest(n, { hint, auto }); // the newest message gets its own
+    if (stale && mayAuto(d.chatId)) await suggest(n, { hint, auto: true }); // the newest message gets its own; it started this run, not a click
   })();
   suggesting.set(n, run);
   return run;
@@ -133,14 +147,15 @@ export function addDraft(d: Omit<Draft, 'status' | 'at'>) {
 
 // What an agent wrote for the user to send, its reply or its question to a colleague, in the corner: to whom, the words as they
 // go, each file's size and whole path, with «Надіслати» and «Відхилити» (2026-12-27: «неудобно, что нужно заходить, смотреть, а
-// потом подтверждать»). The card itself leads to the one in «Відповіді», where the words can be changed.
+// потом подтверждать»). The card itself leads to the one in «Відповіді», where the words can be changed. Where it goes and the files come first,
+// the agent's own note and the quote under them, then the words; what does not fit is read before Send works (web/toast/card.ts act).
 const agentKey = (n: string) => `draft:${n}`;
 export function agentCard(n: string) {
   const d = state.drafts[n], { text, files } = d, project = d.ask?.project ?? d.project ?? '', { locale } = i18n.current();
   const words = text && !d.kept ? withLabel(text) : text, list = files?.map(f => `📎 ${fileName(f.path)} · ${fileSize(f.size, locale)}\n${f.path}`).join('\n');
-  const body = [words, list].filter(Boolean).join('\n\n'), rows = body.split('\n').reduce((sum, l) => sum + 1 + Math.floor(l.length / 36), 0);
+  const head = [d.to ?? d.title, d.alike, list, !d.ask && d.note && d.note !== d.title && t('agent.note', { note: d.note }), d.post && d.last && `↩ ${d.last}`, d.quote && quoteLine(d.quote)].filter(Boolean).join('\n');
   toast({ title: t(d.ask ? 'toast.agentAsks' : project === 'Claude' ? 'toast.claudeSuggests' : 'toast.agentSuggests', { project }),
-    message: [d.post ? d.note : d.title, d.alike, d.post && d.last && `↩ ${d.last}`, d.quote && quoteLine(d.quote), rows > 11 && list && words ? `${list}\n\n${words}` : body].filter(Boolean).join('\n'), // some 13 rows are in sight: a long text would push the files out of it
+    message: [head, words].filter(Boolean).join('\n\n'),
     tone: 'accent', long: true, full: true, sends: true, channel: agentKey(n), click: () => showDrafts(true, n),
     actions: [{ label: t('act.send'), run: () => sendShown(n, text, files) }, { label: t('drafts.reject'), run: () => reject(n) }] });
 }
@@ -169,6 +184,7 @@ function showReactions(n: string) {
   const { workArea: wa } = screen.getPrimaryDisplay();
   const win = reactWin = new BrowserWindow({ width: 380, height: 470, x: wa.x + wa.width - 396, y: wa.y + wa.height - 486, show: false, icon: APP_ICON,
     frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, title: t('react.title', { title: '' }), webPreferences: { preload } });
+  win.setContentProtection(true); // it names the chat: out of a shared screen, as the card it opens from
   win.loadFile(built('react'), { query: { n } });
   win.once('ready-to-show', () => win.show());
   win.on('blur', () => { if (!win.isDestroyed()) win.close(); }); // like a menu
@@ -208,8 +224,9 @@ const flat = (s: string) => s.replace(/\s+/g, '');
 // hears of it (drafts:get) and locks the card.
 const sending = new Set<string>();
 // allow: «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: the agent may write there by itself today.
-// told: the user told the agent to send it, no card before it (api.ts agentReply): the one after says where it went and shows the whole text
-// quote: with the message the card quotes (Draft.quote), a card with none quotes the other side's latest (its checkbox)
+// told: the user said yes in the agent's own session, no card before it (api.ts agentReply): the one after says where it went and shows the whole text
+// quote: with the message the card quotes (Draft.quote), a card with none quotes the other side's latest (its checkbox): the one it shows, or a newer
+// one holds this click and stands on the card for the next
 // seen: the files the card pressed shows; a page that shows others, or none (a toast), sends nothing
 export async function sendDraft(n: string, text: string, quote = false, allow = false, told = false, seen?: unknown) {
   const d = state.drafts[n];
@@ -250,20 +267,22 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
     else if (d.kind === 'improve') await inChat(d.chatId, () => teamsSend.send(c, out, { replace: d.last }));
     else {
       const attach = files && { files, same }, q = !quote ? undefined : d.quote ?? (files ? undefined : await theirLatest(d.chatId));
-      if (quote && !q && !files) await inChat(d.chatId, () => teamsSend.send(c, out, { quote: true })); // no local data to find it in
+      const shown = d.msgs?.at(-1)?.text ?? d.last;
+      if (q && !d.quote && !teams.isShown(shown, q.text)) { d.quote = q; throw Object.assign(new Error(t('drafts.quoteNew')), { held: true }); }
+      if (quote && !q && !files) await inChat(d.chatId, () => teamsSend.send(c, out, { quote: { shown } })); // no local data to find it in
       else await sendTo(c, out, attach, q);
     }
     d.status = 'sent';
     dropChannel(agentKey(n));
     if (d.from === 'ai') d.sentAt = Date.now(); // an agent's message: a new one in its chat answers it (askAnswers.ts agentReplyTo)
     if (d.ask) d.ask.sent = Date.now(); // an agent's question: its answers count from now (asks.ts)
-    if (allow && d.from === 'ai' && d.direct && d.project && !d.ask && !d.post && !d.files) {
-      state.autoSend = allowAgent(state.autoSend, { chatId: d.chatId, title: d.title, project: d.project }, Date.now());
+    if (allow && d.from === 'ai' && d.direct && d.project && d.agent && !d.ask && !d.post && !d.files) {
+      state.autoSend = allowAgent(state.autoSend, { chatId: d.chatId, title: d.title, project: d.project, agent: d.agent }, Date.now());
       saveState();
       log(`auto-send: ${d.project} may write into a one-on-one by itself today`);
     }
     delete d.error; delete d.context; delete d.msgs;
-    toast(told ? { title: t('toast.agentSentTo', { title: d.title }), message: [quote && d.quote && quoteLine(d.quote), withFiles(out, d.files)].filter(Boolean).join('\n'), long: true, full: true, click: () => (d.post ? openPostInTeams(d.chatId, d.post) : openInTeams(d.chatId)) }
+    toast(told ? { title: t('toast.agentSentTo', { title: d.title }), message: [d.to, withFiles(out, d.files), quote && d.quote && quoteLine(d.quote)].filter(Boolean).join('\n'), long: true, full: true, first: true, click: () => (d.post ? openPostInTeams(d.chatId, d.post) : openInTeams(d.chatId)) }
       : { title: t('toast.sent'), message: `${d.title}: ${withFiles(text, d.files)}` });
   } catch (e) {
     // a held send is a look, not a failure (2026-12-17: «сделай удержание спокойнее»): its line stays on the card (d.error, the
@@ -331,7 +350,8 @@ async function wholeMsgs(n: string) {
     .catch(e => { log('whole text:', errorText(e)); throw new Error(t('err.whole')); });
   for (const m of (d.msgs ?? []).filter(cut)) { // the card was closed in "Replies" meanwhile: nothing to fill
     const head = teams.plain(m.text.slice(0, -1));
-    const whole = read.findLast(x => !x.mine && teams.plain(x.text).startsWith(head));
+    // the author too, whom the preview may name by a part of the name: another's message may begin the same
+    const whole = read.findLast(x => !x.mine && teams.plain(x.text).startsWith(head) && (m.who ?? '').split(/\s+/).every(w => x.author.includes(w)));
     if (whole) m.text = whole.text;
   }
   saveState();
@@ -342,7 +362,7 @@ handle('draft:whole', logged('whole text', (_e, n: string) => wholeMsgs(String(n
 handle('draft:brief', logged('brief', async (_e, n: string) => {
   const d = state.drafts[String(n)];
   if (!d?.msgs?.length) return { text: '', msgs: [] };
-  notToAi(d.title);
+  await cardToAi(d);
   const msgs = await wholeMsgs(String(n)).catch(() => d.msgs ?? []); // the chat did not open: in brief from what the card has
   const text = await working(t('busy.brief', { title: d.title }), () => askAi({
     system: 'You tell the user in brief what these work chat messages say; "Me" is the user. '
@@ -355,14 +375,14 @@ handle('draft:brief', logged('brief', async (_e, n: string) => {
 function cardChat(d: Draft, msgs: Msg[]) {
   const told = msgs.filter(m => !m.who || !skippedAuthor(m.who));
   if (!told.length) throw keptFromAi(msgs[0]?.who ?? d.title);
-  return fenced([chatLine(d.title), ...told.map(m => indented(`${m.who ?? d.title}: ${m.text}`))].join('\n'));
+  return fenced([chatLine(d.title), ...told.map(m => indented(`${other(m.who ?? d.title)}: ${m.text}`))].join('\n'));
 }
 // "Ask" in a card: the user's question about its messages, answered in the card; the whole texts first, where Teams cut them
 handle('draft:ask', logged('card question', async (_e, n: string, question: unknown) => {
   const d = state.drafts[String(n)], q = typeof question === 'string' ? question.trim().slice(0, 500) : '';
   if (!d?.msgs?.length || !q) return { text: '', msgs: d?.msgs ?? [] };
   if (settings.aiOff) throw new Error(t('toast.aiOff'));
-  notToAi(d.title);
+  await cardToAi(d);
   const msgs = await wholeMsgs(String(n)).catch(() => d.msgs ?? []);
   const told = msgs.filter(m => !m.who || !skippedAuthor(m.who)); // the issues they name stay out too, as their words (2026-12-16)
   const text = await working(t('summary.asking', { title: d.title }), async () => askAi(asked(q, cardChat(d, msgs) + await jiraBrief(told.map(m => m.text))), 'summaryModel', AbortSignal.timeout(60_000)));
@@ -381,6 +401,7 @@ handle('draft:copy', (_e, text: string) => clipboard.write([new ClipboardItem(fo
 handle('draft:handoff', logged('reply handoff', async (_e: unknown, n: string) => {
   const d = state.drafts[n];
   if (d?.status !== 'pending') throw new Error(t('err.handled'));
+  await cardToAi(d);
   await withContext(d);
   await handoff(variantsRequest(d), 'draftModel');
 }));

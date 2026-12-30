@@ -30,6 +30,6 @@ test('20 an hour; one not confirmed is told to the agent and does not count', as
 
 // Its «Надіслати» looks at the chat first, as an agent's reply does (drafts.ts sendDraft): what came since the question was made holds it
 test('a question to a colleague: a card of its own, from now on, with the line that tells its chat from one titled alike', () => {
-  expect(ask({ id: 'c1', title: 'Олена Приклад', preview: 'ок' } as Parameters<typeof ask>[0], 'Коли реліз?', 'soroka', 'Чатів із такою назвою 2')).toBe('5');
-  expect(h.added).toEqual([expect.objectContaining({ chatId: 'c1', text: 'Коли реліз?', since: Date.now(), alike: 'Чатів із такою назвою 2', ask: { project: 'soroka', question: 'Коли реліз?', at: Date.now() } }), ['5']]);
+  expect(ask({ id: 'c1', title: 'Олена Приклад', preview: 'ок' } as Parameters<typeof ask>[0], 'Коли реліз?', 'soroka', 'Особистий чат: Олена Приклад', 'Чатів із такою назвою 2')).toBe('5');
+  expect(h.added).toEqual([expect.objectContaining({ chatId: 'c1', text: 'Коли реліз?', since: Date.now(), to: 'Особистий чат: Олена Приклад', alike: 'Чатів із такою назвою 2', ask: { project: 'soroka', question: 'Коли реліз?', at: Date.now() } }), ['5']]);
 });

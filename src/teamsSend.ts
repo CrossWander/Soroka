@@ -1,5 +1,5 @@
 // What writes into the chats in Teams' page: typing (with Teams' own emoji), the compose box, reactions, sending, GIFs.
-import { run, cdp, click, press, CTRL, SHIFT, waitFor, exists, openChat, openAt, openPost, isOpen, lastMessages, selfChat, plain, fail, sleep, BOX, type ChatRef } from './teams';
+import { run, cdp, click, press, CTRL, SHIFT, waitFor, exists, openChat, openAt, openPost, isOpen, lastMessages, selfChat, plain, isShown, fail, sleep, BOX, type ChatRef } from './teams';
 
 const insertText = (text: string) => cdp('Input.insertText', { text });
 const typeChar = async (ch: string) => {
@@ -131,10 +131,11 @@ export async function react(c: ChatRef, emoticon: string, tab: number) {
 }
 
 // The user's unsent text in the compose box is never sent along or wiped: with `replace` (that text, as "Improve my text"
-// read it) it gives way to the new one, otherwise sending stops. quote: as "Reply with quote" to the message with this id, true: to the other side's latest.
+// read it) it gives way to the new one, otherwise sending stops. quote: as "Reply with quote" to the message with this id, or to the other side's
+// latest, when it is the one the card shows (shown): a newer one the user has not seen is not quoted.
 // A chat not in sight opens by its id, as Teams' notifications open one (openAt): the list draws ~25 chats, and the self-chat
 // or an older chat is not among them (an agent's note, 2026-12-13); without Teams' inner API, the list as before.
-export async function send(c: ChatRef, text: string, { replace, quote }: { replace?: string; quote?: boolean | string } = {}) {
+export async function send(c: ChatRef, text: string, { replace, quote }: { replace?: string; quote?: Quoted } = {}) {
   if (!(await isOpen(c))) await openAt(c);
   await boxFree(replace, c.id);
   if (!replace) return typeAndSend(c, text, quote);
@@ -169,7 +170,7 @@ export async function replyInThread(p: { conv: string; mid: string; title: strin
       view: !!document.querySelector('[data-tid="close-l2-view-button"]') }), BOX) as { boxes: number; view: boolean };
     if (seen.boxes !== 1 || !seen.view) throw fail(502, `the thread's reply box not certain (boxes ${seen.boxes}, thread view ${seen.view}), not sent`);
     await boxFree();
-    return await typeAndSend({ id: p.conv, title: p.title }, text, false, here);
+    return await typeAndSend({ id: p.conv, title: p.title }, text, undefined, here);
   } finally {
     await run(() => (document.querySelector('[data-tid="close-l2-view-button"]') as HTMLElement | null)?.click()).catch(() => {});
   }
@@ -180,13 +181,14 @@ async function putBack(text: string) {
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) { if (i) await press('Enter', SHIFT); if (lines[i]) await insertText(lines[i]); }
 }
-async function typeAndSend(c: ChatRef, text: string, quote?: boolean | string, at = () => isOpen(c)) {
+type Quoted = string | { shown: string };
+async function typeAndSend(c: ChatRef, text: string, quote?: Quoted, at = () => isOpen(c)) {
   const here = () => at().catch(() => false);
   // Soroka's own out of the box, in this chat only: another chat's is the user's
   const wipe = async () => { if (await here()) await clearBox(); };
   if (quote) {
-    const mid = quote === true ? (await theirLast())?.id : quote;
-    if (!mid) throw noQuote(fail(404, 'no message from the other side to quote, not sent'));
+    const last = typeof quote === 'string' ? undefined : await theirLast(), mid = typeof quote === 'string' ? quote : last && isShown(quote.shown, last.text) ? last.id : '';
+    if (!mid) throw noQuote(fail(404, last ? 'a newer message than the card shows, not sent' : 'no message from the other side to quote, not sent'));
     await hoverBar(mid, '[data-tid="message-actions-more"]').catch(e => { throw noQuote(e); });
     if (!(await exists('[data-tid="message-actions-quoted-reply"]', 3000))) { await press('Escape'); throw noQuote(fail(502, 'no "Reply with quote" in Teams, not sent')); }
     await click('[data-tid="message-actions-quoted-reply"]');

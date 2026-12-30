@@ -4,14 +4,14 @@ import { expect, test } from 'vitest';
 import { allow, allowedFor, live, revoke, takeSlot } from '../src/autoSend';
 
 const at = (h: number, m = 0) => new Date(2027, 0, 5, h, m).getTime();
-const leave = { chatId: 'c1', title: 'Олена Приклад', project: 'soroka' };
+const leave = { chatId: 'c1', title: 'Олена Приклад', project: 'soroka', agent: 'c:\\work\\soroka' };
 
 test('given at 10:00, it holds for that chat and that agent until midnight', () => {
   const list = allow([], leave, at(10));
-  expect(allowedFor(list, 'c1', 'soroka', at(23, 59))).toBeTruthy();
-  expect(allowedFor(list, 'c1', 'other', at(11))).toBeUndefined();
-  expect(allowedFor(list, 'c2', 'soroka', at(11))).toBeUndefined();
-  expect(allowedFor(list, 'c1', 'soroka', at(24, 1))).toBeUndefined();
+  expect(allowedFor(list, 'c1', leave.agent, at(23, 59))).toBeTruthy();
+  expect(allowedFor(list, 'c1', 'd:\\clones\\soroka', at(11))).toBeUndefined();
+  expect(allowedFor(list, 'c2', leave.agent, at(11))).toBeUndefined();
+  expect(allowedFor(list, 'c1', leave.agent, at(24, 1))).toBeUndefined();
   expect(live(list, at(24, 1))).toEqual([]);
 });
 

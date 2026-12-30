@@ -38,16 +38,17 @@ addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
       <template v-if="screens.length">
         <h2>{{ t('share.screens') }}</h2>
         <div class="grid">
-          <button v-for="s in screens" :key="s.id" class="pick tile" :title="s.name" :aria-pressed="chosen === s.id" :disabled="s.gone"
+          <button v-for="s in screens" :key="s.id" class="pick tile" :aria-pressed="chosen === s.id" :disabled="s.gone"
             @click="chosen = s.id" @dblclick="go" @keydown.enter.prevent="take(s.id)">
             <img :src="s.thumb" alt=""><span>{{ s.name }}</span>
           </button>
         </div>
       </template>
+      <!-- no native tips with the windows' names: Chromium draws them in a window of their own, which viewers of a running share see -->
       <template v-if="windows.length">
         <h2>{{ t('share.windows') }}</h2>
         <div class="rows">
-          <button v-for="s in windows" :key="s.id" class="pick row" :title="s.name" :aria-pressed="chosen === s.id" :disabled="s.gone"
+          <button v-for="s in windows" :key="s.id" class="pick row" :aria-pressed="chosen === s.id" :disabled="s.gone"
             @click="chosen = s.id" @dblclick="go" @keydown.enter.prevent="take(s.id)">
             <img v-if="s.icon" class="icon" :src="s.icon" alt=""><span v-else class="icon" /><span class="name">{{ s.name }}</span>
           </button>

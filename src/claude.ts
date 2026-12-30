@@ -16,7 +16,7 @@ function candidates() {
     ...(process.platform === 'win32' ? [path.join(process.env.APPDATA ?? '', 'npm')] : ['/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.claude', 'local')]),
     ...desktop(),
   ];
-  return dirs.filter(Boolean).flatMap(d => names.map(n => path.join(d, n)));
+  return dirs.filter(d => path.isAbsolute(d)).flatMap(d => names.map(n => path.join(d, n))); // «.» on PATH would be whatever folder the app was started in
 }
 // Claude Desktop brings its own Claude Code, signed in with the same account: <app data>/Claude/claude-code/<version>/, newest first
 function desktop() {
@@ -27,11 +27,20 @@ export const find = () =>candidates().find(p => { try { return fs.statSync(p).is
 
 // Never the API: with one of these set, Claude Code would bill an API key or a cloud account instead of the signed-in plan.
 const API_VARS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX'];
-const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !API_VARS.includes(k.toUpperCase())));
+// NoDefault…: cmd.exe looks for a program in the current folder first. npm's claude.cmd calls plain «node», and a code question runs in
+// the user's project: a node.cmd lying there was started instead (seen 2026-12-30).
+const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !API_VARS.includes(k.toUpperCase()))), NoDefaultCurrentDirectoryInExePath: '1' };
+
+// «@path» in a request is a command to the program, not text for the model: Claude Code reads that file and adds it to the request, even with
+// no tools (seen 2026-12-30), and other programs have such a command too. Chats are full of what others write, so no «@» of a request stays one.
+const AT = '@\u2060'; // a word joiner: nothing is seen of it
+export const noFiles = (s: string) => s.replaceAll('@', AT);
+export const plainAt = (s: string) => s.replaceAll(AT, '@'); // the answer may repeat it
 
 // One run of a program, its output as text; a failure carries what it printed (output, stdout). Past its time or stopped,
 // its whole process tree goes: a .cmd runs under cmd.exe, and killing cmd.exe alone left the program itself running. So too past
 // maxBuffer (characters), which Node's own limit does not do.
+const TASKKILL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'); // by its full path, as reg.exe in linkHandler.ts
 type ExecOptions = { input?: string; timeout: number; signal?: AbortSignal; cwd?: string; shell?: boolean; maxBuffer?: number; env: NodeJS.ProcessEnv };
 export function execText(file: string, args: string[], o: ExecOptions) {
   return new Promise<{ out: string; errOut: string }>((ok, no) => {
@@ -45,7 +54,7 @@ export function execText(file: string, args: string[], o: ExecOptions) {
     const stop = (reason: string) => {
       if (why) return;
       why = reason;
-      if (process.platform === 'win32' && p.pid) spawn('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => p.kill());
+      if (process.platform === 'win32' && p.pid) spawn(TASKKILL, ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => p.kill());
       else p.kill();
     };
     const timer = setTimeout(() => stop(t('err.aiTimeout', { s: Math.round(o.timeout / 1000) })), o.timeout);

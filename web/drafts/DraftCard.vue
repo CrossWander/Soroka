@@ -18,7 +18,7 @@ const LATER = [['', 'drafts.later'], ['30', 'drafts.later30'], ['60', 'drafts.la
 const field = ref<HTMLTextAreaElement>();
 const text = ref(''), later = ref(''), quote = ref(!!props.d.quote), sending = ref(false);
 const err = ref(''), errOk = ref(false); // errOk: a result, not an error («Open in AI chat» done)
-const held = computed(() => [t('drafts.laterNew'), t('drafts.textNew')].includes(err.value)); // Send held for new messages (src/later.ts) or a changed text: a look, not a failure
+const held = computed(() => [t('drafts.laterNew'), t('drafts.textNew'), t('drafts.quoteNew')].includes(err.value)); // Send held for new messages (src/later.ts), a changed text or a newer message to quote: a look, not a failure
 let placed = '', keep: ReturnType<typeof setTimeout> | undefined; // placed: the text the app last put in the field
 watch(() => props.d, d => {
   err.value = d.error || '';
@@ -36,9 +36,12 @@ const answersNoOne = computed(() => props.d.kind === 'improve' || props.d.kind =
 const asks = computed(() => !!props.d.ask);
 // an agent's reply into a channel post's thread (src/channelPost.ts): no chat to quote, react to or ask variants for either
 const noChat = computed(() => asks.value || !!props.d.post);
+// where it goes: the chat itself, on an agent's card its kind too; what the agent says of its reply stands apart, never in its place
+const goes = computed(() => props.d.to ?? (props.d.from === 'ai' ? props.d.title : props.d.note));
+const noted = computed(() => (props.d.from !== 'ai' || !props.d.note || [goes.value, props.d.title].includes(props.d.note) ? '' : asks.value ? props.d.note : t('agent.note', { note: props.d.note })));
 const quick = computed(() => (answersNoOne.value || noChat.value ? [] : props.phrases));
 // an agent's reply into a one-on-one: sent, the agent may write there by itself till midnight (src/autoSend.ts)
-const allowable = computed(() => props.d.from === 'ai' && !!props.d.direct && !asks.value && !props.d.files); // never with files
+const allowable = computed(() => props.d.from === 'ai' && !!props.d.direct && !!props.d.agent && !asks.value && !props.d.files); // never with files
 
 // issue keys in the message or the variants open in Jira, with their name and status from Jira as the user; the same keys:
 // Jira is not asked again (a sign-in asked for: asked again after it)
@@ -89,12 +92,14 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
 </script>
 
 <template>
-  <article :class="{ ask: asks }"><div class="all" :inert="d.sending">
-    <div class="note"><span>{{ d.note }}</span><span class="links">
+  <article :class="{ whole: d.from === 'ai' }"><div class="all" :inert="d.sending">
+    <div class="note"><span>{{ goes }}</span><span class="links">
       <select class="later" v-model="later" :aria-label="t('drafts.later')" :hidden="d.kind === 'improve'" @change="snooze"><option v-for="[v, k] in LATER" :key="v" :value="v">{{ t(k) }}</option></select>
       <button class="link" :title="t('summary.handoffTip')" :hidden="aiOff || noChat" @click="handoff">{{ t('summary.handoff') }}</button>
       <button class="link" @click="invoke('draft:open', n)">{{ t('act.openChat') }}</button>
     </span></div>
+    <div class="aside" v-if="d.alike">{{ d.alike }}</div>
+    <div class="aside" v-if="noted">{{ noted }}</div>
     <!-- what was written after the agent got the chat or the post (src/later.ts), before its reply goes -->
     <div class="newer" v-if="d.later?.length"><b>{{ t(d.post ? 'drafts.laterThread' : 'drafts.laterChat') }}</b>
       <p v-for="(m, i) in d.later" :key="i"><span class="who">{{ m.mine ? t('nest.you') : m.who }}:</span> {{ m.text }}</p></div>

@@ -31,10 +31,23 @@ export const bodiesRequest = (items: { id: string; changeKey: string }[]) => soa
   + '<t:BodyType>HTML</t:BodyType><t:AdditionalProperties><t:FieldURI FieldURI="item:Body"/></t:AdditionalProperties></m:ItemShape><m:ItemIds>'
   + items.map(i => `<t:ItemId Id="${xmlText(i.id)}" ChangeKey="${xmlText(i.changeKey)}"/>`).join('') + '</m:ItemIds></m:GetItem>');
 
-const field = (x: string, name: string) => decode(new RegExp(`<t:${name}(?: [^>]*)?>([\\s\\S]*?)</t:${name}>`).exec(x)?.[1] ?? '');
-const items = (xml: string, kinds = 'CalendarItem') => [...xml.matchAll(new RegExp(`<t:(${kinds})>([\\s\\S]*?)</t:\\1>`, 'g'))].map(m => {
-  const id = /<t:ItemId Id="([^"]*)" ChangeKey="([^"]*)"/.exec(m[2]);
-  return { kind: m[1], x: m[2], id: decode(id?.[1] ?? ''), changeKey: decode(id?.[2] ?? '') };
+// The tags of these names, each with what is inside it, in one pass: a lazy regex up to the closing tag went through the whole answer
+// again for every tag left open
+function tags(xml: string, names: string, attrs = '') {
+  const open = new RegExp(`<(${names})${attrs || '(?: [^<>]*)?'}>`, 'g'), found: { name: string; attr?: string; x: string }[] = [];
+  for (let m = open.exec(xml); m; m = open.exec(xml)) {
+    const end = xml.indexOf(`</${m[1]}>`, open.lastIndex);
+    if (end < 0) break;
+    found.push({ name: m[1]!, attr: m[2], x: xml.slice(open.lastIndex, end) });
+    open.lastIndex = end;
+  }
+  return found;
+}
+const raw = (x: string, name: string) => { const at = x.search(new RegExp(`<t:${name}[ >]`)); return at < 0 ? '' : tags(x.slice(at), `t:${name}`)[0]?.x ?? ''; };
+const field = (x: string, name: string) => decode(raw(x, name));
+const items = (xml: string, kinds = 't:CalendarItem') => tags(xml, kinds).map(({ name, x }) => {
+  const id = /<t:ItemId Id="([^"]*)" ChangeKey="([^"]*)"/.exec(x);
+  return { kind: name.slice(2), x, id: decode(id?.[1] ?? ''), changeKey: decode(id?.[2] ?? '') };
 });
 // an answer whose every message succeeded; a fault, an error or anything else is none. By the messages' own tags: a subject
 // or a letter's first words may quote such an answer
@@ -78,9 +91,9 @@ export function parseInbox(xml: string) {
 export function parseLetters(xml: string): Letter[] | null {
   if (!ok(xml)) return null;
   const line = (x: string, name: string) => oneLine(field(x, name));
-  return items(xml, 'Message|MeetingRequest').filter(i => i.id).map(({ x, id }) => ({ id, from: line(/<t:From>([\s\S]*?)<\/t:From>/.exec(x)?.[1] ?? '', 'Name'),
+  return items(xml, 't:Message|t:MeetingRequest').filter(i => i.id).map(({ x, id }) => ({ id, from: line(raw(x, 'From'), 'Name'),
     subject: line(x, 'Subject'), text: line(x, 'Preview'), at: Date.parse(field(x, 'DateTimeReceived')),
-    link: field(x, 'WebClientReadFormQueryString'), toMe: /PropertyTag="0x0*57"[^>]*>\s*<t:Value>true</i.test(x), unread: field(x, 'IsRead') === 'false' })).filter(l => l.at);
+    link: field(x, 'WebClientReadFormQueryString'), toMe: /PropertyTag="0x0*57"[^<>]*>\s*<t:Value>true</i.test(x), unread: field(x, 'IsRead') === 'false' })).filter(l => l.at);
 }
 
 // Letters marked read, in two questions: the server takes a change only with the item's change key of this moment. No «read» notice
@@ -93,7 +106,7 @@ export const readRequest = (of: Item[]) => soap('<m:UpdateItem MessageDispositio
     + `<t:${i.kind}><t:IsRead>true</t:IsRead></t:${i.kind}></t:SetItemField></t:Updates></t:ItemChange>`).join('') + '</m:ItemChanges></m:UpdateItem>', 'Exchange2013_SP1');
 // every letter's own answer is a success, or says that it is no longer there
 export function allDone(xml: string) {
-  const each = [...xml.matchAll(/<m:(\w*ResponseMessage) ResponseClass="(\w+)"[^>]*>([\s\S]*?)<\/m:\1>/g)];
-  return each.length > 0 && each.every(([, , how, x]) => how === 'Success' || x!.includes('>ErrorItemNotFound<'));
+  const each = tags(xml, 'm:\\w*ResponseMessage', ' ResponseClass="(\\w+)"[^<>]*');
+  return each.length > 0 && each.every(({ attr, x }) => attr === 'Success' || x.includes('>ErrorItemNotFound<'));
 }
-export const parseItems = (xml: string): Item[] | null => (allDone(xml) ? items(xml, 'Message|MeetingRequest').map(({ kind, id, changeKey }) => ({ kind: kind!, id, changeKey })) : null);
+export const parseItems = (xml: string): Item[] | null => (allDone(xml) ? items(xml, 't:Message|t:MeetingRequest').map(({ kind, id, changeKey }) => ({ kind, id, changeKey })) : null);

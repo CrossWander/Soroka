@@ -54,10 +54,10 @@ export async function searchChats({ any, days, chat, around, channels = false, n
   const from = Date.now(), since = days ? sinceDays(days, now) : 0, part = fold(chat?.trim() ?? '');
   const all = (await store.chats())?.filter(c => c.type !== 'self'), places = channels ? await store.channels() : {};
   if (!all || !places) throw fail(503, t('err.searchNoData'));
-  const named = all.filter(c => fold(c.title).includes(part)), chats = named.filter(c => !aiSkipped(c.title));
+  const named = all.filter(c => fold(c.title).includes(part)), chats = named.filter(c => !aiSkipped(c.title, c.id));
   if (!named.length && part) throw fail(404, `no chat matches "${chat}"`);
-  if (!chats.length && part) notToAi(named[0]!.title);
-  const posts = Object.entries(places).filter(([, name]) => name && !aiSkipped(name)).map(([id, title]) => ({ id, title })), titles = new Map([...chats, ...posts].map(p => [p.id, p.title]));
+  if (!chats.length && part) notToAi(named[0]!.title, named[0]!.id);
+  const posts = Object.entries(places).filter(([id, name]) => name && !aiSkipped(name, id)).map(([id, title]) => ({ id, title })), titles = new Map([...chats, ...posts].map(p => [p.id, p.title]));
   const got = [await store.search(chats.filter(c => (c.lastAt ?? 0) >= since).map(({ id, title }) => ({ id, title })), any, since, 'pause'), ...(posts.length ? [await store.search(posts, any, since, 'post')] : [])];
   if (got.every(g => !g)) throw fail(503, t('err.searchNoData'));
   const talks = got.flatMap(g => g?.found ?? []).flatMap(talk => { const msgs = forAi(talk.msgs); return (talk.root ? [msgs] : talksOf(msgs)).map(m => ({ id: talk.id, title: titles.get(talk.id)!, post: talk.root, msgs: m })); }).flatMap(talk => {

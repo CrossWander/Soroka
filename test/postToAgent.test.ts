@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({ thread: null as M[] | null, did: [] as unknown[][]
   files: [] as { name: string; data: string }[], prompt: '', access: false, agent: 'a', settings: { projectDir: '.', agent: 'a', workStyle: '', takenText: '' } }));
 vi.mock('electron', () => ({ app: { isPackaged: true }, dialog: {} }));
 vi.mock('../src/base', () => ({ log() {}, errorText: (e: Error) => e.message, handle() {}, logged: (_n: string, f: unknown) => f, saveState() {}, serial: (f: () => unknown) => f(),
-  state: {}, settings: h.settings }));
+  state: { aiKept: {} }, settings: h.settings }));
 vi.mock('../src/i18n', () => ({ t: (k: string, p: Record<string, string> = {}) => [k, ...Object.values(p)].join(' ') }));
 vi.mock('../src/store', () => ({ place: async () => 'Команда · Загальний', postThread: async () => h.thread, state: () => 'ok' }));
 vi.mock('../src/teams', () => ({ postPictures: async () => [], imageData: async () => [], history: async () => h.thread }));
@@ -16,15 +16,15 @@ vi.mock('../src/filters', () => ({ notToAi() {}, forAi: (m: unknown) => m, skipp
 vi.mock('../src/toast', () => ({ toast: (o: { title: string; message: string; actions?: unknown }) => { h.did.push(['toast', o.title, o.message, ...(o.actions ? ['asks'] : [])]); }, keepCard() {} }));
 vi.mock('../src/agents', () => ({ detectAgents: () => [{ id: h.agent, name: 'Claude' }], launch: async (_id: string, _dir: string, prompt: string) => { if (h.launch) throw h.launch; h.prompt = prompt; h.did.push(['launch']); } }));
 vi.mock('../src/handoff', () => ({ cleanHandoffs() {}, findMarks: () => ({}), markNames: () => [], renderChat: () => 'the chat', sinceAgent: () => ({}),
-  writeHandoff: (_t: string, files: { name: string; data: string }[]) => { h.files = files; return 'no-such-folder'; }, agentPrompt: (...a: unknown[]) => a.join(' ') }));
+  writeHandoff: (files: { name: string; data: string }[]) => { h.files = files; return 'no-such-folder'; }, agentPrompt: (...a: unknown[]) => a.join(' ') }));
 vi.mock('../src/agentAccess', () => ({ applyAccess: async () => ({}), replyBack: () => 'draft_reply', tellsAgent: () => h.access }));
 vi.mock('../src/accessRun', () => ({ accessFound: () => [], runAccess() {} }));
 vi.mock('../src/teamsWindow', () => ({ inChat: async (_id: unknown, f: () => unknown) => f() }));
 vi.mock('../src/titleBar', () => ({ working: async (_t: string, f: () => unknown) => f() }));
-vi.mock('../src/aiuse', () => ({ when: () => '' }));
+vi.mock('../src/aiuse', () => ({ cardToAi() {}, when: () => '' }));
 for (const m of ['claude', 'teamsUi', 'summary', 'main']) vi.doMock(`../src/${m}`, () => ({}));
 const { postToAgent, toAgent } = await import('../src/agentuse');
-const { maySend, sinceFor } = await import('../src/later');
+const { isHanded, sinceFor } = await import('../src/later');
 
 const CONV = '19:c@thread.tacv2', ref = { conv: CONV, mid: '1000', total: 0 }, post: M = { id: '1000', author: 'Олена', mine: false, text: 'Ціна 0 грн' };
 beforeEach(() => { h.thread = [post]; h.did = []; h.launch = h.send = null; h.access = false; h.agent = 'a'; h.settings.workStyle = h.settings.takenText = ''; });
@@ -99,11 +99,11 @@ test('an agent with Soroka\'s tools follows the post it was given: Claude Code b
   await postToAgent(ref);
   expect(h.files.map(f => f.name)).toEqual(['chat.md']);
 });
-test('the reply may go by itself (told «надішли») only where the hand-off went through', async () => {
+test('the reply told to go is asked about in the agent\'s session only where the hand-off went through', async () => {
   h.launch = new Error('no editor');
   await postToAgent({ ...ref, mid: '2000' });
-  expect(maySend(`post:${CONV}/2000`)).toBe(false);
+  expect(isHanded(`post:${CONV}/2000`)).toBe(false);
   h.launch = null;
   await postToAgent({ ...ref, mid: '2000' });
-  expect(maySend(`post:${CONV}/2000`)).toBe(true);
+  expect(isHanded(`post:${CONV}/2000`)).toBe(true);
 });

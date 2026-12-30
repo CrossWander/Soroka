@@ -3,6 +3,8 @@
 import { settings, state, log, type Draft } from './base';
 import { t } from './i18n';
 import { inRange } from './schedule';
+import { fold } from './words';
+import { other } from './cite';
 import type * as teams from './teams';
 
 const list = (s: string) => s.split(/[,;\n]/).map(x => x.trim().toLowerCase()).filter(Boolean);
@@ -12,14 +14,34 @@ const hasName = (text: string, names: string) => list(names).some(n => new RegEx
 // "Not to AI": the chats and people whose messages never go to the AI — no drafts, summaries, style or Claude sessions.
 // A chat by its title; a person also by the messages they write in other chats, which leave the transcript (forAi).
 // Matched by any part, unlike the notification filters: better a chat too many kept from the AI than one too few.
-export const aiSkipped = (title: string) => list(settings.aiSkip).some(name => title.toLowerCase().includes(name));
+// Names are compared in one form: capitals, «ё», the apostrophes, the kinds of space and characters that draw nothing make no difference.
+const plain = (s: string) => fold(s.normalize('NFC')).replace(/\p{Default_Ignorable_Code_Point}/gu, '').replace(/\s+/g, ' ').trim();
+const kept = () => list(settings.aiSkip).map(plain).filter(Boolean);
+// Others rename a chat and themselves: the id of what an entry matched once stays kept from the AI (state.aiKept, saved by the watcher's
+// look) while that entry is on the list
+const remember = (id: string, name: string, names: string[]) => { state.aiKept = { ...Object.fromEntries(Object.entries(state.aiKept).filter(([, n]) => names.includes(n))), [id]: name }; };
+// what stands where the name of a chat is not known: nothing, or its id. No entry can match it, so it counts as listed
+const unnamed = (title: string) => !title.trim() || /^\d+:\S+@\S+$/.test(title);
+// id: the chat's or the channel's, or a person's own (StoreMessage.from)
+export const aiSkipped = (title: string, id = ''): boolean => {
+  const names = kept();
+  if (!names.length) return false;
+  const name = plain(title), hit = names.find(n => name.includes(n));
+  if (hit && id && state.aiKept[id] !== hit) remember(id, hit, names);
+  return !!hit || unnamed(title) || (!!id && names.includes(state.aiKept[id] ?? ''));
+};
 // An author as Teams shows them: a group's preview often has the first name only, so one word of a listed name counts.
-export const skippedAuthor = (who: string) => !!who.trim() && (aiSkipped(who) || list(settings.aiSkip).some(name => name.split(/\s+/).includes(who.trim().toLowerCase())));
-export const keptFromAi = (title: string) => Object.assign(new Error(t('err.aiSkip', { title })), { status: 403, plain: 'a chat on the «Не в ШІ» list' });
-export const notToAi = (title: string) => { if (aiSkipped(title)) throw keptFromAi(title); };
-// their quote in someone else's reply goes too
-export const forAi = <M extends Pick<teams.Message, 'mine' | 'author' | 'replyTo' | 'quote'>>(msgs: M[]) => msgs.filter(m => m.mine || !skippedAuthor(m.author))
-  .map(m => (m.replyTo && skippedAuthor(m.replyTo) ? { ...m, replyTo: undefined, quote: undefined } : m));
+export const skippedAuthor = (who: string, id = '') => !!who.trim() && (aiSkipped(who, id) || kept().some(name => name.split(' ').includes(plain(who))));
+export const keptFromAi = (title: string) => Object.assign(new Error(unnamed(title) ? t('err.aiSkipUnknown') : t('err.aiSkip', { title })), { status: 403, plain: 'a chat on the «Не в ШІ» list' });
+export const notToAi = (title: string, id = '') => { if (aiSkipped(title, id)) throw keptFromAi(title); };
+// Their quotes in someone else's reply go too, one with no author known as well; a message's further quotes (storePage.ts) stand in its text.
+// Reactions stay out: they name people, the listed ones too, and no AI needs them
+export const forAi = <M extends Pick<teams.Message, 'mine' | 'author' | 'text' | 'replyTo' | 'quote' | 'quotes' | 'from'> & { reactions?: unknown }>(msgs: M[]): M[] => {
+  const some = kept().length > 0, hidden = (who: string) => (who.trim() ? skippedAuthor(who) : some);
+  return msgs.filter(m => m.mine || !skippedAuthor(m.author, m.from)).map(({ quotes, reactions, ...m }) => ({ ...m,
+    ...(m.replyTo !== undefined && hidden(m.replyTo) ? { replyTo: undefined, quote: undefined } : {}),
+    ...(quotes?.length ? { text: [...quotes.filter(q => !hidden(q.who)).map(q => `[quotes ${other(q.who) || 'someone'}: "${q.text}"]`), m.text].filter(Boolean).join(' ') } : {}) }) as unknown as M);
+};
 export const hhmm = (at = Date.now()) => new Date(at).toTimeString().slice(0, 5);
 // Quiet hours may cross midnight (22:00–08:00); "Do not disturb" in Teams counts too when the setting says so, and the hour
 // from the tray (state.quietUntil).
@@ -64,7 +86,7 @@ export const named = (c: teams.Chat, names: string) => hasName(c.title, names) |
 export const listed = (c: teams.Chat) => !named(c, settings.muteFrom) && (!list(settings.onlyFrom).length || keywordHit(c) || named(c, settings.onlyFrom));
 
 // a card the AI does not get: its chat, or the author of the message it answers, is on the "Not to AI" list
-export const skipDraft = (d: Pick<Draft, 'title' | 'last'>) => aiSkipped(d.title) || skippedAuthor(authorOf({ type: 'group', preview: d.last }));
+export const skipDraft = (d: Pick<Draft, 'title' | 'last' | 'chatId'>) => aiSkipped(d.title, d.chatId) || skippedAuthor(authorOf({ type: 'group', preview: d.last }));
 // A card made on request (✨ a reply, ✍ improve) is answered once the user wrote in its chat since it was made (preview: the
 // chat's last message then and now; mine: the last is the user's). A Claude session's draft (from 'ai') is not: the user may
 // write there before sending it (2026-12-10, two drafts gone unsent). Either goes after a day untouched, unless reminded.

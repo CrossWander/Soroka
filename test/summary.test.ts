@@ -5,7 +5,7 @@ import type { Message } from '../src/teams';
 const h = vi.hoisted(() => ({ saved: 0, read: undefined as Promise<unknown> | undefined, tab: '', focused: false, hold: {} as Record<string, Promise<unknown>>, open: undefined as string | undefined, msgs: {} as Record<string, unknown[]>, asked: [] as { system: string; prompt: string }[], answer: '• Так', places: {} as Record<string, string>, threads: [] as unknown[] | null, order: [] as string[], ends: [] as object[], jira: [] as string[][], logs: [] as string[], toasts: [] as any[], opened: [] as any[] }));
 vi.mock('electron', () => ({ powerMonitor: {} }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, textsOpen: () => true, forLog: (e: { plain?: string }) => e.plain ?? String(e), saveState() { h.saved++; }, serial: (fn: () => unknown) => fn(),
-  settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { summaries: {}, decisions: [], decisionsFilled: true } }));
+  settings: { aiOff: false, aiSkip: 'Петро Тест', digestAt: '' }, state: { aiKept: {}, summaries: {}, decisions: [], decisionsFilled: true } }));
 vi.mock('../src/aiuse', () => ({ aiReady: () => true, when: () => '25.12, 14:32', askAi: async (req: { system: string; prompt: string }, _key: string, signal?: AbortSignal) => { h.asked.push(req); await h.hold[/Chat: (.*)/.exec(req.prompt)?.[1] ?? '']; if (signal?.aborted) throw new Error('stopped'); return h.answer; } }));
 vi.mock('../src/teamsWindow', () => ({ showTeams() {}, teamsWin: { isFocused: () => h.focused }, inChat: (_id: unknown, fn: () => unknown) => fn(), openId: async () => h.open,
   readHistory: async (c: { id: string }) => { await h.read; return { msgs: h.msgs[c.id] ?? [] }; } }));
@@ -77,7 +77,7 @@ test('a question: its answer has links too; the talk so far goes as it is given'
   h.answer = 'Стоїть [m2].';
   const r = await windowAnswer('c1', '', 'd7', { question: 'Що з касою?', history: [{ q: 'А?', a: 'Б.' }] });
   expect(r).toMatchObject({ text: 'Стоїть.', refs: [{ ...OLENA, at: 7 }] });
-  expect(h.asked[0].prompt).toMatch(/\nQ: А\?\nA: Б\.\n\nQuestion: Що з касою\?$/);
+  expect(h.asked[0].prompt).toMatch(/\n<<< (\w+)\nQ: А\?\nA: Б\.\n>>> \1\n\nQuestion: Що з касою\?$/);
   for (const rule of [DAYS, CITE]) expect(h.asked[0].system).toContain(rule);
   expect(h.logs).toEqual(['summary sources: 1 points, 1 with a link, 0 unknown numbers']);
   expect(asked('?', '').system).not.toContain(CITE); // a card's «Запитати»: its messages have no numbers
@@ -233,7 +233,7 @@ test('a question about a channel: from the same posts, with links; no days, the 
   channel();
   h.answer = `${t('sum.open')}\n• Каса [m3]\n• Інструкція [m4]`;
   const r = await windowAnswer(CH, '', 'd7', { question: 'Що без відповіді?', history: [{ q: 'А?', a: 'Б.' }] });
-  expect(h.asked[0]!.prompt).toMatch(/older, nobody answered[\s\S]*\nQ: А\?\nA: Б\.\n\nQuestion: Що без відповіді\?$/);
+  expect(h.asked[0]!.prompt).toMatch(/older, nobody answered[\s\S]*\n<<< (\w+)\nQ: А\?\nA: Б\.\n>>> \1\n\nQuestion: Що без відповіді\?$/);
   expect([r.text.split('\n')[1], r.refs!.map(x => x.wait)]).toEqual(['• Каса', [undefined, undefined]]);
 });
 test('a channel without AI: one list by time, the older posts not in it, each line opens its post', async () => {
@@ -258,7 +258,10 @@ test('a channel of the older kind of id is a channel too; an older chat the list
   channel();
   expect((await windowAnswer('19:old@thread.skype', '', 'd7', {})).posts).toEqual({ read: 2, of: 2, cut: 0 });
   h.msgs['19:x@thread.skype'] = [m(at(25, 9, 0), 'Олена Приклад', 'стара група')];
+  const { aiSkip } = settings; settings.aiSkip = '';
   expect((await windowAnswer('19:x@thread.skype', 'Стара група', 'd7', {})).posts).toBeUndefined();
+  settings.aiSkip = aiSkip; // Teams has no name for it: the page's is not what «Не в ШІ» goes by, so with a list no AI gets it
+  await expect(windowAnswer('19:x@thread.skype', 'Стара група', 'd7', {})).rejects.toThrow(t('err.aiSkipUnknown'));
   expect(h.asked[1]!.prompt).toContain('стара група');
   h.places = {}; // Teams' data gone since the list: the page says what it is
   h.msgs['19:old@thread.skype'] = [m(at(25, 9, 0), 'Олена Приклад', 'з екрана')];

@@ -22,7 +22,7 @@ const asks = (th: Thread) => th.msgs.some(m => `${m.subject ?? ''} ${m.text.repl
 const answered = (th: Thread) => { const post = th.msgs.find(m => m.id === th.root); return !post || th.all.some(m => m.from !== post.from); };
 
 // Messages a hidden person answered and nobody else did, in the period's posts: the AI, which does not see it, may call them open questions
-const settledIn = (th: Thread) => th.msgs.filter(m => th.all.some(x => x.at > m.at && !x.mine && skippedAuthor(x.author)) && !th.msgs.some(x => x.at > m.at && x.from !== m.from)).map(m => m.id);
+const settledIn = (th: Thread) => th.msgs.filter(m => th.all.some(x => x.at > m.at && !x.mine && skippedAuthor(x.author, x.from)) && !th.msgs.some(x => x.at > m.at && x.from !== m.from)).map(m => m.id);
 
 const ROOM = 15_000; // characters of one thread at most, and of all the older posts
 // The first of the threads that fit into `most` messages and `room` characters, whole or not at all: an answer left out would make its
@@ -62,7 +62,7 @@ Promise<{ parts: PostPart[]; old: PostPart[]; of: number; cut: number; from: num
   const waiting = plain ? [] : older.sort((a, b) => Number(asks(b)) - Number(asks(a)) || last(b) - last(a));
   const old = fit(waiting.slice(0, 20), 300, ROOM), read = fit(period.slice(0, 40), 300, 45_000 + old.room);
   const cut = read.threads.reduce((n, th) => n + th.cut!, 0), part = (th: Thread, note = th.cut ? `${th.cut} earlier replies left out` : ''): PostPart => ({ id, title, post: th.root, msgs: shown(th.msgs), ...(note ? { note } : {}) });
-  const msgs = read.threads.flatMap(th => th.msgs), kept = channel.ends.filter(e => plain || e.mine || !skippedAuthor(e.author)).map(e => e.at);
+  const msgs = read.threads.flatMap(th => th.msgs), kept = channel.ends.filter(e => plain || e.mine || !skippedAuthor(e.author, e.from)).map(e => e.at);
   log(`channel read: ${read.threads.length} of ${period.length} posts, ${msgs.length} messages${cut ? ` and ${cut} left out` : ''}, ${old.threads.length} older nobody answered, ${Date.now() - began} ms`);
   return { parts: read.threads.map(th => part(th)), old: old.threads.map(th => part(th, OLDER)), of: period.length, cut, settled: read.threads.flatMap(settledIn),
     from: Math.min(...msgs.filter(m => m.at >= since).map(m => m.at)), short: kept.length > 0 && Math.min(...kept) > since && !cut && read.threads.length === period.length };

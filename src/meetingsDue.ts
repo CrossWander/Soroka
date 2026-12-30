@@ -18,6 +18,9 @@ export const isShown = (shown: readonly Shown[], what: Shown['what'], m: MailMee
 // Neither cancelled nor declined: the user wants to see nothing of those (2026-12-23)
 export const goesOn = (m: MailMeeting) => !m.cancelled && !CANCELLED.test(m.subject) && m.response !== 'Decline';
 
+// The user's own, or one they said yes to: anyone's invitation comes to the calendar by itself, titled as its sender likes
+export const sure = (m: MailMeeting) => m.response === 'Accept' || m.response === 'Organizer';
+
 // What became of the meetings between two reads, in numbers alone, for the log: '' nothing. from: the first day of the new read;
 // until: the end of the one before
 export function changes(before: MailMeeting[], now: MailMeeting[], from: number, until: number) {
@@ -34,7 +37,7 @@ export function changes(before: MailMeeting[], now: MailMeeting[], from: number,
 
 // soon: from 15 minutes before the start; start: for its first 10 minutes, while it goes on
 export function due(meetings: MailMeeting[], now: number, shown: readonly Shown[]) {
-  const on = meetings.filter(m => goesOn(m) && !m.allDay && m.end > now);
+  const on = meetings.filter(m => goesOn(m) && !m.allDay && m.end > now).sort((a, b) => a.start - b.start || +sure(b) - +sure(a)); // of two alike the sure one has the card
   return {
     soon: on.filter(m => now >= m.start - SOON && now < m.start && !isShown(shown, 'soon', m)),
     start: on.filter(m => now >= m.start && now < m.start + START && !isShown(shown, 'start', m)),

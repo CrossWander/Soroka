@@ -6,6 +6,7 @@ import { fold, hasWords, wordsOf } from './words';
 import { log } from './base';
 import { aiSkipped, forAi, notToAi, skippedAuthor } from './filters';
 import { t } from './i18n';
+import { other } from './cite';
 import * as store from './store';
 import { fail } from './teams';
 import { fromPostKey, postKey } from './channelPost';
@@ -46,7 +47,7 @@ export function sinceDays(days: number, now: number) {
   d.setDate(d.getDate() - (days - 1));
   return d.getTime();
 }
-const who = (m: StoreMessage) => (m.mine ? 'Me' : m.author); // Teams lends an own message the author of the one before it
+const who = (m: StoreMessage) => (m.mine ? 'Me' : other(m.author)); // Teams lends an own message the author of the one before it
 const files = (m: StoreMessage) => (m.files ?? []).map(f => f.name);
 
 function row(channel: string, conv: string, root: string, msgs: StoreMessage[]): PostRow {
@@ -59,8 +60,8 @@ function row(channel: string, conv: string, root: string, msgs: StoreMessage[]):
 export async function readChannels({ channel, query, days, n }: { channel?: string; query?: string; days?: number; n: number }, now = Date.now()): Promise<PostsAnswer> {
   const all = await names(), words = wordsOf(query ?? ''), from = Date.now();
   if (query?.trim() && !words.length) throw fail(400, 'no word of two letters or more in the query');
-  const ids = channel?.trim() ? find(channel, all) : Object.keys(all).filter(id => !aiSkipped(all[id]));
-  for (const id of ids) notToAi(all[id]);
+  const ids = channel?.trim() ? find(channel, all) : Object.keys(all).filter(id => !aiSkipped(all[id], id));
+  for (const id of ids) notToAi(all[id], id);
   const since = days || !words.length ? sinceDays(days || 7, now) : 0, got = await store.channelThreads(ids, since);
   if (!got) throw noData();
   let seen = 0;
@@ -69,7 +70,7 @@ export async function readChannels({ channel, query, days, n }: { channel?: stri
     return !words.length || hasWords(fold(said), words);
   };
   const read = Object.entries(got.read).map(([id, { threads, ends }]) => {
-    const kept = ends.filter(e => e.mine || !skippedAuthor(e.author)).map(e => e.at);
+    const kept = ends.filter(e => e.mine || !skippedAuthor(e.author, e.from)).map(e => e.at);
     const talks = threads.map(th => ({ root: th.root, msgs: forAi(th.msgs) })).filter(th => th.msgs.length && th.msgs.at(-1)!.at >= since);
     seen += talks.length;
     const posts = talks.filter(th => has(th.msgs)).map(th => row(all[id], id, th.root, th.msgs)).sort((a, b) => b.lastAt - a.lastAt);
@@ -83,18 +84,18 @@ export async function readChannels({ channel, query, days, n }: { channel?: stri
     for (const p of out) firstGiven(p.post, from);
     return { channels, posts: out, total: posts.length, skipped };
   }
-  return { channels: [...channels, ...Object.values(all).filter(aiSkipped).map(title => ({ title, posts: 0, hidden: true as const }))], skipped };
+  return { channels: [...channels, ...Object.entries(all).filter(([id, title]) => aiSkipped(title, id)).map(([, title]) => ({ title, posts: 0, hidden: true as const }))], skipped };
 }
 
 // A post by its key: where it is, in a channel of the user's that is not on «Не в ШІ»
 async function postAt(key: string) {
   const ref = fromPostKey(key), channel = ref && (await names())[ref.conv];
   if (!ref || !channel) throw fail(404, 'no channel post matches');
-  notToAi(channel);
+  notToAi(channel, ref.conv);
   return { ...ref, channel, key: postKey(ref.conv, ref.mid) };
 }
 export const told = (m: StoreMessage) => ({ at: m.at, author: who(m), text: m.text, ...(m.subject ? { subject: m.subject } : {}),
-  ...(m.replyTo !== undefined ? { replyTo: m.replyTo, quote: m.quote } : {}), images: m.images.length, files: files(m) });
+  ...(m.replyTo !== undefined ? { replyTo: other(m.replyTo), quote: m.quote } : {}), images: m.images.length, files: files(m) });
 
 // The post with its last n replies; what is written there after this is news to the agent's reply (later.ts)
 export async function readPost(key: string, n: number): Promise<PostAnswer> {

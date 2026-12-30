@@ -6,7 +6,7 @@ import type { Draft } from '../src/shared/drafts';
 const h = vi.hoisted(() => ({ chats: [] as any[], drafts: {} as Record<string, any>, toasts: [] as any[], cards: [] as string[], added: [] as string[] }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, file: (n: string) => n,
   settings: { activity: false, aiSkip: '', muteFrom: '', onlyFrom: '', keywords: '', groups: false },
-  state: { drafts: h.drafts, seen: {}, asked: {}, activitySeen: [] },
+  state: { aiKept: {}, drafts: h.drafts, seen: {}, asked: {}, activitySeen: [] },
   waiting: () => Object.entries(h.drafts).filter(([, d]) => d.status === 'pending') }));
 vi.mock('../src/filters', async () => ({ ...(await vi.importActual<object>('../src/filters')), quiet: () => false, screenBusy: () => false, setDnd() {} }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
@@ -21,7 +21,7 @@ vi.mock('../src/teamsWindow', () => ({ teamsWin: { isVisible: () => false, isFoc
 vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () => false }));
 vi.mock('../src/network', () => ({ settledNow: () => true }));
 vi.mock('../src/teams', () => ({ myStatus: async () => '', leftOff: async () => {}, showChats: async () => {} }));
-vi.mock('../src/store', () => ({ readChats: async () => h.chats, state: () => 'off' }));
+vi.mock('../src/store', () => ({ places: () => ({}), readChats: async () => h.chats, state: () => 'off' }));
 vi.mock('../src/callWindow', () => ({ chatInFront() {}, hasWindow() {} }));
 for (const m of ['triage', 'summary', 'panel']) vi.doMock(`../src/${m}`, () => ({}));
 const { tick } = await import('../src/watcher');

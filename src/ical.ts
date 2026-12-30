@@ -7,8 +7,21 @@ import { linkIn, oneLine, plainAddress, type MailMeeting } from './mailbox';
 export type Job = { text: string; from: number; to: number; user: string; gmail: boolean; of: number };
 const LINKED = ['location', 'description', 'conference', 'x-google-conference', 'x-microsoft-skypeteamsmeetingurl', 'url'];
 const DAY = 86_400_000;
+const ANSWER: Record<string, string> = { declined: 'Decline', accepted: 'Accept' }; // the user's own, as Exchange names it (mailbox.ts)
 
-const LENGTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+// The library looks for a rule's next time, and for a far date's month, with no end to it: «every 7th day, on Mondays» begun on a Tuesday, a
+// zone that changes every second, a meeting of a billion days. Invitations are strangers' writing, so its steps are counted: past STEPS
+// it stops with an error, one meeting's or one zone's alone, in under half a second. A meeting of each day takes them all in some 38 years.
+const STEPS = 400_000;
+let steps = 0;
+const counted = (on: unknown, name: string, cost: number) => {
+  const of = on as Record<string, (...a: unknown[]) => unknown>, plain = of[name]!;
+  of[name] = function (this: unknown, ...a: unknown[]) { if ((steps += cost) > STEPS) throw new Error('endless'); return plain.apply(this, a); };
+};
+counted(ICAL.RecurIterator.prototype, 'check_contracting_rules', 10);
+counted(ICAL.RecurIterator.prototype, 'expand_year_days', 400);
+counted(ICAL.Time, 'daysInMonth', 1);
+const OFTEN = 10; // times a day: a meeting more often is no meeting, and a reminder comes of each
 
 // A zone by the computer's own list, for a file that names one and does not describe it; throws where nobody knows it (Outlook's
 // «FLE Standard Time»): then it is the computer's own clock
@@ -19,26 +32,37 @@ function known(name: string) {
   zone.utcOffset = t => { const wall = Date.UTC(t.year, t.month - 1, t.day, t.hour, t.minute, t.second); return shift(wall - shift(wall)) / 1000; };
   return zone;
 }
-// A rule of days no month of its has, the 30th of February: the library looks for the next one for ever.
-// ponytail: this one alone; any other endless rule ends with the thread after 30 s, and the whole calendar with it (icalLink.ts)
+const LENGTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+// A rule of days no month of its has, the 30th of February: the library makes others of them, or looks for the next one to its last step
 const never = (rule: Record<string, unknown>) => {
   const list = (x: unknown) => (x === undefined ? [] : [x].flat().map(Number)), months = list(rule.bymonth), days = list(rule.bymonthday);
   return !!months.length && !!days.length && !months.some(m => days.some(d => Math.abs(d) <= LENGTH[m - 1]!));
 };
+// A zone as the file describes it, worked out once up to the last day asked for: a date far ahead would have the library go on to its
+// year, and stopped on the way, it would leave the zone wrong for all the other meetings. Throws at one with no end to its changes
+function described(v: ICAL.Component, last: Date) {
+  const zone = new ICAL.Timezone(v), offset = zone.utcOffset.bind(zone), year = last.getFullYear();
+  offset(ICAL.Time.fromJSDate(last));
+  zone.utcOffset = t => { if (t.year <= year) return offset(t); const same = t.clone(); same.year = year; return offset(same); };
+  return zone;
+}
 
-// broken: the events that could not be read, left out
+// broken: the events that could not be read, left out, or their rule: such one is listed at its first time alone
 export function meetingsIn({ text, from, to, user, gmail, of }: Job): { meetings: MailMeeting[]; broken: number } {
   const found = new Map<string, MailMeeting>(), me = plainAddress(user, gmail), zones = new Set<string>();
   const events: { v: ICAL.Component; uid: string }[] = [];
   let broken = 0;
+  // For a regex these end a line too; in a file they stand inside somebody's words, where a made-up END:VEVENT may follow
+  text = text.replace(/[\u2028\u2029]|\r(?!\n)/g, ' ');
   // Block by block: the library throws at a whole file for one bad line in it. What is no line of a file at all is dropped first: the
   // rest of a description with its line break as it was typed
   for (const [block, name] of text.matchAll(/^BEGIN:(VEVENT|VTIMEZONE)\r?$[\s\S]*?^END:\1\r?$/gm)) {
+    steps = 0;
     try {
       const v = new ICAL.Component(ICAL.parse(block.split(/\r?\n/).filter(l => /^(?:[ \t]|[\w-]+[;:])/.test(l)).join('\r\n')) as unknown[]);
       if (name === 'VEVENT') { events.push({ v, uid: String(v.getFirstPropertyValue('uid') ?? '') }); continue; }
       const id = String(v.getFirstPropertyValue('tzid'));
-      ICAL.TimezoneService.register(new ICAL.Timezone(v), id);
+      ICAL.TimezoneService.register(described(v, new Date(to)), id);
       zones.add(id);
     } catch { if (name === 'VEVENT') broken++; }
   }
@@ -53,43 +77,51 @@ export function meetingsIn({ text, from, to, user, gmail, of }: Job): { meetings
   for (const { v, uid } of events) {
     const id = v.getFirstProperty('recurrence-id');
     if (!id) continue;
+    steps = 0;
     const m = moved.get(uid) ?? { times: new Set(), onwards: [] };
     moved.set(uid, m);
     try { m.times.add(ms(id.getFirstValue() as unknown as ICAL.Time)); if (id.getParameter('range') && !Number.isNaN(ms(new ICAL.Event(v).startDate))) m.onwards.push(v); } catch { /* counted below */ }
   }
   const all = (v: ICAL.Component, name: string) => v.getAllProperties(name).map(p => String(p.getFirstValue() ?? '')), str = (v: ICAL.Component, name: string) => all(v, name)[0] ?? '';
+  const isMe = (p: ICAL.Property | null) => !!p && [String(p.getFirstValue()).replace(/^mailto:/i, ''), p.getParameter('email')].some(x => typeof x === 'string' && plainAddress(x, gmail) === me);
   // time: which of a repeating one's times it is, by the time it had before any move; '' of a single one
   function add(v: ICAL.Component, uid: string, time: string, startDate: ICAL.Time, endDate: ICAL.Time) {
     const start = ms(startDate), end = ms(endDate);
     if (Number.isNaN(start) || Number.isNaN(end)) throw new Error('no time');
     if (start >= to || (end <= from && start < from)) return;
-    const mine = v.getAllProperties('attendee').find(a => [String(a.getFirstValue()).replace(/^mailto:/i, ''), a.getParameter('email')].some(x => typeof x === 'string' && plainAddress(x, gmail) === me));
+    const mine = v.getAllProperties('attendee').find(isMe);
+    // no one else in it; a published Outlook calendar leaves the people out, and marks an invitation not answered
+    const own = !v.hasProperty('attendee') && !v.hasProperty('organizer') && !/tentative/i.test(str(v, 'status') + str(v, 'x-microsoft-cdo-busystatus'));
     let id = `${of}:${uid}:${time}`;
     if ((found.get(id)?.start ?? start) !== start) id += `:${start}`; // two with one id, or with none
     found.set(id, { id, changeKey: '', subject: oneLine(str(v, 'summary')), start, end, place: oneLine(str(v, 'location')), cancelled: /^cancelled$/i.test(str(v, 'status')),
-      response: /^declined$/i.test(String(mine?.getParameter('partstat'))) ? 'Decline' : '', allDay: startDate.isDate, link: linkIn(LINKED.flatMap(name => all(v, name)).join('\n')) });
+      response: ANSWER[String(mine?.getParameter('partstat')).toLowerCase()] ?? (isMe(v.getFirstProperty('organizer')) || own ? 'Organizer' : ''), allDay: startDate.isDate, link: linkIn(LINKED.flatMap(name => all(v, name)).join('\n')) });
   }
   for (const { v, uid } of events) {
+    steps = 0;
     try {
       const own = v.hasProperty('recurrence-id'), m = own ? undefined : moved.get(uid), e = new ICAL.Event(v, { exceptions: m?.onwards ?? [] });
       if (!e.startDate) throw new Error('no time');
       if (own || !e.isRecurring()) { add(v, uid, own ? String(ms(e.recurrenceId)) : '', e.startDate, e.endDate); continue; }
-      const rules = v.getAllProperties('rrule').map(p => (p.getFirstValue() as unknown as ICAL.Recur).toJSON() as Record<string, unknown>), start = ms(e.startDate);
-      if ((!rules.length || rules.some(never)) && !m?.times.has(start)) add(v, uid, String(start), e.startDate, e.endDate); // the library forgets it beside an RDATE
-      if (rules.some(never)) continue;
-      // The times long before are passed by their date alone, the zone's sum takes longer
-      const since = new Date(from - (ms(e.endDate) - start) - 2 * DAY), until = new Date(to + 2 * DAY);
-      const dayNo = (d: Date) => d.getFullYear() * 10_000 + (d.getMonth() + 1) * 100 + d.getDate(), first = dayNo(since), last = dayNo(until);
-      const times = e.iterator();
-      for (let t = times.next(); t; t = times.next()) {
-        const d = t.year * 10_000 + t.month * 100 + t.day;
-        if (d < first) continue;
-        if (d > last) break;
-        const time = ms(t);
-        if (m?.times.has(time)) continue;
-        const o = e.getOccurrenceDetails(t);
-        add(o.item.component, uid, String(time), o.startDate, o.endDate);
-      }
+      const start = ms(e.startDate), listed: [time: number, o: ReturnType<typeof e.getOccurrenceDetails>][] = [];
+      const rules = v.getAllProperties('rrule').map(p => (p.getFirstValue() as unknown as ICAL.Recur).toJSON() as Record<string, unknown>), none = rules.some(never);
+      let first = none || !rules.length; // its first time by itself: the library forgets it beside an RDATE
+      try {
+        // The times long before are passed by their date alone, the zone's sum takes longer
+        const since = new Date(from - (ms(e.endDate) - start) - 2 * DAY), until = new Date(to + 2 * DAY);
+        const dayNo = (d: Date) => d.getFullYear() * 10_000 + (d.getMonth() + 1) * 100 + d.getDate(), from0 = dayNo(since), last = dayNo(until);
+        const times = none ? null : e.iterator();
+        for (let t = times?.next(); t; t = times!.next()) {
+          const d = t.year * 10_000 + t.month * 100 + t.day;
+          if (d < from0) continue;
+          if (d > last) break;
+          const time = ms(t);
+          if (m?.times.has(time)) continue;
+          if (listed.push([time, e.getOccurrenceDetails(t)]) > OFTEN * (+until - +since) / DAY) { listed.length = 0; throw new Error('too often'); }
+        }
+      } catch { broken++; first = true; steps = 0; }
+      if (first && !m?.times.has(start)) add(v, uid, String(start), e.startDate, e.endDate);
+      for (const [time, o] of listed) add(o.item.component, uid, String(time), o.startDate, o.endDate);
     } catch { broken++; }
   }
   return { meetings: [...found.values()], broken };

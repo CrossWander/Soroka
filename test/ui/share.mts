@@ -30,8 +30,8 @@ return {
     await load(undefined, sources(TWO));
     const two = [await headings(), (await picks()).map(([text]) => text)];
     const screen = T('share.screen');
-    check('names: «Entire screen» for one screen, «Screen N» for several, windows by name, screens first; the name is the tooltip',
-      JSON.stringify(one) === JSON.stringify([[T('share.screens'), T('share.windows')], [[screen, screen], ['Блокнот', 'Блокнот'], ['Таблиця.xlsx', 'Таблиця.xlsx']]])
+    check('names: «Entire screen» for one screen, «Screen N» for several, windows by name, screens first; no native tips with the names, which viewers of a running share would see',
+      JSON.stringify(one) === JSON.stringify([[T('share.screens'), T('share.windows')], [[screen, ''], ['Блокнот', ''], ['Таблиця.xlsx', '']]])
       && JSON.stringify(two) === JSON.stringify([[T('share.screens')], [T('share.screenN', { n: 1 }), T('share.screenN', { n: 2 })]]), JSON.stringify({ one, two }));
   },
   async layout() { // as Teams desktop's tray: screens as pictures, windows as a list with their program's icon (none: a blank)

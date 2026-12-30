@@ -81,10 +81,10 @@ export const latest = (id: string, n: number) => call(async () => {
 // The user's own messages in the channels Teams keeps here, each with its channel's name as the cards give it, oldest first
 // (aiuse.ts learnStyle); null: no local data
 export const ownInChannels = () => call(async () => {
-  const { suffix, places } = last ?? await conversations(), own: { title: string; at: number; mine: boolean; text: string; ai?: true }[] = [];
+  const { suffix, places } = last ?? await conversations(), own: { id: string; title: string; at: number; mine: boolean; text: string; ai?: true }[] = [];
   for (const [id, title] of Object.entries<string>(places)) {
     const { msgs } = await teams.storeRun({ op: 'messages', suffix, id, since: 0, max: 2000 }) as { msgs: StoreMessage[] };
-    own.push(...msgs.filter(m => m.mine).map(m => ({ title, at: m.at, mine: true, text: m.text, ...(m.ai ? { ai: m.ai } : {}) })));
+    own.push(...msgs.filter(m => m.mine).map(m => ({ id, title, at: m.at, mine: true, text: m.text, ...(m.ai ? { ai: m.ai } : {}) })));
   }
   return own.sort((a, b) => a.at - b.at);
 });
@@ -133,6 +133,8 @@ export async function place(conv: string) {
   return last?.places[conv] ?? '';
 }
 
+// the channels' names as the last read had them, by id (watcher.ts scan)
+export const places = (): Record<string, string> => last?.places ?? {};
 // The channels an agent reads (channelRead.ts): each one's name as the cards give it, by its id, read afresh; null: no local data
 export const channels = () => call(async () => (await conversations()).places as Record<string, string>);
 // The channels for the summary tab's list: written in for the last 30 days, the latest first; Teams gives no times: all of them, by name.

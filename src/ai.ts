@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as claude from './claude';
 import { t } from './i18n';
+import { ownPort } from './portOwner';
 import type { WebChat } from './shared/settings';
 import type { AiInfo } from './shared/ipc';
 
@@ -29,13 +30,13 @@ export function onPath(names: string[], extra: string[] = []) {
   const dirs = [...extra, path.join(HOME, '.local', 'bin'), ...(process.env.PATH ?? '').split(path.delimiter),
     ...(win ? [path.join(process.env.APPDATA ?? '', 'npm')] : ['/opt/homebrew/bin', '/usr/local/bin'])];
   const files = names.flatMap(n => (win ? [`${n}.exe`, `${n}.cmd`] : [n]));
-  return dirs.filter(Boolean).flatMap(d => files.map(f => path.join(d, f))).find(p => { try { return fs.statSync(p).isFile(); } catch { return false; } });
+  return dirs.filter(d => path.isAbsolute(d)).flatMap(d => files.map(f => path.join(d, f))).find(p => { try { return fs.statSync(p).isFile(); } catch { return false; } });
 }
 
 // Never the API: with one of these set, a program would bill a key or a cloud account instead of the signed-in plan.
 const API_VARS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'OPENAI_API_KEY', 'CODEX_API_KEY',
   'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI', 'CURSOR_API_KEY'];
-const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !API_VARS.includes(k.toUpperCase())));
+const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !API_VARS.includes(k.toUpperCase()))), NoDefaultCurrentDirectoryInExePath: '1' }; // claude.ts says why
 // An empty folder to run in: no project files or project instructions of the user's around the chats.
 let work = os.tmpdir();
 export const setup = (dir: string) => {
@@ -53,12 +54,12 @@ function direct(exe: string): [string, string[]] {
   const node = fs.existsSync(path.join(path.dirname(exe), 'node.exe')) ? path.join(path.dirname(exe), 'node.exe') : onPath(['node']);
   return script && node ? [node, [path.join(path.dirname(exe), script)]] : [exe, []];
 }
-type Run = { input?: string; timeout?: number; signal?: AbortSignal; both?: boolean }; // both: stderr too, where status commands write
-export function run(exe: string, args: string[], { input, timeout = 20_000, signal, both }: Run = {}) {
+type Run = { input?: string; timeout?: number; signal?: AbortSignal; both?: boolean; vars?: Record<string, string> }; // both: stderr too, where status commands write
+export function run(exe: string, args: string[], { input, timeout = 20_000, signal, both, vars }: Run = {}) {
   const [file, pre] = direct(exe);
   const shell = /\.cmd$/i.test(file);
   if (shell && !args.every(a => /^[\w .:\\/=@,+-]*$/.test(a))) return Promise.reject(new Error(`${path.basename(exe)}: needs node.exe to run safely`));
-  return claude.execText(shell ? `"${file}"` : file, [...pre, ...args].map(a => (shell ? `"${a}"` : a)), { input, timeout, signal, cwd: work, shell, env })
+  return claude.execText(shell ? `"${file}"` : file, [...pre, ...args].map(a => (shell ? `"${a}"` : a)), { input, timeout, signal, cwd: work, shell, env: { ...env, ...vars } })
     .then(({ out, errOut }) => (both ? `${out}\n${errOut}` : out).trim());
 }
 // What a status command says, whatever its exit code ("Not logged in" exits with 1)
@@ -76,6 +77,7 @@ function asArg(name: string, text: string) {
 const both = (system: string, prompt: string) => `${system}\n\n${prompt}`; // for the programs without a separate system prompt
 const json = (out: string) => JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
 
+const emptyHome = () => { const dir = path.join(work, 'codex-home'); fs.mkdirSync(dir, { recursive: true }); return dir; };
 // Codex's features, reviewed in 0.180.0 (codex features list): CODEX_OFF are tools, CODEX_OK are not. Every feature on but
 // CODEX_OK goes off for a run, a new one too. While one on is in neither list nobody has looked at it: Codex then counts as
 // an AI with tools (Info.tools) and answers on a click only.
@@ -96,8 +98,9 @@ const CODEX_OK = ['api_key_model_discovery', 'auth_elicitation', 'compaction_ima
   'mcp_connection_sharing', 'mcp_lazy_stdio_startup', 'mcp_oauth_refresh_coordination', 'mcp_shared_repl_cwd', 'model_catalog_in_context',
   'omit_skill_descriptions', 'pets', 'pets_creation', 'prediction_preserve_parent_tools', 'reasoning_effort_override', 'retain_client_tool_outputs',
   'tui_extensions_statusline', 'tui_multi_backend', 'tui_workspace', 'unified_image_budget', 'untrusted_as_tool_output'];
-// "name  stage  true|false" per line; the stage may be two words ("under development")
-const codexOn = async (exe: string) => (await run(exe, ['features', 'list'])).split('\n').map(l => l.trim().split(/\s+/))
+// "name  stage  true|false" per line; the stage may be two words ("under development"). Asked with an empty home: the list follows the user's
+// config.toml and a run does not (--ignore-user-config), so a tool switched off there was missing here, and on in the run.
+const codexOn = async (exe: string) => (await run(exe, ['features', 'list'], { vars: { CODEX_HOME: emptyHome() } })).split('\n').map(l => l.trim().split(/\s+/))
   .filter(w => w.length > 2 && w.at(-1) === 'true').map(w => w[0]);
 // No tools at all, so what a chat says cannot make them read files, run programs or open sites: only these answer on their own
 // (drafts mode, "AI sorts", the daily digest) and take over from another AI past its limit (Ollama only when picked: aiuse.ts
@@ -131,7 +134,8 @@ const PROVIDERS: Provider[] = [
     // asked to run a command, 0.162 said "I cannot run commands" with these off, and tried to run it without them. The helper agents
     // by their own setting too: a model turns them on over the feature (gpt-6-luna had spawn_agent with multi_agent off, 2026-12-28).
     async ask(exe, system, prompt, model, signal) {
-      const off = (await codexOn(exe)).filter(f => !CODEX_OK.includes(f)); // only names this version has: an unknown one fails the run
+      const on = await codexOn(exe), off = on.filter(f => !CODEX_OK.includes(f)); // only names this version has: an unknown one fails the run
+      if (!on.length) throw new Error('its list of features is empty'); // nothing to switch off by: it would run with its tools
       const out = await run(exe, ['exec', '-', '--json', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules',
         '--sandbox', 'read-only', '--color', 'never', ...off.flatMap(f => ['--disable', f]), '-c', 'web_search=disabled', '-c', 'agents.enabled=false', ...CODEX_HTTPS, ...(model ? ['-m', model] : [])],
         { input: both(system, prompt), timeout: 300_000, signal })
@@ -198,8 +202,9 @@ const PROVIDERS: Provider[] = [
 
   // On this computer, no account: a model the user pulled into Ollama
   { id: 'ollama', name: 'Ollama', install: 'https://ollama.com/download',
-    // installed here: with no Ollama, a program of another user of this computer could answer on its port
-    exe: () => (onPath(['ollama'], [path.join(LOCAL, 'Programs', 'Ollama')]) ? 'http://127.0.0.1:11434' : undefined),
+    // installed here and running as this user: otherwise a program of another user of this computer could answer on its port. Every
+    // request looks again (ask), chats go there
+    exe: () => (onPath(['ollama'], [path.join(LOCAL, 'Programs', 'Ollama')]) && ownPort(11434) ? 'http://127.0.0.1:11434' : undefined),
     info: async url => {
       const r = await fetch(`${url}/api/version`, { signal: AbortSignal.timeout(1500) }).then(r => r.json(), () => undefined);
       return r ? { path: url, version: r.version, loggedIn: true } : { path: undefined };
@@ -257,7 +262,7 @@ const LIMIT = /usage limit|(?<!context )limit reached|hit your( usage)? limit|we
 export async function ask(system: string, prompt: string, model: string, signal?: AbortSignal) {
   const id = providerOf(model), p = byId(id), exe = p?.exe();
   if (!p || !exe) throw Object.assign(new Error(t('err.aiMissing')), { ai: 'missing', provider: id });
-  try { return await p.ask(exe, system, prompt, model.slice(id.length + 1), signal); }
+  try { return claude.plainAt(await p.ask(exe, claude.noFiles(system), claude.noFiles(prompt), model.slice(id.length + 1), signal)); }
   catch (e) {
     if (signal?.aborted) throw new Error(t('err.stopped'));
     const text = lastLine(e), kind = (e as { claude?: string }).claude

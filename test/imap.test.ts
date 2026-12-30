@@ -117,6 +117,19 @@ test('a letter that cannot be read whole has no first words, the list is there',
   expect(await box().letters(AFTER)).toEqual({ value: null, why: 'NO', signIn: 'taken' });
 });
 
+// The scan of 2026-12-30: its answer ended the connection at each look, and every letter after it was not seen for 8 days
+test('a letter with an answer past the limits is left out alone, and not asked for again; what was not asked for is not taken', async () => {
+  const s = imapServer('imap.example.test', { mails: [letter(10), letter(11, { subject: 'x'.repeat(9 << 20) }), letter(12), letter(13)] }), b = box();
+  const ids = async () => (await b.letters(AFTER))?.value?.map(l => l.id.split(':')[2]).sort();
+  expect(await ids()).toEqual(['10', '12', '13']);
+  expect(logs.filter(l => l.includes('past the limits'))).toHaveLength(1);
+  s.seen.length = 0;
+  expect(await ids()).toEqual(['10', '12', '13']);
+  expect(s.seen.filter(l => /ENVELOPE|BODY/.test(l))).toEqual([]);
+  s.mails.push(letter(14, { parts: [{ ...text('x'), encoding: '7bit', bytes: Buffer.alloc(9 << 20, 'a') }] })); // an antivirus gives it whole
+  s.whole = true;
+  expect(await ids()).toEqual(['10', '12', '13', '14']); // without its words
+});
 test('once read, a letter is not asked for again; its flags are; another uidValidity: all anew', async () => {
   const s = imapServer('imap.example.test', { mails: [letter(10), letter(11)] }), b = box();
   await b.letters(AFTER);

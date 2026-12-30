@@ -6,6 +6,10 @@ import type { FetchMessageObject, FetchQueryObject, ImapFlow, MessageStructureOb
 import { decode, oneLine, plainAddress, type Answer, type Letter, type Letters, type Login } from './mailbox';
 
 const DAY = 86_400_000, AGAIN = 10 * 60_000, MOST = 500; // MOST: letters looked at
+// What one answer may take, all in this process' memory: the library's own limits are gigabytes. A letter's envelope and structure are some
+// KB; an antivirus in the middle may give a part whole. Past them it ends the connection (rows)
+const MB = 1 << 20, LIMITS = { maxLiteralSize: 8 * MB, maxLineLength: 8 * MB, maxResponseSize: 16 * MB, maxResponseTokens: 100_000, disableCompression: true };
+const PAST = /^(?:TooManyTokens|(?:Literal|Line|Response)TooLarge)$/;
 // The server's own trouble, not a word about the password (imapflow calls any NO to a sign-in a refused one)
 const BUSY = new Set(['UNAVAILABLE', 'INUSE', 'LIMIT', 'SERVERBUG', 'CONTACTADMIN', 'THROTTLED', 'OVERQUOTA']);
 type Failure = { authenticationFailed?: boolean; responseStatus?: string; serverResponseCode?: unknown; response?: unknown; code?: unknown };
@@ -40,11 +44,6 @@ function firstWords(got: Buffer, part: MessageStructureObject) {
 
 export const imapHost = (login: Login) => (login.kind === 'gmail' ? 'imap.gmail.com' : login.server ?? '');
 
-// What came before the server's NO is kept: one broken letter does not hide the others
-async function rows(c: ImapFlow, uids: number[], query: FetchQueryObject, each: (m: FetchMessageObject) => void) {
-  try { for await (const m of c.fetch(uids, query, { uid: true })) each(m); } catch (e) { if (!c.usable) throw e; }
-}
-
 export function imap(login: Login, say: (line: string) => void): Letters {
   const gmail = login.kind === 'gmail', page = gmail ? `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(login.user)}` : login.url;
   const me = plainAddress(login.user, gmail);
@@ -53,6 +52,7 @@ export function imap(login: Login, say: (line: string) => void): Letters {
   // (nobody at the computer) imapflow closes it by itself, and the next question makes another
   let client: ImapFlow | null = null, closed = false;
   let busy: { why: string; at: number } | null = null; // the server would not sign anyone in: left alone for 10 minutes
+  let big = false, alone = false; // big: the last connection ended on an answer past LIMITS; alone: the letters are asked for one by one
   let away = ''; // why there is no connection, as said in the log
   const close = () => { client?.close(); client = null; };
   async function timed<T>(ms: number, work: Promise<T>) {
@@ -66,9 +66,9 @@ export function imap(login: Login, say: (line: string) => void): Letters {
     const { ImapFlow } = await import('imapflow'); // 0.24 s: only once there is such a mailbox
     if (closed) throw { code: 'closed' }; // taken away meanwhile: signs in no more
     const c = client = new ImapFlow({ host: imapHost(login), port: 993, secure: true, auth: { user: login.user, pass: login.password },
-      logger: false, disableAutoIdle: true, clientInfo: SELF,
+      logger: false, disableAutoIdle: true, clientInfo: SELF, ...LIMITS,
       tls: { ca: [...tls.getCACertificates('default'), ...tls.getCACertificates('system')] } }); // an antivirus that looks into mail has its root in Windows' list
-    c.on('error', () => {}); // the question gets it too; with none asked the next one finds the connection gone
+    c.on('error', e => { if (PAST.test(String((e as Failure).code))) big = true; }); // the question gets it too; with none asked the next one finds the connection gone
     await timed(15_000, c.connect());
     return c;
   }
@@ -95,6 +95,20 @@ export function imap(login: Login, say: (line: string) => void): Letters {
     }
   }
 
+  // What came before the server's NO is kept: one broken letter does not hide the others. One with an answer past LIMITS ends the connection,
+  // and with it all the letters after it: on the next one they are asked for one by one, and the one it ends at again is given up
+  async function rows(c: ImapFlow, uids: number[], query: FetchQueryObject, each: (m: FetchMessageObject) => void, giveUp: (uid: number) => void) {
+    const asked = new Set(uids); // a server may tell of any others too
+    for (const some of alone ? uids.map(uid => [uid]) : [uids]) try {
+      for await (const m of c.fetch(some, query, { uid: true })) if (asked.has(m.uid)) each(m);
+    } catch (e) {
+      await new Promise(setImmediate); // the library closes the connection a moment after such an answer
+      if (c.usable) continue;
+      if (big && alone) { giveUp(some[0]!); say('a letter with an answer past the limits left out'); }
+      throw e;
+    }
+  }
+
   // The letters read before, by their number in the Inbox; validity: whose numbers they are; part: where the first words are, till they are read
   let validity = '', known = new Map<number, { letter: Letter; part?: MessageStructureObject }>();
   async function letters(c: ImapFlow, after: number): Promise<Letter[] | null> {
@@ -106,8 +120,8 @@ export function imap(login: Login, say: (line: string) => void): Letters {
     if (!found) return null;
     // more than are looked at, mostly to lists: they would hide the user's own, so the server picks those out
     if (found.length > MOST) found = (await c.search({ ...when, to: login.user }, { uid: true })) || found;
-    const uids = found.sort((a, b) => a - b).slice(-MOST), flags = new Map<number, Set<string>>();
-    if (uids.length) for (const m of await c.fetchAll(uids, { flags: true }, { uid: true })) if (m.uid && m.flags) flags.set(m.uid, m.flags);
+    const uids = found.sort((a, b) => a - b).slice(-MOST), asked = new Set(uids), flags = new Map<number, Set<string>>();
+    if (uids.length) for await (const m of c.fetch(uids, { flags: true }, { uid: true })) if (m.flags && asked.has(m.uid)) flags.set(m.uid, m.flags);
     known = new Map([...known].filter(([uid]) => flags.has(uid)));
     const fresh = uids.filter(uid => flags.has(uid) && !known.has(uid));
     if (fresh.length) await rows(c, fresh, { envelope: true, bodyStructure: true, internalDate: true, threadId: true }, m => {
@@ -115,7 +129,7 @@ export function imap(login: Login, say: (line: string) => void): Letters {
       const { from, to, subject, date } = m.envelope, toMe = !!to?.some(x => plainAddress(x.address, gmail) === me);
       known.set(m.uid, { part: toMe ? wordsOf(m.bodyStructure) : undefined, letter: { id: `${login.since}:${validity}:${m.uid}`, from: oneLine(from?.[0]?.name) || oneLine(from?.[0]?.address), subject: oneLine(subject),
         text: '', at: +new Date(m.internalDate ?? date ?? NaN), link: gmail && /^\d+$/.test(m.threadId ?? '') ? `${page}#all/${BigInt(m.threadId!).toString(16)}` : '', toMe, unread: false } });
-    });
+    }, uid => known.set(uid, { letter: { id: '', from: '', subject: '', text: '', at: NaN, link: '', toMe: false, unread: false } })); // not asked for again, nor listed
     const mine = [...known].filter(([uid, { letter: l }]) => l.toMe && l.at > after && !flags.get(uid)!.has('\\Deleted')).sort(([i, a], [j, b]) => b.letter.at - a.letter.at || j - i).slice(0, 100);
     const alike = new Map<string, number[]>(); // the letters whose words are in the same place go in one request
     for (const [uid, { part: p }] of mine) {
@@ -129,7 +143,7 @@ export function imap(login: Login, say: (line: string) => void): Letters {
         if (!m.bodyParts || !k?.part) return;
         if (got) k.letter.text = firstWords(got, k.part);
         k.part = undefined;
-      });
+      }, uid => { known.get(uid)!.part = undefined; });
     }
     return mine.map(([uid, { letter }]) => ({ ...letter, unread: !flags.get(uid)!.has('\\Seen') }));
   }
@@ -140,7 +154,14 @@ export function imap(login: Login, say: (line: string) => void): Letters {
       const s = await c.status('INBOX', { unseen: true, messages: true, uidNext: true });
       return s && s.unseen !== undefined && s.messages !== undefined ? `${s.unseen}/${s.messages}/${s.uidNext}` : null;
     }),
-    letters: after => question(60_000, c => letters(c, +after)),
+    async letters(after) {
+      for (let again = 5; ; again--) { // each time without one more letter that breaks it
+        big = false;
+        const r = await question(60_000, c => letters(c, +after));
+        if (r || !big || !again) { if (r?.value) alone = false; return r; }
+        alone = true;
+      }
+    },
     markRead: ids => question(15_000, async c => {
       const of = ids.map(id => id.split(':'));
       try { // the numbers may be other letters' by now

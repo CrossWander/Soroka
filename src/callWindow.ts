@@ -208,7 +208,8 @@ async function offScreen(o: Own) {
   if (!win.isDestroyed()) win.hide();
 }
 async function look(o: Own) {
-  if (o.busy || !own.has(o.page)) return;
+  // nothing is read from a site's own window, which a site in a tab may open too: its page could name a chat of the user's and pass for it (showChat, reopen)
+  if (o.busy || !teamsOwn(o.page)) return;
   o.busy = true;
   try {
     const ui = await callUi(o.page).catch(() => null);
@@ -219,7 +220,7 @@ async function look(o: Own) {
       o.chat = await currentChatId(o.page).catch(() => '') || o.chat; o.place = o.chat ? 'chatBounds' : ui.content ? 'contentBounds' : o.place;
       if (o.chat) o.draft = await typedIn(o.page).catch(() => o.draft);
       if (plain && o.place) await stand(o);
-      if (!ui.join && !ui.hangup || !teamsOwn(o.page)) return;
+      if (!ui.join && !ui.hangup) return;
       asCall(o);
     }
     const calls = await callStates(), was = o.life, rest = [...own.values()].filter(x => x !== o && x.kind === 'call'), now = Date.now();

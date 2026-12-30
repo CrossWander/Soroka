@@ -125,7 +125,7 @@ async function ringAction(i: number) {
         log('meeting card: join');
         joined = await join(() => teamsCalls.joinById(r.chatId!));
       }
-    } else if (!b.reject) joined = await join(() => teamsCalls.joinMeeting(`${r.title} ${r.message}`));
+    } else if (!b.reject) joined = await join(() => (r.chat ? teamsCalls.joinById(r.chat) : teamsCalls.joinMeeting([r.title, ...r.message.split(' · ')])));
   } catch (e) { showTeams(); throw e; } // the card stays and says why; Teams' own buttons are in its window
 
   // Taken or joined here: the call window at once, Teams joining in it, not when its call screen shows (a meeting started in

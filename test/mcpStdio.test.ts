@@ -11,8 +11,10 @@ test('mcpPort: SOROKA_PORT, never PORT — an agent\'s environment often sets PO
 });
 
 test('forward: a stand-in that never answers ends in a timeout, not a wait forever', async () => {
-  const silent = ((_u: string, init: RequestInit) => new Promise((_ok, no) => init.signal?.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch;
-  await expect(forward('/draft', {}, { token: 'ab'.repeat(24), port: 8765, fetchFn: silent, timeoutMs: 50 })).rejects.toMatchObject({ message: expect.stringContaining('Soroka did not answer'), late: true });
+  const silent = ((u: string, init: RequestInit) => u.endsWith('/ping') ? api(200, {}).fetchFn(u, init) : new Promise((_ok, no) => init.signal?.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch;
+  await expect(forward('/draft', {}, { token: TOKEN, port: 8765, fetchFn: silent, timeoutMs: 50 })).rejects.toMatchObject({ message: expect.stringContaining('Soroka did not answer'), late: true });
+  const deaf = ((_u: string, init: RequestInit) => silent('/draft', init)) as typeof fetch; // not even the look before it: nothing went, so nothing may have been sent
+  await expect(forward('/draft', {}, { token: TOKEN, port: 8765, fetchFn: deaf, timeoutMs: 50 })).rejects.toMatchObject({ message: expect.stringContaining('Soroka did not answer'), late: false });
   const late = Object.assign(new Error('Soroka did not answer'), { late: true });
   expect(maybeSent(true)(late), 'told to go: it may go still').toEqual({ why: 'unsure' });
   expect(() => maybeSent(false)(late)).toThrow('did not answer');
@@ -42,10 +44,10 @@ test('asker: the call given up on takes its question back from the client; a lat
   const out: any[] = [], { request, onResponse } = asker(o => out.push(o)), gone = new AbortController();
   const form = askUser(request, { id: 'q1', message: 'm' }, gone.signal);
   gone.abort();
-  expect(await form).toEqual({ ask: 'q1', answer: 'cancel', today: false });
+  expect(await form).toEqual({ ask: 'q1', answer: 'cancel' });
   expect(out[1]).toEqual({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: out[0].id } });
   onResponse({ jsonrpc: '2.0', id: out[0].id, result: { action: 'accept' } });
-  expect(await askUser(request, { id: 'q2', message: 'm' }, gone.signal), 'given up on before it was asked').toEqual({ ask: 'q2', answer: 'cancel', today: false });
+  expect(await askUser(request, { id: 'q2', message: 'm' }, gone.signal), 'given up on before it was asked').toEqual({ ask: 'q2', answer: 'cancel' });
   expect(out).toHaveLength(2);
   const later = new AbortController(), answered = askUser(request, { id: 'q3', message: 'm' }, later.signal);
   onResponse({ jsonrpc: '2.0', id: out[2].id, result: { action: 'accept' } });
@@ -57,16 +59,13 @@ test('canAsk: a client that shows forms; one with links only, or silent about it
   expect([{ elicitation: {} }, { elicitation: { form: {}, url: {} } }, { elicitation: { form: {} } }].map(canAsk)).toEqual([true, true, true]);
   expect([undefined, {}, { elicitation: { url: {} } }, { elicitation: true }].map(canAsk)).toEqual([false, false, false, false]);
 });
-test('askUser: the whole question; the checkbox only where Soroka offers it; only a clear yes sends', async () => {
+test('askUser: the whole question, a plain yes or no; only a clear yes sends', async () => {
   const asked: any[] = [];
-  const say = (result: unknown, today?: string) => askUser(async (method, params) => { asked.push([method, params]); return result; }, { id: 'q1', message: 'Кому: Олена\n\nТак', ...(today ? { today } : {}) });
-  expect(await say({ action: 'accept', content: { today: true } }, 'до кінця дня')).toEqual({ ask: 'q1', answer: 'accept', today: true });
-  expect(await say({ action: 'accept', content: { today: true } }), 'not offered: not taken').toEqual({ ask: 'q1', answer: 'accept', today: false });
-  expect(await say({ action: 'accept' }, 'до кінця дня')).toEqual({ ask: 'q1', answer: 'accept', today: false });
-  expect(await say({ action: 'decline', content: { today: true } }, 'до кінця дня')).toEqual({ ask: 'q1', answer: 'decline', today: false });
-  for (const odd of [undefined, {}, { action: 'cancel' }, { action: 'yes' }]) expect(await say(odd)).toEqual({ ask: 'q1', answer: 'cancel', today: false });
-  expect(asked[0]).toEqual(['elicitation/create', { message: 'Кому: Олена\n\nТак', requestedSchema: { type: 'object', properties: { today: { type: 'boolean', title: 'до кінця дня', default: false } } } }]);
-  expect(asked[1][1].requestedSchema).toEqual({ type: 'object', properties: {} });
+  const say = (result: unknown) => askUser(async (method, params) => { asked.push([method, params]); return result; }, { id: 'q1', message: 'Кому: Олена\n\nТак' });
+  expect(await say({ action: 'accept', content: { today: true } })).toEqual({ ask: 'q1', answer: 'accept' });
+  expect(await say({ action: 'decline' })).toEqual({ ask: 'q1', answer: 'decline' });
+  for (const odd of [undefined, {}, { action: 'cancel' }, { action: 'yes' }]) expect(await say(odd)).toEqual({ ask: 'q1', answer: 'cancel' });
+  expect(asked[0]).toEqual(['elicitation/create', { message: 'Кому: Олена\n\nТак', requestedSchema: { type: 'object', properties: {} } }]);
 });
 
 test('lines: split, joined, blank skipped', () => {
@@ -97,17 +96,20 @@ test('forward: signs like tb.mts, checks the answer', async () => {
   const ok = api(200, { draft: '7' });
   const before = Date.now();
   expect(await forward('/draft', { chat: 'c', text: 't' }, { token: TOKEN, port: 8765, fetchFn: ok.fetchFn })).toEqual({ draft: '7' });
-  const [r] = ok.seen;
+  // a look with nothing in it first: a program that took the port cannot sign its answer, and gets no more
+  const [look, r] = ok.seen;
+  expect([look.url, look.method, look.body, ok.seen.length]).toEqual(['http://127.0.0.1:8765/ping', 'GET', 'undefined', 2]);
   expect(r.url).toBe('http://127.0.0.1:8765/draft');
   expect(r.method).toBe('POST');
   expect(JSON.parse(r.body)).toEqual({ chat: 'c', text: 't' });
   expect(r.headers['x-nonce']).toMatch(/^[0-9a-f]{32}$/);
   expect(Number(r.headers['x-ts'])).toBeGreaterThanOrEqual(before);
-  expect(r.headers['x-sig']).toBe(sign('POST', '/draft', r.headers['x-ts'], r.headers['x-nonce']));
+  expect(r.headers['x-sig']).toBe(sign('POST', '/draft', r.headers['x-ts'], r.headers['x-nonce'], sha(r.body)));
   expect(JSON.stringify(r)).not.toContain(TOKEN); // the token itself never travels
 
-  await expect(forward('/draft', {}, { token: TOKEN, port: 8765, fetchFn: api(200, { draft: '8' }, { badSig: true }).fetchFn }))
-    .rejects.toThrow('the answer was not signed by Soroka');
+  const other = api(200, { draft: '8' }, { badSig: true });
+  await expect(forward('/draft', { text: 'таємне' }, { token: TOKEN, port: 8765, fetchFn: other.fetchFn })).rejects.toThrow('the answer was not signed by Soroka');
+  expect(JSON.stringify(other.seen)).not.toContain('таємне');
   const refused = (async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); }) as unknown as typeof fetch;
   await expect(forward('/draft', {}, { token: TOKEN, port: 8765, fetchFn: refused })).rejects.toThrow('Soroka is not running');
   await expect(forward('/draft', {}, { token: TOKEN, port: 8765, fetchFn: api(403, { error: 'у списку «Не в ШІ»' }).fetchFn }))
@@ -117,10 +119,10 @@ test('forward: signs like tb.mts, checks the answer', async () => {
 test('forward: no body is a GET, signed as one, the query in the signed path', async () => {
   const ok = api(200, [{ title: 'Техсинк' }]);
   expect(await forward('/chats?via=mcp', undefined, { token: TOKEN, port: 8765, fetchFn: ok.fetchFn })).toEqual([{ title: 'Техсинк' }]);
-  const [r] = ok.seen;
+  const r = ok.seen[1]!;
   expect(r.method).toBe('GET');
   expect(r.body).toBe('undefined');
-  expect(r.headers['x-sig']).toBe(sign('GET', '/chats?via=mcp', r.headers['x-ts'], r.headers['x-nonce']));
+  expect(r.headers['x-sig']).toBe(sign('GET', '/chats?via=mcp', r.headers['x-ts'], r.headers['x-nonce'], sha('')));
 });
 
 // `--watch-post`: what the looks give, one after another (the last one goes on), and the time asked of sleep
@@ -158,7 +160,7 @@ test('watch: Soroka closed for less than 10 minutes, or a failure of its own: go
 });
 test.each([403, 404, 400])('watch: refused (%i): ends at once with the reason', async status => {
   const { text, n } = await watched(failed(status, 'доступ агентів вимкнено'));
-  expect([n, text]).toEqual([1, expect.stringMatching(/^Soroka refused, the watch is over\. [^\n]*\n<<< ([0-9a-f]{16})\nдоступ агентів вимкнено\n>>> \1$/)]);
+  expect([n, text]).toEqual([1, expect.stringMatching(/^The watch is over\. Soroka refused\. [^\n]*\n<<< ([0-9a-f]{16})\nдоступ агентів вимкнено\n>>> \1$/)]);
 });
 test('watch: asks from where it last looked; says what it prints only when it is about to', async () => {
   const asked: unknown[] = [];

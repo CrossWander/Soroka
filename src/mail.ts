@@ -8,7 +8,7 @@ import { toast, ding } from './toast';
 import { accounts, alive, byLink, calendarWord, lost, onChange, tell, type Account } from './accounts';
 import { linkIn, meetingChat, type MailMeeting } from './mailbox';
 import { mailMeetingCard, inMeeting, callStart, ring } from './calls';
-import { changes, due, isShown, placeOf, same, span, type Shown } from './meetingsDue';
+import { changes, due, goesOn, isShown, placeOf, same, span, sure, type Shown } from './meetingsDue';
 import { SOON } from './shared/calendar';
 import { keep, dropNotices } from './notices';
 import { readSealed, writeSealed } from './sealed';
@@ -46,11 +46,11 @@ export const mailWeek = (id: number) => {
 const OFTEN = 115_000, SELDOM = 10 * 60_000; // SELDOM: a big calendar by a link
 // awayAt: since when reads fail; readAt: the last read that worked; every: how long it is good for; reading: the one going on; said: its line in the log, said
 // when it changes. By the account itself: a login saved again begins anew, the next tick reads with it
-type State = { awayAt: number; readAt: number; every: number; reading: Promise<void> | null; said: string };
+type State = { awayAt: number; readAt: number; every: number; reading: Promise<void> | null; said: string; late: string[] }; // late: the meetings whose link's question failed last (read)
 const states = new WeakMap<Account, State>();
 function stateOf(a: Account) {
   let s = states.get(a);
-  if (!s) states.set(a, s = { awayAt: 0, readAt: 0, every: OFTEN, reading: null, said: '' });
+  if (!s) states.set(a, s = { awayAt: 0, readAt: 0, every: OFTEN, reading: null, said: '', late: [] });
   return s;
 }
 
@@ -76,14 +76,23 @@ async function read(a: Account, calendar: NonNullable<Account['calendar']>, s: S
   s.awayAt = 0;
   // where a link takes a question of its own (Exchange has it in the body) it is asked for once; again when the meeting changed (its change key)
   const known = new Map(week?.meetings.map(m => [`${m.id}|${m.changeKey}`, m.link]));
-  for (const m of list) m.link ??= known.get(`${m.id}|${m.changeKey}`);
-  const unread = list.filter(m => m.link === undefined);
-  const b = unread.length ? await calendar.ask(async box => await box.links?.(unread) ?? null) : null;
-  if (!alive(a)) return;
-  const links = b?.value ?? new Map<string, string>(); // not read: asked again next time
+  for (const m of list) m.link ??= known.get(`${m.id}|${m.changeKey}`) ?? (linkIn(m.place) || undefined);
+  const unread = list.filter(m => m.link === undefined && goesOn(m));
+  // Ten at a time, and one by one, last, those whose question failed before: a body too long to come in time costs the others nothing.
+  // One failed ends the asking till the next read: with the VPN gone each would be waited for
+  const links = new Map<string, string>(), late = s.late.flatMap(id => unread.find(m => m.id === id) ?? []), first = unread.filter(m => !late.includes(m));
+  const parts = [...Array.from({ length: Math.ceil(first.length / 10) }, (_, i) => first.slice(i * 10, i * 10 + 10)), ...late.map(m => [m])];
+  s.late = late.map(m => m.id);
+  for (const part of parts) {
+    const b = await calendar.ask(async box => await box.links?.(part) ?? null);
+    if (!alive(a)) return;
+    s.late = s.late.filter(id => !part.some(m => m.id === id));
+    if (!b?.value) { s.late.push(...part.map(m => m.id)); break; } // not read: asked again next time
+    for (const [id, link] of b.value) links.set(id, link);
+  }
   for (const m of unread) {
     const link = links.get(m.id), was = week?.meetings.find(x => x.id === m.id);
-    if (link !== undefined) m.link = link || linkIn(m.place);
+    if (link !== undefined) m.link = link;
     else if (was?.link) Object.assign(m, { link: was.link, changeKey: was.changeKey }); // edited: the link it had, its body asked again by the old key
   }
   s.readAt = Date.now();
@@ -100,13 +109,13 @@ async function read(a: Account, calendar: NonNullable<Account['calendar']>, s: S
 // name only, so one alike may be another meeting: its start is taken for met only in a call begun near it.
 // ponytail: what was shown is in memory; a restart in a meeting's last 15 minutes shows its card again
 const shown: Shown[] = [];
-// of two calendars that have it, one may not know the link
-const linkOf = (m: MailMeeting) => m.link || mailMeetings().find(x => x.link && same(x, m))?.link || '';
+// of two calendars that have it, one may not know the link; from a sure one alone, or a stranger's invitation titled the same would lend its own
+const linkOf = (m: MailMeeting) => m.link || mailMeetings().find(x => x.link && goesOn(x) && sure(x) && same(x, m))?.link || '';
 const lineOf = (m: MailMeeting) => [span(m), placeOf(m)].filter(Boolean).join(' · ');
-// Its line in the list, the same for both cards; of: whose it is
+// Its line in the list, one for both its cards, and for the same meeting in two calendars; of: whose it is
 function list(of: number, m: MailMeeting) {
   const title = m.subject || t('mail.meeting'), link = linkOf(m);
-  keep({ of, key: `meeting:${m.start}:${title}`, title, text: lineOf(m), open: link ? { meeting: link } : null });
+  keep({ of, key: `meeting:${m.start}:${(shown.find(s => same(s.m, m))?.m ?? m).id}`, title, text: lineOf(m), open: link ? { meeting: link } : null });
 }
 // Each mailbox's by itself: one that does not answer holds nobody else's card
 async function remind(id: number) {

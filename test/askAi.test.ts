@@ -2,10 +2,10 @@
 // the mark on a card does not (watcher.ts triage: only on its own model), it just stays unmarked.
 import { expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ asked: [] as string[], toasts: [] as string[],
+const h = vi.hoisted(() => ({ asked: [] as string[], toasts: [] as string[], ready: ['claude', 'codex'],
   settings: { aiOff: false, draftModel: 'claude:a', summaryModel: 'claude:a', triageModel: 'claude:a' }, models: { 'claude:a': 'ok', 'codex:b': 'ok' } as Record<string, string> }));
 vi.mock('electron', () => ({ clipboard: {}, shell: {} }));
-vi.mock('../src/ai', () => ({ SEALED: ['claude', 'codex'], detect: async () => ['claude', 'codex'].map(id => ({ id, name: id, ready: true })),
+vi.mock('../src/ai', () => ({ SEALED: ['claude', 'codex', 'ollama'], detect: async () => h.ready.map(id => ({ id, name: id, ready: true })),
   providerOf: (m: string) => m.split(':')[0], models: async () => ({}),
   ask: async (_s: string, _p: string, model: string) => { h.asked.push(model); if (model.startsWith('claude')) throw Object.assign(new Error('limit'), { ai: 'limit' }); return 'так'; } }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, serial: (fn: () => unknown) => fn(), settings: h.settings, state: { models: h.models, toolsOk: [] } }));
@@ -32,4 +32,15 @@ test('before Claude Code is asked for its models: the newest ones, and the user\
   await refreshAi();
   expect(Object.keys(models())).toEqual(['claude:claude-opus-5-6', 'claude:claude-sonnet-5-6', 'claude:claude-haiku-5-5', 'claude:claude-sonnet-5-5', 'codex:b']);
   expect(modelFor('draftModel')).toBe('claude:claude-sonnet-5-5');
+});
+// Its port is a guess at what answers there; a click is no pick of it either while another AI is ready (the scan of 2026-12-30)
+test('Ollama, never picked: last on a click, not at all on its own', async () => {
+  vi.resetModules();
+  Object.assign(h.settings, { draftModel: 'claude:gone' });
+  const { refreshAi, modelFor } = await import('../src/aiuse');
+  const ready = async (models: string[]) => { for (const m in h.models) delete h.models[m]; for (const m of models) h.models[m] = 'ok'; await refreshAi(); return [modelFor('draftModel'), modelFor('draftModel', true)]; };
+  h.ready = ['ollama', 'codex'];
+  expect(await ready(['ollama:x', 'codex:b'])).toEqual(['codex:b', 'codex:b']);
+  h.ready = ['ollama'];
+  expect(await ready(['ollama:x'])).toEqual(['ollama:x', '']);
 });

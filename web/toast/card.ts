@@ -80,8 +80,17 @@ export function leave() {
 }
 // -1 = the card itself; m: which of its messages Teams opens the chat at (the one clicked, else the first shown). What sends
 // a message (confirmSend's «Send») keeps the card till that has gone: main closes it
+// A text to send that is longer than its box (a note or a quote may push the words out of it): each press shows the next part, and only once its
+// end was in sight does it send. seenTo: how far down it was
+let seenTo = 0;
+export const seen = (box: HTMLElement) => { seenTo = Math.max(seenTo, box.scrollTop + box.clientHeight); };
 export const act = (i: number, m?: number) => {
   clearTimeout(timer);
+  const box = view.value?.sends && i === 0 ? cardEl?.querySelector<HTMLElement>('#message') : null;
+  if (box) {
+    seen(box);
+    if (seenTo < box.scrollHeight - 4) { box.scrollTop += box.clientHeight - 20; seen(box); return void say(t('card.readOn')); }
+  }
   if (view.value?.sends && i === 0) sending.value = true; else shown.value = false;
   void invoke('toast:click', i, m);
 };
@@ -154,7 +163,7 @@ function onToast(v: ToastView) {
   draft.variants = v.reply?.variants ?? []; draft.next = 0; sending.value = false; replying = false; keys = false; clearTimeout(idle);
   replyOpen.value = !!v.sample; menu.value = ''; field.value = ''; reacted.value = false; marks.value = v.reply?.marks ?? [];
   noAnswer.value = !!v.reply?.noAnswer; short = false;
-  life = v.life; armedAt = Date.now(); // a mark before the first arm counts from now, not from 0 (gone at once)
+  life = v.life; seenTo = 0; armedAt = Date.now(); // a mark before the first arm counts from now, not from 0 (gone at once)
   shown.value = false; going.value = false; // App.vue fits the window to it, slides it up and arms it
 }
 // The chat's next message, while its card is up: into the card, and the card stays on for it (not under the mouse or

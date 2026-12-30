@@ -33,14 +33,14 @@ const limited: Record<string, number> = {};
 const free = (m: string) => !(limited[ai.providerOf(m)] > Date.now());
 // An AI without tools (ai.SEALED): what a chat says cannot make it run or open anything.
 const sealed = (m: string) => ai.SEALED.includes(ai.providerOf(m)) && !aiInfo.find(i => i.id === ai.providerOf(m))?.tools;
-// Ollama takes over or answers on its own only when the user picked it: an Ollama not running leaves its port to any
-// program of this computer, another user's too.
+// Ollama takes over or answers on its own only when the user picked it: its port is a guess at what answers there (portOwner.ts).
 const standIn = (m: string) => sealed(m) && ai.providerOf(m) !== 'ollama';
 // The model the user chose for this, or the first one ready while that one is not (its AI signed out or past its limit);
 // another AI takes over only when it has no tools. auto: the app asks on its own, not on the user's click — an AI without tools only.
 export type ModelKey = 'draftModel' | 'summaryModel' | 'triageModel';
 export const modelFor = (key: ModelKey, auto = false) => {
-  const ok = usable().filter(m => !auto || sealed(m)), choice = ok.includes(settings[key]) ? settings[key] : ok.find(m => !auto || standIn(m)) ?? '';
+  const ok = usable().filter(m => !auto || sealed(m)), choice = ok.includes(settings[key]) ? settings[key]
+    : ok.find(m => (auto ? standIn(m) : ai.providerOf(m) !== 'ollama')) ?? (auto ? '' : ok[0] ?? ''); // on a click Ollama comes last, with no other AI ready
   return free(choice) ? choice : ok.find(m => free(m) && (standIn(m) || ai.providerOf(m) === ai.providerOf(choice))) ?? choice;
 };
 
@@ -95,7 +95,8 @@ export type Request = { system: string; prompt: string };
 const toneFor = (title: string) => settings.tones.split('\n').map(l => l.split(':')).filter(([name, tone]) => name?.trim() && tone?.trim())
   .find(([name]) => title.toLowerCase().includes(name.trim().toLowerCase()))?.slice(1).join(':').trim();
 // hint: what the user wants the reply to say ("decline politely, I'll do it tomorrow"), typed in the card before ✨
-export const variantsRequest = (d: Draft, hint = ''): Request => { notToAi(d.title); return {
+const LONG = 2000; // characters of one message in a card's transcript: a long one alone would fill the request
+export const variantsRequest = (d: Draft, hint = ''): Request => { notToAi(d.title, d.chatId); return {
   system: `${RULES}\nThe user's style: ${settings.style || t('style.default')}\n`
     // the manner of this chat, from the user's own lines in it; a tone set for the person still comes last and wins
     + 'Where "Me" writes in the transcript, write the way they write in this chat (language, formal or informal address, length, emoji) rather than by the general style.\n'
@@ -112,7 +113,7 @@ export const variantsRequest = (d: Draft, hint = ''): Request => { notToAi(d.tit
         + 'Write them in the language of the conversation. Return only a JSON array of three strings, no explanations.')
     + (hint ? '\nThe user said what the reply must say (their note to you, below the transcript): every version says that, in their manner; '
       + 'it decides the content over anything you would infer from the transcript.' : ''),
-  prompt: `Transcript:\n${fenced([chatLine(d.title), ...(d.context ?? [])].join('\n'))}`
+  prompt: `Transcript:\n${fenced([chatLine(d.title), ...(d.context ?? []).map(l => (l.length > LONG ? `${l.slice(0, LONG)}…` : l))].join('\n'))}`
     + (d.kind === 'improve' ? `\nThe user's message:\n${fenced(d.last)}` : d.kind === 'nudge' ? `\nThe user's question:\n${fenced(d.last)}` : '')
     + (hint ? `\nWhat the reply must say:\n<<<\n${hint}\n>>>` : ''), // the user's own note, outside the marks: FENCED calls what is inside data
 }; };
@@ -189,6 +190,13 @@ export async function askAi(req: Request, key: ModelKey, signal?: AbortSignal, a
   }
 }
 
+// A card's chat by its name as it is now, before anything of it goes to an AI: others rename chats, and «Не в ШІ» goes by the name. A post's has
+// its channel's; the chats that do not read now leave the name the card has (the watcher's looks keep it: watcher.ts scan)
+export async function cardToAi(d: Draft) {
+  const now = d.post ? undefined : (await serial(store.readChats).catch(() => [])).find(c => c.id === d.chatId)?.title;
+  if (now) d.title = now;
+  notToAi(d.title, d.chatId);
+}
 // The chat's last messages for the AI, read once per card.
 export const withContext = async (d: Draft) => { if (!d.context?.length) d.context = forAi((await readHistory({ id: d.chatId, title: d.title }, 15)).msgs).map(line); };
 export async function variants(d: Draft, hint: string, auto: boolean) {
@@ -235,11 +243,11 @@ export async function learnStyle(work = false) {
     if (ai) byAi++;
     return !ai;
   }).map(m => m.text);
-  const channels = work ? own((await store.ownInChannels() ?? []).filter(m => !aiSkipped(m.title))) : [];
+  const channels = work ? own((await store.ownInChannels() ?? []).filter(m => !aiSkipped(m.title, m.id))) : [];
   const held = store.state() !== 'ok';
   const load = async () => {
     const texts: string[] = [];
-    for (const c of (await (held ? teams.chatList() : serial(store.readChats))).filter(c => !c.unread && (c.type === 'direct' || c.type === 'group') && !aiSkipped(c.title)).slice(0, 8))
+    for (const c of (await (held ? teams.chatList() : serial(store.readChats))).filter(c => !c.unread && (c.type === 'direct' || c.type === 'group') && !aiSkipped(c.title, c.id)).slice(0, 8))
       texts.push(...own((await readHistory(c, 60, { held })).msgs));
     return texts;
   };

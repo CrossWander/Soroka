@@ -38,7 +38,7 @@ const read = (url: string) => new Promise<{ text: string } | { why: string }>((d
   req.end();
 });
 
-// A thread for one question: a rule that never ends is ended with it
+// A thread for one question, ended with it: a file may take longer than any answer is waited for
 const workOut = (job: Job) => new Promise<ReturnType<typeof meetingsIn> | 'slow' | 'broken'>(done => {
   const worker = new Worker(path.join(__dirname, 'icalWorker.js'), { workerData: job });
   let over = false;
@@ -70,7 +70,7 @@ export function icalLink(login: Login, say: (line: string) => void): Calendar {
       return trouble.answer;
     }
     trouble = null; readAt = Date.now();
-    const text = r.text.replace(/^DTSTAMP.*\r?\n/gm, ''); // Google writes there when it answered: another each time
+    const text = r.text.replace(/\nDTSTAMP[^\n]*(?=\n)/g, ''); // Google writes there when it answered: another each time
     if (text !== file) { file = text; known.clear(); }
     return 'have it';
   }

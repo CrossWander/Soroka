@@ -7,7 +7,7 @@ const h = vi.hoisted(() => { process.env.TZ = 'Europe/Kyiv'; return { // the clo
   names: {} as Record<string, string> | null, threads: {} as Record<string, unknown[]>, ends: [] as { at: number; author: string; mine: boolean }[], skipped: [] as string[], none: false,
   asked: [] as [string[], number][], logs: [] as string[], read: [] as unknown[][], first: [] as string[], gave: undefined as number | undefined }; });
 vi.mock('electron', () => ({}));
-vi.mock('../src/base', () => ({ settings: { aiSkip: 'Кадри, Марко Тест' }, state: {}, errorText: String, log: (...a: unknown[]) => { h.logs.push(a.join(' ')); } }));
+vi.mock('../src/base', () => ({ settings: { aiSkip: 'Кадри, Марко Тест' }, state: { aiKept: {} }, errorText: String, log: (...a: unknown[]) => { h.logs.push(a.join(' ')); } }));
 vi.mock('../src/later', () => ({ readBy: async (...a: unknown[]) => { h.read.push(a); }, firstGiven: (key: string, at: number) => { h.first.push(key); h.gave ??= at; },
   sinceFor: () => h.gave ?? Date.now(), isMark: (m: { mine: boolean; text: string }) => m.mine && m.text === 'Взяв у роботу' }));
 vi.mock('../src/store', () => ({ channels: async () => h.names,

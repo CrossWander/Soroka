@@ -37,7 +37,7 @@ return {
     await load(undefined, at(meeting));
     const c = await card();
     check('meetingLive: a started meeting: 📅, who started it, Join (green), decline',
-      c.avatar === '📅' && c.live && c.kind === `${T('call.meeting')} · Іван Петренко` && c.kindTitle === c.kind && c.title === 'Планування' && c.titleTitle === 'Планування'
+      c.avatar === '📅' && c.live && c.kind === `${T('call.meeting')} · Іван Петренко` && c.kindTitle === '' && c.title === 'Планування' && c.titleTitle === ''
       && eq(c.buttons.map(b => b.slice(0, 2)), [['yes', T('call.join')], ['no', T('call.decline')]]), JSON.stringify(c));
   },
   async meetingGone() {
@@ -97,7 +97,7 @@ return {
     const waiting = (await card()).buttons.every(b => b[3]);
     await sleep(400);
     const c = await card();
-    check('clickFails: a click that did not reach Teams enables the buttons and says so in red', waiting && c.buttons.every(b => !b[3]) && c.error && c.kind === 'stub: failed' && c.kindTitle === 'stub: failed',
+    check('clickFails: a click that did not reach Teams enables the buttons and says so in red', waiting && c.buttons.every(b => !b[3]) && c.error && c.kind === 'stub: failed',
       JSON.stringify({ waiting, c }));
     await emit('ring', call); // Teams rings on: the card is as new
     await sleep(100);

@@ -6,7 +6,6 @@ import { settings } from './base';
 import { skippedAuthor } from './filters';
 import { plain } from './teams';
 import { t } from './i18n';
-import { takeSlot } from './autoSend';
 import type { Draft, Later } from './shared/drafts';
 
 // a chat's id or a post's key (channelPost.ts postKey) → when an agent last got it: a hand-off, or a read through the local
@@ -25,12 +24,11 @@ export async function readBy(key: string, d: Pick<Draft, 'chatId' | 'post'>, at:
   given(key, hidden ? hidden.at - 1 : at);
 }
 
-// The chats and posts the user handed to an agent with «↗»: told «надішли» in its session, its reply goes at once
-// (api.ts agentReply), for a day, 10 an hour. Never where an agent only read a chat: what the others write
-// could steer it into sending. In memory: after a restart the card waits for the click.
-const over = new Map<string, { until: number; sent: number[] }>();
-export const handed = (key: string) => void over.set(key, { until: Date.now() + 24 * 3_600_000, sent: over.get(key)?.sent ?? [] });
-export const maySend = (key: string) => { const o = over.get(key), now = Date.now(); return !!o && now < o.until && takeSlot(o, now); };
+// The chats and posts the user handed to an agent with «↗», for a day: told «надішли» there, the agent's reply is asked about in its own
+// session (api.ts agentReply), elsewhere on Soroka's card. In memory: after a restart the card asks
+const over = new Map<string, number>();
+export const handed = (key: string) => void over.set(key, Date.now() + 24 * 3_600_000);
+export const isHanded = (key: string) => Date.now() < (over.get(key) ?? 0);
 
 // «Взяв у роботу» under a post handed to an agent (agentuse.ts postToAgent), in the user's own words if they set them; one
 // written so, or in Soroka's words before. Compared without emoji, which Teams may keep as pictures: the text comes without them.
@@ -38,14 +36,18 @@ export const takenMark = () => settings.takenText || t('post.taken');
 const words = (s: string) => plain(s) || s;
 export const isMark = (m: { mine: boolean; text: string }) => m.mine && [takenMark(), t('post.taken')].some(x => words(x) === words(m.text));
 
-// The chat's or the thread's messages after `after`, newest last, 10 at most (a message's id is its arrival time in ms, as
+// The chat's or the thread's messages after `after`, newest last, 10 at most (NEWS) (a message's id is its arrival time in ms, as
 // storePage takes it); the thread from Teams' local data only, never opened. The «taken» mark (isMark) is
-// none of them. null: no local data to look in.
+// none of them. Of more than 10 the newest, and first the last one of a person on «Не в ШІ» if it is not among those: it stops an agent's
+// reply (api.ts), however many came after it. null: no local data to look in.
+export const NEWS = 10;
 export async function newer(d: Pick<Draft, 'chatId' | 'post'>, after: number): Promise<Later[] | null> {
   const msgs = d.post ? await store.postThread(d.chatId, d.post, 0, async () => async () => {})
-    : (await store.history({ id: d.chatId }, 10, { since: after + 1 }))?.msgs;
-  return msgs ? msgs.filter(m => Number(m.id) > after && m.id !== d.post && !isMark(m)).slice(-10)
-    .map(m => ({ who: m.author, text: m.text, at: Number(m.id), ...(m.mine ? { mine: true } : {}) })) : null;
+    : (await store.history({ id: d.chatId }, 2000, { since: after + 1 }))?.msgs;
+  if (!msgs) return null;
+  const all = msgs.filter(m => Number(m.id) > after && m.id !== d.post && !isMark(m)), ten = all.slice(-NEWS), hidden = all.findLast(m => !m.mine && skippedAuthor(m.author, m.from));
+  return (hidden && !ten.includes(hidden) ? [hidden, ...ten.slice(1 - NEWS)] : ten)
+    .map(m => ({ who: m.author, text: m.text, at: Number(m.id), ...(m.mine ? { mine: true } : {}) }));
 }
 // what the card has shown of its chat: up to the hand-off, or the newest message it lists
 export const shownTo = (d: Pick<Draft, 'since' | 'later'>) => Math.max(d.since ?? 0, ...(d.later ?? []).map(m => m.at));

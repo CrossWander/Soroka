@@ -56,22 +56,29 @@ test('morningAgain: nothing missed on a page under 10 minutes old is tried again
 const at = (d: number, h: number) => Date.UTC(2026, 11, d, h);
 const msg = (when: number, o: Partial<StoreMessage> = {}): StoreMessage => ({ id: String(when), at: when, author: 'Олена Приклад', from: '8:orgid:a', mine: false,
   text: '', images: [], links: [], files: [], ...o });
-const link = (url: string, text = url) => ({ url, text });
+const link = (url: string, text = url) => ({ url, text }), JIRA = 'https://jira.example.com/';
 
 test('nest: a labelled link keeps its address; an issue link is a task, not a link; Teams\' own links are left out', () => {
   const items = nest([{ title: 'Олена Приклад', msgs: [
     msg(at(4, 9), { text: 'звіт тут', links: [link('https://example.com/report', 'тут')] }),
     msg(at(4, 10), { text: 'дивись https://jira.example.com/browse/DEMO-12', links: [link('https://jira.example.com/browse/DEMO-12')] }),
     msg(at(4, 11), { text: 'Приєднатися', links: [link('https://teams.microsoft.com/l/meetup-join/19%3ameeting', 'Приєднатися')] }),
-  ] }]);
+  ] }], JIRA);
   expect(items.map(i => [i.kind, i.label, i.url])).toEqual([['task', 'DEMO-12', 'https://jira.example.com/browse/DEMO-12'], ['link', 'тут', 'https://example.com/report']]);
+});
+// The scan of 2026-12-30: any site's address became the one behind an issue's key
+test('nest: a link with an issue\'s path is an issue in the user\'s Jira alone; another site\'s, or with no Jira set, is a link with its address in sight', () => {
+  const evil = 'https://jira.example.com.evil.test/browse/DEMO-12', msgs = [msg(at(4, 9), { links: [link(evil, 'DEMO-12')] }), msg(at(4, 10), { text: 'DEMO-12 готово' })];
+  expect(nest([{ title: 'T', msgs }], JIRA).map(i => [i.kind, i.label, i.url])).toEqual([['task', 'DEMO-12', ''], ['link', evil, evil]]);
+  const own = 'https://jira.example.com/browse/DEMO-1';
+  expect(nest([{ title: 'T', msgs: [msg(at(4, 9), { links: [link(own, 'задача')] })] }], '').map(i => [i.kind, i.label])).toEqual([['link', own]]);
 });
 test('nest: the same address in three messages of two chats is one item ×3, told by the newest', () => {
   const url = 'https://example.com/dash';
   const items = nest([
     { title: 'Команда', msgs: [msg(at(1, 9), { links: [link(url)] }), msg(at(3, 9), { links: [link(url)], author: 'Іван Петренко' })] },
     { title: 'Олена Приклад', msgs: [msg(at(2, 9), { text: `${url}.` })] }, // a bare address in the text: its full stop left out
-  ]);
+  ], JIRA);
   expect(items).toEqual([{ kind: 'link', label: url, url, n: 3, chat: 'Команда', at: at(3, 9), author: 'Іван Петренко', mine: false }]);
 });
 test('nest: attachments, links named as files and addresses ending in a file are files, never by their host; the user\'s own marked; newest first', () => {
@@ -80,12 +87,12 @@ test('nest: attachments, links named as files and addresses ending in a file are
     msg(at(4, 7), { links: [link('https://example.sharepoint.com/sites/demo/Shared%20Documents/Q4%20plan.xlsx?d=1')] }),
     msg(at(4, 8), { links: [link('https://example.sharepoint.com/:x:/r/Budget', 'Budget.xlsx')] }),
     msg(at(4, 9), { mine: true, author: 'Марко', files: [{ name: 'Plan.docx', url: 'https://example.sharepoint.com/Plan.docx' }] }),
-  ] }]);
+  ] }], JIRA);
   expect(items.map(i => [i.kind, i.label, i.mine])).toEqual([['file', 'Plan.docx', true], ['file', 'Budget.xlsx', false], ['file', 'Q4 plan.xlsx', false],
     ['link', 'https://foo.log.example.com/x', false]]);
 });
 test('nest: issue keys in the text; at most 40 issues, the newest', () => {
-  const many = nest([{ title: 'T', msgs: Array.from({ length: 45 }, (_, i) => msg(at(4, 9) + i, { text: `DEMO-${i + 1} готово` })) }]);
+  const many = nest([{ title: 'T', msgs: Array.from({ length: 45 }, (_, i) => msg(at(4, 9) + i, { text: `DEMO-${i + 1} готово` })) }], JIRA);
   expect(many).toHaveLength(40);
   expect(many[0]).toMatchObject({ kind: 'task', label: 'DEMO-45', url: '', n: 1 });
 });

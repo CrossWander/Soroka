@@ -2,12 +2,12 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ settings: { takenText: '', aiSkip: 'Марко Тест' }, asked: [] as unknown[], msgs: null as { id: string; author: string; mine: boolean; text: string }[] | null }));
-vi.mock('../src/base', () => ({ settings: h.settings, state: {}, log() {} }));
+vi.mock('../src/base', () => ({ settings: h.settings, state: { aiKept: {} }, log() {} }));
 vi.mock('../src/store', () => ({
   history: async (c: unknown, n: number, o: unknown) => { h.asked.push(['history', c, n, o]); return h.msgs && { msgs: h.msgs }; },
   postThread: async (conv: string, mid: string, total: number) => { h.asked.push(['thread', conv, mid, total]); return h.msgs; },
 }));
-import { firstGiven, given, handed, maySend, newer, readBy, shownTo, sinceFor } from '../src/later';
+import { firstGiven, given, handed, isHanded, newer, readBy, shownTo, sinceFor } from '../src/later';
 import { t } from '../src/i18n';
 
 const m = (id: number, author: string, text: string, mine = false) => ({ id: String(id), author, mine, text });
@@ -16,7 +16,7 @@ beforeEach(() => { h.asked = []; h.msgs = null; });
 test('newer: a chat\'s messages after the moment, the user\'s own marked; nothing to look in is null', async () => {
   h.msgs = [m(100, 'Іван', 'старе'), m(205, 'Іван', 'Вже не треба'), m(210, 'Я', 'Ок', true)];
   expect(await newer({ chatId: 'c1' }, 200)).toEqual([{ who: 'Іван', text: 'Вже не треба', at: 205 }, { who: 'Я', text: 'Ок', at: 210, mine: true }]);
-  expect(h.asked).toEqual([['history', { id: 'c1' }, 10, { since: 201 }]]);
+  expect(h.asked).toEqual([['history', { id: 'c1' }, 2000, { since: 201 }]]);
   h.msgs = null;
   expect(await newer({ chatId: 'c1' }, 200)).toBeNull();
 });
@@ -61,17 +61,14 @@ test('sinceFor: when the agent got the chat; never given, now', () => {
   vi.useRealTimers();
 });
 
-// 2026-12-24: told «надішли», an agent's reply goes by itself — only where the user handed the chat over
-test('maySend: a chat handed over by the user, for a day, 10 an hour; one an agent only read, never', () => {
+// Told «надішли», an agent's reply is asked about in its own session only where the user handed the chat over
+test('isHanded: a chat handed over by the user, for a day; one an agent only read, never', () => {
   vi.useFakeTimers({ now: 1_000_000 });
   given('read');
-  expect(maySend('read')).toBe(false);
   handed('c9');
-  expect(Array.from({ length: 11 }, () => maySend('c9'))).toEqual([...Array(10).fill(true), false]);
-  vi.setSystemTime(1_000_000 + 3_600_001);
-  expect(maySend('c9')).toBe(true);
+  expect([isHanded('read'), isHanded('c9')]).toEqual([false, true]);
   vi.setSystemTime(1_000_000 + 24 * 3_600_000);
-  expect(maySend('c9')).toBe(false);
+  expect(isHanded('c9')).toBe(false);
   vi.useRealTimers();
 });
 

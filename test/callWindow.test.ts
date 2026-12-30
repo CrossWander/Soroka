@@ -1058,6 +1058,14 @@ test('a window opened by a site in a Teams tab is closed unseen, and is not Team
   const main = h.view.webContents as any; main.getURL = () => 'https://login.microsoftonline.com/common/';
   expect(own.letIn(main)).toBe(false);
 });
+// The scan of 2026-12-30: its page could name a chat of the user's, and a card's click brought the site's window up as that chat
+test('a site\'s own window is not read at all: it is no chat\'s, whatever its page says, and is not opened again after a crash', async () => {
+  const { page } = await ask(NONE, 100, 'https://app.example.test', 'c7');
+  expect([own.hasWindow('c7'), own.showChat('c7'), own.chatPages(), page.gone]).toEqual([false, false, [], false]);
+  page.emit('render-process-gone');
+  await after(100);
+  expect([page.gone, h.apart]).toEqual([true, []]);
+});
 test('a second call left in the main window is not looked for again, nor counted twice; the first one\'s end takes it', async () => {
   const one = await ask(IN); h.calls = [3]; await after(4000);
   h.calls = [4, 3];

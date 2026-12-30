@@ -7,10 +7,10 @@ const h = vi.hoisted(() => ({ logs: [] as string[], toasts: [] as any[], handed:
   filters: { muteFrom: '', onlyFrom: '', keywords: '' } }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => { h.logs.push(a.join(' ')); }, errorText: String, saveState() {}, file: (n: string) => n, waiting: () => [],
   settings: { activity: true, get aiOff() { return h.aiOff; }, get muteFrom() { return h.filters.muteFrom; }, get onlyFrom() { return h.filters.onlyFrom; },
-    get keywords() { return h.filters.keywords; } }, state: { activitySeen: [] as string[], asked: {} } }));
+    get keywords() { return h.filters.keywords; } }, state: { aiKept: {}, activitySeen: [] as string[], asked: {} } }));
 vi.mock('../src/storeMap', () => ({ lastIsMine: () => false }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
-vi.mock('../src/store', () => ({ state: () => 'off', activity: async () => h.items, readSince: async (id: string, at: number) => id === CHANNEL && h.read >= at }));
+vi.mock('../src/store', () => ({ places: () => ({}), state: () => 'off', activity: async () => h.items, readSince: async (id: string, at: number) => id === CHANNEL && h.read >= at }));
 vi.mock('../src/teams', () => ({ activityBadge: async () => false, myStatus: async () => '', leftOff: async () => {} }));
 // the chat filters as they are: "Never from", "Only from", keywords
 vi.mock('../src/filters', async () => ({ ...(await vi.importActual<object>('../src/filters')), quiet: () => h.quiet, screenBusy: () => false,
@@ -56,7 +56,7 @@ test('the card from the toast hands its lines to the agent', async () => {
   const agent = card.actions.find((a: { label: string }) => a.label === 'card.agent');
   agent.run();
   await vi.waitFor(() => expect(h.handed).toHaveLength(1));
-  expect(h.handed[0]).toEqual({ title: 'Загальний', msgs: [{ text: `Олена Приклад\nСервіс не відповідає ${h.n}`, time: '10:00' }] });
+  expect(h.handed[0]).toEqual({ title: 'Загальний', channel: CHANNEL, msgs: [{ text: `Олена Приклад\nСервіс не відповідає ${h.n}`, time: '10:00' }] });
 });
 
 test('with AI off the card has no agent button', async () => {

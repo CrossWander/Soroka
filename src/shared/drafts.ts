@@ -18,11 +18,12 @@ export type Draft = { chatId: string; title: string; note: string; last: string;
   context?: string[]; kind: 'incoming' | 'fyi' | 'request' | 'improve' | 'nudge'; status: 'pending' | 'sent' | 'rejected' | 'answered' | 'read'; at: number;
   remindAt?: number; reminded?: boolean; urgent?: boolean; triage?: { day: string; answer: boolean }; hushed?: boolean; preview?: string; msgs?: Msg[]; kept?: boolean;
   from?: 'ai'; project?: string; direct?: boolean; back?: boolean; failed?: boolean; ready?: number; opened?: boolean; ask?: Asked; post?: string;
-  since?: number; later?: Later[]; sentAt?: number; agentReply?: AgentReply; files?: SendFile[]; alike?: string; quote?: Quote };
+  since?: number; later?: Later[]; sentAt?: number; agentReply?: AgentReply; files?: SendFile[]; to?: string; alike?: string; quote?: Quote; agent?: string };
 // from: an AI session's draft (POST /draft), project: whose (tb.mts: «Claude»), direct: into a one-on-one (its card may give the
 // agent leave to write there by itself today: src/autoSend.ts); post: a reply into this channel post's thread (chatId: the channel;
 // src/channelPost.ts), from an agent the post was handed to; back: came back by a reminder (its snooze ended, or "still no answer");
-// alike: of several chats with this title, the line that tells which one it is, for the corner card (src/drafts.ts agentCard)
+// to: on an agent's card, where it goes: the chat's kind and whole title, or the post's channel, the agent's own note beside it; alike: which chat it is,
+// when others are titled so or alike (api.ts findOne); agent: whose it is for the leave (src/autoSend.ts)
 // failed: its send failed; ready: when a result the user asked for (variants, improved text) came, or failed (src/badge.ts)
 // opened: the app opened its chat for it (drafts mode, read on screen): the chat read then says nothing of the user
 // msgs: the messages of an incoming card, as they came one by one (the chat list's preview, or the opened chat's text in
@@ -40,8 +41,8 @@ export type Quote = { id: string; from: string; who: string; text: string; mine?
 // since: when the agent got the chat or the post (a hand-off, a read through the local API), later: what was written there after
 // it, newest last, 10 at most — on the agent's card, and Send looks again before it goes (src/later.ts); at: Teams' time in ms
 export type Later = { who: string; text: string; at: number; mine?: boolean };
-// an agent's leave to write into a one-on-one by itself until `until` (src/autoSend.ts); sent: its messages' times this hour
-export type AutoSend = { chatId: string; title: string; project: string; until: number; sent: number[] };
+// an agent's leave to write into a one-on-one by itself until `until` (src/autoSend.ts); agent: whose, by its project's folder; sent: its messages' times this hour
+export type AutoSend = { chatId: string; title: string; project: string; agent: string; until: number; sent: number[] };
 // ask: a question an agent asks a colleague through Soroka (MCP ask_colleague): from which project, the question as asked, when;
 // sent: when the user sent the card; seen: the chat's list entry at the last read on screen; answers: found so far, kept
 // so a later message in the chat or a restart does not lose them (src/asks.ts)

@@ -36,8 +36,8 @@ export const decode = (s: string) => s.replace(/&(?:#x([\da-f]+)|#(\d+)|(lt|gt|a
     : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: '\'' } as Record<string, string>)[name.toLowerCase()]);
 // A letter's sender, subject or first words as one line: without the unseen characters an advert is stuffed with and those that
 // turn the text round (a sender could rewrite the card's own words by them); the joiner inside an emoji stays. No longer than a
-// list or a card can show
-export const oneLine = (s = '') => [...s.replace(/\s+/g, ' ').replace(/[\p{Cc}\u034F]|(?!\u200D)\p{Cf}/gu, '').trim()].slice(0, 255).join('');
+// list or a card can show, and cut before the work too: a server may send megabytes for a subject
+export const oneLine = (s = '') => [...s.slice(0, 4000).replace(/\s+/g, ' ').replace(/[\p{Cc}\u034F]|(?!\u200D)\p{Cf}/gu, '').trim()].slice(0, 255).join('');
 
 // An address as it is compared with another. Gmail's own rule: the dots in a name are nothing, nor is what comes after a +
 export function plainAddress(address = '', gmail = false) {

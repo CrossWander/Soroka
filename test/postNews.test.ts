@@ -5,10 +5,10 @@ import type { StoreMessage } from '../src/storePage';
 
 const h = vi.hoisted(() => ({ msgs: [] as unknown[] }));
 vi.mock('electron', () => ({}));
-vi.mock('../src/base', () => ({ settings: { aiSkip: 'Марко Тест', takenText: '' }, state: {}, errorText: String, log() {} }));
+vi.mock('../src/base', () => ({ settings: { aiSkip: 'Марко Тест', takenText: '' }, state: { aiKept: {} }, errorText: String, log() {} }));
 vi.mock('../src/store', () => ({ channels: async () => ({ '19:c@thread.tacv2': 'Команда · Загальний' }), thread: async () => h.msgs, postThread: async () => h.msgs }));
 const KEY = 'post:19:c@thread.tacv2/1000', HIDDEN = { author: 'Марко Тест' };
-const m = (at: number, text: string, more: Partial<StoreMessage> = {}) => ({ id: String(at), at, author: 'Олена Приклад', from: 'a', mine: false, text, images: [], files: [], ...more });
+const m = (at: number, text: string, more: Partial<StoreMessage> = {}) => ({ id: String(at), at, author: 'Олена Приклад', from: more.author ?? 'a', mine: false, text, images: [], files: [], ...more });
 const { watch } = await import('../src/mcpStdio');
 let news: typeof import('../src/channelRead'), later: typeof import('../src/later');
 const started = async () => { vi.resetModules(); news = await import('../src/channelRead'); later = await import('../src/later'); }; // Soroka anew: it keeps nothing of the watch

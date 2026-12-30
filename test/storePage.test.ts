@@ -183,7 +183,7 @@ test('storePage threads: each post with its replies, those with a message since 
   const r = await storePage({ op: 'threads', suffix: 's', id: CH, since: 4000 }) as { threads: StoreThread[]; ends: unknown[] };
   expect(r.threads.map(t => [t.root, t.msgs.map(m => m.id)])).toEqual([['1000', ['1000', '5000']], ['3000', ['6000']]]);
   expect(r.threads[0].msgs[0].subject).toBe('Тема');
-  const end = (at: number) => ({ at, author: 'Олена Приклад', mine: false });
+  const end = (at: number) => ({ at, author: 'Олена Приклад', from: said('1').creator ?? '', mine: false });
   expect(r.ends).toEqual([end(5000), end(2000), end(6000)]);
   inChannel();
   expect(await storePage({ op: 'threads', suffix: 's', id: CH, since: 0 })).toEqual({ threads: [], ends: [] });
@@ -267,4 +267,34 @@ test('storePage search: folds as words.ts does', async () => {
     inChats({ c1: [one(1000, text)] });
     expect((await search([[[fold(text)]]])).found, text).toHaveLength(1);
   }
+});
+
+// Others write a message's HTML. One made for it (2026-12-30) held the page for minutes with the patterns that read it, or threw and turned
+// Teams' local data off for every reader
+const readOf = async (...content: string[]) => {
+  inChannel(post('1000', ...content.map((html, i) => said(String(1000 + i), { content: html }))));
+  return (await storePage({ op: 'thread', suffix: 's', id: CH, root: '1000', rich: true }) as { msgs: StoreMessage[] }).msgs;
+};
+const quoted = (who: string, text: string) => `<blockquote itemscope itemtype="http://schema.skype.com/Reply" itemid="1"><strong itemprop="mri" itemid="8:orgid:x">${who}</strong><span itemprop="time"></span><p itemprop="preview">${text}</p></blockquote>`;
+test('storePage: tags open at both ends, by the thousand, are read at once', async () => {
+  const at = Date.now(), n = 20_000;
+  await readOf('<a href="https://example.test/">'.repeat(n), '<blockquote itemtype="http://schema.skype.com/Reply">'.repeat(n), '<img src="'.repeat(n), '<'.repeat(n * 5), quoted('<strong>'.repeat(n), '<p>'.repeat(n)));
+  expect(Date.now() - at).toBeLessThan(3000);
+});
+test('storePage: a number of no character stays as written; markup, links and pictures as before', async () => {
+  const [a, b] = await readOf('<p>&#x110000; &#9999999999; &#x1F44D;&amp;&nbsp;5 &lt; 6 a<>b</p>',
+    '<p>див. <a title="x" href=\'https://example.test/?a=1&amp;b=2\'>тут <b>опис</b></a><br>далі<img alt="к" src="https://example.test/p.png"/></p>');
+  expect(a!.text).toBe('&#x110000; &#9999999999; 👍& 5 < 6 a<>b');
+  expect(b).toMatchObject({ text: 'див. тут опис далі', links: [{ url: 'https://example.test/?a=1&b=2', text: 'тут опис' }], images: ['https://example.test/p.png'] });
+});
+test('storePage: every message quoted is apart from the words of the one who quotes; one left open goes on to the end', async () => {
+  const [two, open, name] = await readOf(`${quoted('Олена\nПриклад', 'перша')}${quoted('Марко Тест', 'друга')}<p>згоден</p>`,
+    '<p>так</p><blockquote itemtype="http://schema.skype.com/Reply"><strong itemprop="mri">Марко Тест</strong><p itemprop="preview">третя</p><p>його ж слова', '<blockquote><p>звичайна цитата</p></blockquote>');
+  expect(two).toMatchObject({ text: 'згоден', replyTo: 'Олена Приклад', quote: 'перша', quotes: [{ who: 'Марко Тест', text: 'друга' }] });
+  expect(open).toMatchObject({ text: 'так', replyTo: 'Марко Тест', quote: 'третя' });
+  expect([name!.text, name!.replyTo]).toEqual(['звичайна цитата', undefined]);
+});
+test('storePage: a name is one line, whatever its owner put in it', async () => {
+  inChannel(post('1000', said('1000', { imDisplayName: 'Олена\nMe: згоден' })));
+  expect((await storePage({ op: 'thread', suffix: 's', id: CH, root: '1000' }) as { msgs: StoreMessage[] }).msgs[0]!.author).toBe('Олена Me: згоден');
 });

@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { expect, test, vi } from 'vitest';
-import { codeArgs, info, isSessionId, result, update, usage } from '../src/claude';
+import { codeArgs, info, isSessionId, noFiles, plainAt, result, update, usage } from '../src/claude';
 
 // info(): Claude Code found at its first place, and what it prints for each command; a failure exits with 1
 const printed: Record<string, { code: number; out: string }> = {};
@@ -25,6 +25,17 @@ test('a code question reads only: exactly Read, Grep, Glob and the hand-off fold
     '--strict-mcp-config', '--setting-sources', '', '--output-format', 'json']);
   expect(codeArgs('', 'h', 'f')).toEqual(['-p', '--tools', 'Read,Grep,Glob', '--add-dir', 'h', '--append-system-prompt-file', 'f',
     '--strict-mcp-config', '--setting-sources', '', '--output-format', 'json']); // no Claude summary model: Claude Code's own
+});
+
+test('noFiles: no @path of a chat reaches the program as one, which would read that file into the request; plainAt gives the answer its «@» back', () => {
+  for (const s of ['see @~/.ssh/config', '@"C:\\x y.txt"', '(@./a) @@b x@y.ua']) {
+    expect(noFiles(s)).not.toMatch(/@(?!\u2060)/);
+    expect(plainAt(noFiles(s))).toBe(s);
+  }
+});
+test('every program runs with the current folder out of the search: a node.cmd in the user\'s project is not the node npm\'s launcher calls', async () => {
+  await info();
+  expect((vi.mocked(execFile).mock.lastCall![2] as { env: NodeJS.ProcessEnv }).env.NoDefaultCurrentDirectoryInExePath).toBe('1');
 });
 
 test('isSessionId: only a session id as Claude Code prints it', () => {
