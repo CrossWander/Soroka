@@ -1,8 +1,9 @@
 // Toasts: a card in the corner above the clock (as in AgentVitals), never takes focus
-import { app, BrowserWindow, screen } from 'electron';
+import { app, screen, type BrowserWindow } from 'electron';
 import path from 'node:path';
 import { built, handle, log, errorText, settings, APP_ICON, APP_ICON_URL, preload, type Msg } from './base';
 import type { ToastView } from './shared/windows';
+import { clearWindow } from './clearWindow';
 import { t } from './i18n';
 import { signInCard } from './signin';
 import { marksOf } from './handoff';
@@ -22,16 +23,12 @@ import { refreshTray } from './tray';
 // The page gets the card as ToastView (src/shared/windows.ts): the click, the actions' runs and gone stay here
 type Toast = Omit<ToastView, 'actions' | 'icon' | 'life' | 'closeLabel'> & { long?: boolean; stay?: boolean; first?: boolean; click?: (msg?: number) => void; gone?: () => void;
   actions?: { label: string; run: () => unknown }[]; channel?: string };
-// The cards (a message, the sign-in, a call): transparent, the page draws the card with its shadow and asks for its height.
+// The cards (a message, the sign-in, a call): the page draws the card with its shadow and asks for its height.
 const CARD = 392;
 // Out of a shared screen, as the call window: a message coming during a share showed its text to everyone in the call (Teams'
 // "Presenting" status mutes the cards only while the chats page is loaded). The user's own screenshots lose them too.
-export function cardWindow(o: Electron.BrowserWindowConstructorOptions = {}) {
-  const win = new BrowserWindow({ width: CARD, height: 200, show: false, frame: false, transparent: true, hasShadow: false, resizable: false,
-    alwaysOnTop: true, skipTaskbar: true, focusable: false, icon: APP_ICON, title: 'Soroka', webPreferences: { preload }, ...o });
-  win.setContentProtection(true);
-  return win;
-}
+export const cardWindow = (o: Electron.BrowserWindowConstructorOptions = {}) => clearWindow({ width: CARD, height: 200, alwaysOnTop: true, skipTaskbar: true, focusable: false, icon: APP_ICON, title: 'Soroka',
+  webPreferences: { preload }, ...o });
 const shown = (w: BrowserWindow | null | undefined) => (w && !w.isDestroyed() && w.isVisible() ? w.getBounds().height : 0);
 // The call's compact view (calls.ts): over the cards where it stands in their corner, raised each time one comes or
 // changes. The cards stay where they always open (2026-12-23: standing on its top, they opened higher as it was dragged

@@ -59,7 +59,7 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
    jumped up before the window followed (2026-12-16) */
 body { display: flex; flex-direction: column; justify-content: flex-end; }
 [hidden] { display: none !important; }
-.card { flex: none; /* overflow: hidden lets a flex item shrink to the window, and its height asked would stay short */ margin: 12px 16px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 22px rgba(0,0,0,.28); overflow: hidden;
+.card { flex: none; /* overflow: hidden lets a flex item shrink to the window, and its height asked would stay short */ margin: 12px 16px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.18), 0 1px 3px rgba(0,0,0,.1); overflow: hidden;
   opacity: 0; transform: translateY(110%); transition: opacity .38s cubic-bezier(.215,.61,.355,1), transform .38s cubic-bezier(.215,.61,.355,1); }
 .card.shown { opacity: 1; transform: none; }
 .band { height: 4px; background: var(--error); transition: background .3s; }

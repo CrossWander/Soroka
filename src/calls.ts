@@ -26,6 +26,7 @@ import { quitting } from './main';
 import { pushStrip } from './titleBar';
 import { oldPage, ownMode, expectCall, callSeen } from './callWindow';
 import { onTopItem } from './onTop';
+import { clearWindow } from './clearWindow';
 
 // Teams rings in its own page; the app mirrors that toast — who calls, and Teams' own buttons — in a window of its own
 // at the bottom right, above the other cards (toast.ts placeRing), for as long as Teams rings. Teams shows a started meeting for a few seconds only: the app keeps it
@@ -699,12 +700,11 @@ function showMini() {
   const page = callPage;
   const title = () => callName(page.getTitle()) || 'Microsoft Teams';
   const speaker = speakerHold(3000); // held through a pause in their words: the card is not rebuilt at each (compact.ts)
-  // transparent like the app's cards: the page draws the card with its shadow and asks for its size (mini:size). Not on the
+  // clear like the app's cards: the page draws the card with its shadow and asks for its size (mini:size). Not on the
   // taskbar: the minimized call window has the call's button there already (two for one call, 2026-12-15)
-  const win = miniWin = new BrowserWindow({ width: 360, height: 160, show: false, frame: false, transparent: true, hasShadow: false, resizable: false,
+  const win = miniWin = clearWindow({ width: 360, height: 160,
     maximizable: false, minimizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true, icon: APP_ICON, title: `${t('call.mini')} | ${title()}`, webPreferences: { preload } });
   setMini(win); // over Soroka's cards where it stands in their corner (toast.ts raiseMini)
-  win.setContentProtection(true);
   win.on('page-title-updated', e => e.preventDefault()); // Alt+Tab names the call, not the page
   win.loadFile(built('mini'));
   let first = true;
@@ -809,6 +809,7 @@ export async function pickShare(request: Electron.DisplayMediaRequestHandlerHand
   const win = shareWin = new BrowserWindow({ width, height, x: Math.round(at.x + (at.width - width) / 2), y: at.y + Math.min(96, Math.max(0, at.height - height)),
     show: false, frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: t('share.title'), icon: APP_ICON,
     alwaysOnTop: true, webPreferences: { preload } });
+  win.setContentProtection(true); // the pictures of all windows: not for the viewers of a share going on
   win.removeMenu();
   win.loadFile(built('share'));
   win.once('ready-to-show', () => win.show());

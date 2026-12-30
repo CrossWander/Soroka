@@ -84,7 +84,7 @@ watch(ring, async r => {
 html, body { margin: 0; background: transparent; overflow: hidden; font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fg); user-select: none; }
 [hidden] { display: none !important; }
 .card { margin: 12px 16px 20px; padding: 14px; display: grid; gap: 12px; position: relative;
-  background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 22px rgba(0,0,0,.28);
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.18), 0 1px 3px rgba(0,0,0,.1);
   opacity: 0; transform: translateY(-110%); transition: opacity .38s cubic-bezier(.215,.61,.355,1), transform .38s cubic-bezier(.215,.61,.355,1); }
 .card.shown { opacity: 1; transform: none; }
 .head { display: flex; gap: 12px; align-items: center; padding-right: 18px; min-width: 0; }

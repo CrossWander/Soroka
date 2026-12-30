@@ -2,7 +2,8 @@
 // for the window (DWM), and, when the call does not open in the main window's place, a transparent overlay over the screen
 // draws a card's motion (web/motion, src/shared/motion.ts), then the real window takes its place under it. The overlay never takes the mouse or the focus, and is out of screenshots and of
 // a shared screen, as the call window is.
-import { BrowserWindow, nativeTheme, screen, type BaseWindow } from 'electron';
+import { nativeTheme, screen, type BaseWindow, type BrowserWindow } from 'electron';
+import { clearWindow } from './clearWindow';
 import { built, handle, log, errorText, preload } from './base';
 import type { Moving, MotionMsg, Rect } from './shared/motion';
 
@@ -35,11 +36,9 @@ let overlay: BrowserWindow | null = null, loaded: Promise<unknown> | null = null
 function overlayOver(r: Rect) {
   const at = screen.getDisplayMatching({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.w), height: Math.round(r.h) }).bounds;
   if (!overlay || overlay.isDestroyed()) {
-    overlay = new BrowserWindow({ ...at, show: false, frame: false, transparent: true, hasShadow: false, resizable: false, movable: false, focusable: false,
+    overlay = clearWindow({ ...at, movable: false, focusable: false,
       skipTaskbar: true, alwaysOnTop: true, webPreferences: { preload, backgroundThrottling: false } });
     overlay.setAlwaysOnTop(true, 'screen-saver');
-    overlay.setIgnoreMouseEvents(true);
-    overlay.setContentProtection(true);
     noTransitions(overlay);
     loaded = overlay.loadFile(built('motion'));
   } else overlay.setBounds(at);
@@ -64,6 +63,7 @@ export async function playMotion(kind: Moving, open: boolean, from: Rect, to: Re
     send({ op: 'play', kind, open, from: rel(from), to: rel(to), dark: nativeTheme.shouldUseDarkColors });
     if (!(await ready)) throw new Error('the overlay did not draw in 2 s');
     o.win.showInactive();
+    o.win.setIgnoreMouseEvents(true); // once it is shown: before that, Windows takes the protection off (measured 2026-12-29)
     await wait(50);
     await hide();
     const done = answer('done', 2000);
