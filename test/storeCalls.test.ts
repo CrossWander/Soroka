@@ -72,6 +72,14 @@ test('store.channelList: written in for the last 30 days, the latest first, none
   expect(await store.channelList(now)).toEqual([]);
 });
 
+test('store.newest: when a channel was written in last, by the last read; not known: 0', async () => {
+  h.off = false; store.reset();
+  expect(store.newest('a')).toBe(0);
+  h.places = { a: 'Команда · Кадри' }; h.newest = { a: 7 };
+  await store.channelList();
+  expect([store.newest('a'), store.newest('b')]).toEqual([7, 0]);
+});
+
 test('store.known: who is of the organisation; not to be read, nobody is told from an outsider, and the store stays on', async () => {
   expect(await store.known(['8:orgid:a', '8:live:b'])).toEqual(new Set(['8:orgid:a']));
   h.people = () => { throw new Error('no database for profiles'); };

@@ -2,10 +2,12 @@
 // (draft_reply's chat, POST /draft), and whether the post is taken already, so Soroka's «Взяв у роботу» is not written over
 // a colleague who took it (the user's ask, 2026-12-17: «если кто-то взял по типу Савич, то ничего не пиши»).
 
+import { CHANNEL_ID } from './shared/settings';
+
 // a message of the post's thread as Teams' local data gives it (store.postThread)
 type ThreadMsg = { author: string; mine: boolean; text: string };
 // post:<channel id>/<post id> — the channel's id as Teams names it, the post's id its time in ms (teamsUi.postRef)
-const KEY = /^post:(19:[\w.-]{1,200}@thread\.(?:tacv2|skype))\/(\d{1,20})$/;
+const KEY = new RegExp(`^post:(${CHANNEL_ID.source.slice(1, -1)})/(\\d{1,20})$`);
 export const postKey = (conv: string, mid: string) => `post:${conv}/${mid}`;
 // a chat's, as the hand-off gives it to the agent: two chats may have one title (teams.findChat)
 export const chatKey = (id: string) => `chat:${id}`;

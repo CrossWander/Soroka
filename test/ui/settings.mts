@@ -1,6 +1,6 @@
 // npm run test:ui (electron test/ui/settings.mts [page.html]): the settings page's behaviour against a stand-in of the app
 // (lib.mts), the built page by default. Fields by [name], everything else by its visible text.
-import { run } from './lib.mts';
+import { lit, run } from './lib.mts';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -83,6 +83,26 @@ return {
     check('takes: with no projects folder the group asks for one, then has the switch, and once it is on the number a day with today\'s count',
       same([none, then, on, two, value], [[t, t, f, f, f], [t, f, t, f, f], [t, f, t, t, f], [t, f, t, t, t], '20']) && same([picked, turned, fewer], [[{ projectDir: 'C:\\Projects' }], { takeDirect: true }, { takePerDay: '5' }]),
       JSON.stringify({ none, picked, then, on, turned, two, value, fewer }));
+    // the channels: added from a list without those there, one with ✕ each, all of it saved whole
+    const gone = { id: '19:old@thread.tacv2', title: 'Команда · Архів' }, kasa = { id: '19:kasa@thread.tacv2', title: 'Команда каси' }, code = { id: '19:code@thread.tacv2', title: 'Команда · Питання до коду' };
+    const list = async () => [await js(`[...document.querySelectorAll('.row.channel')].filter(e => e.checkVisibility()).map(e => e.querySelector('.text').textContent)`), await js(`[...document.querySelectorAll('#takeAdd option')].slice(1).map(o => o.textContent)`), await shown(T('set.takePerDay'))];
+    const add = async (id: string) => { await js(`(e => { e.value = ${lit(id)}; e.dispatchEvent(new Event('change', { bubbles: true })); })(document.getElementById('takeAdd'))`); await sleep(300); };
+    await load('ai', { settings: { ...dir, takeChannels: [gone] } });
+    const one = await list();
+    await add(kasa.id); await add(code.id);
+    const three = await list(), added = (await sets()).map(s => s.takeChannels), empty = await js(`document.getElementById('takeAdd').value`);
+    await js(`document.querySelector('.row.channel button').click()`);
+    await sleep(300);
+    const two2 = await list(), left = (await sets()).at(-1).takeChannels;
+    await load('general', { settings: { ...dir, takeChannels: Array.from({ length: 20 }, (_, i) => ({ id: `19:${i}@thread.tacv2`, title: `Канал ${i}` })) } });
+    const full = await js(`document.getElementById('takeAdd').disabled`);
+    await load('general', { settings: dir });
+    const searched = await js(`document.getElementById('takeAdd').disabled`);
+    await load('ai', { settings: { takeChannels: [kasa] } });
+    const noFolder = await list();
+    check('takes: a channel added from those written in lately, taken out with ✕; one gone from them keeps its name; 20 at most; no folder, none shown',
+      same([one, three, two2, noFolder], [[[gone.title], ['Команда каси', 'Команда · Питання до коду', 'Команда · Загальний'], t], [[gone.title, kasa.title, code.title], ['Команда · Загальний'], t], [[kasa.title, code.title], ['Команда · Загальний'], t],
+        [[], ['Команда · Питання до коду', 'Команда · Загальний'], f]]) && same([added, left, empty], [[[gone, kasa], [gone, kasa, code]], [kasa, code], '']) && full && !searched, JSON.stringify({ one, three, two2, noFolder, added, left, empty, full, searched }));
     check('takes: hidden whole without Claude Code signed in, or with «Do not use AI»', same([aiOff, signedOut], [[f, f, f, f, f], [f, f, f, f, f]]), JSON.stringify({ aiOff, signedOut }));
   },
   async save() {

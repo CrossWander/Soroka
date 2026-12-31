@@ -62,7 +62,7 @@ export function updateSettings(input: Record<string, unknown>) {
     for (const d of Object.values(state.drafts)) delete d.context;
     draftsChanged();
   }
-  if (settings.takeDirect !== old.takeDirect || settings.aiOff !== old.aiOff) void takeQuestions(); // counts from now; off, the look going on stops
+  if (settings.takeDirect !== old.takeDirect || JSON.stringify(settings.takeChannels) !== JSON.stringify(old.takeChannels) || settings.aiOff !== old.aiOff) void takeQuestions(); // counts from now; off, the look going on stops
   if (settings.officeMenu !== old.officeMenu) void applyOfficeMenu();
   if ((settings.teamsCallWindow !== old.teamsCallWindow || settings.desktopKeys !== old.desktopKeys) && status === 'ready') void whenFree('the setting', loadAgain); // Teams takes it at its start
   if (settings.micKey !== old.micKey || settings.cameraKey !== old.cameraKey) callKeys(); // a call going on holds the new ones at once
@@ -131,6 +131,7 @@ handle('teams:show', () => showTeams());
 handle('style:learn', logged('learn style', (_e, work: unknown) => learnStyle(work === true)));
 handle('drafts:badge', () => badgeNow());
 handle('chats:list', () => summaryChats());
+handle('takes:channels', () => store.channelList());
 handle('summary:run', (e, chatId: string, title: string, period: string, ask: unknown) => windowSummary(e.sender, String(chatId), String(title), String(period), askFrom(ask)));
 handle('summary:handoff', logged('summary handoff', async (_e: unknown, chatId: string, title: string, period: string, ask: unknown) => {
   const req = await windowRequest(String(chatId), String(title), String(period), { ...askFrom(ask), plain: false }); // goes to an AI site: never the "Not to AI" chats

@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A question about the code, in a chosen channel or in a personal message, gets an answer prepared by Claude Code in the
-background; in a channel the user calls their own it is also marked as taken and answered.
+background; in a channel the user sets so it is also marked as taken, or marked and answered.
 
 **Architecture:** The rules are pure functions (`src/takeRules.ts`), the look into the code is the headless Claude Code of today with files
 denied (`src/takeLook.ts`), and a small runner (`src/takes.ts`) moves each question one step at every 30 s look of `watcher.ts`. What
@@ -16,6 +16,7 @@ comes out is the agent's card that exists, with a few lines of its own (`Draft.t
 ## Global Constraints
 
 - New: written after the setting was turned on, at most 30 min old; at most 60 min after a call, an absence or quiet hours.
+- A channel is one of three (the spec's table): `common` «Лише готувати відповідь», `mark` «Взяти в роботу, відповідь надсилаю я», `own` «Відповідати самій».
 - A common channel: 5 min of waiting, 30 min for someone else's answer; Soroka writes nothing there by itself, nor in a personal chat.
 - One look at a time, 5 min at most; 2 an hour from one chat (not in an own channel), 3 a day from one person, 5 · 10 (default) · 20 a day in all.
 - Works on `presenceDays`, outside the quiet hours, with the user at the computer, not in a call. Off without Claude Code or with `aiOff`.
@@ -211,10 +212,10 @@ export type Take = { files: string[]; branch: string; pictures?: number; marked?
 
 **Interfaces:**
 - Consumes: `store.channelList`, `store.channelThreads`, `store.thread`, `next`.
-- Produces: the setting `takeChannels: { id: string; title: string; own: boolean }[]`, a new kind `'channels'`: 20 at most, ids by the pattern of `channelPost.ts`, titles up to 200 characters, one entry per id; `count` with `seen, in, others, looks, cards, sent, changed, dismissed, due, under`.
+- Produces: the setting `takeChannels: { id: string; title: string }[]` (Task 7 adds the kind to it; without one a channel is common), a new kind `'channels'`: 20 at most, ids by the pattern of `channelPost.ts`, titles up to 200 characters, one entry per id; `count` with `seen, in, others, looks, cards, sent, changed, dismissed, due, under`.
 
 - [ ] **Step 1: Failing tests.**
-  - A post nobody answered: nothing before 5 min, then a look, a card for the thread. `sendDirect` is never called, whatever `own` says in the file.
+  - A post nobody answered: nothing before 5 min, then a look, a card for the thread. `sendDirect` is never called.
   - «Беру в роботу» by a colleague: no card at 30 min. Their answer: a look with it (`second: true`); `adds: false` → no card, `adds: true` → a card with `others`.
   - The user wrote in the thread; the post is by the user, by a bot, by an outsider, or one replied there: not taken. Nobody answered and the code does not tell: no card, counted.
   - The post is deleted before the look: it stops. Its text changed during the look: the card says so (`why: 'written'`).
@@ -225,32 +226,33 @@ export type Take = { files: string[]; branch: string; pictures?: number; marked?
 - [ ] **Step 6:** All checks. **Step 7: Commit** — `Posts of a chosen channel: an answer prepared where nobody gave one, or where there is something to add`
 - [ ] **Step 8:** Installed on the user's word, the trial week runs. The counts are shown to the user before Task 7 goes in.
 
-### Task 7: The user's own channels
+### Task 7: Channels where Soroka writes by itself: the mark alone, or the mark and the answer
 
 **Files:** Modify `src/takeRules.ts`, `src/takes.ts`, `src/toast.ts`, `src/shared/windows.ts`, `src/shared/ipc.ts`, `web/toast/App.vue`, `web/settings/rows/Takes.vue`, `src/i18n.ts`, `CONTRIBUTING.md`, `SECURITY.md`, both READMEs; Test `test/takeRules.test.ts`, `test/takes.test.ts`, `test/ui/toast.mts`, `test/ui/settings.mts`
 
 **Interfaces:**
 - Consumes: `sendDirect(c, text, [], undefined, post)`; `takenMark()`; `newer`.
 - Produces: `checkRequest(question: string, answer: string): Request`, `checkVerdict(out: string): 'ok' | 'promise' | 'people' | 'code' | 'other'` (anything unclear: `'other'`) in `takeRules.ts`; `Toast.until?: number` with `{left}` in the title drawn as `0:48` by the page, the event `toast:until`
-  (a new end, or null: standing still), and `Toast.shown?`, `Toast.hold?` called when the card takes the screen and when the pointer comes onto it.
+  (a new end, or null: standing still), and `Toast.shown?`, `Toast.hold?` called when the card takes the screen and when the pointer comes onto it. In an entry of `takeChannels` `does?: 'mark' | 'own'`, `Place` gets `'mark'`.
 
 - [ ] **Step 1: Failing tests.**
   - The mark: `takenMark()` once, right at the first look, only where nobody but the author wrote; saved before it is sent, so a restart in between writes no second one. `sendDirect` gives `false`: no mark, and the card says so. Someone wrote already: no mark, as a common channel. Over a limit: neither mark nor look.
-  - All conditions hold → the minute → one `sendDirect` with `🤖 Відповів ШІ за кодом (гілка master), я ще не перевіряв`, an empty line and the answer; with `settings.label` off too; without a branch the brackets are left out. Then a card «Надіслано» that opens the thread.
+  - The kind `mark`: the mark as above, then always a card, with the answer or with why there is none; `sendDirect` is called once in all, for the mark. No second request to an AI, no minute.
+  - The kind `own`, all conditions hold → the minute → one `sendDirect` with `🤖 Відповів ШІ за кодом (гілка master), я ще не перевіряв`, an empty line and the answer; with `settings.label` off too; without a branch the brackets are left out. Then a card «Надіслано» that opens the thread.
   - Each turns it into the usual card with its `why`, and nothing is sent: no existing file named; `passwordLike`; each verdict but `ok`, and the second AI failing; a reply, an edit or a deletion in the thread before the look's end or during the minute; `sendDirect` false; a restart during the minute.
   - `why: 'none'` and `'failed'` after a mark: a card with «↗ Агент» and the time of the mark.
   - The minute: starts when the card is on screen, not while it waits behind another; starts again after a call, an absence and the pointer on the card; «Надіслати зараз» sends the text shown; «Не надсилати» and ✕ stop it for good, also in its last second, and leave the answer in «Відповіді».
   - `sendDirect` throws `unsure`: no second try, the card tells to look in the thread.
   - A question under the answer: a card, as in a common channel, never a second answer by itself.
-  - A channel turned to «Свій» while a post waits: that post stays common.
+  - A channel turned to another kind while a post waits: that post stays what it was.
 - [ ] **Step 2:** FAIL. **Step 3: Implement. Step 4:** PASS.
-- [ ] **Step 5: The choice** «Спільний: лише готувати відповідь» · «Свій: відповідати самій» on each channel's row. To «Свій»: the row asks once, before it is saved: «Сорока сама писатиме в «{title}» від вашого імені: «{mark}» і відповідь ШІ за кодом, без вашого натискання, якщо ви не зупините
-  її за хвилину», with «Увімкнути» and «Скасувати». Pictures of the row and of the minute's card shown to the user before the commit.
-- [ ] **Step 6: The words.** `CONTRIBUTING.md`, after the rule about the user's click: «One exception, off until the user turns it on: in a channel they set to «Own», their «taken» text and one answer under a new post, the answer labelled as an AI's and shown to them for a minute before it goes.»
+- [ ] **Step 5: The choice** «Лише готувати відповідь» · «Взяти в роботу, відповідь надсилаю я» · «Відповідати самій» on each channel's row. To either of the last two the row asks once, before it is saved, with «Увімкнути» and «Скасувати»: «Сорока сама писатиме в «{title}» від вашого імені «{mark}», без вашого натискання.
+  Відповідь надсилатимете ви.» or «Сорока сама писатиме в «{title}» від вашого імені: «{mark}» і відповідь ШІ за кодом, без вашого натискання, якщо ви не зупините її за хвилину.» Pictures of the row and of the minute's card shown to the user before the commit.
+- [ ] **Step 6: The words.** `CONTRIBUTING.md`, after the rule about the user's click: «One exception, off until the user turns it on for a channel: their «taken» text under a new post there and, where they set it to answer by itself, one answer under that post, labelled as an AI's and shown to them for a minute before it goes.»
   `SECURITY.md` and both READMEs («Nothing goes to a colleague without you») say the same.
 - [ ] **Step 7:** All checks, then a fresh reviewer over Tasks 1–7 with the Review Focus above.
 - [ ] **Step 8:** In the trial copy, in a channel where the user is alone: mark, minute, answer, a stop; the thread shows each once.
-- [ ] **Step 9: Commit** — `In a channel of the user's own Soroka takes a question, answers it by the code and shows the answer for a minute first`
+- [ ] **Step 9: Commit** — `In a channel set so Soroka takes a question by itself, and answers it by the code after a minute on a card`
 
 ## Calls made here, not in the spec
 

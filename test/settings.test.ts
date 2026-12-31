@@ -15,7 +15,7 @@ describe('settings schema', () => {
       label: true, autostart: false, summaryBackground: true, style: '', workStyle: '', takenText: '', language: '',
       onlyFrom: '', keywords: '', quietFrom: '', quietTo: '', digestAt: '', jiraUrl: '',
       muteFrom: '', groups: false, quietDnd: true, tones: '', remindAfter: '240', followUpAfter: '240', quickReplies: '', triage: false, triageModel: 'claude:claude-haiku-5-5', links: '', officeMenu: true, activity: true, theme: '', aiSkip: '', webChat: '', aiOff: false,
-      agent: '', agentAccess: false, projectDir: '', projectAsk: false, handoffKeep: '24', takeDirect: false, takePerDay: '10', fullScreen: 'urgent', presence: '',
+      agent: '', agentAccess: false, projectDir: '', projectAsk: false, handoffKeep: '24', takeDirect: false, takeChannels: [], takePerDay: '10', fullScreen: 'urgent', presence: '',
       presenceDays: [1, 2, 3, 4, 5],
       statusWindows: [{ days: [1, 2, 3, 4, 5], from: '13:00', to: '14:00', status: '' }, { days: [1, 2, 3, 4, 5], from: '19:00', to: '09:00', status: '' }],
       poorNetVideo: true, lockMedia: false, meetingCard: true, mailLetters: true, cardSound: 'important', micKey: 'Ctrl+Alt+M', cameraKey: '', callMotion: 'main', teamsCallWindow: true, shareLook: 'tab', desktopKeys: true, saveMemory: 'auto',
@@ -58,6 +58,17 @@ describe('settings schema', () => {
     expect(validate('agent', 'codex', ctx)).toBe(true);
     expect(validate('theme', 'blue', ctx)).toBe(false);
     expect(validate('nope', '', ctx)).toBe(false);
+  });
+
+  test('validate: the channels Soroka takes questions in', () => {
+    const ok = { id: '19:kasa_1.a-b@thread.tacv2', title: 'Команда каси' }, set = (...v: unknown[]) => validate('takeChannels', v, ctx);
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `19:${i}@thread.skype`, title: 'x' }));
+    expect([set(), set(ok), set(...many(20)), set({ ...ok, title: 'x'.repeat(200) })]).toEqual([true, true, true, true]);
+    expect(set(...many(21))).toBe(false);
+    expect(set(ok, { ...ok, title: 'Інша назва' })).toBe(false); // a channel twice
+    for (const bad of [{ ...ok, id: '19:a@thread.v2' }, { ...ok, id: '19:a/b@thread.tacv2' }, { ...ok, id: ` ${ok.id}` }, { ...ok, id: 1 }, { ...ok, title: '' }, { ...ok, title: 'x'.repeat(201) }, { ...ok, title: 1 },
+      { id: ok.id }, { ...ok, own: true }, null, 'x', [ok.id, ok.title]]) expect(set(bad), JSON.stringify(bad)).toBe(false);
+    expect(validate('takeChannels', ok, ctx)).toBe(false);
   });
 
   test('validate: windows and days', () => {

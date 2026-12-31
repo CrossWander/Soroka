@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('bridge', {
       case 'notices:get': return fixture.notices ?? [];
       case 'jira:issue': return fixture.jiraIssue;
       case 'chats:list': return fixture.chats;
+      case 'takes:channels': return fixture.channels;
       case 'summary:last': return fixture.summaryLast?.[args[0]];
       case 'summary:clear': delete fixture.summaryLast?.[args[0]]; return undefined;
       case 'summary:run':

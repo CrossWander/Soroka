@@ -69,7 +69,7 @@ const PAGES: Record<string, Spec> = {
       accessOff: { query: { at: 'ai' }, over: { answers: { 'access:state': { claude: null, codex: null } } } },
       takesFolder: { query: { at: 'ai' }, act: `document.getElementById('takeFolder').scrollIntoView({ block: 'center' })` },
       takesOff: { query: { at: 'ai' }, over: { settings: { projectDir: 'C:\\Projects' } }, act: `document.querySelector('[name="takeDirect"]').scrollIntoView({ block: 'center' })` },
-      takes: { query: { at: 'ai' }, over: { settings: { projectDir: 'C:\\Projects', takeDirect: true }, status: { takes: 2 } }, act: `document.querySelector('[name="takeDirect"]').scrollIntoView({ block: 'center' })` },
+      takes: { query: { at: 'ai' }, over: { settings: { projectDir: 'C:\\Projects', takeDirect: true, takeChannels: [{ id: '19:kasa@thread.tacv2', title: 'Команда каси' }, { id: '19:code@thread.tacv2', title: 'Команда · Питання до коду' }] }, status: { takes: 2 } }, act: `document.querySelector('[name="takeDirect"]').scrollIntoView({ block: 'center' })` },
       accessOn: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: '' } } } },
       accessError: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: 'config.toml is locked' } } } },
       // the mailboxes (rows/MailLogin.vue): one, two, one more being added, one changed, one refused; none is the section's own state

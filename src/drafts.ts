@@ -255,6 +255,7 @@ const flat = (s: string) => s.replace(/\s+/g, '');
 // One send per card at a time: a second Enter or click while it goes out is turned down, never a second message. The panel
 // hears of it (drafts:get) and locks the card.
 const sending = new Set<string>();
+export const isSending = (n: string) => sending.has(n);
 // allow: «Надіслати й дозволити до кінця дня» on an agent's card in a one-on-one: the agent may write there by itself today.
 // told: the user said yes in the agent's own session, no card before it (api.ts agentReply): the one after says where it went and shows the whole text
 // quote: with the message the card quotes (Draft.quote), a card with none quotes the other side's latest (its checkbox): the one it shows, or a newer

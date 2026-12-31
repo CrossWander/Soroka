@@ -3,7 +3,7 @@
 import { expect, test, vi } from 'vitest';
 import type { Draft } from '../src/shared/drafts';
 
-const h = vi.hoisted(() => ({ chats: [] as any[], drafts: {} as Record<string, any>, toasts: [] as any[], cards: [] as string[], added: [] as string[] }));
+const h = vi.hoisted(() => ({ chats: [] as any[], drafts: {} as Record<string, any>, toasts: [] as any[], cards: [] as string[], added: [] as string[], ended: [] as string[], sending: '' }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, saveState() {}, file: (n: string) => n,
   settings: { activity: false, aiSkip: '', muteFrom: '', onlyFrom: '', keywords: '', groups: false },
   state: { aiKept: {}, drafts: h.drafts, seen: {}, asked: {}, activitySeen: [] },
@@ -15,14 +15,14 @@ vi.mock('../src/toast', () => ({ toast: (x: unknown) => { h.toasts.push(x); }, d
 vi.mock('../src/memory', () => ({ trimmedAt: Date.now() }));
 vi.mock('../src/aiuse', () => ({ mode: () => 'notify', aiReady: () => false }));
 vi.mock('../src/agentuse', () => ({ pickAgent: () => null }));
-vi.mock('../src/drafts', () => ({ quickReplies: () => [], agentCard: (n: string) => { h.cards.push(n); }, addDraft: (d: { last: string }) => { h.added.push(d.last); return 'new'; }, draftsChanged() {}, suggest: async () => {} }));
+vi.mock('../src/drafts', () => ({ quickReplies: () => [], agentCard: (n: string) => { h.cards.push(n); }, addDraft: (d: { last: string }) => { h.added.push(d.last); return 'new'; }, draftsChanged() {}, suggest: async () => {}, isSending: (n: string) => n === h.sending }));
 vi.mock('../src/teamsWindow', () => ({ teamsWin: { isVisible: () => false, isFocused: () => false }, windowInUse: () => false, tellHidden() {},
   inChat: (_id: unknown, fn: (open?: string) => unknown) => fn(undefined), readsChannel: () => false }));
 vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () => false }));
 vi.mock('../src/network', () => ({ settledNow: () => true }));
 vi.mock('../src/teams', () => ({ myStatus: async () => '', leftOff: async () => {}, showChats: async () => {} }));
 vi.mock('../src/store', () => ({ places: () => ({}), readChats: async () => h.chats, state: () => 'off' }));
-vi.mock('../src/takes', () => ({ takeQuestions: async () => {} }));
+vi.mock('../src/takes', () => ({ takeQuestions: async () => {}, takeEnded: (_d: unknown, how: string) => { h.ended.push(how); } }));
 vi.mock('../src/callWindow', () => ({ chatInFront() {}, hasWindow() {} }));
 for (const m of ['triage', 'summary', 'panel']) vi.doMock(`../src/${m}`, () => ({}));
 const { tick } = await import('../src/watcher');
@@ -55,6 +55,24 @@ test("a group's card keeps who wrote, by the id too: «Не в ШІ» knows them
   await tick();
   expect([card.msgs!.at(-1)!.who, card.msgs!.at(-1)!.from]).toEqual(['Олена', undefined]);
   delete h.drafts['9'];
+});
+
+// The trial counts how each ended (takes.ts); its own send makes the user's message the chat's last before the card is «sent»
+test('an answer Soroka prepared: gone once the user wrote there themselves, or after a day, and counted; not while it is being sent', async () => {
+  const card = (n: string, over: object = {}) => h.drafts[n] = { chatId: 'c4', title: 'Олена Приклад', note: '', last: 'Чому 0?', text: 'Так задумано', kind: 'request', status: 'pending', at: Date.now(), from: 'ai',
+    preview: 'Чому 0?', take: { files: [], branch: '' }, ...over };
+  const wrote = card('4');
+  h.chats = [{ ...chat('Вы: так задумано', '10:09', false), id: 'c4' }];
+  h.sending = '4';
+  await tick();
+  expect([wrote.status, h.ended]).toEqual(['pending', []]);
+  h.sending = '';
+  await tick();
+  expect([wrote.status, h.ended]).toEqual(['answered', ['answered']]);
+  const old = card('5', { preview: 'Вы: так задумано', at: Date.now() - 2 * 86_400_000 });
+  await tick();
+  expect([old.status, h.ended]).toEqual(['rejected', ['answered', 'dismissed']]);
+  delete h.drafts['4']; delete h.drafts['5'];
 });
 
 // A toast's Reply shows no files: from there one left the computer unseen (review of 2026-12-27)

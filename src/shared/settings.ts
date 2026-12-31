@@ -12,6 +12,10 @@ export type StatusCategory = 'BeRightBack' | 'Away' | 'Offline' | 'DoNotDisturb'
 // '': off) and the status ('': off)
 export type StatusWindow = { days: number[]; from: string; to: string; status: '' | StatusCategory };
 export const WINDOWS_MAX = 10;
+// A channel Soroka takes questions in (takes.ts): its id as Teams names it, and the name it had when it was added
+export type TakeChannel = { id: string; title: string };
+export const CHANNELS_MAX = 20;
+export const CHANNEL_ID = /^19:[\w.-]{1,200}@thread\.(?:tacv2|skype)$/;
 export type Entry =
   | { kind: 'switch'; default: boolean; text: Text; ai?: Ai }
   | { kind: 'text'; default: string; text: Text; ai?: Ai; max: number; long?: true; pattern?: RegExp }
@@ -20,7 +24,8 @@ export type Entry =
   | { kind: 'model'; default: string; text: Text; ai?: Ai } // one of the models the AIs ready offer (main: usable())
   | { kind: 'agent'; default: string; text: Text; ai?: Ai } // '' or an agent found on this computer (main: detectAgents())
   | { kind: 'windows'; default: StatusWindow[]; text: Text; ai?: Ai } // the status schedule (StatusSchedule.vue draws it)
-  | { kind: 'days'; default: number[]; text: Text; ai?: Ai }; // weekdays, as a window's
+  | { kind: 'days'; default: number[]; text: Text; ai?: Ai } // weekdays, as a window's
+  | { kind: 'channels'; default: TakeChannel[]; text: Text; ai?: Ai }; // Takes.vue draws them
 
 const on = (d: boolean, text: Text, ai?: Ai) => ({ kind: 'switch' as const, default: d, text, ai });
 const text = (max: number, text: Text, o: { long?: true; pattern?: RegExp; ai?: Ai } = {}) => ({ kind: 'text' as const, default: '', max, text, ...o });
@@ -96,6 +101,7 @@ export const SCHEMA = {
   handoffKeep: choice(keys('set.keep', ['1', '24', '168'] as const), '24', { name: 'set.handoffKeep', note: 'set.handoffNote' }, 'on'),
   // questions about the code answered on a card by Claude Code, looked up with no click (takes.ts); takePerDay: its looks a day
   takeDirect: on(false, { name: 'set.takeDirect', note: 'set.takeDirectNote' }, 'on'),
+  takeChannels: { kind: 'channels' as const, default: [] as TakeChannel[], text: { name: 'set.takeChannels', note: 'set.takeChannelsNote' }, ai: 'on' as const },
   takePerDay: choice([{ value: '5', label: '5' }, { value: '10', label: '10' }, { value: '20', label: '20' }] as const, '10', { name: 'set.takePerDay', note: 'set.takePerDayNote' }, 'on'),
   // which cards come over a full-screen app (filters.screenBusy): calls (none), urgent, all
   fullScreen: choice([{ value: 'calls', key: 'set.fullCalls' }, { value: 'urgent', key: 'set.fullUrgent' }, { value: 'all', key: 'set.fullAll' }] as const,
@@ -133,7 +139,7 @@ export const SCHEMA = {
 
 export type Key = keyof typeof SCHEMA;
 type Kind<K extends Key> = (typeof SCHEMA)[K]['kind'];
-export type Settings = { [K in Key]: Kind<K> extends 'switch' ? boolean : Kind<K> extends 'windows' ? StatusWindow[] : Kind<K> extends 'days' ? number[] : string };
+export type Settings = { [K in Key]: Kind<K> extends 'switch' ? boolean : Kind<K> extends 'windows' ? StatusWindow[] : Kind<K> extends 'days' ? number[] : Kind<K> extends 'channels' ? TakeChannel[] : string };
 export type ScalarKey = { [K in Key]: Settings[K] extends string | boolean ? K : never }[Key]; // the ones a single field shows (useField)
 // the sites "Open in AI chat" may open (ai.WEB has exactly these)
 export type WebChat = Exclude<(typeof SCHEMA)['webChat']['choices'][number]['value'], ''>;
@@ -143,6 +149,8 @@ export const DEFAULTS = Object.fromEntries(Object.entries(SCHEMA).map(([k, e]) =
 export type Context = { models(): string[]; agents(): string[] };
 const isTime = (v: unknown) => v === '' || (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
 const isDays = (v: unknown) => Array.isArray(v) && v.every(d => Number.isInteger(d) && d >= 0 && d <= 6) && new Set(v).size === v.length;
+const isChannels = (v: unknown) => Array.isArray(v) && v.length <= CHANNELS_MAX && new Set(v.map(c => c?.id)).size === v.length
+  && v.every(c => c && typeof c === 'object' && Object.keys(c).sort().join() === 'id,title' && typeof c.id === 'string' && CHANNEL_ID.test(c.id) && typeof c.title === 'string' && !!c.title && c.title.length <= 200);
 const WINDOW_KEYS = 'days,from,status,to';
 const isWindow = (w: unknown) => typeof w === 'object' && w !== null && !Array.isArray(w) && Object.keys(w).sort().join() === WINDOW_KEYS
   && isDays((w as StatusWindow).days) && isTime((w as StatusWindow).from) && isTime((w as StatusWindow).to) && STATUS.some(c => c.value === (w as StatusWindow).status);
@@ -164,6 +172,7 @@ export function validate(key: string, value: unknown, ctx: Context): boolean {
     case 'model': return typeof value === 'string' && ctx.models().includes(value);
     case 'agent': return value === '' || (typeof value === 'string' && ctx.agents().includes(value));
     case 'days': return isDays(value);
+    case 'channels': return isChannels(value);
     case 'windows': return Array.isArray(value) && value.length <= WINDOWS_MAX && value.every(isWindow);
   }
 }

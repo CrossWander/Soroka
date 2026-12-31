@@ -1,7 +1,7 @@
 // The channels between the app's own pages and the main process: each one's arguments and result, each event's payload.
 // Types only: the preload is sandboxed and cannot import at run time, so it keeps its literal lists, which tsc checks
 // against these names both ways (Same). A result the page does not use is `unknown`.
-import type { Settings } from './settings';
+import type { Settings, TakeChannel } from './settings';
 import type { AutoSend, Badge, Card, ChatItem, Decision, JiraIssue, Msg, NestItem, Preset, SendFile, Summary, SummaryAsk, Talk } from './drafts';
 import type { GuideState, MiniAct, MiniView, ReactInfo, RingView, ShareSource, SharingAct, SharingBox, SharingView, SignInState, StripState, ToastView, TrayAct, TrayView } from './windows';
 import type { StatusPick } from './status';
@@ -77,6 +77,7 @@ export interface Invoke {
   'jira:issue': (key: string) => JiraIssue;
   'jira:login': () => unknown;
   'chats:list': () => ChatItem[];
+  'takes:channels': () => TakeChannel[]; // to choose from, for the questions Soroka takes itself
   'summary:run': (chatId: string, title: string, period: string, ask: SummaryAsk) => Summary;
   'summary:stop': (chatId: string) => unknown; // each chat has a run of its own (summary.ts summaryRuns)
   'summary:at': (chatId: string) => unknown; // the chat picked in the tab: what ends in another comes as a toast

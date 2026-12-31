@@ -8,7 +8,8 @@ import type { Request } from './aiuse';
 export type Place = 'direct' | 'common' | 'own';
 export type Step = 'wait' | 'look' | 'minute' | 'done';
 // One question. key: the chat's or post's (channelPost.ts); mid: the post, or the newest message it covers; at: when it was written;
-// from: its author's id; marked, looked, answered: when each began, saved BEFORE it is done, so a stop in between never does it twice
+// from: its author's id; marked, looked, answered: when each began, saved BEFORE it is done, so a stop in between never does it twice.
+// due, the trial's: when a post would have been marked as taken; 0: it would not, or whether that was right is counted already
 export type Item = { key: string; place: Place; conv: string; mid: string; at: number; from: string; step: Step;
   marked?: number; looked?: number; answered?: number; due?: number };
 export type Line = { id: string; author: string; from?: string; mine: boolean; text: string };
@@ -23,8 +24,10 @@ export const sortRequest = (title: string, lines: string[], post: boolean): Requ
 });
 export const aboutCode = (out: string) => /^[\s"'`*«»]*code[\s"'`*«».!]*$/i.test(out);
 
+// What people other than the user and the post's author wrote in a thread
+export const others = <M extends Line>([asked, ...rest]: M[]) => rest.filter(m => !m.mine && (m.from && asked.from ? m.from !== asked.from : m.author !== asked.author));
 // Somebody's answer, not a bare «taken», a question back or a picture alone
-const isAnswer = (text: string) => { const s = plain(text); return s.length > 80 || (s.length >= 20 && !TOOK.test(s) && !/\?[\s?!.)]*$/.test(s)); };
+export const isAnswer = (text: string) => { const s = plain(text); return s.length > 80 || (s.length >= 20 && !TOOK.test(s) && !/\?[\s?!.)]*$/.test(s)); };
 // What to do with a question now. thread: the post first, or the question, then what came after; null: not to be read now. Once Soroka marked it
 // (i.marked), without that mark (later.ts isMark), which is the user's own message
 export function next(i: Item, thread: Line[] | null, now: number): 'wait' | 'look' | 'compare' | 'mark' | 'stop' {
@@ -33,10 +36,10 @@ export function next(i: Item, thread: Line[] | null, now: number): 'wait' | 'loo
   const [asked, ...rest] = thread;
   if (asked?.id !== i.mid || rest.some(m => m.mine)) return 'stop'; // deleted, or the user is at it
   if (i.place === 'direct') return 'look';
-  const others = rest.filter(m => (m.from && asked.from ? m.from !== asked.from : m.author !== asked.author));
-  if (others.some(m => isAnswer(m.text))) return 'compare';
+  const theirs = others(thread);
+  if (theirs.some(m => isAnswer(m.text))) return 'compare';
   if (i.marked) return 'look'; // promised: a «taken» after it changes nothing
-  if (others.length) return late ? 'stop' : 'wait';
+  if (theirs.length) return late ? 'stop' : 'wait';
   return i.place === 'own' ? 'mark' : now - i.at < WAIT ? 'wait' : 'look';
 }
 

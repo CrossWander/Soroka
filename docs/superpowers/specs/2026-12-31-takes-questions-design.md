@@ -4,9 +4,20 @@
 в работу, сразу писать и потом в принципе отвечать». Of three variants the user picked Б: Soroka prepares the answer and also
 writes «Взяв у роботу» in the channel; the answer goes on the user's «Надіслати». Later the same day they asked to tell two kinds
 of channels apart: a **common** one, where many answer, and **their own** one, where Soroka reads, writes «Взяв у роботу» and
-answers with the result, all by itself.
+answers with the result, all by itself. In the evening, with the personal messages built, they added a kind between the two: Soroka
+writes «Взяв у роботу» itself and the user sends the answer, or writes their own. So a channel has one of three:
+
+| | «Взяв у роботу» in the thread | The answer |
+|---|---|---|
+| **Лише готувати відповідь** (what a channel is when added) | never written by Soroka | on a card, the user sends it |
+| **Взяти в роботу, відповідь надсилаю я** | written at once, by itself | on a card, the user sends it |
+| **Відповідати самій** | written at once, by itself | by itself after a minute with «Не надсилати» |
+
+Where somebody else took the post already, no mark is written in any of them. A personal message never gets one: a card alone.
 
 ![The settings and the cards](2026-12-31-takes-questions.png)
+
+The picture is from before the third kind: its «Спільний» is the first line of the table, its «Свій» the last.
 
 ## Why
 
@@ -22,8 +33,8 @@ and has all the pieces to do that look at once, so that the user finds the answe
 - Personal chats: the triage finds 14–58 messages a workday that wait for an answer. How many of them the code can answer is
   not known.
 
-So in that common channel the mark would be written about once in three weeks: Soroka does not write it there at all. The use is in
-personal messages, in the user's own channel, and in a common one when Soroka has something to add.
+So in that common channel the mark would be written about once in three weeks. The use is in personal messages, in a channel where
+the user is the one who answers, and in a common one when Soroka has something to add.
 
 ## What changes in Soroka's promises
 
@@ -33,15 +44,15 @@ READMEs in the same commit as the code.
 
 | The rule today | The exception |
 |---|---|
-| Nothing is sent to a chat without the user's click | In a channel the user has set to «Свій»: their «taken» text and one answer under a new post, the answer labelled as an AI's and shown to the user for a minute before it goes. Nowhere else |
+| Nothing is sent to a chat without the user's click | In a channel the user has set to «Взяти в роботу…» or «Відповідати самій»: their «taken» text under a new post. In one set to «Відповідати самій» also one answer there, labelled as an AI's and shown to the user for a minute before it goes. Nowhere else |
 | What the app asks an AI on its own goes only to an AI without tools | A question the setting lets in goes to Claude Code that can only read, and only the projects folder without its files of settings and passwords |
 
 What a hostile message can still do, and what stands against it:
 
-- **In the user's own channel: have something said in their name, or get code out of the folder,** if the user does not stop it
+- **In a channel where Soroka answers itself: have something said in the user's name, or get code out of the folder,** if the user does not stop it
   within the minute. This is the price of «answers itself» and cannot be brought to zero. Against it: the user picks the channel
   and so who can write there, nobody from outside, the checks before the send (below), the AI label, 3 posts a day from one person.
-- **Bring about the mark** in that channel. Its text is always the user's own. The decision is made from the thread alone:
+- **Bring about the mark** in that channel, or in one of the middle kind. Its text is always the user's own. The decision is made from the thread alone:
   nothing about the code, the folders or the user goes into it, as whether the mark appears is a yes or no that everyone sees.
 - **Elsewhere: put words of its own on the card, or something out of a file.** The files left out and the check for passwords
   narrow this; neither is complete. The user reads the card before anything goes.
@@ -50,7 +61,7 @@ What a hostile message can still do, and what stands against it:
 ## Approaches
 
 - **А. Prepares only.** Taken for common channels and personal messages; the second rule still changes.
-- **Б. Prepares, and writes the mark in the channel.** Picked first, then replaced by the two kinds of channels.
+- **Б. Prepares, and writes the mark in the channel.** Picked first, then replaced by two kinds of channels, then back as the middle one of three.
 - **В. Answers itself.** Refused at first: a wrong answer goes out in the user's name, and a colleague's text could steer it. Then
   asked for by the user, for channels they pick themselves. Taken for those only, with the checks and the minute.
 - **Г. A button «Взяти в роботу» on the post's card.** One click writes the mark and starts the same look; no rule changes,
@@ -68,9 +79,9 @@ What a hostile message can still do, and what stands against it:
   60 days that is one, of the 12 in personal chats none.
 - The user's own posts, group chats, and what the user handed over with «↗ Агент».
 
-### A post in a common channel («Спільний», what a channel is when added)
+### A post in a channel set to «Лише готувати відповідь» (what a channel is when added)
 
-Soroka writes nothing there by itself.
+Soroka writes nothing there by itself. Below it is «a common channel».
 
 1. Found in Teams' local data at Soroka's usual look (every 30 s), not from Teams' toasts. New means written after the setting
    was turned on and after the last look, and at most 30 minutes old: a restart takes nothing old.
@@ -84,7 +95,14 @@ Soroka writes nothing there by itself.
 4. The result is a card: the answer; or, where someone else answered, a card only if their answer is wrong or leaves out
    something that changes what the asker should do. Agreement, style and extra detail bring no card.
 
-### A post in the user's own channel («Свій»)
+### A post in a channel set to «Взяти в роботу, відповідь надсилаю я»
+
+1. Found and sorted the same way, but with no 5 minutes of waiting.
+2. Someone else wrote already: no mark, from here on it goes as in a common channel. Else the mark goes into the thread at once.
+3. Claude looks into the code, and there is always a card, as the user has promised an answer in that thread: with the answer, or
+   with why there is none. «Надіслати» sends it, «Відхилити» leaves the answer to the user, who may write it in the thread.
+
+### A post in a channel set to «Відповідати самій» («the user's own channel» below)
 
 1. Found and sorted the same way, but with no 5 minutes of waiting: here Soroka is the one who answers.
 2. Someone else wrote already: from here on it goes as in a common channel. Else the mark goes into the thread at once.
@@ -170,27 +188,28 @@ goes into the post's thread, with 🤖. The local API lists such a card without 
 | Row | Values |
 |---|---|
 | Канали | a list to add from; none at first |
-| each added channel, a row of its own with ✕ | Спільний: лише готувати відповідь (the default) · Свій: відповідати самій |
+| each added channel, a row of its own with ✕ | Лише готувати відповідь (the default) · Взяти в роботу, відповідь надсилаю я · Відповідати самій |
 | Особисті повідомлення | a switch, off at first |
 | Не більше на день | 5 · 10 (the default) · 20, with how many went today |
 
 With no channel and the switch off nothing is on: no main switch is needed. «Не більше на день» shows once something is on.
-Turning a channel to «Свій» asks once, saying what will go out without a click. The mark's text is the one set in «Відповіді».
+Turning a channel to one of the two that write by themselves asks once, saying what will go out without a click. The mark's text is
+the one set in «Відповіді».
 
 ## The trial
 
-Every channel starts as «Спільний», the user's own too, for a week. The log then tells, in counts only: posts and messages seen, let in,
+Every channel starts as «Лише готувати відповідь» for a week, and until its end there is no other choice. The log then tells, in counts only: posts and messages seen, let in,
 taken by others, looks done, cards shown, sent, sent after a change, dismissed. For each post it also notes whether a mark would
 have been written, and an hour later whether somebody had in fact replied before that moment. If most cards are dismissed, the
 sorting is tightened; if marks would have come under others' answers, the look before the mark is changed. A channel is worth
-turning to «Свій» when nearly all of its cards were sent with no change.
+turning to «Взяти в роботу…» when marks would not have, and to «Відповідати самій» when nearly all of its cards were sent with no change.
 
 ## Order of work
 
 1. How an outside person is told in Teams' local data.
 2. The sorting, the look and the card for personal messages, with the second exception's wording.
 3. Common channels, with «someone else took it» and the trial's counts.
-4. The user's own channels: the mark, the checks, the minute, with the first exception's wording.
+4. The two kinds that write by themselves: the mark, then the checks and the minute, with the first exception's wording.
 
 ## Non-goals
 
@@ -205,8 +224,8 @@ turning to «Свій» when nearly all of its cards were sent with no change.
 The module (one new file beside `watcher.ts` is enough), how the last look is kept (a time a channel will do: a post's id is its
 time), the wording of the two AI requests, the patterns for passwords, the texts in Ukrainian, English and Russian.
 
-To be tested without fail: nothing is written in a common channel or a personal chat; in the user's own one the mark is the user's
-text, and mark and answer go once each, also after a restart; each failed condition turns the send into a card; «Не надсилати»
+To be tested without fail: nothing is written in a common channel or a personal chat; in the middle kind the mark alone, never an
+answer; in the user's own one the mark is the user's text, and mark and answer go once each, also after a restart; each failed condition turns the send into a card; «Не надсилати»
 stops it; the AI's line is always there; no mark where anyone but the author wrote; «Не в ШІ», an outside person and a group are
 never let in; a call, an away user and each limit hold everything; a password in the answer never reaches the card; the arguments
 of the look hold the denied files and keep no session; the request holds no word of a colleague.

@@ -38,6 +38,7 @@
     "projectAsk": false,
     "handoffKeep": "24",
     "takeDirect": false,
+    "takeChannels": [],
     "takePerDay": "10",
     "fullScreen": "urgent",
     "presence": "",
@@ -202,6 +203,11 @@
     "summary": "Звіт за тиждень",
     "status": "In Progress"
   },
+  "channels": [
+    { "id": "19:kasa@thread.tacv2", "title": "Команда каси" },
+    { "id": "19:code@thread.tacv2", "title": "Команда · Питання до коду" },
+    { "id": "19:all@thread.tacv2", "title": "Команда · Загальний" }
+  ],
   "chats": [
     {
       "id": "c1",

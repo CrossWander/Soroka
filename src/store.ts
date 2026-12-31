@@ -135,6 +135,8 @@ export async function place(conv: string) {
 
 // the channels' names as the last read had them, by id (watcher.ts scan)
 export const places = (): Record<string, string> => last?.places ?? {};
+// when that channel was written in last, by the last read; 0: Teams gives no time (takes.ts)
+export const newest = (id: string) => last?.newest[id] ?? 0;
 // The channels an agent reads (channelRead.ts): each one's name as the cards give it, by its id, read afresh; null: no local data
 export const channels = () => call(async () => (await conversations()).places as Record<string, string>);
 // The channels for the summary tab's list: written in for the last 30 days, the latest first; Teams gives no times: all of them, by name.

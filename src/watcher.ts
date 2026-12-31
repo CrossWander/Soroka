@@ -15,13 +15,13 @@ import { line, previewLine } from './cite';
 import { verdict, triageRequest, sameNewest, settle } from './triage';
 import { showSummary } from './summary';
 import { pickAgent, toAgent, postToAgent } from './agentuse';
-import { quickReplies, addDraft, agentCard, draftsChanged, mayAuto, suggest, suggestThenShow } from './drafts';
+import { quickReplies, addDraft, agentCard, draftsChanged, isSending, mayAuto, suggest, suggestThenShow } from './drafts';
 import { teamsWin, windowInUse, tellHidden, trimHidden, inChat, openInTeams, openActivity, showTeams, readsChannel, noteChannel } from './teamsWindow';
 import { status, reloadIfNeeded } from './pageLoad';
 import { showDrafts } from './panel';
 import { settledNow } from './network';
 import { chatInFront, hasWindow } from './callWindow';
-import { takeQuestions } from './takes';
+import { takeEnded, takeQuestions } from './takes';
 
 // "AI marks what needs no answer": the card came already; the triage model reads the message — whole, with the 5 before it:
 // drafts mode's context, read for the card already, else Teams' local data when its newest is the card's; else as the card has
@@ -145,7 +145,7 @@ function closeAnswered(chats: teams.Chat[], openId?: string) {
   let changed = false;
   for (const [k, d] of waiting()) {
     const c = chats.find(x => x.id === d.chatId);
-    if (!c || d.busy) continue;
+    if (!c || d.busy || (d.take && isSending(k))) continue;
     let why: string;
     if (d.kind === 'request' || d.kind === 'improve' || d.from === 'ai') { // an AI draft stays one after a message joins it (scan)
       if (d.preview === undefined) { d.preview = c.preview; changed = true; continue; } // a card from before 0.29
@@ -159,6 +159,7 @@ function closeAnswered(chats: teams.Chat[], openId?: string) {
     // read says nothing of the user where the app opened the chat itself
     else if (k !== toastDraft && !d.opened && !c.unread && !d.variants?.length && !d.error && !d.remindAt && !d.kept && !behindOpen(c.id, openId)) { d.status = 'read'; why = 'the user read its chat'; }
     else continue;
+    if (d.take) takeEnded(d, d.status === 'answered' ? 'answered' : 'dismissed');
     log(`card #${k}: ${d.status}, ${why}${d.take ? ' (an answer Soroka prepared)' : d.from === 'ai' ? " (a Claude session's draft)" : ''}`);
     delete d.context; delete d.msgs; changed = true;
   }
