@@ -38,19 +38,24 @@ function connected() {
 
 // Whether Teams' server answers at all: a small file of its own site, in a session in memory with no cookies. Every 30 s; every 5 s
 // in doubt and just back. A miss closes the connection: one hung with the Wi-Fi would fail the next question too.
-let askAt = 0, asking = false;
-async function ask() {
-  if (asking || Date.now() < askAt) return;
-  asking = true;
+let askAt = 0, asking: Promise<void> | undefined;
+const ask = () => asking ??= question().finally(() => { asking = undefined; askAt = Date.now() + (asked.misses || !ns.settled(state, Date.now(), asked) ? 5_000 : 30_000); });
+async function question() {
   const ses = session.fromPartition('reach');
-  try {
-    const why = await ses.fetch('https://teams.cloud.microsoft/robots.txt', { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(10_000) }).then(() => '', e => errorText(e) || 'no answer');
-    asked = ns.heard(asked, !why, Date.now());
-    if (why) {
-      if (asked.misses <= 3) log(`network: Teams' server did not answer, ${asked.misses} running (${why})${asked.misses === 3 && !asked.okAt ? '; it never has: Windows\' word alone' : ''}`);
-      await ses.closeAllConnections();
-    }
-  } finally { asking = false; askAt = Date.now() + (asked.misses || !ns.settled(state, Date.now(), asked) ? 5_000 : 30_000); }
+  const why = await ses.fetch('https://teams.cloud.microsoft/robots.txt', { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(10_000) }).then(() => '', e => errorText(e) || 'no answer');
+  asked = ns.heard(asked, !why, Date.now());
+  if (why) {
+    if (asked.misses <= 3) log(`network: Teams' server did not answer, ${asked.misses} running (${why})${asked.misses === 3 && !asked.okAt ? '; it never has: Windows\' word alone' : ''}`);
+    await ses.closeAllConnections();
+  }
+}
+// Asked at a join (calls.ts, linkHandler.ts): whether Teams' server answers now, 5 s at most. Where it never has, Windows' word alone
+export async function answers() {
+  if (!connected()) return false;
+  if (!asked.okAt && asked.misses) return true;
+  const since = Date.now();
+  await Promise.race([ask().catch(e => log('network:', errorText(e))), new Promise(r => setTimeout(r, 5_000))]);
+  return !asked.okAt || asked.okAt >= since;
 }
 
 function look() {
@@ -59,7 +64,7 @@ function look() {
   const flipped = next !== state;
   if (flipped) log(next.online ? `network: on after ${Math.round((now - state.since) / 1000)} s` : `network: off${windows ? `, Teams silent for ${Math.round((now - next.since) / 1000)} s, though Windows says there is internet` : ''}`);
   state = next;
-  if (windows) void ask().catch(e => log('network:', errorText(e)));
+  if (windows && now >= askAt) void ask().catch(e => log('network:', errorText(e)));
   const calm = ns.settled(state, now, asked), back = calm && !wasCalm;
   wasCalm = calm;
   if (ns.catchUp(state, now, asked)) { state = ns.caughtUp(state); call(catchUps); } else if (back) call(backs);

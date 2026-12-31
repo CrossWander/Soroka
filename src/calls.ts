@@ -7,7 +7,7 @@ import * as teamsCalls from './teamsCalls';
 import { built, handle, logged, log, errorText, serial, state, saveState, settings, APP_ICON, preload } from './base';
 import { t } from './i18n';
 import { cardWindow, setMini, raiseMini, setRingCard, toast, ding } from './toast';
-import { settledNow, onNetChange, online } from './network';
+import { settledNow, onNetChange, online, answers } from './network';
 import { callName, meetingOn, joinedLately, callStarted, keyGate, meetingCardDue } from './callTimes';
 import * as store from './store';
 import { missedCalls } from './storeMap';
@@ -101,9 +101,15 @@ async function ringAction(i: number) {
   const r = ring;
   const b = r?.buttons[i];
   if (!r || !b) return closeRing();
+  const arg = r.link && teamsArg(r.link);
+  if (arg && callWin) throw new Error(t('err.linkInCall')); // the card says it and stays: pressed again once the call is over
+  // No answer from Teams (a hung Wi-Fi): its window would come empty, the load after it fail, and the meeting go with the card
+  // (tried 2026-12-31). A ring in Teams itself is answered as it is, and a meeting elsewhere is the browser's.
+  if (!b.reject && !r.live && (arg || !r.link)) {
+    if (!(await answers())) { log('meeting card: no answer from Teams, it stays'); throw new Error(t('err.noNet')); }
+    if (ring !== r) return; // closed meanwhile, or a call rings over it
+  }
   if (r.link) { // the mail's meeting: its own link, as one clicked in the mail
-    const arg = teamsArg(r.link);
-    if (arg && callWin) throw new Error(t('err.linkInCall')); // the card says it and stays: pressed again once the call is over
     log(`meeting card: the mail's, join ${arg ? 'in Teams' : 'in the browser'}`);
     if (arg) took = { title: r.title, at: Date.now() };
     closeRing();

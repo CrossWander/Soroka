@@ -226,6 +226,7 @@ const S: Record<string, [string, string, string]> = {
   'card.agentDone': ['Передано: {name}', 'Handed to {name}', 'Передано: {name}'],
   'post.tip': ['Передати агенту', 'Hand to the agent', 'Передать агенту'],
   'err.teamsLink': ['Не вдалося відкрити посилання Teams', 'Could not open the Teams link', 'Не удалось открыть ссылку Teams'],
+  'err.noNet': ['Немає зв’язку — натисніть ще раз за хвилину', 'No connection: press again in a minute', 'Нет связи — нажмите ещё раз через минуту'],
   'err.linkInCall': ['Триває дзвінок — нову зустріч не відкрито', 'A call is on: the new meeting was not opened', 'Идёт звонок — новая встреча не открыта'],
   'err.linkForeign': ['Посилання іншої організації', 'A link of another organisation', 'Ссылка другой организации'],
   'err.searchNoData': ['Локальні дані Teams недоступні — шукати ніде', "Teams' local data is not available: nothing to search", 'Локальные данные Teams недоступны — искать негде'],

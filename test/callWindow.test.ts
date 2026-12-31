@@ -48,7 +48,7 @@ const h = vi.hoisted(() => {
     emit(n: string, ...a: unknown[]) { for (const f of this.ev[n] ?? []) f(...a); }, close() { this.closed = true; }, once(n: string, f: () => void) { this.on(n, f); }, isDestroyed: () => false, getURL: () => 'https://teams.cloud.microsoft/v2/', mainFrame: { origin: 'https://teams.cloud.microsoft' }, isCurrentlyAudible: () => false, getTitle: () => 'Чат | Echo | Microsoft Teams',
     executeJavaScript(code: string) { this.ran.push(code); if (h.parts && code.includes('app-layout-area--nav')) return Promise.resolve(inTeams(h.parts, code)); return code.startsWith('!!document.querySelector') ? (h.hang ? new Promise(() => {}) : Promise.resolve(h.callUi)) : Promise.resolve(null); } });
   const makeView = () => ({ webContents: page(), at: {}, setBounds(b: object) { this.at = b; }, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 760 }) });
-  const h = { AREA, Win, makeView, page, mode: false, lists: 0, noBox: false, inPage: true, still: true, tray: null as object | null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, apart: [] as string[], canOpen: true, backs: [] as string[], rung: [] as unknown[], motions: [] as unknown[][], calls: [] as number[] | null, settled: true, overs: 0, reloads: 0, quits: 0, onQuit: undefined as undefined | ((e: { preventDefault(): void }) => void), view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
+  const h = { AREA, Win, makeView, page, answers: true, asks: undefined as (() => void) | undefined, joined: [] as string[], mode: false, lists: 0, noBox: false, inPage: true, still: true, tray: null as object | null, slow: 0, shows: 0, came: 0, misses: 0, plates: 0, apart: [] as string[], canOpen: true, backs: [] as string[], rung: [] as unknown[], motions: [] as unknown[][], calls: [] as number[] | null, settled: true, overs: 0, reloads: 0, quits: 0, onQuit: undefined as undefined | ((e: { preventDefault(): void }) => void), view: makeView(), main: null as unknown as Win, wins: [] as Win[], logs: [] as string[], toasts: [] as string[], cards: [] as any[], taken: [] as string[], opened: [] as string[], dings: 0, pressed: null as null | (() => void), status: 'ready',
     handlers: {} as Record<string, (...a: any[]) => unknown>, meetings: [] as unknown[], events: [] as unknown[], callUi: false, parts: null as null | Parameters<typeof inTeams>[0], hang: false, back: false, afterCall: false, incoming: 'off', netBad: false, share: true, hidden: [] as boolean[], plaque: null as { left: number; top: number } | null, waits: [] as boolean[], more: [] as unknown[],
     state: { calls: [] as unknown[], miniMode: '', zoom: 1 } as Record<string, any>, settings: { callMotion: 'off', meetingCard: false, poorNetVideo: false, micKey: '', cameraKey: '' } };
   h.main = new Win();
@@ -78,14 +78,14 @@ vi.mock('../src/teamsCalls', () => ({
   hideShare: async (_p: unknown, hide: boolean) => (h.hidden.push(hide), h.share ? 'one on the stage' : 'none on the stage'),
   setIncomingVideo: async () => h.incoming, dropTransferBanner: async () => false, netDropped: () => false, callNetBad: async () => h.netBad, handsOff: () => true,
   callView: async () => ({ mic: true, video: false, hand: false, count: 2, speaker: '', people: [], probe: '' }), callPress: async () => true,
-  ringClick: async (_i: number, page: unknown) => { h.rung.push(page); h.pressed?.(); }, joinById: async () => false, joinMeeting: async () => false, earlyWindow: () => h.mode,
+  ringClick: async (_i: number, page: unknown) => { h.rung.push(page); h.pressed?.(); }, joinById: async (id: string) => { h.joined.push(id); return false; }, joinMeeting: async () => false, earlyWindow: () => h.mode,
   joins: (label: string) => /^(прийняти|приєднатися|accept|join)/i.test(label) }));
 vi.mock('../src/base', () => ({ built: (n: string) => n, handle: (c: string, f: (...a: any[]) => unknown) => { h.handlers[c] = f; }, logged: (_w: string, f: unknown) => f,
   log: (...a: unknown[]) => h.logs.push(a.join(' ')), errorText: String, serial: (f: () => unknown) => f(), state: h.state, saveState() {}, settings: h.settings,
   APP_ICON: {}, preload: '' }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/toast', () => ({ cardWindow: () => new h.Win(), setMini() {}, raiseMini() {}, setRingCard() {}, toast: (o: { title: string }) => { h.toasts.push(o.title); h.cards.push(o); }, ding() { h.dings++; } }));
-vi.mock('../src/network', () => ({ settledNow: () => h.settled, onNetChange() {}, online: () => true }));
+vi.mock('../src/network', () => ({ settledNow: () => h.settled, onNetChange() {}, online: () => true, answers: async () => { h.asks?.(); return h.answers; } }));
 vi.mock('../src/store', () => ({ meetings: () => h.meetings, callsIn: async () => h.events, calls: async () => (h.missed.length ? { calls: [], chats: [] } : null) }));
 vi.mock('../src/storeMap', () => ({ missedCalls: () => h.missed.splice(0) }));
 vi.mock('../src/filters', () => ({ quiet: () => false, screenBusy: () => false }));
@@ -645,6 +645,30 @@ test('Join on the mail meeting\'s card during another call: the card says why an
   await vi.advanceTimersByTimeAsync(2_000);
   await h.handlers['ring:click']({}, 0, calls.ring?.title);
   expect([h.taken.length, calls.ring]).toEqual([1, null]);
+});
+// 2026-12-31: the Wi-Fi hung a few minutes round a meeting's start: Join closed the card and the meeting was lost
+test('Join with no answer from Teams: either card says so and stays, joined by the next press; a meeting elsewhere is not held', async () => {
+  await vi.advanceTimersByTimeAsync(30_000);
+  h.taken.length = 0; h.answers = false;
+  const join = () => h.handlers['ring:click']({}, 0, calls.ring?.title);
+  calls.mailMeetingCard(mailed());
+  await expect(join()).rejects.toThrow('err.noNet');
+  expect([h.taken, calls.ring?.title]).toEqual([[], 'Звіт']);
+  h.answers = true; h.asks = () => h.handlers['ring:dismiss']({}, calls.ring?.title); // closed by the user meanwhile
+  await join(); h.asks = undefined;
+  expect([h.taken, calls.ring]).toEqual([[], null]);
+  calls.mailMeetingCard(mailed({ start: Date.now() + 1 })); await join();
+  expect([h.taken.length, calls.ring]).toEqual([1, null]);
+  await vi.advanceTimersByTimeAsync(31_000);
+  h.answers = false; h.opened.length = 0;
+  calls.mailMeetingCard(mailed({ title: 'Інша', chat: '', link: 'https://meet.example.test/abc' })); await join();
+  expect([h.opened, h.taken.length]).toEqual([['https://meet.example.test/abc'], 1]);
+  calls.onRing({ kind: 'meeting', title: 'Команда', message: '', chat: '19:g@thread.v2', buttons: [{ label: 'Приєднатися', reject: false }], outline: '' });
+  calls.onRing(null); // Teams' own toast gone, the card stays
+  h.joined.length = 0;
+  await expect(join()).rejects.toThrow('err.noNet');
+  expect([h.joined, calls.ring?.title]).toEqual([[], 'Команда']);
+  h.answers = true; await join(); expect(h.joined).toEqual(['19:g@thread.v2']);
 });
 test('a missed call: its card, with its chat to open; one with no chat opens Teams', async () => {
   h.state.missedSeen = [];

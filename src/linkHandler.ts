@@ -13,6 +13,7 @@ import { t } from './i18n';
 import { toast } from './toast';
 import { status, connect, calling } from './pageLoad';
 import { showTeamsPlain } from './teamsWindow';
+import { answers } from './network';
 import { callWin } from './calls';
 import { expectCall, ownMode } from './callWindow';
 
@@ -59,6 +60,7 @@ const openLink = (arg: string, link: TeamsLink, at: number) => serial(async () =
   }
   const verdict = linkVerdict(link, !!callWin || here, link.meeting ? null : await store.signedTenant()); // a meeting's tenant is not asked
   log(`links: ${schemeOf(arg)} ${link.kind} ${verdict}`);
+  if (verdict === 'open' && !(await answers())) { last.arg = ''; log('links: no answer from Teams'); return card('err.noNet', arg); } // a load would fail, over the chats; pressed again, it opens
   if (verdict === 'open') return link.meeting && ownMode() ? joinHere(link) : connect(false, linkPage(link));
   if (verdict === 'inCall') { callWin?.restore(); callWin?.focus(); } // the same meeting: the user is where they wanted
   card(verdict === 'inCall' ? 'err.linkInCall' : 'err.linkForeign', arg);

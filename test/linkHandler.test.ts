@@ -5,13 +5,14 @@ import { beforeEach, expect, test, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   status: 'ready' as string, callWin: null as null | { restore(): void; focus(): void }, calling: false,
   queue: [] as (() => Promise<unknown>)[], connect: [] as string[], cards: [] as string[], shown: 0,
-  mode: false, canJoin: true, got: 'came', opened: [] as string[], waits: 0, focused: 0,
+  mode: false, canJoin: true, got: 'came', opened: [] as string[], waits: 0, focused: 0, answers: true,
 }));
 vi.mock('electron', () => ({ app: { isPackaged: false }, clipboard: { writeText() {} } }));
 vi.mock('../src/base', () => ({ log() {}, errorText: String, serial: (fn: () => Promise<unknown>) => new Promise(ok => h.queue.push(() => fn().then(ok))) }));
 vi.mock('../src/teams', () => ({ TEAMS_URL: 'https://teams.cloud.microsoft/', openMeeting: async (path: string) => { h.opened.push(path); return h.canJoin; } }));
 vi.mock('../src/callWindow', () => ({ ownMode: () => h.mode, expectCall: async () => { h.waits++; return h.got; } }));
 vi.mock('../src/store', () => ({ signedTenant: async () => 't1' }));
+vi.mock('../src/network', () => ({ answers: async () => h.answers }));
 vi.mock('../src/i18n', () => ({ t: (k: string) => k }));
 vi.mock('../src/toast', () => ({ toast: (o: { title: string }) => h.cards.push(o.title) }));
 vi.mock('../src/pageLoad', () => ({ get status() { return h.status; }, connect: async (_o: boolean, url: string) => { h.connect.push(url); }, calling: async () => h.calling }));
@@ -23,7 +24,7 @@ const run = async () => { while (h.queue.length) await h.queue.shift()!(); };
 const MEET = 'msteams:/l/meetup-join/19:meeting_A@thread.v2/0', CHAT = 'msteams:/l/chat/0/0?tenantId=t1';
 let now = 1_000_000;
 beforeEach(() => {
-  Object.assign(h, { status: 'ready', callWin: null, calling: false, queue: [], connect: [], cards: [], shown: 0, mode: false, canJoin: true, got: 'came', opened: [], waits: 0, focused: 0 });
+  Object.assign(h, { status: 'ready', callWin: null, calling: false, queue: [], connect: [], cards: [], shown: 0, mode: false, canJoin: true, got: 'came', opened: [], waits: 0, focused: 0, answers: true });
   now += 3_600_000; vi.spyOn(Date, 'now').mockImplementation(() => now);
 });
 
@@ -89,6 +90,15 @@ test('a link that waited over 5 minutes for Teams is handed back, not opened', a
   linkReady(); await run();
   expect(h.connect).toEqual([]);
   expect(h.cards).toEqual(['err.teamsLink']);
+});
+// a load with no network failed and left Teams' window empty, its link lost
+test('no answer from Teams: nothing is loaded over the chats, the card gives the link back; pressed again at once, it opens', async () => {
+  h.mode = true; h.answers = false;
+  for (const link of [MEET, CHAT]) { void takeLink(link); await run(); }
+  expect([h.opened, h.connect, h.cards]).toEqual([[], [], ['err.noNet', 'err.noNet']]);
+  h.answers = true;
+  void takeLink(CHAT); await run();
+  expect(h.connect.length).toBe(1);
 });
 test('a waiting link that Teams then took: opened once', async () => {
   h.status = 'login';
