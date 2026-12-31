@@ -1,0 +1,212 @@
+# Soroka takes work questions itself — design
+
+**Asked 2026-12-31:** «можно ли поставить джобу, что видит присылаемые мне сообщения или сообщения в канале и там сразу брать
+в работу, сразу писать и потом в принципе отвечать». Of three variants the user picked Б: Soroka prepares the answer and also
+writes «Взяв у роботу» in the channel; the answer goes on the user's «Надіслати». Later the same day they asked to tell two kinds
+of channels apart: a **common** one, where many answer, and **their own** one, where Soroka reads, writes «Взяв у роботу» and
+answers with the result, all by itself.
+
+![The settings and the cards](2026-12-31-takes-questions.png)
+
+## Why
+
+A work question waits until the user reads it, opens an agent and lets it look into the code. Soroka sees the question first
+and has all the pieces to do that look at once, so that the user finds the answer ready and only checks and sends it.
+
+## What we counted first (the user's own Teams, counts only)
+
+- The channel the user named: 53 posts in 60 days, about one a workday, in working hours.
+- Of the 17 posts since 12 December somebody else replied to 16 within 4 minutes, 15 times a colleague's automation with a
+  «taken» mark. An answer of more than a line was there within 10 minutes.
+- The user is named in 3 of the 53 posts, and replies in about a third of the threads.
+- Personal chats: the triage finds 14–58 messages a workday that wait for an answer. How many of them the code can answer is
+  not known.
+
+So in that common channel the mark would be written about once in three weeks: Soroka does not write it there at all. The use is in
+personal messages, in the user's own channel, and in a common one when Soroka has something to add.
+
+## What changes in Soroka's promises
+
+Two of the rules in CONTRIBUTING.md («a change that weakens one of these will not be taken») have to get an exception. Both
+exceptions are off until the user turns the setting on, and the new wording goes into CONTRIBUTING.md, SECURITY.md and both
+READMEs in the same commit as the code.
+
+| The rule today | The exception |
+|---|---|
+| Nothing is sent to a chat without the user's click | In a channel the user has set to «Свій»: their «taken» text and one answer under a new post, the answer labelled as an AI's and shown to the user for a minute before it goes. Nowhere else |
+| What the app asks an AI on its own goes only to an AI without tools | A question the setting lets in goes to Claude Code that can only read, and only the projects folder without its files of settings and passwords |
+
+What a hostile message can still do, and what stands against it:
+
+- **In the user's own channel: have something said in their name, or get code out of the folder,** if the user does not stop it
+  within the minute. This is the price of «answers itself» and cannot be brought to zero. Against it: the user picks the channel
+  and so who can write there, nobody from outside, the checks before the send (below), the AI label, 3 posts a day from one person.
+- **Bring about the mark** in that channel. Its text is always the user's own. The decision is made from the thread alone:
+  nothing about the code, the folders or the user goes into it, as whether the mark appears is a yes or no that everyone sees.
+- **Elsewhere: put words of its own on the card, or something out of a file.** The files left out and the check for passwords
+  narrow this; neither is complete. The user reads the card before anything goes.
+- **Not possible anywhere:** to run, write or open anything, to read outside the folder.
+
+## Approaches
+
+- **А. Prepares only.** Taken for common channels and personal messages; the second rule still changes.
+- **Б. Prepares, and writes the mark in the channel.** Picked first, then replaced by the two kinds of channels.
+- **В. Answers itself.** Refused at first: a wrong answer goes out in the user's name, and a colleague's text could steer it. Then
+  asked for by the user, for channels they pick themselves. Taken for those only, with the checks and the minute.
+- **Г. A button «Взяти в роботу» on the post's card.** One click writes the mark and starts the same look; no rule changes,
+  but nothing happens until the user is at the card. The way back if the exceptions are not wanted.
+
+## Behaviour
+
+### What is never taken
+
+- A chat, a channel or a person on «Не в ШІ».
+- A thread or a chat where someone from outside the organisation wrote. How Teams' local data tells such a person is not known
+  yet: finding that out is the first task, and nothing is built on top of it before. If it cannot be told, the user is asked.
+- The user's own posts, group chats, and what the user handed over with «↗ Агент».
+
+### A post in a common channel («Спільний», what a channel is when added)
+
+Soroka writes nothing there by itself.
+
+1. Found in Teams' local data at Soroka's usual look (every 30 s), not from Teams' toasts. New means written after the setting
+   was turned on and after the last look, and at most 30 minutes old: a restart takes nothing old.
+2. Sorted by the triage model (without tools): is it a question about how the software works, or a report that it does not?
+   Anything unclear is a no.
+3. 5 minutes after the post, so that whoever usually takes it has had the time, the thread is read again:
+   - **Nobody but the author wrote:** Claude looks into the code.
+   - **The user wrote:** Soroka stops.
+   - **Someone else wrote:** no mark. Soroka waits up to 30 minutes for their answer (a bare «taken» is not one). No answer by
+     then: it stops. An answer: Claude looks into the code with that answer in front of it.
+4. The result is a card: the answer; or, where someone else answered, a card only if their answer is wrong or leaves out
+   something that changes what the asker should do. Agreement, style and extra detail bring no card.
+
+### A post in the user's own channel («Свій»)
+
+1. Found and sorted the same way, but with no 5 minutes of waiting: here Soroka is the one who answers.
+2. Someone else wrote already: from here on it goes as in a common channel. Else the mark goes into the thread at once.
+3. Claude looks into the code. The answer may go by itself only if all of this holds:
+   - it came with the files it relied on, and nothing in it looks like a password, a key, a token or a connection string;
+   - a second request, to an AI without tools, reads the question and the answer and finds in it only how the software works: no
+     promise, no consent, no order, nothing about people, no long piece of code;
+   - nobody wrote in the thread meanwhile, and Teams' own command for a reply is there.
+4. Then a card shows the answer for a minute: «Надіслати зараз» and «Не надсилати». Untouched, the answer goes, and a card tells
+   where. «Не надсилати» leaves it in «Відповіді» to be changed. The user went away or into a call: the minute starts again after.
+5. If one of the conditions fails, the answer waits on the usual card, which says why (with something like a password in it, the
+   card comes without the answer, see below). No answer in the code: the card says so and offers «↗ Агент». After a mark there is
+   always a card, because the user has promised an answer in that thread.
+6. One answer by itself for a post. What is asked further in the thread gets a card, as in a common channel.
+
+The answer begins with a line of its own: «🤖 Відповів ШІ за кодом (гілка master), я ще не перевіряв». The line stays with the
+switch of the 🤖 mark off: the readers must know that no person has read it.
+
+The mark and the answer go only by Teams' own command, with nothing opened. If the command is not there, nothing is written and the
+card says so; the way of today (open the post and type) is never used without the user.
+
+Local data may lack a reply that is already in Teams, and then the mark would land under someone's answer. Today that is
+settled by opening the thread, which the background must not do. The trial below measures how often it happens.
+
+### A personal message
+
+One-to-one chats only. New messages get the same sorting as posts, by a request of their own: it does not need the switch
+«ШІ позначає…» and also sees a message that joins a card already up. With a yes, Claude looks at once; nothing is written to the
+chat. The message's own card comes as always, the answer's card when it is ready. No answer in the code, or the user wrote
+meanwhile: no card.
+
+### Where Claude works: in the background, not in VS Code
+
+A link can only fill a request in into Claude Code in VS Code; the user presses Enter there. The terminal starts at once, but
+brings a window up over the user's work. So for these questions Soroka runs Claude Code itself, with no window, as the
+summary's «look at the code» does today. VS Code need not be open; if it is, the two do not touch each other. The plan of the
+user's own sign-in pays, as everywhere in Soroka. What this Claude lacks, and the user's session has:
+
+- The files are read as they lie on the disk, so on the branch checked out now. The card and the answer's first line name it
+  (Soroka reads it itself from the repository's `HEAD`).
+- No logs, no databases, no Jira, no skills. A question that needs them ends in «Відповіді в коді немає» with «↗ Агент», which
+  opens VS Code with the question filled in, as today.
+
+### The look into the code
+
+- The existing headless Claude Code (`askCode`): reading only, 5 minutes at most, none of the user's settings, no MCP, no web.
+- Tried on 2026-12-31 with version 2.1.358: a file outside the project folder is refused, by reading and by searching. `.env` and
+  `appsettings.json` inside it are read, unless denied; denied, both stay closed. So this look denies the files that usually
+  hold settings and passwords: `.env*`, `appsettings*.json`, `local.settings.json`, `launchSettings.json`, `*.config`,
+  `*.yml`, `*.yaml`, `.npmrc`, `*.pubxml`, `*secret*`, `*credential*`, `*.pem`, `*.pfx`, `*.key`, `.git`.
+- Colleagues' words go only into `chat.md`, never into the request itself: Claude Code opens a file named there by «@».
+- Pictures of a post are not fetched, as that opens its thread. Claude is told that there is one, and the card says it was not seen.
+- Nothing stays: no session in Claude Code's history, and the hand-off folder goes when the look is over.
+- The folder is «Папка проєктів» of the settings, also with «Питати папку щоразу» on. None set: the group asks for one.
+
+The answer comes back in separate fields, so that notes for the user cannot slip into the text that is sent: the answer, by the
+rules an agent's reply has now (`agent.taskReply`, the user's work style), and the files it relied on. It is cleaned of characters
+the card does not show (`asShown`). An answer with something like a password, a key, a token or a connection string is not shown:
+the card says why and offers «↗ Агент».
+
+### The card
+
+The agent's card that exists, in the corner and in «Відповіді», with «Надіслати» and «Відхилити». New on it: when the mark was
+written, who answered already, «Дивився: …» with the files, and «↗ Агент» in place of «Надіслати» where there is no answer. Those
+lines are for the user only and are never sent. A message that came after the look began holds the send, as today. The reply
+goes into the post's thread, with 🤖. The local API lists such a card without its text, so other AI sessions do not read it.
+
+### When it works
+
+- On the weekdays picked in «Статус у Teams» (`presenceDays`), outside the quiet hours, with the user at the computer.
+- During a call, and while the user is away, nothing is written and nothing is looked into. What came meanwhile is taken
+  up after it if it is under an hour old.
+- One look at a time, at most 2 an hour from one chat (not in the user's own channel), 3 a day from one person, and the setting's
+  number a day in all. Over a limit, nothing is marked either.
+- Without Claude Code signed in, or with «Не використовувати ШІ», the group is hidden like the other AI settings.
+
+## Settings
+
+«ШІ», a new group «Сама береться за питання» after «Агент»:
+
+| Row | Values |
+|---|---|
+| Канали | a list to add from; none at first |
+| each added channel, a row of its own with ✕ | Спільний: лише готувати відповідь (the default) · Свій: відповідати самій |
+| Особисті повідомлення | a switch, off at first |
+| Не більше на день | 5 · 10 (the default) · 20, with how many went today |
+
+With no channel and the switch off nothing is on: no main switch is needed. «Не більше на день» shows once something is on.
+Turning a channel to «Свій» asks once, saying what will go out without a click. The mark's text is the one set in «Відповіді».
+
+## The trial
+
+Every channel starts as «Спільний», the user's own too, for a week. The log then tells, in counts only: posts and messages seen, let in,
+taken by others, looks done, cards shown, sent, sent after a change, dismissed. For each post it also notes whether a mark would
+have been written, and an hour later whether somebody had in fact replied before that moment. If most cards are dismissed, the
+sorting is tightened; if marks would have come under others' answers, the look before the mark is changed. A channel is worth
+turning to «Свій» when nearly all of its cards were sent with no change.
+
+## Order of work
+
+1. How an outside person is told in Teams' local data.
+2. The sorting, the look and the card for personal messages, with the second exception's wording.
+3. Common channels, with «someone else took it» and the trial's counts.
+4. The user's own channels: the mark, the checks, the minute, with the first exception's wording.
+
+## Non-goals
+
+- No answer goes out by itself in a common channel or a personal chat.
+- No typing into VS Code's window for the user.
+- No group chats, no mail, no Jira.
+- No look on a schedule and no digest of missed questions.
+- No other AI than Claude Code for the look: only its reading has been checked to stay in the folder.
+
+## Left to the builder
+
+The module (one new file beside `watcher.ts` is enough), how the last look is kept (a time a channel will do: a post's id is its
+time), the wording of the two AI requests, the patterns for passwords, the texts in Ukrainian, English and Russian.
+
+To be tested without fail: nothing is written in a common channel or a personal chat; in the user's own one the mark is the user's
+text, and mark and answer go once each, also after a restart; each failed condition turns the send into a card; «Не надсилати»
+stops it; the AI's line is always there; no mark where anyone but the author wrote; «Не в ШІ», an outside person and a group are
+never let in; a call, an away user and each limit hold everything; a password in the answer never reaches the card; the arguments
+of the look hold the denied files and keep no session; the request holds no word of a colleague.
+
+## For the user to decide
+
+The first exception is wider now: in their own channel a text written by an AI goes out in the user's name after a minute with no
+click. Everything else in the design stands without it (steps 1–3), so it can also be decided after the trial.
