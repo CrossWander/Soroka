@@ -657,8 +657,8 @@ test('a missed call: its card, with its chat to open; one with no chat opens Tea
 // ---------- the window Teams asks for itself (src/callWindow.ts) ----------
 const SHOWN = { hangup: false, join: false, content: true, what: 'all-phased-rendering-complete' };
 const JOIN = { hangup: false, join: true }, IN = { hangup: true, join: false }, NONE = { hangup: false, join: false };
-const seen = (ui: typeof JOIN, now: number[] | null, settled = true, hung = 0, joined = 0) => ({ ...ui, calls: now, settled, hung, joined });
-const run = (steps: [at: number, ui: typeof JOIN, now: number[] | null, settled?: boolean, hung?: number, joined?: number][]) =>
+const seen = (ui: typeof JOIN, now: number[] | null, settled = true, hung = 0, joined = 0, pressedAt = 0) => ({ ...ui, calls: now, settled, hung, joined, pressedAt });
+const run = (steps: [at: number, ui: typeof JOIN, now: number[] | null, settled?: boolean, hung?: number, joined?: number, pressedAt?: number][]) =>
   steps.reduce((l, [at, ui, ...rest]) => own.life(l, seen(ui, ...rest), at), own.NEW);
 
 test('a call\'s life: the join screen and the lobby are no call yet, and close nothing', () => {
@@ -678,6 +678,14 @@ test('a call\'s life: over closes 10 s later, unless the button comes back or th
   expect(run([[1000, IN, [3]], [5000, NONE, []], [60_000, NONE, [], false]]).close).toBe(false);
   expect(run([[1000, IN, [3]], [5000, JOIN, []], [60_000, JOIN, []]])).toMatchObject({ overAt: 0, close: false }); // «Join again»
   expect(run([[1000, IN, [10]], [5000, NONE, []], [15_000, NONE, []]])).toMatchObject({ joinedAt: 0, close: true }); // not let in from the lobby
+});
+
+// 2026-12-31: Teams left its window standing after the user's Leave (its question about the call's quality, it may be), and it stood 11 s
+test('a call\'s life: left by the user\'s press, it closes at the next look; with the call still on, or no press, as before', () => {
+  const left = (now: number[] | null, at: number, pressedAt = 4700, settled = true) => run([[1000, IN, [3]], [5000, NONE, now, settled, 0, 0, pressedAt], [at, NONE, now, settled, 0, 0, pressedAt]]).close;
+  expect([left([], 5700), left([], 5500), left([1], 5700)]).toEqual([true, false, true]);
+  expect([left([1001], 60_000), left([3], 60_000), left([], 60_000, 4700, false)]).toEqual([false, false, false]); // transferred, still on, no network
+  expect([left(null, 5700), left([], 5700, 1500), left([], 5700, 5600), left([], 15_000, 1500)]).toEqual([false, false, false, true]); // Teams not saying; pressed long before, and after it
 });
 
 // 2026-12-29 review: Teams draws its call screen anew as the call is transferred or connects again, and Soroka's close hung it up
@@ -801,10 +809,24 @@ test('a site\'s window in a Teams tab is not shown for a call either', async () 
   await after(3000); expect(win.destroyed).toBe(true);
   await after(15_000);
 });
-test('the share list, which stops the whole app while it is read, waits for the join', async () => {
+test('left by a press or by Teams\' keys: its window goes within a second of the button, Teams or not', async () => {
+  for (const leave of [['before-mouse-event', { type: 'mouseUp' }], ['before-input-event', { type: 'keyDown', control: true, shift: true, code: 'KeyH' }]] as const) {
+    const { page, win } = await ask(JOIN);
+    page.ui = IN; h.calls = [3]; await after(4900);
+    page.emit(leave[0], {}, leave[1]); await after(500);
+    page.ui = NONE; h.calls = []; await after(600); // gone by the look at 1000 ms
+    expect(win.destroyed, leave[0]).toBe(false);
+    await after(700); expect(win.destroyed, leave[0]).toBe(true);
+    await after(5000);
+  }
+});
+test('the share list, which stops the whole app while it is read, waits for the picker', async () => {
   const { page, win } = await ask(JOIN);
-  await after(10_000); expect(h.lists).toBe(0);
-  page.ui = IN; h.calls = [3]; await after(6000); expect(h.lists).toBe(1);
+  page.ui = IN; h.calls = [3]; await after(20_000); expect(h.lists).toBe(0);
+  void calls.pickShare({ videoRequested: true, securityOrigin: 'https://teams.cloud.microsoft' } as never, () => {});
+  const picker = h.wins.at(-1)!; await after(1000); expect([picker.visible, h.lists]).toEqual([false, 0]);
+  picker.emit('ready-to-show'); expect([picker.visible, h.lists]).toEqual([true, 0]); // in sight first
+  await after(200); expect(h.lists).toBe(1);
   h.calls = []; win.close(); await after(5000);
 });
 const askChat = (id: string) => ask(NONE, 100, undefined, id);

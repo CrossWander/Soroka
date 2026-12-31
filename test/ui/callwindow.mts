@@ -21,7 +21,7 @@ const stubs: Record<string, object> = {
   './base': { log: (...a: unknown[]) => { logs.push(a.join(' ')); }, errorText: String, APP_ICON: undefined, serial: (f: () => unknown) => f(), settings: { callMotion: 'off' }, state: {}, saveState() {} }, './i18n': { t: (k: string) => k },
   './callMode': { windowsLetIn: () => true, modeHolds: () => true, came() {}, missed() {} }, './callMotion': { noTransitions() {} }, './tray': { trayBounds: () => null }, './network': { settledNow: () => true }, './panel': { panelBg: () => '#fff' }, './main': { quitting: false }, './zoom': { zoom: () => 1.25, zoomKeys() {} },
   './pageLoad': { callOver() { over++; }, loadAgain() { again++; }, status: 'ready' }, './memory': { memoryBack() {} }, './teamsWindow': { get teamsPage() { return main; }, teamsWin: { isVisible: () => false }, showTeams() {}, touchedAt: 0 },
-  './calls': { callPage: null, callArea: () => ({ width: 900, height: 600 }), callTaken: () => taken, placed: (_was: unknown, first: object) => first, callState() {}, shareSoon() {}, pressedButton: () => null, pressedAt: () => 0, popOutCall: async () => {},
+  './calls': { callPage: null, callArea: () => ({ width: 900, height: 600 }), callTaken: () => taken, placed: (_was: unknown, first: object) => first, callState() {}, pressedButton: () => null, pressedAt: () => 0, popOutCall: async () => {},
     dress: (_w: unknown, page: Electron.WebContents) => { dressed.push(page); return { over: false, show() {}, undress() {} }; } },
 };
 const M = Module as unknown as { _load(id: string, from: { filename?: string } | undefined, ...rest: unknown[]): unknown }, real = M._load;

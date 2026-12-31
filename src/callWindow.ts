@@ -13,7 +13,7 @@ import { motionKind, type Motion } from './shared/motion';
 import { trayBounds } from './tray';
 import { memoryBack } from './memory';
 import { settledNow } from './network';
-import { callPage, callArea, callTaken, placed, callState, dress, shareSoon, pressedButton, pressedAt, popOutCall, type Dressed } from './calls';
+import { callPage, callArea, callTaken, placed, callState, dress, pressedButton, pressedAt, popOutCall, type Dressed } from './calls';
 import { callOver, loadAgain, status } from './pageLoad';
 import { panelBg } from './panel';
 import { teamsPage, teamsWin, showTeams, touchedAt } from './teamsWindow';
@@ -21,23 +21,26 @@ import { zoom, zoomKeys } from './zoom';
 import { onTopItem, setOnTop } from './onTop';
 import { quitting } from './main';
 
-// calls: teamsCalls.callStates; settled: the network; hung, joined: the calls that are not this window's, by their hang-up button and by their join
-export type Seen = { calls: number[] | null; hangup: boolean; join: boolean; settled: boolean; hung: number; joined: number };
+// calls: teamsCalls.callStates; settled: the network; hung, joined: the calls that are not this window's, by their hang-up button and by their join;
+// pressedAt: the user's last press in the window
+export type Seen = { calls: number[] | null; hangup: boolean; join: boolean; settled: boolean; hung: number; joined: number; pressedAt: number };
 // hung: Teams' hang-up button was there once; joinedAt: the clock's start; overAt: the button gone since then; close: Teams left its window standing
 export type Life = { hung: boolean; joinedAt: number; overAt: number; close: boolean };
 export const NEW: Life = { hung: false, joinedAt: 0, overAt: 0, close: false };
 // In the lobby (Teams' state 10) the button is there before the call is; Teams not saying, the button alone tells. No button and
 // no join screen: over (Teams closes the window itself, or leaves a page with "Join again"). Closed by Soroka 10 s later, and not
 // while the network is away or just back, nor while Teams has the call: the button may go while it reconnects or is transferred,
-// and closing hangs up.
+// and closing hangs up. Left by the user's own press, and Teams says the call is gone: at the next look, there is nothing to read in it
+// (2026-12-31: Teams left its window standing, and it stood 11 s).
+const byPress = (overAt: number, pressedAt: number) => overAt >= pressedAt && overAt - pressedAt < 3000;
 const taken = (calls: number[]) => calls.filter(c => c !== 1).length; // not one ringing
 export function life(was: Life, s: Seen, now: number): Life {
   const hung = was.hung || s.hangup, overAt = hung && !s.hangup && !s.join ? was.overAt || now : 0;
   return { hung, overAt, joinedAt: was.joinedAt || (s.hangup && (!s.calls || s.calls.filter(c => c >= 3 && c <= 5).length > s.joined) ? now : 0),
-    close: overAt > 0 && now - overAt >= 10_000 && s.settled && (!s.calls || taken(s.calls) <= s.hung) };
+    close: overAt > 0 && now - overAt >= (s.calls && byPress(overAt, s.pressedAt) ? 600 : 10_000) && s.settled && (!s.calls || taken(s.calls) <= s.hung) };
 }
 
-type Own = { win: BaseWindow; page: Electron.WebContents; main: Electron.WebContents; since: number; kind: '' | 'call' | 'other'; call?: Dressed; life: Life;
+type Own = { win: BaseWindow; page: Electron.WebContents; main: Electron.WebContents; since: number; kind: '' | 'call' | 'other'; call?: Dressed; life: Life; pressedAt: number;
   size: Electron.Size; hangup: boolean; busy: boolean; end: string; motion: Motion; shown: boolean; chat: string; draft: string; place: '' | 'chatBounds' | 'contentBounds' }; // chat: its id, in a chat's window; draft: what is typed there; place: where the user left the last such one (state), '' for a call's and a plain one; size: Teams' own for it; main: the Teams page that opened it; '': not known yet; hangup: the button there now; end: why it goes; motion: how it came; shown: up as a call's (onScreen)
 const own = new Map<Electron.WebContents, Own>();
 export const ownWindow = (page: Electron.WebContents | null) => !!page && own.has(page);
@@ -79,13 +82,15 @@ export const takeWindow = (): Electron.WindowOpenHandlerResponse => ({ action: '
   fit(); win.on('resize', fit);
   page.setZoomMode('isolated'); // else Chromium keeps one zoom for all windows of an address, a chat's and a call's alike
   page.setBackgroundThrottling(false); // hidden or minimized the call goes on in it; without this full screen hung (tried 2026-12-29)
-  const o: Own = { win, page, main: teamsPage, since: Date.now(), kind: '', life: NEW, size: { width, height }, hangup: false, busy: false, end: 'by Teams', motion: 'off', shown: false, chat: '', draft: '', place: '' };
+  const o: Own = { win, page, main: teamsPage, since: Date.now(), kind: '', life: NEW, pressedAt: 0, size: { width, height }, hangup: false, busy: false, end: 'by Teams', motion: 'off', shown: false, chat: '', draft: '', place: '' };
   own.set(page, o);
   const ago = Date.now() - pressedAt();
   log(`call window: asked for by Teams${ago < 10_000 ? `, ${ago} ms after a press` : ''}${own.size > 1 ? `, ${own.size} now` : ''}`);
   win.on('focus', memoryBack);
   win.on('close', e => { if (quitting) return; e.preventDefault(); void leave(o, 'by the user'); }); // the compact view's «Leave» too
-  page.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseDown' && o.kind === 'other') pressedInTeams(); if (m.type === 'mouseUp') for (const ms of [300, 1000]) setTimeout(() => void look(o), ms); }); // a press may be Join or Leave
+  const pressed = () => { o.pressedAt = Date.now(); for (const ms of [300, 1000]) setTimeout(() => void look(o), ms); }; // it may be Join or Leave
+  page.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseDown' && o.kind === 'other') pressedInTeams(); if (m.type === 'mouseUp') pressed(); });
+  page.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && (/^(Enter|Space)$/.test(i.code) || i.control && i.shift && i.code === 'KeyH')) pressed(); }); // Teams' own keys for Leave
   zoomKeys(page, () => !!o.chat);
   const looks = setInterval(() => void look(o), 2000);
   // Teams gone from under it: nothing in it answers any more
@@ -227,14 +232,14 @@ async function look(o: Own) {
     if (!own.has(o.page) || o.call!.over) return;
     o.hangup = ui.hangup;
     const inMain = calls ? left(calls) : 0;
-    o.life = life(was, { ...ui, calls, settled: settledNow(), hung: inMain + rest.filter(x => x.hangup).length, joined: inMain + rest.filter(x => x.life.joinedAt && !x.life.overAt).length }, now);
-    if (!was.joinedAt && o.life.joinedAt) {
-      log(`call window: joined, ${Date.now() - o.since} ms after it was asked for`);
-      shareSoon(o.win, tracer(o)); // not at the join screen: the app stands still while the list is read, the press on Join with it (4.7 s, 2026-12-30)
+    o.life = life(was, { ...ui, calls, settled: settledNow(), pressedAt: o.pressedAt, hung: inMain + rest.filter(x => x.hangup).length, joined: inMain + rest.filter(x => x.life.joinedAt && !x.life.overAt).length }, now);
+    if (!was.joinedAt && o.life.joinedAt) log(`call window: joined, ${Date.now() - o.since} ms after it was asked for`);
+    if (!was.overAt !== !o.life.overAt) {
+      log(`call window: Teams' hang-up button ${o.life.overAt ? `gone, ${byPress(o.life.overAt, o.pressedAt) ? "the user's press" : 'no press'}` : 'back'}, calls ${calls?.join() ?? '?'}`);
+      if (o.life.overAt) setTimeout(() => void look(o), 650); // left by a press: it closes then (life)
     }
-    if (!was.overAt !== !o.life.overAt) log(`call window: Teams' hang-up button ${o.life.overAt ? 'gone' : 'back'}, calls ${calls?.join() ?? '?'}`);
     callState(o.win, o.life.joinedAt, !!o.life.overAt);
-    if (o.life.close) void leave(o, 'closed after 10 s with no call');
+    if (o.life.close) void leave(o, `closed with no call, ${now - o.life.overAt} ms after its end`);
   } catch (e) { log('call window:', errorText(e)); } finally { o.busy = false; }
 }
 // Teams' own Leave first, waited for: a page closed before Teams has left kept the user in the meeting for the others (2026-12-18)

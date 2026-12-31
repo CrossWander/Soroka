@@ -451,13 +451,6 @@ export function callState(win: BaseWindow, joinedAt: number, gone: boolean) {
   callJoined = joinedAt; screenGone = gone;
   pushStrip();
 }
-// The share list, ready for Teams' Share button so its picker opens at once: read 3 s after the window is up, as Electron
-// reads it on the main thread, everything else waiting 0.8–2.5 s (2026-12-15: read before, the call window came 2.9 s late)
-export const shareSoon = (win: BaseWindow, trace: (what: string) => void) => setTimeout(() => {
-  if (callWin !== win) return;
-  const t0 = Date.now();
-  void readShare().then(s => trace(`share list: ${s.length} sources, ${Date.now() - t0} ms`), e => log('share: list:', errorText(e)));
-}, 3000);
 export async function popOutCall(what: string, early = false, before?: teams.LeftOff) { // early: from the card, before Teams has the call (ringAction); before: the chat read before its join
   log(`call: to its own window (${what})`);
   const since = Date.now();
@@ -657,7 +650,6 @@ export async function popOutCall(what: string, early = false, before?: teams.Lef
     mainGoes();
     if (mainShown) setTimeout(() => noTransitions(teamsWin, false), 200);
   }
-  shareSoon(win, trace);
   // opened early: no call in 30 s, none came (taken on another device, or the join failed): the window goes
   if (early) setTimeout(() => {
     if (callWin !== win || call.over) return;
@@ -793,8 +785,9 @@ let shareWin: BrowserWindow | null = null;
 let shareSources: Electron.DesktopCapturerSource[] = []; // what the open picker lists: the call's earlier list, then the fresh one
 let shareFresh = false;
 let shareDone: ((streams: Electron.Streams | null) => void) | null = null;
-// Electron takes 2.5–3.3 s to list them, the same without the pictures, the icons or WGC (2026-12-14): read when the call
-// begins and at each opening, so the picker opens at once with the call's last list (shareKnown) and the fresh one follows.
+// Electron takes 2.5–3.3 s to list them, the same without the pictures, the icons or WGC (2026-12-14), and the whole app stands
+// still meanwhile (the screens 2 s, the windows 0.5; 2026-12-31): read at each opening alone, the picker in sight first, with the call's
+// last list if there was one (shareKnown). Not as a call begins: 40 calls stood 3 s, their Leave too, for 6 shares.
 let shareKnown: Electron.DesktopCapturerSource[] = [];
 let shareRead: Promise<Electron.DesktopCapturerSource[]> | null = null;
 // the pictures large enough for the large one of the chosen (web/share); the windows' programs' icons for their list
@@ -816,9 +809,10 @@ export async function pickShare(request: Electron.DisplayMediaRequestHandlerHand
   win.setContentProtection(true); // the pictures of all windows: not for the viewers of a share going on
   win.removeMenu();
   win.loadFile(built('share'));
-  win.once('ready-to-show', () => win.show());
   win.on('closed', () => { shareWin = null; shareSources = []; shareDone?.(null); shareDone = null; }); // closed without a choice: nothing shared
   const since = Date.now(), known = shareSources.length;
+  await new Promise<void>(up => win.once('ready-to-show', () => { win.show(); setTimeout(up, 100); }));
+  if (shareWin !== win) return; // closed already
   const fresh = await readShare().catch(e => { log('share: list:', errorText(e)); return shareSources; });
   log(`share: ${fresh.length} screens and windows in ${Date.now() - since} ms, ${known} shown at once`);
   if (shareWin !== win) return; // closed or chosen meanwhile
