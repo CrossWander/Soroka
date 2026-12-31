@@ -12,6 +12,7 @@ import { skippedAuthor, notToAi, keptFromAi, forAi } from './filters';
 import { replyCard } from './askAnswers';
 import { jiraBrief } from './jira';
 import { toast, toastDraft, keepCard, dropChannel } from './toast';
+import { postToAgent, toAgent } from './agentuse';
 import { cardToAi, variantsRequest, handoff, askAi, withContext, variants } from './aiuse';
 import { fenced, FENCED, chatLine, indented, line, other } from './cite';
 import { showSummary, asked } from './summary';
@@ -149,16 +150,45 @@ export function addDraft(d: Omit<Draft, 'status' | 'at'>) {
 // go, each file's size and whole path, with «Надіслати» and «Відхилити» (2026-12-27: «неудобно, что нужно заходить, смотреть, а
 // потом подтверждать»). The card itself leads to the one in «Відповіді», where the words can be changed. Where it goes and the files come first,
 // the agent's own note and the quote under them, then the words; what does not fit is read before Send works (web/toast/card.ts act).
+// One Soroka prepared by itself (d.take) says so over the words; with no answer in it the question goes to the agent instead.
 const agentKey = (n: string) => `draft:${n}`;
 export function agentCard(n: string) {
-  const d = state.drafts[n], { text, files } = d, project = d.ask?.project ?? d.project ?? '', { locale } = i18n.current();
+  const d = state.drafts[n], { text, files, take } = d, project = d.ask?.project ?? d.project ?? '', { locale } = i18n.current();
   const words = text && !d.kept ? withLabel(text) : text, list = files?.map(f => `📎 ${fileName(f.path)} · ${fileSize(f.size, locale)}\n${f.path}`).join('\n');
-  const head = [d.to ?? d.title, d.alike, list, !d.ask && d.note && d.note !== d.title && t('agent.note', { note: d.note }), d.post && d.last && `↩ ${d.last}`, d.quote && quoteLine(d.quote)].filter(Boolean).join('\n');
-  toast({ title: t(d.ask ? 'toast.agentAsks' : project === 'Claude' ? 'toast.claudeSuggests' : 'toast.agentSuggests', { project }),
+  const head = [d.to ?? d.title, d.alike, list, !d.ask && d.note && d.note !== d.title && t('agent.note', { note: d.note }), (d.post || take) && d.last && `↩ ${d.last}`, d.quote && quoteLine(d.quote), ...takeLines(d)].filter(Boolean).join('\n');
+  const send = { label: t('act.send'), run: () => sendShown(n, text, files) };
+  const agent = { label: t('card.agent'), run: () => cardToAgent(n).catch(e => { toast({ title: d.title, message: errorText(e), tone: 'error' }); }) };
+  toast({ title: takeTitle(d) || t(d.ask ? 'toast.agentAsks' : project === 'Claude' ? 'toast.claudeSuggests' : 'toast.agentSuggests', { project }),
     message: [head, words].filter(Boolean).join('\n\n'),
-    tone: 'accent', long: true, full: true, sends: true, channel: agentKey(n), click: () => showDrafts(true, n),
-    actions: [{ label: t('act.send'), run: () => sendShown(n, text, files) }, { label: t('drafts.reject'), run: () => reject(n) }] });
+    tone: 'accent', long: true, full: true, sends: !take || !!text, channel: agentKey(n), click: () => showDrafts(true, n),
+    actions: [take && !text ? agent : send, { label: t('drafts.reject'), run: () => reject(n) }] });
 }
+// What such a card says of the look, one source for the corner and for «Відповіді» (drafts:get)
+const takeTitle = ({ take, text }: Draft) => (!take ? '' : !text ? t(`take.${take.why ?? 'none'}`) : take.adds ? t('take.adds') : '');
+function takeLines({ take, text }: Draft): string[] {
+  if (!take) return [];
+  const time = (at: number) => new Date(at).toLocaleTimeString(i18n.current().locale, { hour: '2-digit', minute: '2-digit' });
+  const { others, marked, files, branch, pictures, why } = take;
+  return [others?.length && t('take.others', { who: others.map(o => `${o.who} (${time(o.at)})`).join(', ') }),
+    marked && t(text ? 'take.marked' : 'take.markedYours', { time: time(marked) }),
+    files.length && t('take.looked', { files: files.join(', ') + (branch && ` (${branch})`) }),
+    pictures && t('take.pictures', { n: pictures }), text && why && t(`take.${why}`)].filter(x => !!x) as string[];
+}
+// A card to the user's agent. A message's: by its question or the period picked under ▾. Of Soroka's own look: the post whole, or the chat by the
+// question; the agent's reply comes on a card of its own, so this one is over once handed.
+async function cardToAgent(n: string, period: unknown = 'q') {
+  const d = state.drafts[n];
+  if (!d || (d.take && d.status !== 'pending')) throw new Error(t('err.handled'));
+  if (toastDraft === n) keepCard(); // the user waits on its card: it stays
+  await cardToAi(d);
+  const chat = () => toAgent({ chatId: d.chatId, title: d.title, period: ['q', 'd0', 'd7', 'n50'].includes(String(period)) ? String(period) : 'q', since: d.agentReply?.at });
+  if (!d.take) return chat();
+  if (d.post) await postToAgent({ conv: d.chatId, mid: d.post, total: 0 }, true); // its toasts are its own
+  else toast({ title: t('card.agentDone', { name: await chat() }), message: d.title });
+  reject(n);
+  return '';
+}
+handle('draft:agent', logged('agent', (_e, n: string, period: unknown) => cardToAgent(String(n), period)));
 // «Надіслати» there sends what that card showed. Something the user could not see on it (words changed in «Відповіді» since, a
 // new message in the chat, there too when it joined the card: watcher.ts scan; a send before that may have gone) sends nothing:
 // the card in «Відповіді» has it, and says why.
@@ -310,7 +340,7 @@ export function failedCard(c: { id: string; title: string }, e: unknown, click =
   return err;
 }
 
-handle('drafts:get', () => { const at = cardAt(); return pending().map(d => ({ ...d, ...(sending.has(d.n) && { sending: true }), ...(d.n === at && { here: true }) })); });
+handle('drafts:get', () => { const at = cardAt(); return pending().map(d => ({ ...d, ...(sending.has(d.n) && { sending: true }), ...(d.n === at && { here: true }), ...(d.take && { took: [takeTitle(d), ...takeLines(d)].filter(Boolean) }) })); });
 // «Доступ агентів»: the agents' leaves for today, each taken back there (autoSend.ts)
 handle('autosend:list', () => live(state.autoSend, Date.now()));
 handle('autosend:revoke', (_e, chatId: string, project: string) => {

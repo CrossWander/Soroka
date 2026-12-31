@@ -16,13 +16,13 @@ import * as i18n from './i18n';
 import { log, errorText, handle, logged, state, saveState, serial, settings, type Msg, type Summary } from './base';
 import { skippedAuthor, notToAi, forAi } from './filters';
 import { other } from './cite';
-import { toast, toastDraft, keepCard } from './toast';
+import { toast } from './toast';
 import * as teamsUi from './teamsUi';
 import { sendTo } from './sendDirect';
 import { chatKey, markDue, postKey, threadSeen } from './channelPost';
 import { given, handed, takenMark } from './later';
 import { codeModel } from './takeLook';
-import { cardToAi, when } from './aiuse';
+import { when } from './aiuse';
 import { askFrom, range } from './summary';
 import { teamsWin, inChat, readHistory } from './teamsWindow';
 import { working } from './titleBar';
@@ -167,9 +167,9 @@ export async function toAgent(src: AgentSource): Promise<string> {
   return agent.id === 'claude-vscode' ? `${agent.name}. ${t('agent.trust')}` : agent.name;
 }
 // From a channel post's «↗ Агент» (teamsUi): the post, its replies and pictures, under the channel's name as the cards give it.
-// A second click on the post while it goes does nothing.
+// A second click on the post while it goes does nothing. quiet: what kept it is said where it was pressed (drafts.ts cardToAgent), not on a toast.
 const posting = new Set<string>();
-export async function postToAgent(ref: teamsUi.PostRef) {
+export async function postToAgent(ref: teamsUi.PostRef, quiet = false) {
   if (posting.has(ref.mid)) return;
   posting.add(ref.mid);
   given(postKey(ref.conv, ref.mid)); // what is written from the press on is news to the agent's reply (later.ts)
@@ -185,7 +185,7 @@ export async function postToAgent(ref: teamsUi.PostRef) {
     log(`post: the thread read: ${threadSeen(msgs)}; the «taken» mark ${due}`);
     toast({ title: t('card.agentDone', { name }), message: title });
     if (due === 'due') await writeMark(ref, title);
-  } catch (e) { toast({ title: title || 'Teams', message: errorText(e), tone: 'error' }); }
+  } catch (e) { if (quiet) throw e; toast({ title: title || 'Teams', message: errorText(e), tone: 'error' }); }
   finally { posting.delete(ref.mid); }
 }
 // The mark, as the settings have it: into the post's thread without the 🤖 label (the user's own)
@@ -200,14 +200,6 @@ async function writeMark(ref: teamsUi.PostRef, title: string) {
     toast({ title, message: `${t('post.takenFailed')}: ${errorText(e)}`, tone: 'error', long: true });
   }
 }
-// From a card: by question, or the period picked under ▾
-handle('draft:agent', logged('agent', async (_e, n: string, period: unknown) => {
-  const d = state.drafts[String(n)];
-  if (!d) throw new Error(t('err.handled'));
-  if (toastDraft === String(n)) keepCard(); // the user waits on its card: it stays
-  await cardToAi(d);
-  return toAgent({ chatId: d.chatId, title: d.title, period: ['q', 'd0', 'd7', 'n50'].includes(String(period)) ? String(period) : 'q', since: d.agentReply?.at });
-}));
 // From the summary tab: its chat and period, with the talk there; the last question asked is the agent's question
 handle('summary:agent', logged('summary agent', async (_e, chatId: string, title: string, period: string, ask: unknown) => {
   const { question, history = [] } = askFrom(ask);

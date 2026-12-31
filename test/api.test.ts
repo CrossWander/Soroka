@@ -283,12 +283,14 @@ test('the user\'s own message may be quoted, whatever «Не в ШІ» has', asy
 test('GET /drafts: a card\'s state and text alone; of a chat on «Не в ШІ», by its name now or when the card came, the agent\'s own words and no others', async () => {
   const { state } = await import('../src/base');
   const own = { status: 'pending', at: 1, text: 'мій текст', last: 'секрет', msgs: [{ text: 'секрет' }], variants: ['секрет'], later: [{ who: 'x', text: 'секрет', at: 1 }], context: ['секрет'], quote: { text: 'секрет' }, note: 'секрет', ask: { seen: 'секрет' } };
-  Object.assign(state.drafts, { 1: { ...own, chatId: 'x', title: 'Обід' }, 2: { ...own, chatId: 'x', title: 'Кадри' }, 3: { ...own, chatId: 'c1', title: 'Стара назва' }, 4: { ...own, chatId: 'x', title: 'Кадри', from: 'ai', project: 'soroka' }, 5: { ...own, chatId: 'x', title: 'Кадри', from: 'ai', kept: true } });
+  Object.assign(state.drafts, { 1: { ...own, chatId: 'x', title: 'Обід' }, 2: { ...own, chatId: 'x', title: 'Кадри' }, 3: { ...own, chatId: 'c1', title: 'Стара назва' }, 4: { ...own, chatId: 'x', title: 'Кадри', from: 'ai', project: 'soroka' }, 5: { ...own, chatId: 'x', title: 'Кадри', from: 'ai', kept: true },
+    6: { ...own, chatId: 'x', title: 'Обід', from: 'ai', project: 'Claude', take: { files: ['секрет.ts'], branch: 'секрет' } } }); // an answer Soroka prepared: for the user alone, no agent reads it
   h.listed = ['Кадри', 'Олена'];
   const got = await new Promise<any>(r => request('GET', '/drafts').on('response', res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => r(JSON.parse(b))); }));
   h.listed = [];
   expect(got).toEqual({ 1: { status: 'pending', at: 1, title: 'Обід', text: 'мій текст' }, 2: { status: 'pending', at: 1, title: 'Кадри', text: '' }, 3: { status: 'pending', at: 1, title: 'Олена', text: '' },
-    4: { status: 'pending', at: 1, title: 'Кадри', text: 'мій текст', project: 'soroka' }, 5: { status: 'pending', at: 1, title: 'Кадри', text: '' } });
+    4: { status: 'pending', at: 1, title: 'Кадри', text: 'мій текст', project: 'soroka' }, 5: { status: 'pending', at: 1, title: 'Кадри', text: '' },
+    6: { status: 'pending', at: 1, title: 'Обід', text: '', project: 'Claude' } });
   for (const n of Object.keys(state.drafts)) delete state.drafts[n];
 });
 // Teams' own notes chat may hold passwords: an agent does not read it, by its name or its key

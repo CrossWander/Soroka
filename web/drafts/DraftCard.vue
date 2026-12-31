@@ -104,6 +104,8 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
     <div class="newer" v-if="d.later?.length"><b>{{ t(d.post ? 'drafts.laterThread' : 'drafts.laterChat') }}</b>
       <p v-for="(m, i) in d.later" :key="i"><span class="who">{{ m.mine ? t('nest.you') : m.who }}:</span> {{ m.text }}</p></div>
     <blockquote :hidden="!d.last">{{ d.last }}</blockquote>
+    <!-- an answer Soroka prepared by itself: what it looked at, who answered already; for the user, never sent -->
+    <div class="aside" v-for="l in d.took" :key="l">{{ l }}</div>
     <div class="jira"><button v-for="k in keys" :key="k" :title="issueTitle(k)" @click="openIssue(k)">{{ issueText(k) }}</button></div>
     <div class="variants"><button v-for="v in noChat ? [] : d.variants ?? []" :key="v" :class="{ on: text === v }" @click="pick(v)">{{ v }}</button></div>
     <div class="quick"><button v-for="q in quick" :key="q" @click="pick(q)">{{ q }}</button></div>
@@ -112,13 +114,16 @@ const snooze = () => { if (later.value) void invoke('draft:snooze', n, Number(la
     <ul class="files" v-if="d.files"><li v-for="f in d.files" :key="f.path">📎 <b>{{ fileName(f.path) }}</b> · {{ fileSize(f.size, locale()) }}<span>{{ f.path }}</span></li></ul>
     <!-- the message an agent's reply quotes, as over Teams' own compose box; taken off by ✕, the checkbox under the field brings it back -->
     <div class="quoted" v-if="d.quote && quote"><b>{{ d.quote.who }}</b><time>{{ quotedAt }}</time><button :disabled="sending" :title="t('drafts.quoteOff')" :aria-label="t('drafts.quoteOff')" @click="quote = false">✕</button><p>{{ d.quote.text }}</p></div>
-    <textarea ref="field" v-model="text" :placeholder="t('drafts.placeholder')" @input="typed" @keydown.enter="enter" @copy="copied" @cut="copied"></textarea>
+    <textarea ref="field" v-model="text" :placeholder="t(noChat ? 'drafts.placeholderPost' : 'drafts.placeholder')" @input="typed" @keydown.enter="enter" @copy="copied" @cut="copied"></textarea>
     <label class="quote" :hidden="answersNoOne || noChat || (d.quote ? quote : !!d.files)"><input type="checkbox" v-model="quote">{{ t('drafts.quote') }}</label>
     <div :class="['err', { ok: errOk, warn: held }]">{{ err }}</div>
     <footer>
       <button class="suggest" :hidden="aiOff || noChat" :disabled="!!d.busy || !ready" :title="ready ? '' : t('ai.needed')" @click="suggest">{{ t(d.variants?.length ? 'drafts.more' : 'drafts.suggest') }}</button>
       <button class="react" :title="t('drafts.reactTip')" :hidden="answersNoOne || noChat" @click="invoke('react:open', n)">😊</button>
-      <span class="decide"><button class="reject" :disabled="sending" @click="act(() => invoke('draft:reject', n))">{{ t('drafts.reject') }}</button><button class="send" :disabled="sending" @click="send()">{{ t('drafts.send') }}</button></span>
+      <span class="decide"><button class="reject" :disabled="sending" @click="act(() => invoke('draft:reject', n))">{{ t('drafts.reject') }}</button>
+        <!-- no answer in the code: the question goes to the agent, unless the user writes one here -->
+        <button v-if="d.take && !text.trim()" class="send" :disabled="sending" @click="act(() => invoke('draft:agent', n, 'q'))">{{ t('card.agent') }}</button>
+        <button v-else class="send" :disabled="sending" @click="send()">{{ t('drafts.send') }}</button></span>
     </footer>
     <div class="allow" v-if="allowable"><button class="link" :disabled="sending" :title="t('drafts.allowTip', { project: d.project ?? '' })" @click="send(true)">{{ t('drafts.allow') }}</button></div>
   </div><Sending v-if="d.sending" /></article>

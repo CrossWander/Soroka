@@ -169,9 +169,9 @@ async function answered(id: unknown, answer: unknown): Promise<DraftAnswer> {
 }
 
 // GET /drafts: these fields alone, so whatever else a card holds, or comes to hold, stays in Soroka: its chat's messages, quote, files, what an
-// agent's question has seen. Of a chat on «Не в ШІ», by its name now or when the card came, the agent's own words and no others
+// agent's question has seen. What Soroka prepared by itself (take) is for the user: no agent reads its text. Of a chat on «Не в ШІ», by its name now or when the card came, the agent's own words and no others
 function draftOf(d: Draft, title = d.title) {
-  const { status, project, at, error } = d, hidden = (aiSkipped(title, d.chatId) || aiSkipped(d.title, d.chatId)) && !(d.from === 'ai' && !d.kept);
+  const { status, project, at, error } = d, hidden = !!d.take || ((aiSkipped(title, d.chatId) || aiSkipped(d.title, d.chatId)) && !(d.from === 'ai' && !d.kept));
   return { status, title, text: hidden ? '' : d.text, ...(project ? { project } : {}), at, ...(error ? { error } : {}) };
 }
 

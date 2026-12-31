@@ -18,12 +18,13 @@ export type Draft = { chatId: string; title: string; note: string; last: string;
   context?: string[]; kind: 'incoming' | 'fyi' | 'request' | 'improve' | 'nudge'; status: 'pending' | 'sent' | 'rejected' | 'answered' | 'read'; at: number;
   remindAt?: number; reminded?: boolean; urgent?: boolean; triage?: { day: string; answer: boolean }; hushed?: boolean; preview?: string; msgs?: Msg[]; kept?: boolean;
   from?: 'ai'; project?: string; direct?: boolean; back?: boolean; failed?: boolean; ready?: number; opened?: boolean; ask?: Asked; post?: string;
-  since?: number; later?: Later[]; sentAt?: number; agentReply?: AgentReply; files?: SendFile[]; to?: string; alike?: string; quote?: Quote; agent?: string };
+  since?: number; later?: Later[]; sentAt?: number; agentReply?: AgentReply; files?: SendFile[]; to?: string; alike?: string; quote?: Quote; agent?: string; take?: Take };
 // from: an AI session's draft (POST /draft), project: whose (tb.mts: «Claude»), direct: into a one-on-one (its card may give the
 // agent leave to write there by itself today: src/autoSend.ts); post: a reply into this channel post's thread (chatId: the channel;
 // src/channelPost.ts), from an agent the post was handed to; back: came back by a reminder (its snooze ended, or "still no answer");
 // to: on an agent's card, where it goes: the chat's kind and whole title, or the post's channel, the agent's own note beside it; alike: which chat it is,
 // when others are titled so or alike (api.ts findOne); agent: whose it is for the leave (src/autoSend.ts)
+// take: no agent wrote it, Soroka looked into the code for it itself (src/takeLook.ts): what it says of that look
 // failed: its send failed; ready: when a result the user asked for (variants, improved text) came, or failed (src/badge.ts)
 // opened: the app opened its chat for it (drafts mode, read on screen): the chat read then says nothing of the user
 // msgs: the messages of an incoming card, as they came one by one (the chat list's preview, or the opened chat's text in
@@ -39,6 +40,11 @@ export type SendFile = { path: string; size: number; at: number };
 // quote: the message an agent's reply quotes (src/quotes.ts), over its text on the card, where the user can take it off. id: Teams' id of it, its time in
 // ms; from: its author's id there; text: its first words
 export type Quote = { id: string; from: string; who: string; text: string; mine?: true };
+// What the card of an answer Soroka prepared says over it, for the user alone, never sent. files: what the answer rests on, branch: theirs; pictures: how many of
+// the question's it was not given; marked: when «Взяв у роботу» was written there; others: who answered already, adds: there is something to add to that;
+// why: with no answer (text ''), why none is given; with one, why it waits for the user in a channel where Soroka answers by itself
+export type Take = { files: string[]; branch: string; pictures?: number; marked?: number; adds?: true; others?: { who: string; at: number }[]; why?: TakeWhy };
+export type TakeWhy = 'none' | 'password' | 'failed' | 'files' | 'promise' | 'people' | 'code' | 'other' | 'written' | 'command' | 'restart';
 // since: when the agent got the chat or the post (a hand-off, a read through the local API), later: what was written there after
 // it, newest last, 10 at most — on the agent's card, and Send looks again before it goes (src/later.ts); at: Teams' time in ms
 export type Later = { who: string; from?: string; text: string; at: number; mine?: boolean };
@@ -71,8 +77,8 @@ export type Decision = { id: string; chat: string; title: string; text: string; 
 export type Talk = { q: string; a: string; refs?: Ref[]; found?: Found };
 
 // A card as the panel gets it (drafts:get): with its number, without the transcript, which stays in the main process;
-// sending: it is going out now, the panel locks it; here: a toast led to it, the panel brings it into view (neither is saved)
-export type Card = Omit<Draft, 'context'> & { n: string; sending?: boolean; here?: boolean };
+// sending: it is going out now, the panel locks it; here: a toast led to it, the panel brings it into view; took: what its take says, in words (none is saved)
+export type Card = Omit<Draft, 'context'> & { n: string; sending?: boolean; here?: boolean; took?: string[] };
 // The mark on ▤ and on the "Replies" tab (src/badge.ts): red with the count, or a dot
 export type Badge = { red: number; dot: boolean };
 // A chat to pick in the summary tab (chats:list), the channels after them (type 'channel'); open: the one open in Teams now

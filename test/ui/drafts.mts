@@ -52,6 +52,28 @@ return {
     check('post: a reply into a post\'s thread shows whose post it answers, Send, Reject and the post — no quote, 😊, ✨, variants, quick replies, ↗, leave',
       gone.every(v => !v) && left.every(Boolean), JSON.stringify({ gone, left }));
   },
+  // An answer Soroka prepared by itself (src/drafts.ts takeLines): what main says of the look, under the question and apart from the answer; with
+  // no answer «↗ Agent» stands in place of «Send», till the user writes one
+  async taken() {
+    const took = ['Уже відповіли: <b>Марко Тест</b> (10:12)', 'Дивився: kasa/returns/price.ts:42 (master)'];
+    const own = { kind: 'request', from: 'ai', project: 'Claude', note: '', post: '1766000000000', last: 'Олена Приклад: Чому 0 грн?', variants: undefined };
+    const drafts = fixture.drafts.map(d => (d.n === '1' ? { ...d, ...own, text: 'У чеку стара ціна', take: {}, took } : d.n === '2' ? { ...d, ...own, text: '', take: {}, took: [T('take.none')] } : d));
+    await load(undefined, { drafts, fail: ['draft:agent'] });
+    const main = (n: string) => js(`[...${card(n)}.querySelectorAll('.decide button')].filter(b => b.checkVisibility()).map(b => b.textContent)`);
+    const said = (n: string) => js(`[...${card(n)}.querySelectorAll('.aside')].map(e => e.innerText)`);
+    const hint = await js(`${field('2')}.placeholder`); // no ✨ on a post's card, and no word of it
+    const under = await js(`(c => c.querySelector('blockquote').getBoundingClientRect().bottom <= c.querySelector('.aside').getBoundingClientRect().top)(${card('1')})`);
+    const got = [await main('1'), await said('1'), await main('2'), await said('2'), await said('3')], sent = await js(`${field('1')}.value`);
+    await js(`${button('2', T('card.agent'))}.click()`); await sleep(100);
+    const asked = await called('draft:agent'), err = await js(`${card('2')}.querySelector('.err').textContent`); await sleep(800);
+    const again = await js(`!${button('2', T('card.agent'))}.disabled`); // it did not go: the user can press once more
+    await js(`(f => { f.value = 'Дивлюсь'; f.dispatchEvent(new Event('input')); })(${field('2')})`); await sleep(50);
+    const wrote = await main('2');
+    const no = T('drafts.reject'), send = T('drafts.send'), agent = T('card.agent');
+    check('taken: what Soroka looked at stands under the question as text, none on other cards; no answer: «↗ Agent» in place of «Send», which comes back once the user writes one',
+      same(got, [[no, send], took, [no, agent], [T('take.none')], []]) && under && !!hint && !hint.includes('✨') && sent === 'У чеку стара ціна' && same(asked, [['2', 'q']]) && !!err && again && same(wrote, [no, send]),
+      JSON.stringify({ got, under, hint, sent, asked, err, again, wrote }));
+  },
   // an agent's reply with a quote (src/quotes.ts): over the field, as Teams' own box shows it; ✕ sends without it, the checkbox brings it back
   async quoted() {
     const quote = { id: '1766000000000', from: '8:orgid:1', who: 'Олена Приклад', text: '<b>Коли</b> реліз?' };

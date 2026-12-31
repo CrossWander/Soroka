@@ -53,6 +53,14 @@ test('taken by a colleague or by the user, or not handed over: no mark', async (
   expect(h.did.filter(d => d[0] === 'reply')).toEqual([]);
   expect(h.did.at(-1)).toEqual(['toast', 'Команда · Загальний', 'no editor']);
 });
+test('from a card of Soroka\'s own look (quiet): what kept it goes back to the card, no toast', async () => {
+  h.launch = new Error('no editor');
+  await expect(postToAgent(ref, true)).rejects.toThrow('no editor');
+  expect(h.did.filter(d => d[0] === 'toast')).toEqual([]);
+  h.launch = null; h.did = [];
+  await postToAgent(ref, true); // the failed one holds nothing up
+  expect(h.did[0]).toEqual(['launch']);
+});
 test('the mark not sent: said so, the hand-off stands; what comes from the press on is news to the agent\'s reply', async () => {
   vi.useFakeTimers({ now: 5_000_000 });
   h.send = new Error('the box is taken');

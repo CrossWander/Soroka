@@ -56,6 +56,9 @@ const CHANNEL: Line[] = [['Головне'], ['• Чек повернення �
   ['Відкриті питання'], ['• Хто тепер відповідає за інструкцію для касирів? Стара з літа.', ['Ірина Взірець', 4, '10:05']], ['• Чи замінять сканери в 5-му магазині до свят?', ['Марко Тест', 14, '17:20']], ['• Хто дасть Марку доступ до магазину 12?', ['Олена Приклад', 24, '16:00']]];
 const PLAIN: Line[] = [['Чекають від мене'], ['• Олена Приклад 25.12, 14:32: Глянеш DEMO-12 до п’ятниці?', [undefined, 0, '14:32']], ['• Марко Тест 25.12, 15:10: А магазини хто попередить?', [undefined, 0, '15:10']]];
 const DEC = `(s => { s.value = '='; s.dispatchEvent(new Event('change')); })(document.querySelector('select'))`;
+// cards of what Soroka looked into by itself (src/drafts.ts takeLines), under a channel's post
+const looked = (...own: { text: string; took: string[]; last?: string }[]) => own.map((d, i) => ({ n: String(i + 1), chatId: '19:ch@thread.tacv2', post: '1766000000000', kind: 'request', from: 'ai', project: 'Claude', status: 'pending', at: 1,
+  note: '', title: 'Команда · Загальний', to: 'Команда · Загальний · відповідь у гілку', last: 'Олена Приклад: Чому в чеку повернення ціна 0 грн?', take: {}, ...d }));
 const PAGES: Record<string, Spec> = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
     states: { ...Object.fromEntries(['general', 'status', 'notify', 'calls', 'mail', 'replies', 'summary', 'ai', 'teams'].map(at => [at, { query: { at } }])),
@@ -88,6 +91,11 @@ const PAGES: Record<string, Spec> = {
       files: [{ path: 'C:\\Projects\\kasa\\logs\\каса-300-2026-12-26.log', size: 12_800, at: 1 }, { path: 'C:\\Projects\\kasa\\чеки.xlsx', size: 3_250_000, at: 1 }] }] } },
     quoted: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, kind: 'request', from: 'ai', project: 'soroka', last: '', text: 'О третій, після прогону на касі 300.',
       quote: { id: String(new Date().setHours(10, 5, 0, 0)), from: '8:orgid:1', who: 'Олена Приклад', text: 'Коли реліз? І чи встигнемо ще раз прогнати повернення без чека, якщо касири зможуть тільки після обіду?' } } : d)) } }, // over the field, the message it answers
+    taken: { over: { drafts: looked({ text: 'У чеку стара ціна: він створений ще до зміни цін, а повернення бере суму саме з чека. Новий чек порахує правильно.', took: ['Дивився: kasa/returns/price.ts:42 (master)'] },
+      { text: 'Додам: те саме буде й у чеках, створених 28.12 до обіду, їх теж треба створити заново.', took: [stub.T('take.adds'), 'Уже відповіли: Марко Тест (10:12)', 'Дивився: kasa/returns/price.ts:42, kasa/checks/create.ts:118 (master)', 'Не бачив картинок: 1'] }) } },
+    // one that did not go by itself; no answer in the code
+    takenHeld: { over: { drafts: looked({ text: 'Так, завтра до обіду виправимо.', took: ['👀 «Взяв у роботу» написано о 10:07', 'Дивився: kasa/returns/price.ts:42 (master)', stub.T('take.promise')] },
+      { text: '', last: 'Петро Тест: Каса 3 не бачить термінал після оновлення', took: [stub.T('take.none'), '👀 «Взяв у роботу» написано о 14:21, відповідь за вами'] }) } },
     sending: { over: { drafts: fixture.drafts.map(d => (d.n === '1' ? { ...d, sending: true } : d)) } }, // going out (web/shared/Sending.vue), the others as they are
     framed: { act: `__stub.emit('frame', { top: 48, right: 138 })` }, aiOff: { over: { status: { aiOff: true, quick: ['Дякую!', 'Гляну пізніше'] } } } } },
   summary: { widths: [360], height: 900, ready: PANEL, states: {

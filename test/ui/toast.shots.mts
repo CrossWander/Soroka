@@ -18,6 +18,7 @@ const GROUP = [msg('Хто бере реліз?', 'Андрій Коваль', '
   msg('Добре, тоді о 14:00 @Сорока, підключишся?', 'Іван Петренко', '10:03'), msg('Домовились', 'Андрій Коваль', '10:04')];
 GROUP[3].me = true;
 const agentCard = (title: string, message: string) => ({ title, message, tone: 'accent', full: true, sends: true, actions: [T('act.send'), T('drafts.reject')], icon, life: 0, closeLabel: T('toast.close') });
+const THREAD = 'Команда · Загальний · відповідь у гілку', ASKED = '↩ Олена Приклад: Чому в чеку повернення ціна 0 грн?';
 const at = (toast: object, over = {}) => ({ atLoad: [['toast', toast]], ...over });
 const caret = `document.head.append(Object.assign(document.createElement('style'), { textContent: 'input { caret-color: transparent !important; }' }))`;
 const click = (sel: string) => `document.querySelector(${lit(sel)}).click()`;
@@ -38,6 +39,13 @@ export default {
     // an agent's reply waiting for the user, sent right there (src/drafts.ts agentCard): with files, long, and a question to a colleague
     agentFiles: { over: at(agentCard(T('toast.agentSuggests', { project: 'Soroka' }), 'Олена Приклад\n🤖 Привіт! Ось звіт за тиждень і таблиця до нього.\n\n📎 звіт-тижня.pdf · 1,2 МБ\nC:\\Робота\\Звіти\\звіт-тижня.pdf\n📎 таблиця.xlsx · 48 КБ\nC:\\Робота\\Звіти\\таблиця.xlsx')) },
     agentLong: { over: at(agentCard(T('toast.claudeSuggests'), `Команда · Загальний, гілка\n↩ Чому ціна 0 грн?\n🤖 ${'Чек створений ще до зміни цін, тому в ньому стара сума. Нові чеки рахуються вже з новою ціною. '.repeat(12)}`)) },
+    // what Soroka looked into by itself (src/drafts.ts takeLines): an answer, more to a colleague's, a personal message's, one that did not go by itself, none
+    taken: { over: at(agentCard(T('toast.claudeSuggests'), `${THREAD}\n${ASKED}\nДивився: kasa/returns/price.ts:42 (master)\n\n🤖 У чеку стара ціна: він створений ще до зміни цін, а повернення бере суму саме з чека. Новий чек порахує правильно.`)) },
+    takenAdds: { over: at(agentCard(T('take.adds'), `${THREAD}\n${ASKED}\nУже відповіли: Марко Тест (10:12)\nДивився: kasa/returns/price.ts:42, kasa/checks/create.ts:118 (master)\nНе бачив картинок: 1\n\n🤖 Додам: те саме буде й у чеках, створених 28.12 до обіду, їх теж треба створити заново.`)) },
+    takenChat: { over: at(agentCard(T('toast.claudeSuggests'), 'Особистий чат: Олена Приклад\n↩ Підкажи, де в нас рахується сума повернення?\nДивився: kasa/returns/sum.ts:15 (master)\n\n🤖 У модулі повернень: сума береться з чека, а не з поточної ціни.')) },
+    takenHeld: { over: at(agentCard(T('toast.claudeSuggests'), `${THREAD}\n${ASKED}\n👀 «Взяв у роботу» написано о 10:07\nДивився: kasa/returns/price.ts:42 (master)\n${T('take.promise')}\n\n🤖 Так, завтра до обіду виправимо.`)) },
+    takenNone: { over: at({ ...agentCard(T('take.none'), `${THREAD}\n↩ Петро Тест: Каса 3 не бачить термінал після оновлення\n👀 «Взяв у роботу» написано о 14:21, відповідь за вами`), sends: false, actions: [T('card.agent'), T('drafts.reject')] }) },
+    takenHidden: { over: at({ ...agentCard(T('take.password'), `${THREAD}\n${ASKED}\nДивився: kasa/db/connect.ts:9 (master)`), sends: false, actions: [T('card.agent'), T('drafts.reject')] }) },
     agentAsks: { over: at(agentCard(T('toast.agentAsks', { project: 'Soroka' }), 'Олена Приклад\n🤖 Коли реліз 2.4 — у четвер чи в пʼятницю?')) },
     // an agent's reply the user told it to send: it went (2026-12-26)
     agentSent: { over: at({ title: T('toast.agentSentTo', { title: 'Команда · Загальний' }), message: '🤖 Привіт! Ціна 0 грн там через старий чек: він створений ще до зміни цін, тому сума не підтягнулась. З новими чеками все гаразд.',
