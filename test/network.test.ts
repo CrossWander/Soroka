@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { start, observe, wake, settled, catchUp, caughtUp, fromHint, shown, dataAge } from '../src/netState';
+import { start, observe, wake, settled, catchUp, caughtUp, fromHint, shown, dataAge, heard, silent } from '../src/netState';
 
 // The network as Soroka sees it (network.ts): offline, settling for 30 s after it comes back or a wake, then settled;
 // a catch-up after a wake or an outage over 2 min, once.
@@ -86,6 +86,28 @@ test('a wake shows connecting while it settles, and a blink after a caught-up ou
 // Windows' connectivity hint (NLA): 0 unknown, 1 none, 2 local only, 3 internet, 4 constrained internet, 5 hidden
 test('Windows says whether there is internet; unknown and hidden say nothing', () => {
   expect([0, 1, 2, 3, 4, 5].map(fromHint)).toEqual([undefined, false, false, true, true, undefined]);
+});
+
+// 2026-12-31: Wi-Fi hung for 2 min, "internet" to Windows all the while: two messages came to the phone alone
+test('Teams silent: after three questions running with no answer, and only once it has answered at all', () => {
+  const none = { okAt: 0, misses: 0 }, miss = (a: typeof none, n: number) => Array.from({ length: n }).reduce<typeof none>(x => heard(x, false, 0), a);
+  const ok = heard(none, true, 5000);
+  expect([silent(miss(ok, 2)), silent(miss(ok, 3)), silent(heard(miss(ok, 3), true, 9000)), silent(miss(none, 9))]).toEqual([false, true, false, false]);
+});
+test('an outage that began before it was seen counts from there, is said at once and caught up however short', () => {
+  const off = observe(start(true, 0), false, 60_000, 20_000);
+  expect([off.since, shown(off, 60_000)]).toEqual([20_000, 'off']);
+  const on = observe(off, true, 65_000);
+  expect([on.lostFor, catchUp(on, 94_999), catchUp(on, 95_000)]).toEqual([45_000, false, true]);
+});
+test('back and answered by Teams for 10 s: settled for what reads, not for a call', () => {
+  const on = observe(observe(start(true, 0), false, 0), true, 150_000);
+  const at = (okAt: number, misses = 0) => [settled(on, 161_000, { okAt, misses }), catchUp(on, 161_000, { okAt, misses }), shown(on, 161_000, { okAt, misses })];
+  expect([at(160_000), at(159_000), at(160_000, 1)]).toEqual([[true, true, ''], [false, false, 'back'], [false, false, 'back']]);
+  expect(settled(on, 161_000)).toBe(false);
+  // one answer missed later on holds the load alone, not the cards
+  const late = { okAt: 170_000, misses: 1 };
+  expect([settled(on, 190_000, late), catchUp(on, 190_000, late), shown(on, 190_000, late)]).toEqual([true, false, 'back']);
 });
 
 test('observe without a change keeps the state', () => {

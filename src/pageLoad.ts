@@ -14,7 +14,7 @@ import { ring, onRing, onCall, measureCrop, othersClick } from './calls';
 import { pageMB } from './memory';
 import { modelFor, aiInfo, mode } from './aiuse';
 import { tick, fromTeamsToast } from './watcher';
-import { online, onNetChange, onCatchUp, dataAge } from './network';
+import { online, onNetChange, onCatchUp, onBack, dataAge } from './network';
 import { refreshTray } from './tray';
 import { onBar, pushStrip, freshPage, ACTIONS } from './titleBar';
 import { showSettings } from './panel';
@@ -223,6 +223,7 @@ async function catchUp() {
     const id = !call && Date.now() - Math.max(touchedAt, wheelAt) > 30_000 ? await teams.currentChatId().catch(() => undefined) : undefined;
     log(`network: catching up${id ? ', the open chat again' : ''}; the page loads again once hidden`);
     if (id) await teams.openAt({ id, title: id });
+    void tick(); // the cards of what came meanwhile, not up to 30 s on
   });
 }
 
@@ -254,5 +255,6 @@ export const report = () => [
 // The network's changes (network.ts): a load started offline goes again at once; a wake or an outage catches up (catchUp)
 export const watchNetwork = () => {
   onNetChange(() => { if (online() && connecting) reloadNow = true; refreshTray(); pushStrip(); });
+  onBack(() => void tick()); // after a blink
   onCatchUp(() => void catchUp().catch(e => log('network: catching up:', errorText(e))));
 };

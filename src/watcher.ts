@@ -276,7 +276,7 @@ let timer: NodeJS.Timeout | undefined;
 let ticking = false, again = false;
 export async function tick() {
   if (ticking) { again = true; return; }
-  if (status !== 'ready' || !settledNow()) return; // no network, or just back: the page is left alone (network.ts)
+  if (status !== 'ready' || !settledNow(true)) return; // no network, or just back: the page is left alone (network.ts)
   ticking = true;
   try {
     if (await reloadIfNeeded()) return; // connected again or reloaded (pageLoad.ts): the next look is on the new page
