@@ -20,9 +20,14 @@ app.whenReady().then(async () => {
   require.cache[path.join(dist, 'base.js')] = { exports: { log: console.log, errorText: String } } as unknown as NodeJS.Module; // the real one takes the app's own folder
   const { clearWindow, unseen } = require(path.join(dist, 'clearWindow.js')) as Clear;
   const page = 'data:text/html,<body style="background:transparent"><div style="height:60px;border-radius:9px;background:%23444">';
-  const old = new BrowserWindow({ ...OUT, show: false, frame: false, transparent: true, focusable: false, skipTaskbar: true });
-  old.setContentProtection(true); await old.loadURL(page); await sleep(300); old.showInactive(); await sleep(60); // as the app does it: drawn first, then shown. Shown before its first frame, it is kept out
-  check('the check itself: a «transparent» window is not kept out without a GPU', !unseen(old), 'it is now: clearWindow may go'); old.destroy();
+  let seen = false; // as the app does it: drawn first, then shown. Shown before its first frame, it is kept out: on a busy computer 300 ms were too short
+  for (const drawn of [300, 900, 2700]) {
+    const old = new BrowserWindow({ ...OUT, show: false, frame: false, transparent: true, focusable: false, skipTaskbar: true });
+    old.setContentProtection(true); await old.loadURL(page); await sleep(drawn); old.showInactive(); await sleep(60);
+    seen = !unseen(old); old.destroy();
+    if (seen) break;
+  }
+  check('the check itself: a «transparent» window is not kept out without a GPU', seen, 'it is now: clearWindow may go');
   const win = clearWindow({ ...OUT, focusable: false, skipTaskbar: true, alwaysOnTop: true });
   await win.loadURL(page); await sleep(300); win.showInactive();
   const got: boolean[] = [unseen(win)], look = async (change: () => void) => { change(); await sleep(60); got.push(unseen(win)); };
