@@ -74,7 +74,9 @@ const flat = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/;/g, ',').replac
 export const agentPrompt = (template: string, file: string) => flat(template.replace('{file}', () => file));
 
 // Away from the app's own data (its Teams session and keys) and from the project (git would see it).
-const ROOT = path.join(os.tmpdir(), 'Soroka-handoff');
+// By its full name: Windows may give the temp folder as C:\Users\USERNA~1\…, and Claude Code opens no such path without being let to by hand (seen 2026-12-31)
+const tmp = () => { try { return fs.realpathSync.native(os.tmpdir()); } catch { return os.tmpdir(); } };
+const ROOT = path.join(tmp(), 'Soroka-handoff');
 const stamp = (d = new Date()) => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
