@@ -40,10 +40,11 @@ export function next(i: Item, thread: Line[] | null, now: number): 'wait' | 'loo
   return i.place === 'own' ? 'mark' : now - i.at < WAIT ? 'wait' : 'look';
 }
 
-// Which limit holds this question back; '': none. A mark counts at once: its look is promised
+const began = (x: Item) => x.marked ?? x.looked ?? 0; // a mark counts at once: its look is promised
+export const begunToday = (items: Item[], now: number) => items.filter(x => new Date(began(x)).toDateString() === new Date(now).toDateString());
+// Which limit holds this question back; '': none
 export function overLimit(items: Item[], i: Item, perDay: number, now: number): '' | 'day' | 'chat' | 'person' {
-  const day = new Date(now).toDateString(), began = (x: Item) => x.marked ?? x.looked ?? 0;
-  const today = items.filter(x => new Date(began(x)).toDateString() === day);
+  const today = begunToday(items, now);
   if (today.length >= perDay) return 'day';
   if (i.place !== 'own' && items.filter(x => x.conv === i.conv && now - began(x) < 60 * 60_000).length >= 2) return 'chat';
   return today.filter(x => x.from === i.from).length >= 3 ? 'person' : '';

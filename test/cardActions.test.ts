@@ -5,9 +5,10 @@ import { afterEach, expect, test, vi } from 'vitest';
 const h = vi.hoisted(() => ({ logs: [] as string[], fail: undefined as unknown, sentTo: [] as unknown[][], sendErr: undefined as unknown, copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
   shown: [] as unknown[], ai: [] as { system: string; prompt: string }[], jira: [] as string[][], st: { autoSend: [] as any[] }, newer: [] as unknown[][], looked: [] as unknown[][], theirs: undefined as unknown,
   read: [] as unknown[], panel: undefined as undefined | (() => void), at: '', gone: [] as string[], coming: undefined as undefined | ((attach: { same: () => Promise<void> }) => Promise<void>), files: null as null | ((paths: string[]) => { path: string; size: number; at: number }[]),
-  handed: [] as unknown[], handErr: undefined as unknown }));
+  ended: [] as string[], handed: [] as unknown[], handErr: undefined as unknown }));
 vi.mock('../src/agentuse', () => { const go = async (...a: unknown[]) => { if (h.handErr) throw h.handErr; h.handed.push(a); return 'Claude'; };
   return { toAgent: go, postToAgent: go }; });
+vi.mock('../src/takes', () => ({ takeEnded: (d: { post?: string }, how: string) => { h.ended.push(how); } }));
 vi.mock('../src/agentFiles', () => ({ lookAt: async (paths: string[]) => h.files!(paths) }));
 vi.mock('electron', () => ({ BrowserWindow: class {}, screen: {}, clipboard: { writeText: (x: string) => { h.copied.push(x); } } }));
 vi.mock('../src/later', () => ({ newer: async (d: { chatId: string }, after: number) => { h.looked.push([d.chatId, after]); return h.newer.shift() ?? []; },
@@ -394,6 +395,19 @@ test('«Send» on such a card sends the answer alone, into the thread; something
   h.newer = [[{ who: 'Марко Тест', text: 'вже розібрались', at: 3 }]];
   await taken(all, { since: 1 }).actions[0].run();
   expect([h.sentTo, h.shown, h.drafts['1'].status]).toEqual([[], ['card 1'], 'pending']);
+});
+test('such a card tells how it ended, once: sent as written, changed by the user, dismissed, given to the agent; another agent\'s card tells nothing', async () => {
+  h.ended.length = 0;
+  await taken({}).actions[0].run();
+  taken({});
+  await sendDraft('1', 'Своїми словами');
+  h.handlers['draft:reject']({}, '1'); // over already
+  taken({}).actions[1].run();
+  await taken({ why: 'none' }, { text: '', chatId: 'c9' }).actions[0].run(); // c1 has had a name of «Не в ШІ» by now
+  await agents({ text: 'Так' }).actions[0].run();
+  await agents({ text: 'Так' }).actions[1].run();
+  expect(h.ended).toEqual(['sent', 'changed', 'dismissed', 'handed']);
+  h.handed.length = h.sentTo.length = 0;
 });
 test('drafts:get: the card a toast led to is marked once, for the panel to bring it into view', () => {
   h.drafts['1'] = card(); h.drafts['2'] = card({ chatId: 'c2' }); h.at = '2';

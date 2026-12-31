@@ -35,7 +35,7 @@ npm run dist       # check the pages, build the installer into release/
 
 - Nothing is sent to a chat without the user's click: in Soroka's window, or on its question in the agent's own session.
 - A file an agent sends is asked about every time, by its full path and size; no leave given to the agent covers it, and Soroka's own data is never sent.
-- What the app asks an AI on its own goes only to an AI without tools.
+- What the app asks an AI on its own goes only to an AI without tools. One exception, off until the user turns it on (Settings → AI → Takes questions itself): a question that setting lets in goes to Claude Code, which can only read, and only the projects folder without its files of settings and passwords.
 - Chats and people on «Not to AI» never reach any AI.
 - No telemetry, and no server of the project's own.
 

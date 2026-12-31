@@ -67,6 +67,9 @@ const PAGES: Record<string, Spec> = {
         act: `document.getElementById('workStyle').closest('.fold').querySelector('.fold-head').click()` },
       taken: { query: { at: 'replies' }, over: { settings: { takenText: '💪 Беру, до вечора відпишу' } }, act: `document.querySelector('.taken .fold-head').click()` },
       accessOff: { query: { at: 'ai' }, over: { answers: { 'access:state': { claude: null, codex: null } } } },
+      takesFolder: { query: { at: 'ai' }, act: `document.getElementById('takeFolder').scrollIntoView({ block: 'center' })` },
+      takesOff: { query: { at: 'ai' }, over: { settings: { projectDir: 'C:\\Projects' } }, act: `document.querySelector('[name="takeDirect"]').scrollIntoView({ block: 'center' })` },
+      takes: { query: { at: 'ai' }, over: { settings: { projectDir: 'C:\\Projects', takeDirect: true }, status: { takes: 2 } }, act: `document.querySelector('[name="takeDirect"]').scrollIntoView({ block: 'center' })` },
       accessOn: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: '' } } } },
       accessError: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: 'config.toml is locked' } } } },
       // the mailboxes (rows/MailLogin.vue): one, two, one more being added, one changed, one refused; none is the section's own state

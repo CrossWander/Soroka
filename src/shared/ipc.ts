@@ -18,9 +18,9 @@ export type AiInfo = { id: string; name: string; path?: string; version?: string
   api?: boolean; error?: string; tools?: boolean; ready: boolean };
 // "AI marks…"'s count under its setting (triage.ts trial): on day, judged sorted, marked of them, answered of the marked anyway
 export type Trial = { day: string; judged: number; marked: number; answered: number };
-// agent: one the cards' «↗ Агент» goes to (agentuse pickAgent), for the summary tab's
+// agent: one the cards' «↗ Агент» goes to (agentuse pickAgent), for the summary tab's; takes: the looks Soroka began by itself today (takes.ts)
 export type Status = { teams: string; ai: AiInfo[]; ready: boolean; aiOff: boolean; quick: string[]; version: string;
-  check: Record<string, boolean | null>; spent: number; triage: Trial | null; agent: boolean };
+  check: Record<string, boolean | null>; spent: number; triage: Trial | null; agent: boolean; takes: number };
 
 export interface Invoke {
   'i18n:get': () => { lang: string; locale: string; name: string; strings: Record<string, string> };

@@ -2,6 +2,8 @@
 // (lib.mts), the built page by default. Fields by [name], everything else by its visible text.
 import { run } from './lib.mts';
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 run('dist/ui/settings/index.html', `document.documentElement.classList.contains('ready')`, ({ T, sleep, js, load, shown, calls, key, check, typeIn, size }) => {
 const sets = async () => (await calls()).filter(c => c[0] === 'settings:set').map(c => c[1]);
 const type = (name: string, text: string) => typeIn(`[name="${name}"]`, text);
@@ -56,6 +58,32 @@ return {
     await load('notify', { settings: { triage: true } });
     const notThere = !(await shown(T('set.triage'))) && !(await shown(T('set.triageModel')));
     check('triage: in «ШІ», the last day\'s count under the switch while it is on; its model among the models; not in «Сповіщення»', on.every(Boolean) && off && notThere, JSON.stringify({ on, off, notThere }));
+  },
+  async takes() { // «Сама береться за питання» (src/takes.ts): only with Claude Code signed in, only with a folder to look in
+    const dir = { projectDir: 'C:\\Projects' }, day = T('set.takePerDayNote');
+    const rows = async () => [await shown(T('set.takes')), await shown(T('set.takeFolder')), await shown(T('set.takeDirectNote')), await shown(T('set.takePerDay')), await shown(`${T('set.takenToday', { n: 2 })} ${day}`)];
+    await load('ai');
+    const none = await rows();
+    await js(`document.getElementById('takeFolder').click()`);
+    await sleep(300);
+    const picked = await sets(), then = await rows();
+    await js(`document.querySelector('[name="takeDirect"]').click()`);
+    await sleep(300);
+    const on = await rows(), turned = (await sets()).at(-1);
+    await load('ai', { settings: { ...dir, takeDirect: true, takePerDay: '20' }, status: { takes: 2 } });
+    const two = await rows(), value = await js(`document.querySelector('[name="takePerDay"]').value`);
+    await js(`(e => { e.value = '5'; e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="takePerDay"]'))`);
+    await sleep(300);
+    const fewer = (await sets()).at(-1);
+    await load('ai', { settings: { ...dir, takeDirect: true, aiOff: true } });
+    const aiOff = await rows();
+    await load('ai', { settings: dir, status: { ai: [{ id: 'claude', name: 'Claude Code', path: 'x', ready: false }, { id: 'codex', name: 'Codex', path: 'x', ready: true }] } });
+    const signedOut = await rows();
+    const f = false, t = true;
+    check('takes: with no projects folder the group asks for one, then has the switch, and once it is on the number a day with today\'s count',
+      same([none, then, on, two, value], [[t, t, f, f, f], [t, f, t, f, f], [t, f, t, t, f], [t, f, t, t, t], '20']) && same([picked, turned, fewer], [[{ projectDir: 'C:\\Projects' }], { takeDirect: true }, { takePerDay: '5' }]),
+      JSON.stringify({ none, picked, then, on, turned, two, value, fewer }));
+    check('takes: hidden whole without Claude Code signed in, or with «Do not use AI»', same([aiOff, signedOut], [[f, f, f, f, f], [f, f, f, f, f]]), JSON.stringify({ aiOff, signedOut }));
   },
   async save() {
     await load();
@@ -230,7 +258,6 @@ return {
   async mail() { // the mailboxes connected (rows/MailLogin.vue) and the fields of one (rows/MailForm.vue)
     const WORK = { id: 7, kind: 'exchange', name: 'Робоча', url: 'https://mail.example.test/owa/', user: 'EXAMPLE\\user', host: 'mail.example.test', server: '', page: true, letters: true, calendar: true, link: false, linkBad: false, linkAway: 0, bad: false };
     const GMAIL = { ...WORK, id: 8, kind: 'gmail', name: 'Gmail', url: '', user: 'olena@gmail.example', host: '', calendar: false };
-    const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
     // each mailbox: what it is called, its note, its dot, whether the note is a warning, its buttons
     const lines = () => js(`[...document.querySelectorAll('.mbox')].map(e => [e.querySelector('.who > span').textContent, e.querySelector('.note').textContent, e.querySelector('.dot').classList[1] ?? '', e.querySelector('.note').matches('.warn'), [...e.querySelectorAll('button')].map(b => b.textContent)])`);
     // the form: under which mailbox (-1 none of them), its fields, its buttons, its error; null: none

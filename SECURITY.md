@@ -31,4 +31,6 @@ For example:
 - a way to make the update check install something the maintainer did not sign;
 - your Teams session, the local API token or the Jira token leaving the computer or being stored in plain text.
 
+With «Takes questions itself» on, a message does start a read-only look into the projects folder: that is what the setting is for. A way past its limits counts: a file outside the folder or one it leaves out, a chat it must not take, a send it does not have.
+
 Bugs in Microsoft Teams itself, or in the AI programs Soroka starts, belong to their makers.

@@ -94,6 +94,9 @@ export const SCHEMA = {
   projectDir: text(500, { name: 'set.projectDir' }, { ai: 'on' }),
   projectAsk: on(false, { name: 'set.projectAsk' }, 'on'),
   handoffKeep: choice(keys('set.keep', ['1', '24', '168'] as const), '24', { name: 'set.handoffKeep', note: 'set.handoffNote' }, 'on'),
+  // questions about the code answered on a card by Claude Code, looked up with no click (takes.ts); takePerDay: its looks a day
+  takeDirect: on(false, { name: 'set.takeDirect', note: 'set.takeDirectNote' }, 'on'),
+  takePerDay: choice([{ value: '5', label: '5' }, { value: '10', label: '10' }, { value: '20', label: '20' }] as const, '10', { name: 'set.takePerDay', note: 'set.takePerDayNote' }, 'on'),
   // which cards come over a full-screen app (filters.screenBusy): calls (none), urgent, all
   fullScreen: choice([{ value: 'calls', key: 'set.fullCalls' }, { value: 'urgent', key: 'set.fullUrgent' }, { value: 'all', key: 'set.fullAll' }] as const,
     'urgent', { name: 'set.fullScreen', note: 'set.fullScreenNote' }),

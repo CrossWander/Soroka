@@ -20,6 +20,7 @@ import { summaryRuns, summaryAt, forget, windowSummary, NONE, windowRequest, ask
 import { decisions, removeDecision } from './decisions';
 import { quickReplies, draftsChanged } from './drafts';
 import { trial, unmark } from './triage';
+import { takeQuestions, takenToday } from './takes';
 import { startTimer } from './watcher';
 import { linkInArgv } from './teamsLinks';
 import { registerLinks, takeLink } from './linkHandler';
@@ -61,6 +62,7 @@ export function updateSettings(input: Record<string, unknown>) {
     for (const d of Object.values(state.drafts)) delete d.context;
     draftsChanged();
   }
+  if (settings.takeDirect !== old.takeDirect || settings.aiOff !== old.aiOff) void takeQuestions(); // counts from now; off, the look going on stops
   if (settings.officeMenu !== old.officeMenu) void applyOfficeMenu();
   if ((settings.teamsCallWindow !== old.teamsCallWindow || settings.desktopKeys !== old.desktopKeys) && status === 'ready') void whenFree('the setting', loadAgain); // Teams takes it at its start
   if (settings.micKey !== old.micKey || settings.cameraKey !== old.cameraKey) callKeys(); // a call going on holds the new ones at once
@@ -118,7 +120,7 @@ handle('i18n:get', () => ({ ...i18n.current(), strings: i18n.table() }));
 // and the guide's «Next» skipped its step 3 (2026-12-16)
 handle('settings:set', async (_e, input) => { const was = settings.aiOff; updateSettings(input); if (settings.aiOff !== was) await aiLook; return settings; });
 handle('status:get', () => ({ teams: status, ai: aiInfo, ready: aiReady(), aiOff: settings.aiOff, quick: quickReplies(), version: app.getVersion(), check: teamsCheck,
-  spent: state.spent.day === new Date().toDateString() ? state.spent.tokens : 0, triage: trial(Object.values(state.drafts), new Date().toDateString()), agent: !!pickAgent() }));
+  spent: state.spent.day === new Date().toDateString() ? state.spent.tokens : 0, triage: trial(Object.values(state.drafts), new Date().toDateString()), agent: !!pickAgent(), takes: takenToday() }));
 handle('ai:login', (_e, id: string) => ai.login(String(id)));
 handle('ai:install', (_e, id: string) => { const url = ai.installPage(String(id)); if (url) void shell.openExternal(url); }); // only the pages in the registry
 handle('teams:check', () => checkTeams(false));

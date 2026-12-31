@@ -22,6 +22,7 @@ vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () =>
 vi.mock('../src/network', () => ({ settledNow: () => true }));
 vi.mock('../src/teams', () => ({ myStatus: async () => '', leftOff: async () => {}, showChats: async () => {} }));
 vi.mock('../src/store', () => ({ places: () => ({}), readChats: async () => h.chats, state: () => 'off' }));
+vi.mock('../src/takes', () => ({ takeQuestions: async () => {} }));
 vi.mock('../src/callWindow', () => ({ chatInFront() {}, hasWindow() {} }));
 for (const m of ['triage', 'summary', 'panel']) vi.doMock(`../src/${m}`, () => ({}));
 const { tick } = await import('../src/watcher');

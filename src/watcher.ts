@@ -21,6 +21,7 @@ import { status, reloadIfNeeded } from './pageLoad';
 import { showDrafts } from './panel';
 import { settledNow } from './network';
 import { chatInFront, hasWindow } from './callWindow';
+import { takeQuestions } from './takes';
 
 // "AI marks what needs no answer": the card came already; the triage model reads the message — whole, with the 5 before it:
 // drafts mode's context, read for the card already, else Teams' local data when its newest is the card's; else as the card has
@@ -158,7 +159,7 @@ function closeAnswered(chats: teams.Chat[], openId?: string) {
     // read says nothing of the user where the app opened the chat itself
     else if (k !== toastDraft && !d.opened && !c.unread && !d.variants?.length && !d.error && !d.remindAt && !d.kept && !behindOpen(c.id, openId)) { d.status = 'read'; why = 'the user read its chat'; }
     else continue;
-    log(`card #${k}: ${d.status}, ${why}${d.from === 'ai' ? " (a Claude session's draft)" : ''}`);
+    log(`card #${k}: ${d.status}, ${why}${d.take ? ' (an answer Soroka prepared)' : d.from === 'ai' ? " (a Claude session's draft)" : ''}`);
     delete d.context; delete d.msgs; changed = true;
   }
   if (changed) draftsChanged();
@@ -294,6 +295,7 @@ export async function tick() {
     announceFound(found);
     await checkActivity();
     if (!windowInUse() && Date.now() - trimmedAt > 10 * 60_000) await trimHidden(); // what the work since brought back
+    void takeQuestions(); // not awaited: its look into the code takes minutes
   } catch (e) { log('tick:', errorText(e)); }
   finally { ticking = false; if (again) { again = false; void tick(); } }
 }

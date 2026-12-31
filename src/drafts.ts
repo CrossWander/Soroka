@@ -23,6 +23,7 @@ import { refreshTray } from './tray';
 import { newer, shownTo } from './later';
 import { allow as allowAgent, live, revoke, takeSlot } from './autoSend';
 import { lookAt } from './agentFiles';
+import { takeEnded } from './takes';
 import { theirLatest, quoteLine } from './quotes';
 import { fileName, fileSize, withFiles } from './shared/files';
 import type { SendFile } from './shared/drafts';
@@ -185,7 +186,7 @@ async function cardToAgent(n: string, period: unknown = 'q') {
   if (!d.take) return chat();
   if (d.post) await postToAgent({ conv: d.chatId, mid: d.post, total: 0 }, true); // its toasts are its own
   else toast({ title: t('card.agentDone', { name: await chat() }), message: d.title });
-  reject(n);
+  reject(n, 'handed');
   return '';
 }
 handle('draft:agent', logged('agent', (_e, n: string, period: unknown) => cardToAgent(String(n), period)));
@@ -200,8 +201,9 @@ async function sendShown(n: string, text: string, files?: SendFile[]) {
   // a failure has a toast of its own (sendFailed)
   await sendDraft(n, text, !!d.quote, false, false, files).catch(e => { if ((e as { held?: boolean }).held) showDrafts(true, n); else log('send from the corner:', forLog(e)); });
 }
-function reject(n: string) {
+function reject(n: string, how: 'dismissed' | 'handed' = 'dismissed') {
   const d = state.drafts[n];
+  if (d?.take && d.status === 'pending') takeEnded(d, how);
   if (d?.status === 'pending') { d.status = 'rejected'; delete d.context; delete d.msgs; }
   dropChannel(agentKey(n));
   draftsChanged();
@@ -303,6 +305,7 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
       else await sendTo(c, out, attach, q);
     }
     d.status = 'sent';
+    if (d.take) takeEnded(d, fromAi ? 'sent' : 'changed');
     dropChannel(agentKey(n));
     if (d.from === 'ai') d.sentAt = Date.now(); // an agent's message: a new one in its chat answers it (askAnswers.ts agentReplyTo)
     if (d.ask) d.ask.sent = Date.now(); // an agent's question: its answers count from now (asks.ts)

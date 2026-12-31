@@ -15,7 +15,7 @@ describe('settings schema', () => {
       label: true, autostart: false, summaryBackground: true, style: '', workStyle: '', takenText: '', language: '',
       onlyFrom: '', keywords: '', quietFrom: '', quietTo: '', digestAt: '', jiraUrl: '',
       muteFrom: '', groups: false, quietDnd: true, tones: '', remindAfter: '240', followUpAfter: '240', quickReplies: '', triage: false, triageModel: 'claude:claude-haiku-5-5', links: '', officeMenu: true, activity: true, theme: '', aiSkip: '', webChat: '', aiOff: false,
-      agent: '', agentAccess: false, projectDir: '', projectAsk: false, handoffKeep: '24', fullScreen: 'urgent', presence: '',
+      agent: '', agentAccess: false, projectDir: '', projectAsk: false, handoffKeep: '24', takeDirect: false, takePerDay: '10', fullScreen: 'urgent', presence: '',
       presenceDays: [1, 2, 3, 4, 5],
       statusWindows: [{ days: [1, 2, 3, 4, 5], from: '13:00', to: '14:00', status: '' }, { days: [1, 2, 3, 4, 5], from: '19:00', to: '09:00', status: '' }],
       poorNetVideo: true, lockMedia: false, meetingCard: true, mailLetters: true, cardSound: 'important', micKey: 'Ctrl+Alt+M', cameraKey: '', callMotion: 'main', teamsCallWindow: true, shareLook: 'tab', desktopKeys: true, saveMemory: 'auto',
@@ -30,6 +30,7 @@ describe('settings schema', () => {
 
   test('each choice setting lists its choices', () => {
     expect(choices('wakeMode')).toEqual(['notify', 'drafts', 'monitor']);
+    expect(choices('takePerDay')).toEqual(['5', '10', '20']);
     expect(choices('callMotion')).toEqual(['main', 'button', 'tray', 'off']);
     expect(choices('shareLook')).toEqual(['tab', 'card', 'panel']);
     expect(choices('language')).toEqual(LANGS);

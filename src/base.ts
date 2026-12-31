@@ -72,6 +72,7 @@ nativeTheme.themeSource = (settings.theme || 'system') as 'system' | 'light' | '
 // The cards and the summaries, shared with the pages (shared/drafts.ts).
 export type { Draft, Msg, Summary } from './shared/drafts';
 import type { Decision } from './shared/drafts';
+import type { Item } from './takeRules';
 // seen: per chat, the last message announced ("time|preview"); models: last result of "Check models"; digestDay: date of the last daily digest
 export const state = readJson('state.json', { nextDraft: 1, drafts: {} as Record<string, Draft>, seen: {} as Record<string, string>,
   models: {} as Record<string, string>, digestDay: '', summaries: {} as Record<string, Summary & { at: number }>, // summaries: the last one per chat
@@ -83,6 +84,7 @@ export const state = readJson('state.json', { nextDraft: 1, drafts: {} as Record
   statusSet: [] as string[], statusWarned: '', // the status schedule's pieces set (presence.ts); "version|step" last said failed
   quietUntil: 0, // quietUntil: the end of «Тиша на годину» from the tray (ms), 0 when off
   aiKept: {} as Record<string, string>, // aiKept: by the id of a chat, a channel or a person, the entry of «Не в ШІ» that matched its name (filters.ts)
+  takes: { on: {} as Record<string, number>, items: [] as Item[] }, // takes: the questions Soroka takes itself (takes.ts): since when, by the setting; those of the last day, ids and times alone
   toolsOk: [] as string[], // toolsOk: the AIs with tools of their own the user let read chats
   autoSend: [] as AutoSend[], // autoSend: the agents the user let write into a one-on-one by itself today (autoSend.ts)
   callBounds: null as Electron.Rectangle | null, // callBounds: where the user left the call window

@@ -22,12 +22,13 @@ import ProjectDir from './rows/ProjectDir.vue';
 import TeamsState from './rows/TeamsState.vue';
 import SelfCheck from './rows/SelfCheck.vue';
 import Triage from './rows/Triage.vue';
+import Takes from './rows/Takes.vue';
 import Keys from './rows/Keys.vue';
 import StatusSchedule from './rows/StatusSchedule.vue';
 import Presence from './rows/Presence.vue';
 import MailLogin from './rows/MailLogin.vue';
 
-const CUSTOM: Record<Custom, Component> = { triage: Triage, jiraToken: JiraToken, notifyTest: NotifyTest, quietHours: QuietHours, style: Style, workStyle: (_, { attrs }) => h(Style, { ...attrs, of: 'workStyle' }), takenText: Taken, aiPrograms: AiPrograms,
+const CUSTOM: Record<Custom, Component> = { triage: Triage, takes: Takes, jiraToken: JiraToken, notifyTest: NotifyTest, quietHours: QuietHours, style: Style, workStyle: (_, { attrs }) => h(Style, { ...attrs, of: 'workStyle' }), takenText: Taken, aiPrograms: AiPrograms,
   modelsCheck: ModelsCheck, agent: Agent, agentAccess: AgentAccess, projectDir: ProjectDir, teamsState: TeamsState, selfCheck: SelfCheck, keys: Keys, statusSchedule: StatusSchedule, presence: Presence, mailLogin: MailLogin };
 
 const at = new URLSearchParams(location.search).get('at');

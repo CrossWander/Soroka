@@ -5,7 +5,7 @@
 import type { ScalarKey } from '../../src/shared/settings';
 
 // rows of several elements: an attribute given to them is dropped, so they cannot be hidden (ai)
-type Multi = 'aiPrograms' | 'selfCheck' | 'keys';
+type Multi = 'aiPrograms' | 'selfCheck' | 'keys' | 'takes';
 export type Custom = Multi | 'jiraToken' | 'mailLogin' | 'notifyTest' | 'quietHours' | 'style' | 'workStyle' | 'takenText' | 'modelsCheck' | 'agent' | 'agentAccess' | 'projectDir' | 'teamsState' | 'statusSchedule' | 'presence' | 'triage';
 export type SectionRow = ScalarKey | { custom: Exclude<Custom, Multi>; ai?: 'ready' | 'on' } | { custom: Multi; ai?: never };
 export type Group = { title?: string; rows: SectionRow[] };
@@ -25,6 +25,7 @@ export const SECTIONS: { id: string; title: string; intro?: string; groups: Grou
     { rows: ['aiOff', { custom: 'aiPrograms' }, { custom: 'triage' }] },
     { title: 'set.models', rows: ['draftModel', 'summaryModel', 'triageModel', { custom: 'modelsCheck', ai: 'on' }] },
     { title: 'set.agent', rows: [{ custom: 'agent' }, { custom: 'agentAccess' }, { custom: 'projectDir' }, 'projectAsk', 'handoffKeep'] },
+    { title: 'set.takes', rows: [{ custom: 'takes' }] },
     { title: 'set.grp.other', rows: ['webChat', 'aiSkip'] }] },
   { id: 'teams', title: 'set.sec.teams', groups: [
     { title: 'set.grp.teams', rows: [{ custom: 'teamsState' }, { custom: 'selfCheck' }, 'officeMenu', 'links'] },
