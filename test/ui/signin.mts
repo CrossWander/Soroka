@@ -20,6 +20,8 @@ return {
   async states() {
     for (const [state, want] of Object.entries(STATES)) {
       await load(undefined, at(state));
+      // up on the frame after its size was sent: read sooner, one run in three saw it still down
+      await js(`new Promise(up => { setTimeout(up, 2000); const look = () => (document.querySelector('.card.shown') ? up() : requestAnimationFrame(look)); look(); })`);
       const got = {
         title: await text('.title'), text: await text('.title + div'),
         buttons: await js(`[...document.querySelectorAll('.actions button')].filter(b => b.checkVisibility()).map(b => b.textContent)`),

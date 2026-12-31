@@ -91,19 +91,22 @@ test('answersText: what the agent does next, per state', () => {
 });
 
 test('answerLines: a slow call does not hold the next one; a bad line gets the parse error', async () => {
-  const out: unknown[] = [];
+  const out: unknown[] = [], soon = () => new Promise(r => setImmediate(r));
+  let free = () => {};
   const onLine = answerLines(async msg => {
     const m = msg as { id: number };
-    if (m.id === 1) await new Promise(r => setTimeout(r, 50));
+    if (m.id === 1) await new Promise<void>(r => { free = r; });
     return { id: m.id };
   }, o => out.push(o));
   onLine('{"id":1}');
   onLine('{"id":2}');
   onLine('{nope');
-  await new Promise(r => setTimeout(r, 100));
+  await soon();
   expect(out).toContainEqual({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } });
-  expect(out.at(-1)).toEqual({ id: 1 }); // the slow one last
   expect(out).toContainEqual({ id: 2 });
+  expect(out).not.toContainEqual({ id: 1 });
+  free(); await soon();
+  expect(out.at(-1)).toEqual({ id: 1 });
 });
 
 test('projectFolder, projectName: the client\'s project folder (roots), else the folder it started the server in, else the client\'s name', () => {
