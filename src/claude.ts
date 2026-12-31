@@ -117,18 +117,22 @@ export async function ask(system: string, prompt: string, model: string, dataDir
 
 // "Look at the code" (the summary tab): Claude Code answers about a chat handed over in `handoff` (chat.md) with the code of
 // `cwd`, reading only — Read, Grep, Glob; no commands, edits, web or MCP; none of the user's settings (hooks, permission rules).
-// The session is kept for "Carry on in Claude" (agents.resume). 5 minutes at most.
+// The session is kept for "Carry on in Claude" (agents.resume). 5 minutes at most. sealed: a look with no click of the user's (takeLook.ts).
 export const CODE_TOOLS = 'Read,Grep,Glob';
-export const codeArgs = (model: string, handoff: string, systemFile: string) => ['-p', ...(model ? ['--model', model] : []), '--tools', CODE_TOOLS,
-  '--add-dir', handoff, '--append-system-prompt-file', systemFile, '--strict-mcp-config', '--setting-sources', '', '--output-format', 'json'];
-export async function askCode(system: string, prompt: string, model: string, cwd: string, handoff: string, signal?: AbortSignal) {
+// Closed to a look Soroka starts itself (takeLook.ts): the files that usually hold settings and passwords, for reading and for searching
+export const DENIED = ['.env*', '*.env', 'appsettings*.json', 'local.settings.json', 'launchSettings.json', '.mcp.json', '*.config', '*.yml', '*.yaml', '.npmrc', '*.pubxml',
+  '*secret*', '*credential*', '*.pem', '*.pfx', '*.p12', '*.key', '.git/**'].map(n => `Read(**/${n})`);
+export const codeArgs = (model: string, handoff: string, systemFile: string, sealed = false) => ['-p', ...(model ? ['--model', model] : []), '--tools', CODE_TOOLS,
+  '--add-dir', handoff, '--append-system-prompt-file', systemFile, ...(sealed ? ['--disallowedTools', ...DENIED, '--no-session-persistence'] : []),
+  '--strict-mcp-config', '--setting-sources', '', '--output-format', 'json'];
+export async function askCode(system: string, prompt: string, model: string, cwd: string, handoff: string, signal?: AbortSignal, sealed = false) {
   const exe = find();
   if (!exe) throw Object.assign(new Error(t('err.claudeMissing')), { claude: 'missing' });
   const systemFile = path.join(handoff, 'prompt.txt'); // goes with the hand-off folder
   fs.writeFileSync(systemFile, system);
   try {
     // ponytail: 32 MB of JSON events, every file read among them; raise for a project of huge files
-    const r = result(await exec(exe, codeArgs(model, handoff, systemFile), prompt, 300_000, signal, cwd, 1 << 25).catch(events(signal)));
+    const r = result(await exec(exe, codeArgs(model, handoff, systemFile, sealed), prompt, 300_000, signal, cwd, 1 << 25).catch(events(signal)));
     return { text: String(r.result ?? '').trim(), session: String(r.session_id ?? '') };
   } catch (e) {
     if (signal?.aborted) throw new Error(t('err.stopped'));

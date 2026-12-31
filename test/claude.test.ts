@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { expect, test, vi } from 'vitest';
-import { codeArgs, info, isSessionId, noFiles, plainAt, result, update, usage } from '../src/claude';
+import { codeArgs, DENIED, info, isSessionId, noFiles, plainAt, result, update, usage } from '../src/claude';
 
 // info(): Claude Code found at its first place, and what it prints for each command; a failure exits with 1
 const printed: Record<string, { code: number; out: string }> = {};
@@ -25,6 +25,16 @@ test('a code question reads only: exactly Read, Grep, Glob and the hand-off fold
     '--strict-mcp-config', '--setting-sources', '', '--output-format', 'json']);
   expect(codeArgs('', 'h', 'f')).toEqual(['-p', '--tools', 'Read,Grep,Glob', '--add-dir', 'h', '--append-system-prompt-file', 'f',
     '--strict-mcp-config', '--setting-sources', '', '--output-format', 'json']); // no Claude summary model: Claude Code's own
+});
+
+test('a look Soroka starts itself: the same, with the files of settings and passwords closed and no session kept', () => {
+  const args = codeArgs('m', 'h', 'f', true), at = args.indexOf('--disallowedTools');
+  expect(args.slice(at + 1, at + 1 + DENIED.length)).toEqual(DENIED);
+  expect(args[at + 1 + DENIED.length]).toMatch(/^--/); // the option takes every word after it
+  for (const n of ['.env*', '*.env', 'appsettings*.json', 'local.settings.json', 'launchSettings.json', '.mcp.json', '*.config', '*.yml', '*.yaml', '.npmrc', '*.pubxml', '*secret*', '*credential*', '*.pem', '*.pfx', '*.p12', '*.key', '.git/**'])
+    expect(DENIED).toContain(`Read(**/${n})`);
+  expect(args).toContain('--no-session-persistence');
+  expect(args.filter((a, i) => !(i >= at && i <= at + DENIED.length) && a !== '--no-session-persistence')).toEqual(codeArgs('m', 'h', 'f')); // and nothing else is another
 });
 
 test('noFiles: no @path of a chat reaches the program as one, which would read that file into the request; plainAt gives the answer its «@» back', () => {

@@ -133,8 +133,10 @@ user's own sign-in pays, as everywhere in Soroka. What this Claude lacks, and th
 - The existing headless Claude Code (`askCode`): reading only, 5 minutes at most, none of the user's settings, no MCP, no web.
 - Tried on 2026-12-31 with version 2.1.358: a file outside the project folder is refused, by reading and by searching. `.env` and
   `appsettings.json` inside it are read, unless denied; denied, both stay closed. So this look denies the files that usually
-  hold settings and passwords: `.env*`, `appsettings*.json`, `local.settings.json`, `launchSettings.json`, `*.config`,
-  `*.yml`, `*.yaml`, `.npmrc`, `*.pubxml`, `*secret*`, `*credential*`, `*.pem`, `*.pfx`, `*.key`, `.git`.
+  hold settings and passwords: `.env*`, `*.env`, `.mcp.json`, `appsettings*.json`, `local.settings.json`, `launchSettings.json`, `*.config`,
+  `*.yml`, `*.yaml`, `.npmrc`, `*.pubxml`, `*secret*`, `*credential*`, `*.pem`, `*.pfx`, `*.p12`, `*.key`, `.git`.
+  Tried the same day on a made-up project with 18 such files: asked by reading, by searching and by odd paths (short names, other
+  capitals, a network path), Claude brought back none; without the list the search brought back all 18.
 - Colleagues' words go only into `chat.md`, never into the request itself: Claude Code opens a file named there by «@».
 - Pictures of a post are not fetched, as that opens its thread. Claude is told that there is one, and the card says it was not seen.
 - Nothing stays: no session in Claude Code's history, and the hand-off folder goes when the look is over.

@@ -21,6 +21,7 @@ import * as teamsUi from './teamsUi';
 import { sendTo } from './sendDirect';
 import { chatKey, markDue, postKey, threadSeen } from './channelPost';
 import { given, handed, takenMark } from './later';
+import { codeModel } from './takeLook';
 import { cardToAi, when } from './aiuse';
 import { askFrom, range } from './summary';
 import { teamsWin, inChat, readHistory } from './teamsWindow';
@@ -228,9 +229,8 @@ export async function codeAnswer(chatId: string, title: string, period: string, 
   if (!real) notToAi('', chatId);
   const h = await handOff({ chatId, title: real?.title ?? title, period, question, history }, { local: true, signal });
   try {
-    const m = settings.summaryModel, model = m.startsWith('claude:') ? m.slice('claude:'.length) : ''; // else Claude Code's own
     const { text, session } = await claude.askCode(CODE(), agentPrompt(t('agent.promptTask', { file: '{file}' }), h.file),
-      model, h.dir, h.folder, signal);
+      codeModel(), h.dir, h.folder, signal);
     if (session) sessions.set(session, h.dir);
     return { text, count: h.count, from: '', resume: session || undefined }; // windowSummary logs it: "code question: N messages"
   } catch (e) { fs.rmSync(h.folder, { recursive: true, force: true }); throw e; }
