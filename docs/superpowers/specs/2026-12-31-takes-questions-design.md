@@ -61,8 +61,11 @@ What a hostile message can still do, and what stands against it:
 ### What is never taken
 
 - A chat, a channel or a person on «Не в ШІ».
-- A thread or a chat where someone from outside the organisation wrote. How Teams' local data tells such a person is not known
-  yet: finding that out is the first task, and nothing is built on top of it before. If it cannot be told, the user is asked.
+- A thread or a chat where someone from outside the organisation wrote. Teams keeps the people it has met in `Teams:profiles`, and
+  tells them apart there (looked at on 2026-12-31, counts only): 749 of the organisation are `ADUser` and `Member`, one of another
+  organisation is `Federated` with its `tenantId`, 71 private accounts are `TflConsumer`, 3 bots are `BOT`. No guest was there; a guest
+  is no `Member`. Only `ADUser` with `Member` is taken, so whoever has no record is an outsider too: of the 42 who wrote in the channels in
+  60 days that is one, of the 12 in personal chats none.
 - The user's own posts, group chats, and what the user handed over with «↗ Агент».
 
 ### A post in a common channel («Спільний», what a channel is when added)

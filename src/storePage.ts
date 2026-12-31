@@ -32,6 +32,7 @@ export type StoreArg =
   | { op: 'callHistory'; suffix: string }
   | { op: 'thread'; suffix: string; id: string; root: string; rich?: boolean } // a channel post (root: its id) and its replies
   | { op: 'search'; suffix: string; ids: string[]; titles: string[]; since: number; any: string[][][]; by: 'pause' | 'post' } // the talks that have the words (words.ts, folded) of any of the queries
+  | { op: 'people'; suffix: string; ids: string[] } // which of them are of the user's organisation
   | { op: 'threads'; suffix: string; id: string; since: number }; // a channel's posts with their replies, those with a message since then
 // a channel post (root: its id, its time in ms) with its replies, oldest first; the post itself may be missing (deleted)
 export type StoreThread = { root: string; msgs: StoreMessage[] };
@@ -45,7 +46,7 @@ export type StoreCallEvent = { at: number; ended: boolean };
 export type StoreCall = { id: string; at: string; state: string; direction: string; kind: string; from: string; to: string; name: string; thread: string };
 // reads: when each channel was read last, on any device
 // threads: ends are those of every thread of the channel
-export type StoreResult = { threads: StoreThread[]; ends: StoreEnd[] } | { found: StoreTalk[]; failed: string[] } | { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number>; newest: Record<string, number> } | { msgs: StoreMessage[]; oldest: number | null }
+export type StoreResult = { threads: StoreThread[]; ends: StoreEnd[] } | { known: string[] } | { found: StoreTalk[]; failed: string[] } | { suffix: string; me: string; chats: StoreChat[]; places: Record<string, string>; reads: Record<string, number>; newest: Record<string, number> } | { msgs: StoreMessage[]; oldest: number | null }
   | StoreActivity[] | StoreCallEvent[] | StoreCall[];
 
 export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
@@ -226,6 +227,15 @@ export const storePage = async (arg: StoreArg): Promise<StoreResult> => {
     const seen = new Set<string>(); // an edit can leave a message in two chains: the newest copy stays
     return msgs.reverse().filter(m => !seen.has(m.id) && seen.add(m.id)).reverse();
   };
+
+  if (arg.op === 'people') { // seen 2026-12-31: ADUser and Member with no tenantId; others are Federated (with theirs), TflConsumer, BOT, or have no record
+    const name = `Teams:profiles:${arg.suffix}`, own = arg.suffix.split(':')[1], known: string[] = []; // by the whole suffix, not dbOf: another account's people are not ours
+    for (const id of new Set(arg.ids.filter(Boolean))) {
+      const found = await read<any>(names.find(n => n === name), 'profiles', undefined, IDBKeyRange.only(id));
+      if (found.some(p => p.mri === id && p.type === 'ADUser' && p.userType === 'Member' && (!p.tenantId || p.tenantId === own))) known.push(id);
+    }
+    return { known };
+  }
 
   if (arg.op === 'thread') { // the post's own record only: the key, and the fields checked as well
     const chains = await read<any>(dbOf('replychain-manager', arg.suffix), 'replychains-2', undefined, IDBKeyRange.only([arg.id, arg.root]));

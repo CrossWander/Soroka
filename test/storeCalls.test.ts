@@ -2,7 +2,7 @@
 // read from Teams' data) and are logged once each; records none of which can be read are said once too.
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ logs: [] as string[], ops: [] as string[], history: (): unknown => [], places: {} as Record<string, string>, newest: {} as Record<string, number>, off: false, search: (ids: string[]): unknown => ({ found: [], failed: [] }) }));
+const h = vi.hoisted(() => ({ logs: [] as string[], ops: [] as string[], history: (): unknown => [], places: {} as Record<string, string>, newest: {} as Record<string, number>, off: false, people: (): unknown => ({ known: ['8:orgid:a'] }), search: (ids: string[]): unknown => ({ found: [], failed: [] }) }));
 vi.mock('../src/base', () => ({ log: (...a: unknown[]) => h.logs.push(a.join(' ')), errorText: (e: Error) => e.message }));
 vi.mock('../src/teams', () => ({
   storeRun: async (arg: { op: string; ids?: string[] }) => {
@@ -10,6 +10,7 @@ vi.mock('../src/teams', () => ({
     if (h.off) throw new Error('no database');
     if (arg.op === 'callHistory') return h.history();
     if (arg.op === 'search') return h.search(arg.ids!);
+    if (arg.op === 'people') return h.people();
     return { suffix: 's', me: 'me', chats: [{ id: '19:g@thread.v2', type: 'Chat', title: 'G', preview: '', memberIds: [], lastId: '1', lastAt: Date.now(),
       lastFrom: 'me', lastFromName: '', lastText: '', lastKind: 'Text', horizon: 1, mentionsMe: false }], places: h.places, newest: h.newest };
   },
@@ -69,4 +70,14 @@ test('store.channelList: written in for the last 30 days, the latest first, none
   expect((await store.channelList(now)).map(c => c.id)).toEqual(['c', 'b', 'a']);
   h.off = true;
   expect(await store.channelList(now)).toEqual([]);
+});
+
+test('store.known: who is of the organisation; not to be read, nobody is told from an outsider, and the store stays on', async () => {
+  expect(await store.known(['8:orgid:a', '8:live:b'])).toEqual(new Set(['8:orgid:a']));
+  h.people = () => { throw new Error('no database for profiles'); };
+  expect(await store.known(['8:orgid:a'])).toBeNull();
+  expect(store.state()).toBe('ok');
+  expect(h.logs).toContain('people not read: no database for profiles');
+  store.reset(); h.off = true;
+  expect(await store.known(['8:orgid:a'])).toBeNull();
 });

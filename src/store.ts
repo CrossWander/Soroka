@@ -187,6 +187,14 @@ export async function thread(conv: string, mid: string): Promise<StoreMessage[] 
   catch (e) { log(`post not read: ${errorText(e)}`); return null; }
 }
 
+// Which of these people Teams knows for certain to be of the user's organisation (takes.ts: an outsider's words start nothing); whoever it cannot
+// tell is left out. null: not read, then nobody is known; a failure is this read's alone, as above
+export async function known(ids: string[]): Promise<Set<string> | null> {
+  const c = await call(async () => last ?? await conversations());
+  try { return c && new Set<string>((await teams.storeRun({ op: 'people', suffix: c.suffix, ids })).known); }
+  catch (e) { log(`people not read: ${errorText(e)}`); return null; }
+}
+
 // Was a channel's post that came then read since, on any device (the phone, a browser: Teams keeps one mark for all): the
 // channel's mark, or the post's own Activity item (opened from there, the rest of the channel stays unread). 5 s more: a
 // toast is seen a little after its post came. No local data: false

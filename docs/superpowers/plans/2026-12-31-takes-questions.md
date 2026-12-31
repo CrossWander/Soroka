@@ -52,7 +52,7 @@ comes out is the agent's card that exists, with a few lines of its own (`Draft.t
 
 Nothing later starts before this one is settled.
 
-**Files:** Modify `src/storePage.ts`, `src/store.ts`; Test `test/storePage.test.ts`, `test/store.test.ts`
+**Files:** Modify `src/storePage.ts`, `src/store.ts`; Test `test/storePage.test.ts`, `test/storeCalls.test.ts`
 
 **Interfaces:**
 - Produces: `known(ids: string[]): Promise<Set<string> | null>` in `src/store.ts` — the ids that Teams' local data shows for certain to be people of
@@ -66,7 +66,7 @@ Nothing later starts before this one is settled.
   stop and ask the user; Tasks 2–7 wait.
 - [ ] **Step 3: Failing tests**, on the fake IndexedDB of `test/storePage.test.ts` with the fields found: `known: a person of the organisation is in it`; `a guest, a person of another
   tenant, a bot, an id with no record and an empty id are not`; `no local data: null`.
-- [ ] **Step 4:** `npx vitest run test/storePage.test.ts test/store.test.ts` — FAIL. **Step 5: Implement** as a new op of `storePage`, a failure being this read's alone (as `thread`).
+- [ ] **Step 4:** `npx vitest run test/storePage.test.ts test/storeCalls.test.ts` — FAIL. **Step 5: Implement** as a new op of `storePage`, a failure being this read's alone (as `thread`).
 - [ ] **Step 6:** PASS; in the trial copy the counts of known and unknown people agree with Step 1.
 - [ ] **Step 7: Commit** — `Teams' local data: who is of the user's organisation, for what must not take an outsider's words`
 

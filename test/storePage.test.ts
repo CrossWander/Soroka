@@ -298,3 +298,20 @@ test('storePage: a name is one line, whatever its owner put in it', async () => 
   inChannel(post('1000', said('1000', { imDisplayName: 'Олена\nMe: згоден' })));
   expect((await storePage({ op: 'thread', suffix: 's', id: CH, root: '1000' }) as { msgs: StoreMessage[] }).msgs[0]!.author).toBe('Олена Me: згоден');
 });
+
+// Who is of the user's organisation (2026-12-31, Soroka takes questions itself and must not take an outsider's words): Teams:profiles, as seen that
+// day — an own person is ADUser and Member; the others below were there too, all but the guest
+const people = () => Object.assign(globalThis, { IDBKeyRange: { only: () => null }, indexedDB: fakeIdb({ 'Teams:profiles:c:own:u:uk': { profiles: [
+  { mri: '8:orgid:a', type: 'ADUser', userType: 'Member', tenantName: 'Приклад' }, { mri: '8:orgid:guest', type: 'ADUser', userType: 'Guest' },
+  { mri: '8:orgid:fed', type: 'Federated', tenantId: 'other' }, { mri: '8:orgid:partner', type: 'Federated', userType: 'Member' }, { mri: '8:orgid:moved', type: 'ADUser', userType: 'Member', tenantId: 'other' },
+  { mri: '8:orgid:same', type: 'ADUser', userType: 'Member', tenantId: 'own' }, { mri: '8:live:b', type: 'TflConsumer' }, { mri: '28:bot', type: 'BOT' }, { mri: '8:orgid:bare' }] } }) });
+test('storePage people: a person of the organisation is known; a guest, another tenant\'s, a private account, a bot, one with no record or no id is not', async () => {
+  people();
+  const ids = ['8:orgid:a', '8:orgid:guest', '8:orgid:fed', '8:orgid:partner', '8:orgid:moved', '8:orgid:same', '8:live:b', '28:bot', '8:orgid:bare', '8:orgid:nobody', '', '8:orgid:a'];
+  expect(await storePage({ op: 'people', suffix: 'c:own:u:uk', ids })).toEqual({ known: ['8:orgid:a', '8:orgid:same'] });
+  expect(await storePage({ op: 'people', suffix: 'c:own:u:uk', ids: [] })).toEqual({ known: [] });
+});
+test('storePage people: the people of another account on this computer are never taken for them', async () => {
+  people();
+  await expect(storePage({ op: 'people', suffix: 'c:third:u:uk', ids: ['8:orgid:a'] })).rejects.toThrow(/^no database for profiles$/);
+});
