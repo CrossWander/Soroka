@@ -16,7 +16,7 @@ export const fromPostKey = (s: string): { conv: string; mid: string } | null => 
 
 // Taken: a reply of the user's own, or one by anyone but the post's author saying they took it (uk/ru words: a colleague's
 // question is not taking it). msgs: the post first, then its replies (store.postThread).
-const TOOK = /взя|візьм|возьм|беру|в\s+робот|в\s+работ/i;
+export const TOOK = /взя|візьм|возьм|беру|в\s+робот|в\s+работ/i;
 export const taken = (msgs: ThreadMsg[]) => msgs.slice(1).some(m => m.mine || (m.author !== msgs[0]?.author && TOOK.test(m.text)));
 // What the «taken» check read, for the log, with no names or texts: each reply as who wrote it — P the post's author, me the
 // user, O1, O2… everyone else — with * where it says it took the post; the last 20 replies at most
