@@ -7,13 +7,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { log, errorText, serial } from './base';
 import { linkKeys, linkPage, linkVerdict, takesCall, teamsLink, type TeamsLink } from './teamsLinks';
-import { TEAMS_URL } from './teams';
+import { TEAMS_URL, openMeeting } from './teams';
 import * as store from './store';
 import { t } from './i18n';
 import { toast } from './toast';
 import { status, connect, calling } from './pageLoad';
 import { showTeamsPlain } from './teamsWindow';
 import { callWin } from './calls';
+import { expectCall, ownMode } from './callWindow';
 
 // by its full path: a reg.exe in the current folder or earlier on PATH is not Windows' own
 const REG = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe');
@@ -39,9 +40,10 @@ const schemeOf = (arg: string) => arg.slice(0, arg.indexOf(':')).toLowerCase();
 export function takeLink(arg: string) {
   const link = teamsLink(arg, TEAMS_URL);
   if (!link) { log(`links: ${schemeOf(arg)} refused`); return card('err.teamsLink', arg); }
-  showTeamsPlain(); // a link's page, not a chat: no quick view over its load
+  const apart = link.meeting && status === 'ready' && ownMode(); // in a window of its own (joinHere): the main one stays as it is
+  if (!apart) showTeamsPlain(); // a link's page, not a chat: no quick view over its load
   // the same link again (the browser's page fires it at load, and again from its button): the window, not a second load
-  if (arg === last.arg && Date.now() - last.at < 30_000) return;
+  if (arg === last.arg && Date.now() - last.at < 30_000) { if (apart) { callWin?.restore(); callWin?.focus(); } return; }
   last = { arg, at: Date.now() };
   return openLink(arg, link, Date.now());
 }
@@ -57,10 +59,18 @@ const openLink = (arg: string, link: TeamsLink, at: number) => serial(async () =
   }
   const verdict = linkVerdict(link, !!callWin || here, link.meeting ? null : await store.signedTenant()); // a meeting's tenant is not asked
   log(`links: ${schemeOf(arg)} ${link.kind} ${verdict}`);
-  if (verdict === 'open') return connect(false, linkPage(link));
+  if (verdict === 'open') return link.meeting && ownMode() ? joinHere(link) : connect(false, linkPage(link));
   if (verdict === 'inCall') { callWin?.restore(); callWin?.focus(); } // the same meeting: the user is where they wanted
   card(verdict === 'inCall' ? 'err.linkInCall' : 'err.linkForeign', arg);
 }).catch(e => log('links:', errorText(e)));
+// A meeting's join screen in a window of its own, by Teams' own command: a second, the chats as they were. By a load it was nine, with
+// Teams gone meanwhile (2026-12-31). No such command, or no window in 15 s: by the load, as any other link
+async function joinHere(link: TeamsLink) {
+  const load = () => { log('links: the meeting by a load'); showTeamsPlain(); return connect(false, linkPage(link)); };
+  const { pathname, search } = new URL(link.url), came = expectCall('a link'); // waited for first: its window is up at once then (callWindow.ts open)
+  if (!(await openMeeting(pathname + search))) return load();
+  void came.then(got => (got === 'none' ? serial(load) : undefined)).catch(e => log('links:', errorText(e))); // not in the queue: 15 s of it
+}
 // Teams is there (pageLoad.ts, each time it connects) or a ring went (calls.ts): the link that waited
 export function linkReady() {
   const p = pending;

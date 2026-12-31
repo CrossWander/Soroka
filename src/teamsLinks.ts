@@ -38,7 +38,8 @@ function tenantsOf(url: URL) {
 }
 // The page Teams' page loads for it: Teams' own web join (what its launcher's «Continue in this browser» opens), never the
 // link's /l/… itself: that is the launcher page, which hands the link to an app (web+msteams:) as it loads (2026-12-14).
-// Teams' router takes no link into a loaded page (pushState, the hash: tried 2026-12-14), so this is a load.
+// Teams' router takes no link into a loaded page (pushState, the hash: tried 2026-12-14), so this is a load. A meeting goes by Teams' own
+// command instead where it can (linkHandler.ts joinHere).
 export function linkPage(link: TeamsLink) {
   const u = new URL(link.url);
   return `${u.origin}/v2/${link.meeting ? '?meetingjoin=true' : ''}#${u.pathname}${u.search}`;

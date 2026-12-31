@@ -2,7 +2,7 @@
 // not take it (2026-12-18, recorded: the chat came by the list's click 6.7 s on, past the quick view's 8 s), and a chat that
 // comes into sight then is told in the log as Soroka's only when it is the one Soroka opened.
 import { beforeEach, expect, test, vi } from 'vitest';
-import { attach, openAt, openChat, openPlace, openPost, shownBy } from '../src/teams';
+import { attach, openAt, openChat, openMeeting, openPlace, openPost, shownBy } from '../src/teams';
 import { joinById, namedIn } from '../src/teamsCalls';
 
 type Command = { entityCommand: { stateTransition: string } };
@@ -47,6 +47,13 @@ test("the taskbar's tasks: the calendar, a new chat and a new meeting come in th
   expect(await openPlace('chat')).toBe(false);
 });
 
+// 2026-12-31: a meeting's link loaded Teams anew, 9 s to its join screen
+test("a meeting's link: its join screen by Teams' own command; without the command it is told", async () => {
+  expect([await openMeeting('/l/meetup-join/19:meeting_A@thread.v2/0?context=%7B%7D'), page.open]).toEqual([true, 'https://teams.microsoft.com/l/meetup-join/19:meeting_A@thread.v2/0?context=%7B%7D']);
+  page.links = false;
+  expect(await openMeeting('/meet/1?p=x')).toBe(false);
+});
+
 // while a chat's tabs load, one lies over Join for a frame (2026-12-29, measured: 16 ms): the mouse pressed «Whiteboard» and no call came
 test("a meeting's Join is pressed by its own click, not by the mouse", async () => {
   expect([await joinById('P'), page.open, page.joined, page.presses]).toEqual([true, 'P', 1, 0]);
@@ -64,6 +71,7 @@ test('a meeting whose toast is gone: the only chat titled as a line of it; a par
 test("a chat in sight is Soroka's in the log only when it is the one Soroka opened", async () => {
   await openAt({ id: 'P', title: 'Тема' });
   expect([shownBy('P', 0), shownBy('X', 0), shownBy('X', Date.now())]).toEqual(['Soroka', 'Teams itself', 'the user']);
+  expect(shownBy('P', Date.now() + 1, Date.now() + 2)).toBe('the user'); // back to it by a click of theirs (2026-12-31)
 });
 
 test("a chat that does not open: the error, which goes to the log too, has no name in it", async () => {

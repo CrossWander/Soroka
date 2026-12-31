@@ -542,10 +542,11 @@ export async function settledChat(still: number, timeout: number, from = 0): Pro
 }
 // The chat Soroka last opened, and who brought a chat into sight, for the log after a load (pageLoad.ts connect): Soroka only
 // for the one it opened (2026-12-18: by the time alone, Teams' own last chat was put down as Soroka's)
-let ownChat = '';
-export const shownBy = (id: string, touchedAt: number, now = Date.now()) => (id && id === ownChat ? 'Soroka' : now - touchedAt < 3000 ? 'the user' : 'Teams itself');
+// A click of the user's since then: the chat is theirs, though Soroka had opened it before (2026-12-31)
+let ownChat = '', ownChatAt = 0;
+export const shownBy = (id: string, touchedAt: number, now = Date.now()) => (id && id === ownChat && touchedAt <= ownChatAt ? 'Soroka' : now - touchedAt < 3000 ? 'the user' : 'Teams itself');
 export async function openChat<T extends ChatRef>(c: T, stop?: () => boolean) {
-  ownChat = c.id;
+  ownChat = c.id; ownChatAt = Date.now();
   if (await isOpen(c)) return c;
   await showChats(stop);
   // right after load the list still shifts and a click can miss, so retry
@@ -577,7 +578,7 @@ const chatById = (id: string, stateTransition: 'flush' | 'new', mid?: string) =>
   command((ec, { id, mid }, entityCommand) => ec.chat.chatById(id, { entityCommand, ...(mid ? { entityOptions: { messageId: mid } } : {}) }), { id, mid }, stateTransition);
 export const openApart = (id: string) => chatById(id, 'new'); // in a window of its own (callWindow.ts chatsAgain)
 export async function openAt(c: ChatRef, mid?: string) {
-  ownChat = c.id;
+  ownChat = c.id; ownChatAt = Date.now();
   for (let i = 0; i < 3; i++) {
     if (!(await chatById(c.id, 'flush', mid))) break;
     ownNavAt = Date.now();
@@ -593,6 +594,9 @@ export const openPost = (conv: string, mid: string) => (ownNavAt = Date.now(), c
 export type Place = 'chat' | 'meeting' | 'calendar';
 export const openPlace = (place: Place) => (ownNavAt = Date.now(), command((ec, place, entityCommand) => (place === 'calendar' ? ec.calendar.openCalendarSurface(crypto.randomUUID(), entityCommand)
   : ec.deepLink.executeDeepLinkFromUrl(`https://teams.microsoft.com/l/${place === 'chat' ? 'chat/0/0?users=' : 'meeting/new'}`, undefined, entityCommand)), place));
+// A meeting by its link's path: Teams asks for a window with its join screen in ~1 s, its page and the open chat as they were (tried
+// 2026-12-31 with /l/meetup-join/… and /meet/…)
+export const openMeeting = (path: string) => command((ec, path, entityCommand) => ec.deepLink.executeDeepLinkFromUrl(`https://teams.microsoft.com${path}`, undefined, entityCommand), path);
 // The chat in the user's sight and where in it: the message at the top of the view and how far down it sat (no spot at the
 // newest messages, where Teams opens a chat itself). None under Soroka's "select a chat" (teamsUi.pickHint).
 export type LeftOff = { id: string; spot?: { mid: string; at: number } };
