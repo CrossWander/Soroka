@@ -18,9 +18,9 @@ export type AiInfo = { id: string; name: string; path?: string; version?: string
   api?: boolean; error?: string; tools?: boolean; ready: boolean };
 // "AI marks…"'s count under its setting (triage.ts trial): on day, judged sorted, marked of them, answered of the marked anyway
 export type Trial = { day: string; judged: number; marked: number; answered: number };
-// agent: one the cards' «↗ Агент» goes to (agentuse pickAgent), for the summary tab's; takes: the looks Soroka began by itself today, itself: there is a chat where it writes by itself (takes.ts)
+// agent: one the cards' «↗ Агент» goes to (agentuse pickAgent), for the summary tab's; takes: the looks Soroka began by itself today, by the channel's or the chat's id, itself: there is a chat where it writes by itself (takes.ts)
 export type Status = { teams: string; ai: AiInfo[]; ready: boolean; aiOff: boolean; quick: string[]; version: string;
-  check: Record<string, boolean | null>; spent: number; triage: Trial | null; agent: boolean; takes: number; itself: boolean };
+  check: Record<string, boolean | null>; spent: number; triage: Trial | null; agent: boolean; takes: Record<string, number>; itself: boolean };
 
 export interface Invoke {
   'i18n:get': () => { lang: string; locale: string; name: string; strings: Record<string, string> };

@@ -31,6 +31,6 @@ For example:
 - a way to make the update check install something the maintainer did not sign;
 - your Teams session, the local API token or the Jira token leaving the computer or being stored in plain text.
 
-With «Takes questions itself» on, a message does start a read-only look into the projects folder: that is what the setting is for. In a channel or a group chat the user set so, a question also gets their «taken» text and, one step further, an answer by the AI with no click, labelled as such, after a minute in which they can stop it. A way past these limits counts: a file outside the folder or one it leaves out, a chat it must not take, a send where the user allowed none, an answer that goes without its label or its minute.
+With «Takes questions itself» on, a message does start a read-only look into the projects folder: that is what the setting is for. In a channel or a group chat the user set so, a question also gets their «taken» text and, one step further, an answer by the AI with no click, labelled as such, after a minute in which they can stop it. A way past these limits counts: a file outside the folder or one it leaves out, a chat it must not take, a send where the user allowed none, an answer that goes without its label or its minute, any message deleted but that «taken» text after somebody else's earlier one.
 
 Bugs in Microsoft Teams itself, or in the AI programs Soroka starts, belong to their makers.

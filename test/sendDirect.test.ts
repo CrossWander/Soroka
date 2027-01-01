@@ -15,7 +15,7 @@ vi.mock('../src/teams', async () => ({ ...(await vi.importActual<object>('../src
     vi.stubGlobal('document', { querySelector: (s: string) => (s === '[data-tid="app-bar-wrapper"]' && h.fiber ? { __reactFiber$x: h.fiber } : null) });
     return JSON.parse(JSON.stringify(await (0, eval)(`(${fn})(${JSON.stringify(arg)})`)));
   } }));
-const { sendDirect, sendTo, asHtml, forClipboard } = await import('../src/sendDirect');
+const { sendDirect, sendTo, takeBack, asHtml, forClipboard } = await import('../src/sendDirect');
 
 const CHAT = { id: '48:notes', title: 'Я' }, TEXT = '🤖 Готово <b>\nдруге';
 const client = (name: string) => ({ query() {}, mutate: (o: { mutation: unknown; variables: Vars }) => { h.calls.push([name, o]); return h.answer(o.variables); } });
@@ -202,6 +202,24 @@ test('Teams says it is sent and the thread has no such reply: the user is told w
   await sendTo(CHAT, 'Так'); expect(h.calls.length).toBe(2);
 });
 
+test('a message taken back by Teams\' own command: its chat and its id, in the queue; not done is said, with no word of anybody\'s in the log', async () => {
+  h.answer = async () => ({ data: { deleteMessage: { id: '1700000000001' } } });
+  expect(await takeBack('19:a@thread.tacv2', '1700000000001')).toBe(true);
+  const [[, { mutation, variables }]] = h.calls, [op] = mutation.definitions, [field] = op.selectionSet.selections;
+  expect([op.operation, op.name.value, field.name.value, field.arguments.map((a: any) => a.name.value)]).toEqual(['mutation', 'ComponentsMessageSharedDeleteMessageMutation', 'deleteMessage', ['convId', 'messageId']]);
+  expect(op.variableDefinitions.map((v: any) => v.type.type.name.value)).toEqual(['ID', 'ID']);
+  expect([variables, h.queued]).toEqual([{ convId: '19:a@thread.tacv2', messageId: '1700000000001' }, 1]);
+  expect(h.logs).toEqual([expect.stringMatching(/^send: a message of Soroka's own taken back by Teams' own command, \d+ ms$/)]);
+  for (const answer of [async () => ({ errors: [{ message: 'no' }] }), async () => ({ data: { deleteMessage: null } }), async () => { throw new Error('x'); }, () => new Promise(() => {})]) {
+    h.answer = answer;
+    const r = takeBack('c', '1');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await r).toBe(false);
+  }
+  h.fiber = null;
+  expect(await takeBack('c', '1')).toBe(false);
+  expect(h.logs.slice(1).every(l => l.includes('not taken back: '))).toBe(true);
+});
 test('copied out of a card: a table and bold for an editor that takes HTML, the text as typed for the rest', () => {
   const text = '🤖 **Каса 3** 🎉\n\n| Час | Сума |\n|---|---|\n| 14:58 | 1 500 |';
   const { 'text/plain': plain, 'text/html': html } = forClipboard(text);

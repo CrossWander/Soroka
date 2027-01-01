@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { SCHEMA, DEFAULTS, takeKind, validate, migrate, callKeyOf, writesItself } from '../src/shared/settings';
+import { SCHEMA, DEFAULTS, takeKind, takeLimit, takeWait, validate, migrate, callKeyOf, writesItself } from '../src/shared/settings';
 import { LANGS } from '../src/i18n';
 
 const ctx = { models: () => [DEFAULTS.draftModel, DEFAULTS.summaryModel], agents: () => ['codex'] };
@@ -15,7 +15,7 @@ describe('settings schema', () => {
       label: true, autostart: false, summaryBackground: true, style: '', workStyle: '', takenText: '', language: '',
       onlyFrom: '', keywords: '', quietFrom: '', quietTo: '', digestAt: '', jiraUrl: '',
       muteFrom: '', groups: false, quietDnd: true, tones: '', remindAfter: '240', followUpAfter: '240', quickReplies: '', triage: false, triageModel: 'claude:claude-haiku-5-5', links: '', officeMenu: true, activity: true, theme: '', aiSkip: '', webChat: '', aiOff: false,
-      agent: '', agentAccess: false, projectDir: '', projectAsk: false, handoffKeep: '24', takeChannels: [], takePerDay: '10', fullScreen: 'urgent', presence: '',
+      agent: '', agentAccess: false, projectDir: '', projectAsk: false, handoffKeep: '24', takeChannels: [], takePerDay: '50', fullScreen: 'urgent', presence: '',
       presenceDays: [1, 2, 3, 4, 5],
       statusWindows: [{ days: [1, 2, 3, 4, 5], from: '13:00', to: '14:00', status: '' }, { days: [1, 2, 3, 4, 5], from: '19:00', to: '09:00', status: '' }],
       poorNetVideo: true, lockMedia: false, meetingCard: true, mailLetters: true, cardSound: 'important', micKey: 'Ctrl+Alt+M', cameraKey: '', callMotion: 'main', teamsCallWindow: true, shareLook: 'tab', desktopKeys: true, saveMemory: 'auto',
@@ -30,7 +30,7 @@ describe('settings schema', () => {
 
   test('each choice setting lists its choices', () => {
     expect(choices('wakeMode')).toEqual(['notify', 'drafts', 'monitor']);
-    expect(choices('takePerDay')).toEqual(['5', '10', '20']);
+    expect(choices('takePerDay')).toEqual(['5', '10', '20', '50', '100']);
     expect(choices('callMotion')).toEqual(['main', 'button', 'tray', 'off']);
     expect(choices('shareLook')).toEqual(['tab', 'card', 'panel']);
     expect(choices('language')).toEqual(LANGS);
@@ -71,6 +71,11 @@ describe('settings schema', () => {
     expect([ok, group, person, { id: '19:a@thread.skype' }, { id: '48:notes' }].map(c => takeKind(c.id))).toEqual(['channel', 'group', 'direct', 'channel', '']);
     expect([[], [ok], [ok, { ...ok, does: 'mark' as const }]].map(takeChannels => writesItself({ aiOff: false, takeChannels }))).toEqual([false, false, true]);
     expect(writesItself({ aiOff: true, takeChannels: [{ ...ok, does: 'own' }] })).toBe(false);
+    // how long it waits for somebody else there, and how many a day: of those offered alone; a person is not waited for
+    for (const wait of [0, 30, 60, 120, 300]) expect([ok, group, person].map(c => set({ ...c, wait })), String(wait)).toEqual([true, true, false]);
+    for (const perDay of [3, 5, 10, 20, 50, 100]) expect([ok, group, person].map(c => set({ ...c, perDay })), String(perDay)).toEqual([true, true, true]);
+    for (const bad of [{ wait: 45 }, { wait: -1 }, { wait: '60' }, { wait: undefined }, { perDay: 0 }, { perDay: 1000 }, { perDay: '10' }, { perDay: null }]) expect(set({ ...ok, ...bad }), JSON.stringify(bad)).toBe(false);
+    expect([ok, group, person, { ...ok, wait: 0, perDay: 3 }].map(c => [takeWait(c), takeLimit(c)])).toEqual([[60, 10], [60, 10], [60, 20], [0, 3]]);
     expect(set(ok, { ...ok, title: 'Інша назва' })).toBe(false); // a channel twice
     for (const bad of [{ ...ok, id: '48:notes' }, { ...ok, does: 'send' }, { ...ok, does: undefined }, { ...group, id: '19:a@thread.v2/b' }, { ...person, id: '19:a@unq.gbl.spaces.x' }, { ...ok, id: '19:a/b@thread.tacv2' }, { ...ok, id: ` ${ok.id}` }, { ...ok, id: 1 }, { ...ok, title: '' }, { ...ok, title: 'x'.repeat(201) }, { ...ok, title: 1 },
       { id: ok.id }, { ...ok, own: true }, null, 'x', [ok.id, ok.title]]) expect(set(bad), JSON.stringify(bad)).toBe(false);
@@ -128,8 +133,8 @@ describe('settings schema', () => {
 
   test('migrate: what is no channel, group chat or person of «takes questions» is left out, or no change of the list would be taken', () => {
     const kasa = { id: '19:kasa@thread.tacv2', title: 'Команда каси', does: 'own' as const }, person = { id: '19:a_b@unq.gbl.spaces', title: 'Олена Приклад' };
-    const list = migrate({ takeChannels: [kasa, { ...person, does: 'mark' }, null, 'x', { id: '48:notes', title: 'Я' }, { ...kasa, title: 'Ще раз' }] }).takeChannels;
-    expect(list).toEqual([kasa, person]);
+    const list = migrate({ takeChannels: [{ ...kasa, wait: 0, perDay: 50 }, { ...person, does: 'mark', wait: 30, perDay: 100 }, null, 'x', { id: '48:notes', title: 'Я' }, { ...kasa, title: 'Ще раз' }] }).takeChannels;
+    expect(list).toEqual([{ ...kasa, wait: 0, perDay: 50 }, { ...person, perDay: 100 }]);
     expect(validate('takeChannels', list, ctx)).toBe(true);
     expect(migrate({ takeChannels: 'x' }).takeChannels).toEqual([]);
   });

@@ -1,7 +1,7 @@
 // "Takes questions itself" (docs/superpowers/specs/2026-12-31-takes-questions-design.md): a question about the code in a channel or a chat the user chose gets
 // its answer looked up by Claude Code, and the answer waits on a card for the user's «Надіслати». Where the user set it so (settings.ts TakeChannel does),
 // Soroka also writes «Взяв у роботу» by itself, and there or where it answers by itself, that answer after a minute on a card. Both go by Teams' own command
-// alone (sendDirect.ts), each once, saved before it goes; nothing is opened or marked read. The rules are in takeRules.ts, the look in takeLook.ts. The log
+// alone (sendDirect.ts), each once, saved before it goes; nothing is opened or marked read. Somebody else took it first: Soroka steps aside. The rules are in takeRules.ts, the look in takeLook.ts. The log
 // has counts, limits and seconds, no name and no word.
 import fs from 'node:fs';
 import { powerMonitor } from 'electron';
@@ -15,38 +15,42 @@ import { chatKey, postKey } from './channelPost';
 import { byQuestion } from './handoff';
 import { aiInfo, askAi, when } from './aiuse';
 import { line, other } from './cite';
-import { aboutCode, begunToday, checkRequest, checkVerdict, GIVE_UP, isAnswer, LATE, next, others, overLimit, sortRequest, type Item, type Place } from './takeRules';
+import { about, aboutCode, begunToday, checkRequest, checkVerdict, claimed, GIVE_UP, isAnswer, LATE, next, others, overLimit, promised, sortRequest, tookBefore, type Item, type Line, type Place } from './takeRules';
 import { lookInto, type Look } from './takeLook';
 import { addDraft, agentCard, draftsChanged, dropCard, isSending, minuteCard, minuteEnds, sendTaken } from './drafts';
-import { sendDirect } from './sendDirect';
+import { sendDirect, takeBack } from './sendDirect';
 import { quoteBy } from './quotes';
 import { callHere, status } from './pageLoad';
-import { takeKind } from './shared/settings';
+import { takeKind, takeLimit, takeWait } from './shared/settings';
 import type { StoreMessage } from './storePage';
 import type { Take, TakeWhy } from './shared/drafts';
 
 type Msg = teams.Message & { subject?: string };
 const TALK = 2 * 3_600_000, ASKED = 10 * 60_000, SHOWN = 400; // the talk Claude reads and the question on the card: messages no further apart; its characters there
+const SETTLE = 5000; // after its mark went, till Teams' data has what others wrote at that moment
 const WORDS = 15, BUSY = 20; // in a group chat: what is shorter is not worth an AI's look («Привіт»); how many an hour are given one
 let stop: AbortController | undefined, doing = ''; // the run going on, and the channel or the chat it is at
 let atWork = 0; // when it last could work: a while ago means a call, an absence, quiet hours
 let chats: teams.Chat[] = []; // as the last look had them
 
 const sources = () => (settings.aiOff ? [] : settings.takeChannels.map(c => c.id));
-const placeOf = (conv: string): Place => settings.takeChannels.find(c => c.id === conv)?.does ?? 'common';
+const setFor = (conv: string) => settings.takeChannels.find(c => c.id === conv);
+const placeOf = (conv: string): Place => setFor(conv)?.does ?? 'common';
+const todo = (i: Item, thread: Line[] | null) => next(i, thread, Date.now(), takeWait(setFor(i.conv)) * 1000);
 const may = (i: Item, what: 'mark' | 'own') => sources().includes(i.conv) && [what, 'own'].includes(placeOf(i.conv)); // written with no click only while the setting still says so
 const postOf = (i: Item) => (takeKind(i.conv) === 'channel' ? i.post ?? i.mid : undefined); // the post whose thread it is in
 const free = async () => status === 'ready' && settings.presenceDays.includes(new Date().getDay()) && !quiet() && powerMonitor.getSystemIdleState(60) === 'active'
   && aiInfo.some(i => i.id === 'claude' && i.ready) && fs.existsSync(settings.projectDir) && !(await callHere());
 const over = (i: Item) => {
-  const limit = overLimit(state.takes.items, i, Number(settings.takePerDay), Date.now());
+  const limit = overLimit(state.takes.items, i, Number(settings.takePerDay), takeLimit({ id: i.conv, ...setFor(i.conv) }), Date.now());
   if (limit) log(`takes: a ${kindOf(i.conv)} left, over the limit (${limit})`);
   return !!limit;
 };
-export const takenToday = () => begunToday(state.takes.items, Date.now()).length;
+// How many questions today, by the channel's or the chat's id
+export const takenToday = () => begunToday(state.takes.items, Date.now()).reduce<Record<string, number>>((n, i) => ({ ...n, [i.conv]: (n[i.conv] ?? 0) + 1 }), {});
 
 const kindOf = (conv: string) => ({ channel: 'post', group: 'group message' } as Record<string, string>)[takeKind(conv)] ?? 'personal message';
-type Count = 'seen' | 'in' | 'marked' | 'late' | 'others' | 'looks' | 'cards' | 'own' | 'stopped' | 'sent' | 'changed' | 'dismissed' | 'handed' | 'answered';
+type Count = 'seen' | 'in' | 'marked' | 'back' | 'late' | 'others' | 'looks' | 'cards' | 'own' | 'stopped' | 'sent' | 'changed' | 'dismissed' | 'handed' | 'answered';
 // A line of the log for each thing that happens, with the day's counts of its kind
 function tell(conv: string, what: string, ...counts: (Count | '' | false | undefined)[]) {
   const { takes } = state, day = new Date().toDateString(), kind = kindOf(conv);
@@ -89,9 +93,10 @@ export async function takeQuestions(): Promise<void> {
         else if (['group', 'meeting'].includes(c.type) && (c.lastAt ?? 0) >= since) await sortTalk(c.id, (await store.history(c, 100))?.msgs ?? [], since, signal);
       });
       for (const { conv, root, msgs } of await threads(from)) await each(conv, () => sortThread(conv, root, msgs, from, signal));
-      for (const i of takes.items.filter(x => x.step === 'wait')) await each(i.conv, () => mark(i)); // before the looks, which take minutes
-      for (let i: Item | undefined; !signal.aborted && (i = takes.items.find(x => x.step === 'look')) && await free();) await each(i.conv, () => look(i!, signal));
-      for (const i of takes.items.filter(x => x.step === 'wait')) await each(i.conv, () => turn(i, signal));
+      const marks = async () => { for (const i of takes.items.filter(x => x.step === 'wait')) await each(i.conv, () => (i.marked ? yields(i) : mark(i))); };
+      await marks(); // before the looks and after each, as they take minutes
+      for (let i: Item | undefined; !signal.aborted && (i = takes.items.find(x => x.step === 'look')) && await free();) { await each(i.conv, () => look(i!, signal)); await marks(); }
+      for (const i of takes.items.filter(x => x.step === 'wait')) { await each(i.conv, () => turn(i, signal)); if (i.step !== 'wait') await marks(); }
     } finally { stop = undefined; doing = ''; }
   } catch (e) { log('takes:', errorText(e as Error)); }
 }
@@ -111,12 +116,14 @@ async function sort(c: teams.Chat, signal: AbortSignal) {
   }
   sorted(i);
 }
+const THEIRS = 'is left: somebody is at it', MEANWHILE = 'somebody took it meanwhile';
 // One word of an AI without tools; '' when it gives none
 const word = (req: ReturnType<typeof sortRequest>, signal: AbortSignal, what: string) => askAi(req, 'triageModel', AbortSignal.any([signal, AbortSignal.timeout(60_000)]), true)
   .catch(e => { log(`takes: ${what}:`, errorText(e)); return ''; });
 const isQuestion = async (req: ReturnType<typeof sortRequest>, signal: AbortSignal) => aboutCode(await word(req, signal, 'not sorted'));
-function sorted(i: Item) {
+function sorted(i: Item, theirs?: boolean) {
   state.takes.items.push(i);
+  if (theirs) { i.theirs = true; return tell(i.conv, THEIRS, 'seen', 'others'); }
   tell(i.conv, i.step === 'done' ? 'is not taken' : 'is a question about the code', 'seen', i.step !== 'done' && 'in');
 }
 
@@ -143,13 +150,15 @@ async function study(i: Item, { title, asked, lines, thread, answers, barred }: 
   const got = barred ? NOTHING : await lookInto({ title, pictures, second, question, lines: lines.map(m => ({ ...(m.id === question && { id: m.id }), author: m.mine ? 'Me' : other(m.author) || 'Other', mine: m.mine, time: when(m.id), text: m.text, images: (m.images ?? []).map(() => '') })) }, signal);
   const later = (await newer({ chatId: i.conv, post: card.post }, card.since).catch(() => null))?.filter(m => !bySoroka(m)), now = thread && await threadOf(i);
   if (later?.length) i[thread ? 'upto' : 'mid'] = String(later.at(-1)!.at); // on this card: no question of its own
-  const gone = () => (signal.aborted ? 'switched off' : later?.some(m => m.mine) || now?.some(m => m.mine) ? 'the user wrote meanwhile' : isHanded(i.key) ? 'given to the agent meanwhile' : now && now[0]?.id !== i.mid && 'deleted meanwhile');
-  const less = !i.marked && (!got.adds ? 'nothing to add' : got.why === 'none' ? 'the code does not tell' : got.why === 'failed' && 'it failed'); // after a mark there is always a card: an answer was promised
+  const gone = () => (signal.aborted ? 'switched off' : later?.some(m => m.mine) || now?.some(m => m.mine) ? 'the user wrote meanwhile' : isHanded(i.key) ? 'given to the agent meanwhile'
+    : now && now[0]?.id !== i.mid ? 'deleted meanwhile' : !promised(i) && !!now && claimed(i, now) && MEANWHILE);
+  const less = !promised(i) && (!got.adds ? 'nothing to add' : got.why === 'none' ? 'the code does not tell' : got.why === 'failed' && 'it failed'); // after a mark there is always a card: an answer was promised
   let why: Take['why'] = got.why || (!got.adds ? 'answered' : now && changed(thread, now) ? 'written' : undefined);
   const itself = !gone() && i.place === 'own' && !!i.marked && !!got.answer && !second && !pictures && may(i, 'own') && (!now || await mayTake(i, now)); // of pictures not seen the usual card tells
   if (itself && !why) why = !now || i.unmarked ? 'command' : later?.length || now.length !== thread.length || others(now).length ? 'written' : !got.files.length ? 'files' : /https?:\/\//i.test(got.answer) ? 'link' : await checked(asked, got.answer, signal);
   const none = gone() || less, late = !!i.marked && !i.unmarked && !!now && others(now).some(m => Number(m.id) < i.marked!);
   i.step = 'done';
+  if (none === MEANWHILE) i.theirs = true;
   tell(i.conv, `had a look of ${Math.round((Date.now() - at) / 1000)} s, ${none ? `no card: ${none}` : `a card${itself && !why ? ' for a minute' : got.answer ? '' : ' with no answer'}, ${got.files.length} files${why ? `: ${why}` : ''}`}`, 'looks', second && 'others', !none && 'cards', late && 'late');
   if (none) return;
   const n = addDraft({ chatId: i.conv, title, note: title, text: got.answer, kind: 'request', from: 'ai', project: 'Claude', ...card, ...(later?.length && { later }),
@@ -170,15 +179,21 @@ async function checked(asked: Msg[], answer: string, signal: AbortSignal): Promi
 }
 
 // ---------- channels and group chats ----------
-const nameOf = (conv: string) => store.places()[conv] || chats.find(c => c.id === conv)?.title || (settings.takeChannels.find(c => c.id === conv)?.title ?? '');
+const nameOf = (conv: string) => store.places()[conv] || chats.find(c => c.id === conv)?.title || (setFor(conv)?.title ?? '');
 const plain = ({ reactions, ...m }: StoreMessage | teams.Message): Msg => m;
 const whole = (m: Msg): Msg => ({ ...m, text: [m.subject, m.text].filter(Boolean).join('\n\n') });
-// The question first, then what came after it, but for what Soroka wrote there by itself; null: not to be read now
-async function threadOf(i: Item) {
+// The question first, then what came after it; null: not to be read now
+async function allOf(i: Item) {
   const post = postOf(i), all: (StoreMessage | teams.Message)[] | null | undefined = post ? await store.thread(i.conv, post) : (await store.history({ id: i.conv }, 2000, { since: Number(i.mid) }))?.msgs;
-  const own = i.marked || post !== i.mid ? bySoroka : (m: Msg) => bySoroka(m) && !isMark(m); // under a post Soroka did not mark, the mark is the user's
-  return all ? all.slice(all.findIndex(m => m.id === i.mid)).map(plain).filter(m => !own(m)) : null;
+  return all ? all.slice(all.findIndex(m => m.id === i.mid)).map(plain) : null;
 }
+// The same but for what Soroka wrote there by itself
+async function threadOf(i: Item) {
+  const all = await allOf(i), byHand = (m: Msg) => !promised(i) && isMark(m) && (!m.replyTo || marksIt(i, all!, m)); // Soroka did not mark it: a mark there is the user's, but for one that quotes another question
+  return all?.filter(m => !bySoroka(m) || byHand(m)) ?? null;
+}
+// Is it a «taken» mark of this question: under a post any is, in a group chat one that quotes the asker's words
+const marksIt = (i: Item, all: Msg[], m: Msg) => isMark(m) && (!!postOf(i) || all.some(x => !x.mine && x.from === all[0]!.from && m.replyTo === x.author && teams.isShown(m.quote ?? '', x.text)));
 // The threads with something new in them. A channel nobody wrote in since is not read at all
 async function threads(from: number) {
   const { on } = state.takes, ids = Object.keys(on).filter(k => takeKind(k) === 'channel' && (store.newest(k) || Infinity) >= Math.max(on[k]!, from)), got = ids.length ? await store.channelThreads(ids, from) : null;
@@ -211,14 +226,16 @@ async function sortTalk(conv: string, msgs: Msg[], since: number, signal: AbortS
   const { items } = state.takes, had = items.filter(i => i.conv === conv && i.post === post), asked: Msg[][] = [];
   for (const m of msgs) {
     if (m.mine || !m.from || Number(m.id) < since || had.some(i => i.from === m.from && (i.step !== 'done' || Number(i.upto ?? i.mid) >= Number(m.id)))) continue;
+    const left = had.findLast(i => i.from === m.from && i.theirs && Number(m.id) - Number(i.upto ?? i.mid) < ASKED);
+    if (left) { left.upto = m.id; continue; } // more of what somebody else took
     const same = asked.findLast(q => q[0]!.from === m.from);
     if (same && Number(m.id) - Number(same.at(-1)!.id) < ASKED) same.push(m); else asked.push([m]);
   }
   for (const q of asked) {
     const from = q[0]!.from!, mid = q[0]!.id, upto = q.at(-1)!.id, said = q.map(m => m.text).join('\n'), now = Date.now();
     if (signal.aborted || teams.plain(said).length < WORDS) continue;
-    // written to by itself once, then by the user: what the same person asks within an hour of it is most likely about it
-    const place = post || had.some(i => i.from === from && now - (i.answered ?? i.marked ?? 0) < 60 * 60_000) ? 'common' : placeOf(conv);
+    // written to by itself once, then by the user, or left to who took it: what the same person asks within an hour of it is most likely about it
+    const place = post || had.some(i => i.from === from && now - (i.answered ?? i.marked ?? (i.theirs ? i.at : 0)) < 60 * 60_000) ? 'common' : placeOf(conv);
     const i: Item = { key: post ? postKey(conv, post) : chatKey(conv), place, conv, mid, upto, at: Number(upto), from, step: 'done', ...(post && { post }) };
     await sortNew(i, said, msgs.slice(msgs.findIndex(m => m.id === mid)).filter(m => !bySoroka(m)), msgs.slice(0, msgs.findIndex(m => m.id === upto) + 1).slice(-8), signal);
   }
@@ -228,20 +245,20 @@ async function sortNew(i: Item, said: string, thread: Msg[], lines: Msg[], signa
   const title = nameOf(i.conv), like = { title, type: 'group', preview: `${thread[0]!.author}: ${said}` } as teams.Chat; // as its card's in watcher.ts: the people muted, «Лише від»
   // ponytail: a chat livelier than that is mostly talk; past it nothing is sorted till the hour is over
   const busy = state.takes.items.filter(x => x.conv === i.conv && Date.now() - x.at < 60 * 60_000).length >= BUSY;
-  if (said && !busy && listed(like) && next(i, thread as (Msg & { from?: string })[], Date.now()) !== 'stop' && await mayTake(i, thread) && !over(i)) {
+  if (said && !busy && listed(like) && todo(i, thread) !== 'stop' && await mayTake(i, thread) && !over(i)) {
     if (await isQuestion(sortRequest(title, forAi(lines).map(line), takeKind(i.conv) === 'channel'), signal)) i.step = 'wait';
     if (signal.aborted) return;
   }
-  sorted(i);
+  sorted(i, claimed(i, thread));
 }
 // The message of a question in a group chat that an answer quotes: the first that asks, else the longest
 const quoteOf = (i: Item, asked: Msg[]) => (postOf(i) ? undefined : quoteBy(i.conv, (asked.find(m => m.text.includes('?')) ?? asked.reduce((a, b) => (b.text.length > a.text.length ? b : a))).id));
-// «Взяв у роботу», where Soroka takes questions by itself and nobody but the asker wrote after this one. Once, and only by Teams' own command
+// «Взяв у роботу», where Soroka takes questions by itself and nobody else took this one in the time set. Once, and only by Teams' own command
 async function mark(i: Item) {
   if (i.marked || (i.place !== 'mark' && i.place !== 'own')) return;
   const ready = async () => {
     const msgs = await threadOf(i);
-    if (!msgs || next(i, msgs, Date.now()) !== 'mark' || !(await free())) return;
+    if (!msgs || todo(i, msgs) !== 'mark' || !(await free())) return;
     const taken = Date.now() - i.at <= LATE && await mayTake(i, msgs), all = taken && await ours(i.conv), set = may(i, 'mark');
     if (!set || (taken && !all)) { // set otherwise since, or outsiders read there
       if (set) log(`takes: a ${kindOf(i.conv)} gets a card only: somebody from outside is there, or Teams has not loaded its people`);
@@ -254,7 +271,7 @@ async function mark(i: Item) {
   };
   const msgs = await ready();
   if (!msgs) return;
-  const post = postOf(i), quote = await quoteOf(i, msgs);
+  const post = postOf(i), theirs = others(msgs), quote = await quoteOf(i, msgs.filter(m => !theirs.includes(m)));
   let still = true;
   const begin = async () => { still = !!(await ready()); if (still) { i.marked = Date.now(); saveState(); } return still; };
   // in a group chat without the quote nobody would know what is taken
@@ -263,19 +280,44 @@ async function mark(i: Item) {
   i.marked ??= Date.now();
   if (how) i.unmarked = how;
   tell(i.conv, how === 'unsure' ? 'may be marked as taken: Teams did not say' : how ? 'is not marked as taken: Teams gave no way to' : 'is marked as taken', !how && 'marked');
+  if (!how) setTimeout(() => void takeQuestions(), SETTLE + 1000);
 }
-// A question that waits: for its 5 minutes, for the answer of the one who took it, or after the mark for the asker's last word
+// Whether a question Soroka marked is to wait yet, or is not its own any more: a «taken» of somebody else came before that mark, and Teams' data did not have
+// it as the mark went. Then Soroka takes its mark back and leaves the question to them; to a later one it does not. Its mark is the only message that can be it, written
+// within a minute of that time: the user may have typed the same words. None or several: nothing is deleted. Tried once; gone after all, it was taken back
+async function yields(i: Item) {
+  if (!i.marked || i.unmarked) return false;
+  if (Date.now() - i.marked < SETTLE) return true;
+  const all = await allOf(i);
+  if (all?.[0]?.id !== i.mid) return false;
+  const own = all.filter(m => marksIt(i, all, m) && Math.abs(Number(m.id) - i.marked!) < 60_000);
+  if (i.theirs ? own.length : own.length !== 1 || !tookBefore(i, all, own[0]!.id)) return false;
+  if (!i.theirs) {
+    const done = await takeBack(i.conv, own[0]!.id);
+    i.theirs = true;
+    if (!done) return false;
+  }
+  Object.assign(i, { step: 'done', upto: all.at(-1)!.id });
+  tell(i.conv, 'has its mark taken back: somebody took it first', 'back', 'others');
+  return true;
+}
+// A question that waits: for somebody else to take it, or after the mark for the asker's last word
 async function turn(i: Item, signal: AbortSignal) {
-  const msgs = await threadOf(i), now = Date.now(), todo = next(i, msgs, now), theirs = msgs ? others(msgs) : [];
-  if (todo === 'wait' || todo === 'mark' || (todo !== 'stop' && !(await free()))) return; // a call has begun: after it
+  if (await yields(i)) return;
+  const msgs = await threadOf(i), now = Date.now(), then = todo(i, msgs), theirs = msgs ? others(msgs) : [];
+  if (then === 'wait' || then === 'mark' || (then !== 'stop' && !(await free()))) return; // a call has begun: after it
   i.step = 'done';
-  const barred = !!msgs && todo !== 'stop' && !(await mayTake(i, msgs));
-  if (!msgs || todo === 'stop' || (barred && (!i.marked || isHanded(i.key))) || (!i.marked && (now - i.at > LATE || over(i)))) return tell(i.conv, 'is left', !!theirs.length && 'others');
+  const barred = !!msgs && then !== 'stop' && !(await mayTake(i, msgs));
+  if (!msgs || then === 'stop' || (barred && (!i.marked || isHanded(i.key))) || (!i.marked && (now - i.at > LATE || over(i)))) {
+    const took = msgs?.[0]?.id === i.mid && !promised(i) && claimed(i, msgs);
+    if (took) Object.assign(i, { theirs: true, upto: msgs.at(-1)!.id });
+    return tell(i.conv, took ? THEIRS : 'is left', !!theirs.length && 'others');
+  }
   if (i.marked) i.step = 'busy';
   i.upto = msgs.at(-1)!.id;
   const [m] = msgs, title = nameOf(i.conv), post = postOf(i), root = post === i.mid, asked = msgs.filter(x => !theirs.includes(x)).map(whole);
   const said = root ? cut([m!.subject, m!.text].filter(Boolean).join(' — '), 200) : cut(asked.map(x => x.text).join('\n'), SHOWN);
-  const answers = theirs.filter(x => isAnswer(x.text)).filter((x, n, all) => all.findIndex(y => y.author === x.author) === n), quote = await quoteOf(i, asked);
+  const answers = about(i, msgs).filter(x => isAnswer(x.text)).filter((x, n, all) => all.findIndex(y => y.author === x.author) === n), quote = await quoteOf(i, asked);
   await study(i, { title, asked, lines: forAi((root ? msgs : await talkOf(i, msgs)).map(whole)), thread: msgs, answers, barred: barred || !!i.looked },
     { ...(post ? { post } : { quote, preview: chats.find(c => c.id === i.conv)?.preview }), to: t(post ? 'drafts.thread' : 'agent.toMany', { title }), last: `${m!.author}: ${said}`, since: Number(i.upto) }, signal);
 }

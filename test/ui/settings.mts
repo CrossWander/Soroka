@@ -69,7 +69,7 @@ return {
     await js(`document.getElementById('takeFolder').click()`);
     await sleep(300);
     const picked = await sets(), then = await rows();
-    await load('ai', { settings: { ...dir, takeChannels: [person], takePerDay: '20' }, status: { takes: 2 } });
+    await load('ai', { settings: { ...dir, takeChannels: [person], takePerDay: '20' }, status: { takes: { [person.id]: 1, '19:gone@thread.tacv2': 1 } } });
     const two = await rows(), value = await js(`document.querySelector('[name="takePerDay"]').value`);
     await js(`(e => { e.value = '5'; e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="takePerDay"]'))`);
     await sleep(300);
@@ -116,8 +116,8 @@ return {
     check('takes: the foot of the page does not promise «nothing without Send» where Soroka writes by itself', same(feet, [T('set.footer'), T('set.footerItself'), T('set.footer')]), JSON.stringify(feet));
 
     // what Soroka does in each: chosen in its row, with its note; more than a card is asked about first, by the words it will write
-    const row = (n: number) => `document.querySelectorAll('.row.place')[${n}]`, does = (n: number, v: string) => change(`${row(n)}.querySelector('select')`, v);
-    const seen = async (n: number) => await js(`(r => [r.querySelector('select')?.value ?? null, r.querySelector('.note').textContent, [...r.querySelectorAll('.asks button')].map(b => b.textContent)])(${row(n)})`);
+    const row = (n: number) => `document.querySelectorAll('.row.place')[${n}]`, does = (n: number, v: string) => change(`${row(n)}.querySelector('.ctl select')`, v);
+    const seen = async (n: number) => await js(`(r => [r.querySelector('.ctl select')?.value ?? null, r.querySelector('.note').textContent, [...r.querySelectorAll('.asks button')].map(b => b.textContent)])(${row(n)})`);
     const press = async (n: number, i: number) => { await js(`${row(n)}.querySelectorAll('.asks button')[${i}].click()`); await sleep(300); };
     const [cardNote, markNote, ownNote, personNote] = ['card', 'mark', 'own', 'person'].map(k => T(`set.takeNote.${k}`)), both = [T('set.takeOn'), T('set.mailCancel')];
     const asks = (mode: string, c: { title: string }, mark: string) => T(`set.takeAsk.${mode}`, { title: c.title, mark });
@@ -156,6 +156,25 @@ return {
         && same(saved, [[{ ...kasa, does: 'mark' }, group, person], [{ ...kasa, does: 'mark' }, { ...group, does: 'own' }, person], [{ ...kasa, does: 'mark' }, { ...group, does: 'mark' }, person], [{ ...kasa, does: 'mark' }, group, person]])
         && same(after, [['', cardNote, []], [group, person]]) && words === asks('own', kasa, '💪 Беру') && emoji === asks('own', kasa, post),
       JSON.stringify({ first, asked, notYet, back, still, marks, ownAsked, own, saved, after, words, emoji }));
+
+    // how long it waits for the others and how many a day, of each: a person is not waited for; kept with what is changed next
+    const own2 = { ...kasa, does: 'own', wait: 30, perDay: 50 };
+    await load('ai', { settings: { ...dir, takeChannels: [own2, group, person] }, status: { takes: { [kasa.id]: 4, [person.id]: 6 } } });
+    const limits = async (n: number) => await js(`(l => l && [[...l.querySelectorAll('select')].map(s => [s.value, s.getAttribute('aria-label')]), [...l.childNodes].filter(x => x.nodeType === 3).map(x => x.data.trim()).filter(Boolean).join(' | ')])(${row(n)}.querySelector('.limits'))`);
+    const [waitOf, dayOf] = [(c: { title: string }) => `${T('set.takeWait')}: ${c.title}`, (c: { title: string }) => `${T('set.takeOwnDay')}: ${c.title}`], upTo = `· ${T('set.takeUpTo')}`, a = T('set.takeADay');
+    const three = [await limits(0), await limits(1), await limits(2)], all2 = await shown(`${T('set.takenToday', { n: 10 })} ${day}`);
+    const options = await js(`[...${row(0)}.querySelectorAll('.limits select')].map(s => [...s.options].map(o => o.textContent))`);
+    await change(`${row(1)}.querySelectorAll('.limits select')[0]`, '0');
+    await change(`${row(2)}.querySelector('.limits select')`, '100');
+    await does(0, 'mark');
+    const kept = await last();
+    await does(0, 'own');
+    const hid = await limits(0);
+    check('takes: each channel and group chat has its wait and its number a day, a person the number alone, with today\'s count; they are kept as the rest changes, and give way to the question',
+      same(three, [[[['30', waitOf(kasa)], ['50', dayOf(kasa)]], `${T('set.takeWait')} | ${upTo} | ${a} · ${T('set.takeToday', { n: 4 })}`], [[['60', waitOf(group)], ['10', dayOf(group)]], `${T('set.takeWait')} | ${upTo} | ${a}`],
+        [[['20', dayOf(person)]], `${T('set.takeUpToFirst')} | ${a} · ${T('set.takeToday', { n: 6 })}`]])
+        && same(options, [[T('set.takeSeconds', { n: 0 }), T('set.takeSeconds', { n: 30 }), ...[1, 2, 5].map(n => T('set.takeMinutes', { n }))], ['3', '5', '10', '20', '50', '100']])
+        && same(kept, [{ ...own2, does: 'mark' }, { ...group, wait: 0 }, { ...person, perDay: 100 }]) && all2 && hid === null, JSON.stringify({ three, options, kept, all2, hid }));
   },
   async save() {
     await load();

@@ -13,14 +13,20 @@ group chat has one of three:
 | | «Взяв у роботу» in the thread | The answer |
 |---|---|---|
 | **Лише готувати відповідь** (what it is when added) | never written by Soroka | on a card, the user sends it |
-| **Взяти в роботу, відповідь надсилаю я** | written at once, by itself | on a card, the user sends it |
-| **Відповідати самій** | written at once, by itself | by itself after a minute with «Не надсилати» |
+| **Взяти в роботу, відповідь надсилаю я** | by itself, where nobody took it in the time set | on a card, the user sends it |
+| **Відповідати самій** | the same | by itself after a minute with «Не надсилати» |
 
-Where somebody else took the question already, no mark is written in any of them. A person's one-on-one never gets one: a card alone, whatever is set.
+Where somebody else took the question already, Soroka leaves it to them in all three: no mark, no look, no card. A person's one-on-one never gets a mark: a card
+alone, whatever is set.
+
+**Changed 2027-01-01**, after the first day's questions about it. The user: «нужно подумать над разными лимитами под определенные чаты», «если уже кто-то взял в работу
+то отправлять взял в работу не нужно, максимум — уведомить меня… возможно вообще лучше вручную нажимать на агента мне», «может подождать секунд 30 – минуту?… сделать
+настройкой для каждого чата», «только удаление, если кто-то отправил раньше, чем ты, что взял в работу». So each place has its own wait and its own limit a day, in
+the kinds that write by themselves too; a question somebody took is theirs; and a mark that turns out to be the second one is taken back. The text below says it as it is now.
 
 ![The settings and the cards](2026-12-31-takes-questions.png)
 
-The settings are drawn by the page itself on 2026-12-31, the cards too.
+The settings are drawn by the page itself on 2027-01-01, the cards on 2026-12-31.
 
 ## Why
 
@@ -32,12 +38,13 @@ and has all the pieces to do that look at once, so that the user finds the answe
 - The channel the user named: 53 posts in 60 days, about one a workday, in working hours.
 - Of the 17 posts since 12 December somebody else replied to 16 within 4 minutes, 15 times a colleague's automation with a
   «taken» mark. An answer of more than a line was there within 10 minutes.
+- The automation's mark comes 31–33 seconds after the post (5 of 5 since 24 December, looked at on 2027-01-01), so a wait of a minute is enough to see it.
 - The user is named in 3 of the 53 posts, and replies in about a third of the threads.
 - Personal chats: the triage finds 14–58 messages a workday that wait for an answer. How many of them the code can answer is
   not known.
 
 So in that common channel the mark would be written about once in three weeks. The use is in personal messages, in a channel where
-the user is the one who answers, and in a common one when Soroka has something to add.
+the user is the one who answers, and in a common one where nobody took the question.
 
 ## What changes in Soroka's promises
 
@@ -54,9 +61,10 @@ What a hostile message can still do, and what stands against it:
 
 - **In a channel where Soroka answers itself: have something said in the user's name, or get code out of the folder,** if the user does not stop it
   within the minute. This is the price of «answers itself» and cannot be brought to zero. Against it: the user picks the channel
-  and so who can write there, nobody from outside, the checks before the send (below), the AI label, 3 posts a day from one person.
+  and so who can write there, nobody from outside, the checks before the send (below), the AI label, that place's own limit a day.
 - **Bring about the mark** in that channel, or in one of the middle kind. Its text is always the user's own. The decision is made from the thread alone:
   nothing about the code, the folders or the user goes into it, as whether the mark appears is a yes or no that everyone sees.
+- **Have the mark taken back,** with a «взяв» of its own that came first. Only Soroka's own mark for that very question can go, and only so.
 - **Elsewhere: put words of its own on the card, or something out of a file.** The files left out and the check for passwords
   narrow this; neither is complete. The user reads the card before anything goes.
 - **Not possible anywhere:** to run, write or open anything, to read outside the folder.
@@ -91,25 +99,30 @@ Soroka writes nothing there by itself. Below it is «a common channel».
    was turned on and after the last look, and at most 30 minutes old: a restart takes nothing old.
 2. Sorted by the triage model (without tools): is it a question about how the software works, or a report that it does not?
    Anything unclear is a no.
-3. 5 minutes after the post, so that whoever usually takes it has had the time, the thread is read again:
+3. After the time set for that channel (0 and 30 seconds, 1, 2, 5 minutes; a minute at first), counted from the asker's last word, so that whoever usually takes
+   it has had the time, the thread is read again:
    - **Nobody but the author wrote:** Claude looks into the code.
-   - **The user wrote:** Soroka stops.
-   - **Someone else wrote:** no mark. Soroka waits up to 30 minutes for their answer (a bare «taken» is not one). No answer by
-     then: it stops. An answer: Claude looks into the code with that answer in front of it.
-4. The result is a card: the answer; or, where someone else answered, a card only if their answer is wrong or leaves out
-   something that changes what the asker should do. Agreement, style and extra detail bring no card.
+   - **The user wrote, or anyone else did,** be it «взяв», an answer, a question back or a picture: Soroka steps aside for good. The post's own card, with its
+     «↗ Агент», has come to the user anyway, and the question is theirs to hand over if they want it. A post with a reply at the first look is not even sorted.
+4. The result is a card with the answer. Somebody wrote during the look: no card either.
 
 ### A post in a channel set to «Взяти в роботу, відповідь надсилаю я»
 
-1. Found and sorted the same way, but with no 5 minutes of waiting.
-2. Someone else wrote already: no mark, from here on it goes as in a common channel. Else the mark goes into the thread at once.
-3. Claude looks into the code, and there is always a card, as the user has promised an answer in that thread: with the answer, or
-   with why there is none. «Надіслати» sends it, «Відхилити» leaves the answer to the user, who may write it in the thread.
+1. Found, sorted and waited with the same way; the channel has a time of its own here too.
+2. Someone else wrote in that time: Soroka steps aside, as in a common channel. Else the mark goes into the thread.
+3. **The mark that came second.** Teams' data on this computer may not have a «взяв» yet that is already in Teams as the mark goes. So 6 seconds after it, and at each
+   look till Claude begins, the thread is read again. Somebody else's «взяв» with an earlier time than the mark's own (Teams' server gives it, a message's id is its
+   time): Soroka deletes its mark, by Teams' own command, and leaves the question to them. In the thread stays Teams' line about a deleted message. A later «взяв»
+   changes nothing, nor does any other reply: the mark stays and the answer is owed. Teams did not delete it: it stays too, and goes on as below.
+   Its mark is the one message of the user's with the mark's words written within a minute of it. Are there none or two (the user may have typed the same), nothing is deleted.
+4. Claude looks into the code, not sooner than a minute after the asker's last word. There is always a card, as the user has promised an answer in that thread: with the
+   answer, or with why there is none. Where someone else answered after the mark, Claude has their answer in front of it, and says whether it is wrong or leaves out
+   something that changes what the asker should do. «Надіслати» sends it, «Відхилити» leaves the answer to the user, who may write it in the thread.
 
 ### A post in a channel set to «Відповідати самій» («the user's own channel» below)
 
-1. Found and sorted the same way, but with no 5 minutes of waiting: here Soroka is the one who answers.
-2. Someone else wrote already: from here on it goes as in a common channel. Else the mark goes into the thread at once.
+1. Found, sorted and waited with the same way. Where Soroka is the one who answers, the user sets 0.
+2. Someone else wrote in that time: Soroka steps aside. Else the mark goes into the thread, and is taken back where it came second, as above.
 3. Claude looks into the code. The answer may go by itself only if all of this holds:
    - it came with the files it relied on, nothing in it looks like a password, a key, a token or a connection string, and there is no link in it;
    - the question has no pictures, as Claude has not seen them, and is not more than an hour old when the answer is about to go;
@@ -130,8 +143,8 @@ switch of the 🤖 mark off: the readers must know that no person has read it.
 The mark and the answer go only by Teams' own command, with nothing opened. If the command is not there, nothing is written and the
 card says so; the way of today (open the post and type) is never used without the user.
 
-Local data may lack a reply that is already in Teams, and then the mark would land under someone's answer. Today that is
-settled by opening the thread, which the background must not do. The log counts how often it happens (`late`).
+Local data may lack a reply that is already in Teams, and then the mark would land under someone's answer. Opening the thread would settle that, which the background
+must not do; the mark taken back (above) does, for a «взяв». The log counts both (`late`, `back`).
 
 ### A personal message
 
@@ -146,8 +159,13 @@ It goes as a channel of its kind does, with these differences, as a chat has no 
 
 - A question is what one person wrote with no more than 10 minutes between their messages. Shorter than 15 characters, it is not given to the AI; nor is more
   than twenty an hour from one chat, as a chat that lively is mostly talk.
-- Whatever others write after it counts as their reply. So where people keep writing, an answer that would go by itself turns into a card.
+- People talk of other things too, so only a «взяв» of somebody else (short, and no question like «Хто візьме?») or an answer that quotes the question makes Soroka step
+  aside. Words that quote somebody else's message are about that one. What else others write in the time set, if it is long enough to be an answer, only stops the
+  mark: whether it answers this question is for Claude to tell, and a card comes unless the question is answered in full. For an answer that would go by itself whatever
+  others write counts: it turns into a card.
+- What somebody else took stays theirs: what the same person adds within 10 minutes of their last word belongs to it. Later in that hour a card at most.
 - The mark («Взяв у роботу», in the chat's own words) and the answer quote the question, or nobody would know what they are about. Nothing to quote: no mark.
+  By that quote Soroka knows its own mark again when it has to take it back.
 - After a mark or an answer by itself, what the same person asks within the hour gets a card: most likely it is about the same.
 - With someone from outside in it Soroka writes nothing there by itself, whatever is set: they would read it. Told by the people of the chat, of whom Teams'
   data often has a part only (looked at on 2026-12-31: one of 38 chats had some), and by who wrote the last 100 messages. Of a chat whose people Teams has
@@ -197,8 +215,8 @@ goes into the post's thread, with 🤖. The local API lists such a card without 
 - On the weekdays picked in «Статус у Teams» (`presenceDays`), outside the quiet hours, with the user at the computer.
 - During a call, and while the user is away, nothing is written and nothing is looked into. What came meanwhile is taken
   up after it if it is under an hour old.
-- One look at a time, at most 2 an hour from one chat (not in the user's own channel), 3 a day from one person, and the setting's
-  number a day in all. Over a limit, nothing is marked either.
+- One look at a time. Each channel, group chat and person has a limit a day of its own, and all of them together one more. Over a limit nothing happens, no mark either,
+  and the log says which one it was. A look takes 20–30 seconds of Claude, so a hundred a day is 35–50 minutes of it.
 - Without Claude Code signed in, or with «Не використовувати ШІ», the group is hidden like the other AI settings.
 
 ## Settings
@@ -209,10 +227,12 @@ goes into the post's thread, with 🤖. The local API lists such a card without 
 |---|---|
 | Канали, чати й люди | a list to add from: channels, group chats, people written with in the last 30 days; none at first, 50 at most |
 | each added channel and group chat, a row of its own with ✕ | Лише готувати відповідь (the default) · Взяти в роботу, відповідь надсилаю я · Відповідати самій |
-| each added person, a row of its own with ✕ | a card alone, nothing to choose |
-| Не більше на день | 5 · 10 (the default) · 20, with how many went today |
+| under each of those, in a line: Чекати | 0 с · 30 с · 1 хв (the default) · 2 хв · 5 хв |
+| and: до … на день | 3 · 5 · 10 (the default) · 20 · 50 · 100, with how many it was today |
+| each added person, a row of its own with ✕ | a card alone; до … на день, the same numbers, 20 at first |
+| Разом на день | 5 · 10 · 20 · 50 (the default) · 100: all the places together, with how many it was today |
 
-With nothing in the list nothing is on: no main switch is needed. «Не більше на день» shows once something is on.
+With nothing in the list nothing is on: no main switch is needed. «Разом на день» shows once something is on.
 Turning a channel or a group chat to one of the two that write by themselves asks once, saying what will go out without a click. The mark's text is
 the one set in «Відповіді».
 
@@ -232,6 +252,8 @@ channel is worth turning to «Відповідати самій» when nearly al
 ## Non-goals
 
 - No answer goes out by itself in a common channel or chat, nor in a one-on-one.
+- No message but Soroka's own mark is ever deleted, and that one only where somebody's «взяв» came first.
+- No hint that a colleague's answer is wrong where Soroka wrote nothing: that one went with the stepping aside (2027-01-01).
 - No typing into VS Code's window for the user.
 - No mail, no Jira.
 - No look on a schedule and no digest of missed questions.
@@ -244,7 +266,7 @@ time), the wording of the two AI requests, the patterns for passwords, the texts
 
 To be tested without fail: nothing is written in a common channel or a personal chat; in the middle kind the mark alone, never an
 answer; in the user's own one the mark is the user's text, and mark and answer go once each, also after a restart; each failed condition turns the send into a card; «Не надсилати»
-stops it; the AI's line is always there; no mark where anyone but the author wrote; «Не в ШІ», an outside person and a chat not in the list are
+stops it; the AI's line is always there; no mark where anyone but the author wrote; only the mark that came second is taken back, never another message; «Не в ШІ», an outside person and a chat not in the list are
 never let in; a call, an away user and each limit hold everything; a password in the answer never reaches the card; the arguments
 of the look hold the denied files and keep no session; the request holds no word of a colleague.
 

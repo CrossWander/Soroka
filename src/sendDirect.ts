@@ -76,7 +76,7 @@ type Answer = { none?: true; error?: string };
 const command = ({ mutation, variables, ms }: { mutation: unknown; variables: unknown; ms: number }, { client }: Services): Answer | Promise<Answer> => {
   if (!client) return { none: true };
   const sent = (async () => client.mutate({ mutation, variables }))().then(
-    (r: any) => (r?.data?.sendMessage?.id ? {} : { error: r?.errors?.map((e: any) => e.message).join(' | ') || 'no message came back' }),
+    (r: any) => ((Object.values(r?.data ?? {})[0] as any)?.id ? {} : { error: r?.errors?.map((e: any) => e.message).join(' | ') || 'no message came back' }),
     (e: any) => ({ error: String(e?.message ?? e) }));
   return Promise.race([sent, new Promise<Answer>(ok => setTimeout(() => ok({ error: `no answer in ${ms / 1000} s` }), ms))]);
 };
@@ -121,6 +121,14 @@ export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] 
   if (how === 'as written' || (!r.error && (how === 'not to be read' || (post && how === 'not as written')))) return true;
   if (post) threadsOff = true; else if (!files.length) offUntil = Date.now() + 10 * 60_000;
   throw Object.assign(fail(502, t(post ? 'err.threadUnsure' : 'err.sentUnsure')), { unsure: true });
+});
+// A message of the user's own taken back as Teams' «Delete» does it (Teams' code, tried 2027-01-01): in the chat stands «deleted» for it. Only for a mark
+// Soroka wrote by itself (takes.ts). false: Teams did not say it is done
+const DELETE = operation('mutation', 'ComponentsMessageSharedDeleteMessageMutation', 'deleteMessage', { convId: 'ID!', messageId: 'ID!' }, ['id']);
+export const takeBack = (convId: string, messageId: string): Promise<boolean> => withTeams(async () => {
+  const at = Date.now(), r: Answer = await run(withServices(command), { mutation: DELETE, variables: { convId, messageId }, ms: 15_000 }).catch(e => ({ error: errorText(e) }));
+  log(`send: a message of Soroka's own ${r.none || r.error ? `not taken back: ${r.none ? 'no command in the page' : wordless(r.error!)}` : "taken back by Teams' own command"}, ${Date.now() - at} ms`);
+  return !r.none && !r.error;
 });
 // A message into a chat, with one of its messages quoted or not, or with post into that channel post's thread: by Teams' own command, else
 // typed there as before (teamsSend.ts). With files by the command only: nothing of theirs is ever put into a compose box.

@@ -18,6 +18,11 @@ comes out is the agent's card that exists, with a few lines of its own (`Draft.t
 After Task 6 was installed they asked where the choice for each channel was, and why only channels could be chosen. Decided: the list («Канали, чати й люди») takes channels, group
 chats and people, in place of the switch `takeDirect`; no trial week; all three kinds now. Where the tasks below say otherwise, this and the spec hold. All of it is in Task 7.
 
+## Changed by the user on 2027-01-01
+
+A wait and a limit a day for each channel, group chat and person; a question somebody else took is left to them; a mark that came after somebody's «взяв» is deleted. Where the
+tasks and constraints below say otherwise (5 min of waiting, 2 an hour, 3 a day, the answer of somebody else compared in a common channel), this and the spec hold. All of it is in Task 8.
+
 ## Global Constraints
 
 - New: written after the setting was turned on, at most 30 min old; at most 60 min after a call, an absence or quiet hours.
@@ -263,6 +268,17 @@ by itself is not «the user wrote» (`watcher.ts`, `closePosts`); the panel's hi
 - [x] **Step 8:** In the trial copy, in a channel where the user is alone: mark, minute, answer, a stop; the thread shows each once.
   There is no such channel: done on 2027-01-01 in the user's own notes chat, taken for a group chat (the mark with its quote, looks of 21 and 27 s, the minute, the answer by itself, a stop). A real thread and a group chat with others: by the log at the first one.
 - [x] **Step 9: Commit** — `Questions are taken in the channels, group chats and with the people chosen one by one, and where set so Soroka writes «taken» and answers by itself`
+
+### Task 8: A wait and a limit for each place; the question somebody took is theirs
+
+**Files:** `src/shared/settings.ts`, `src/takeRules.ts`, `src/takes.ts`, `src/sendDirect.ts`, `web/settings/rows/Takes.vue`, `src/i18n.ts`, their tests.
+
+- [x] **Step 1: Failing tests.** `TakeChannel` takes `wait` and `perDay` of the given values only; `next` with the place's wait, counted from the asker's last word; any reply in a
+  thread, a «взяв» or an answer in a group chat → `stop`; `overLimit` by the place; `tookBefore`; the mark taken back only after an earlier «взяв», not after a later one, not
+  where the mark is not known for sure; `takeBack` by Teams' `ComponentsMessageSharedDeleteMessageMutation`.
+- [x] **Step 2:** FAIL. **Step 3: Implement. Step 4:** PASS. The delete command tried on 2027-01-01 in the user's own notes chat: 260 ms.
+- [x] **Step 5:** The rows as on the picture the user chose (variant Б), all checks, a fresh reviewer: ten findings, most of them in group chats, each with a test that failed first. The mark known by its quote and deleted by the built app on 2027-01-01 in the notes chat.
+- [x] **Step 6: Commit** — `Each channel, chat and person has its own wait and limit; what somebody else took first is left to them, and Soroka's own mark taken back`
 
 ## Calls made here, not in the spec
 

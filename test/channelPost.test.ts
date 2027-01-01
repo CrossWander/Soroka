@@ -17,8 +17,9 @@ test('taken: a colleague\'s «took it» reply, or any reply of the user\'s own',
   expect(taken([post])).toBe(false);
   expect(taken([post, reply('Іван Петренко', 'А який номер замовлення?')]), 'a question is not taking it').toBe(false);
   expect(taken([post, reply('Олена Приклад', 'Беру свої слова назад')]), 'the author\'s own words').toBe(false);
-  for (const text of ['Взяв у роботу', 'взяла в работу', 'Беру', 'Візьму після обіду', 'В роботі 👀', 'возьму сегодня'])
+  for (const text of ['Взяв у роботу', 'взяла в работу', 'Беру', 'Візьму після обіду', 'В роботі 👀', 'возьму сегодня', 'Вже узяла'])
     expect(taken([post, reply('Дмитро Савіч', text)]), text).toBe(true);
+  for (const text of ['Наберу тебе', 'Переберу чеки завтра']) expect(taken([post, reply('Марко Тест', text)]), 'another word').toBe(false);
   expect(taken([post, reply('Я', 'Дивлюсь', true)]), 'the user answered there already').toBe(true);
 });
 

@@ -3,6 +3,7 @@
 import { plain } from './teams';
 import { TOOK } from './channelPost';
 import { fenced, FENCED, chatLine, indented } from './cite';
+import { takeKind } from './shared/settings';
 import type { Request } from './aiuse';
 
 // direct: a person's one-on-one; the rest a channel or a group chat, as the user set it (settings.ts TakeChannel): common, Soroka only prepares an
@@ -14,9 +15,9 @@ export type Step = 'wait' | 'look' | 'busy' | 'minute' | 'done'; // busy: looked
 // marked, looked, answered: when each began, saved BEFORE it is done, so a stop in between never does it twice; unmarked: Teams did not write
 // the mark, or did not say; draft: its card, for the minute before the answer goes by itself
 export type Item = { key: string; place: Place; conv: string; mid: string; at: number; from: string; step: Step; upto?: string; post?: string;
-  marked?: number; unmarked?: 'no' | 'unsure'; looked?: number; answered?: number; draft?: string };
-export type Line = { id: string; author: string; from?: string; mine: boolean; text: string };
-export const WAIT = 5 * 60_000, GIVE_UP = 30 * 60_000, LATE = 60 * 60_000, QUIET = 60_000;
+  marked?: number; unmarked?: 'no' | 'unsure'; theirs?: true; looked?: number; answered?: number; draft?: string }; // theirs: somebody else took it first
+export type Line = { id: string; author: string; from?: string; mine: boolean; text: string; replyTo?: string };
+export const GIVE_UP = 30 * 60_000, LATE = 60 * 60_000, QUIET = 60_000;
 
 // Asked of an AI without tools. Whether the «taken» mark appears is seen by all, so nothing of the code, the folders or the user goes in here
 export const sortRequest = (title: string, lines: string[], post: boolean): Request => ({
@@ -30,31 +31,38 @@ export const aboutCode = (out: string) => /^[\s"'`*«»]*code[\s"'`*«».!]*$/i.
 // What people other than the user and the post's author wrote in a thread
 export const others = <M extends Line>([asked, ...rest]: M[]) => rest.filter(m => !m.mine && (m.from && asked.from ? m.from !== asked.from : m.author !== asked.author));
 // Somebody's answer, not a bare «taken», a question back or a picture alone
-export const isAnswer = (text: string) => { const s = plain(text); return s.length > 80 || (s.length >= 20 && !TOOK.test(s) && !/\?[\s?!.)]*$/.test(s)); };
+const ASKS = /\?[\s?!.)]*$/;
+export const isAnswer = (text: string) => { const s = plain(text); return s.length > 80 || (s.length >= 20 && !TOOK.test(s) && !ASKS.test(s)); };
+// «Взяв», and little else
+const isTook = (text: string) => { const s = plain(text); return s.length <= 80 && TOOK.test(s) && !ASKS.test(s); };
+// Of those, what may be about this question: in a group chat what quotes somebody else's message is not
+export const about = <M extends Line>(i: Item, thread: M[]) => others(thread).filter(m => takeKind(i.conv) === 'channel' || !m.replyTo || m.replyTo === thread[0]!.author);
+// Somebody else is at it: under a post any reply; in a group chat, where people talk of other things too, a «taken» or an answer that quotes the question
+export const claimed = (i: Item, thread: Line[]) => about(i, thread).some(m => takeKind(i.conv) === 'channel' || isTook(m.text) || (!!m.replyTo && isAnswer(m.text)));
+// Somebody else's «taken» written before that message: ids are Teams' server time
+export const tookBefore = (i: Item, thread: Line[], id: string) => about(i, thread).some(m => isTook(m.text) && Number(m.id) < Number(id));
+// The mark is there, or may be: an answer is owed
+export const promised = (i: Item) => !!i.marked && i.unmarked !== 'no';
 // What to do with a question now. thread: the post first, or the question, then what came after; null: not to be read now. Once Soroka marked it
-// (i.marked), without that mark (later.ts isMark), which is the user's own message
-export function next(i: Item, thread: Line[] | null, now: number): 'wait' | 'look' | 'compare' | 'mark' | 'stop' {
-  const late = now - i.at >= GIVE_UP;
-  if (!thread) return late && !i.marked ? 'stop' : 'wait';
+// (i.marked), without that mark (later.ts isMark), which is the user's own message. wait: the time others have to take it first, as set for that place
+export function next(i: Item, thread: Line[] | null, now: number, wait: number): 'wait' | 'look' | 'compare' | 'mark' | 'stop' {
+  if (!thread) return now - i.at >= GIVE_UP && !i.marked ? 'stop' : 'wait';
   const [asked, ...rest] = thread;
   if (asked?.id !== i.mid || rest.some(m => m.mine)) return 'stop'; // deleted, or the user is at it
   if (i.place === 'direct') return 'look';
-  const theirs = others(thread);
-  if (theirs.some(m => isAnswer(m.text))) return 'compare';
-  if (i.marked) return now - Number(thread.findLast(m => !theirs.includes(m))!.id) < QUIET ? 'wait' : 'look'; // promised: a «taken» after it changes nothing. People write in several messages
-  if (theirs.length) return late ? 'stop' : 'wait';
-  return i.place !== 'common' ? 'mark' : now - i.at < WAIT ? 'wait' : 'look';
+  const theirs = others(thread), answered = about(i, thread).some(m => isAnswer(m.text)), since = now - Number(thread.findLast(m => !theirs.includes(m))!.id); // the asker's last word: people write in several messages
+  if (promised(i)) return answered ? 'compare' : since < QUIET ? 'wait' : 'look'; // a «taken» after it changes nothing
+  if (claimed(i, thread)) return 'stop';
+  if (since < (i.marked ? QUIET : wait)) return 'wait';
+  return answered ? 'compare' : i.place === 'common' || i.marked ? 'look' : 'mark'; // answered: in a group chat, and maybe of another thing, so Claude tells and nothing is written
 }
 
 const began = (x: Item) => x.marked ?? x.looked ?? 0; // a mark counts at once: its look is promised
 export const begunToday = (items: Item[], now: number) => items.filter(x => new Date(began(x)).toDateString() === new Date(now).toDateString());
-// Which limit holds this question back; '': none
-export function overLimit(items: Item[], i: Item, perDay: number, now: number): '' | 'day' | 'chat' | 'person' {
+// Which limit holds this question back: of all of them a day, or of that place; '': none
+export function overLimit(items: Item[], i: Item, perDay: number, perPlace: number, now: number): '' | 'day' | 'place' {
   const today = begunToday(items, now);
-  if (today.length >= perDay) return 'day';
-  const few = (x: Item) => x.place === 'direct' || x.place === 'common';
-  if (few(i) && items.filter(x => few(x) && x.conv === i.conv && now - began(x) < 60 * 60_000).length >= 2) return 'chat';
-  return today.filter(x => x.from === i.from).length >= 3 ? 'person' : '';
+  return today.length >= perDay ? 'day' : today.filter(x => x.conv === i.conv).length >= perPlace ? 'place' : '';
 }
 
 // The look's answer: one JSON object, whatever stands around it; what is not one is no answer, never a text to send

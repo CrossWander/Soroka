@@ -13,8 +13,11 @@ export type StatusCategory = 'BeRightBack' | 'Away' | 'Offline' | 'DoNotDisturb'
 export type StatusWindow = { days: number[]; from: string; to: string; status: '' | StatusCategory };
 export const WINDOWS_MAX = 10;
 // Where Soroka takes questions (takes.ts): a channel, a group chat or a one-on-one, its id as Teams names it and the name it had when it was
-// added. does: what it writes there by itself, none until the user turns it on: 'mark' «taken» alone, 'own' the answer too; never in a one-on-one
-export type TakeChannel = { id: string; title: string; does?: 'mark' | 'own' };
+// added. does: what it writes there by itself, none until the user turns it on: 'mark' «taken» alone, 'own' the answer too; never in a one-on-one.
+// wait: the seconds somebody else has to take it first, not for a one-on-one; perDay: how many questions a day from there
+export type TakeChannel = { id: string; title: string; does?: 'mark' | 'own'; wait?: number; perDay?: number };
+export const TAKE_WAITS = [0, 30, 60, 120, 300], TAKE_LIMITS = [3, 5, 10, 20, 50, 100];
+export const takeWait = (c?: TakeChannel) => c?.wait ?? 60, takeLimit = (c: Pick<TakeChannel, 'id' | 'perDay'>) => c.perDay ?? (takeKind(c.id) === 'direct' ? 20 : 10);
 export const CHANNELS_MAX = 50;
 export const CHANNEL_ID = /^19:[\w.-]{1,200}@thread\.(?:tacv2|skype)$/;
 export const takeKind = (id: string) => (CHANNEL_ID.test(id) ? 'channel' : /^19:[\w.-]{1,200}@thread\.v2$/.test(id) ? 'group' : /^19:[\w.-]{1,200}@unq\.gbl\.spaces$/.test(id) ? 'direct' : '');
@@ -103,9 +106,9 @@ export const SCHEMA = {
   projectDir: text(500, { name: 'set.projectDir' }, { ai: 'on' }),
   projectAsk: on(false, { name: 'set.projectAsk' }, 'on'),
   handoffKeep: choice(keys('set.keep', ['1', '24', '168'] as const), '24', { name: 'set.handoffKeep', note: 'set.handoffNote' }, 'on'),
-  // questions about the code answered on a card by Claude Code, looked up with no click (takes.ts); takePerDay: its looks a day
+  // questions about the code answered on a card by Claude Code, looked up with no click (takes.ts); takePerDay: its looks a day, in all of them together
   takeChannels: { kind: 'channels' as const, default: [] as TakeChannel[], text: { name: 'set.takeChannels', note: 'set.takeChannelsNote' }, ai: 'on' as const },
-  takePerDay: choice([{ value: '5', label: '5' }, { value: '10', label: '10' }, { value: '20', label: '20' }] as const, '10', { name: 'set.takePerDay', note: 'set.takePerDayNote' }, 'on'),
+  takePerDay: choice([{ value: '5', label: '5' }, { value: '10', label: '10' }, { value: '20', label: '20' }, { value: '50', label: '50' }, { value: '100', label: '100' }] as const, '50', { name: 'set.takePerDay', note: 'set.takePerDayNote' }, 'on'),
   // which cards come over a full-screen app (filters.screenBusy): calls (none), urgent, all
   fullScreen: choice([{ value: 'calls', key: 'set.fullCalls' }, { value: 'urgent', key: 'set.fullUrgent' }, { value: 'all', key: 'set.fullAll' }] as const,
     'urgent', { name: 'set.fullScreen', note: 'set.fullScreenNote' }),
@@ -153,7 +156,7 @@ export type Context = { models(): string[]; agents(): string[] };
 const isTime = (v: unknown) => v === '' || (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
 const isDays = (v: unknown) => Array.isArray(v) && v.every(d => Number.isInteger(d) && d >= 0 && d <= 6) && new Set(v).size === v.length;
 const isPlace = (c: any) => c && typeof c === 'object' && typeof c.id === 'string' && !!takeKind(c.id) && typeof c.title === 'string' && !!c.title && c.title.length <= 200
-  && Object.keys(c).every(k => k === 'id' || k === 'title' || (k === 'does' && ['mark', 'own'].includes(c.does) && takeKind(c.id) !== 'direct'));
+  && Object.keys(c).every(k => k === 'id' || k === 'title' || (k === 'perDay' ? TAKE_LIMITS.includes(c.perDay) : takeKind(c.id) !== 'direct' && (k === 'does' ? ['mark', 'own'].includes(c.does) : k === 'wait' && TAKE_WAITS.includes(c.wait))));
 const isChannels = (v: unknown) => Array.isArray(v) && v.length <= CHANNELS_MAX && new Set(v.map(c => c?.id)).size === v.length && v.every(isPlace);
 const WINDOW_KEYS = 'days,from,status,to';
 const isWindow = (w: unknown) => typeof w === 'object' && w !== null && !Array.isArray(w) && Object.keys(w).sort().join() === WINDOW_KEYS
@@ -201,7 +204,7 @@ export function migrate(raw: Record<string, unknown>): Settings {
   }
   for (const k of OLD) delete old[k];
   // one wrong entry would have every change of the list refused
-  s.takeChannels = (Array.isArray(s.takeChannels) ? s.takeChannels : []).map(c => (c && takeKind(String(c.id)) === 'direct' ? { id: c.id, title: c.title } : c))
+  s.takeChannels = (Array.isArray(s.takeChannels) ? s.takeChannels : []).map(c => (c && takeKind(String(c.id)) === 'direct' ? { id: c.id, title: c.title, ...(c.perDay && { perDay: c.perDay }) } : c))
     .filter((c, n, all) => isPlace(c) && all.findIndex(x => x?.id === c.id) === n).slice(0, CHANNELS_MAX);
   return s;
 }
