@@ -61,49 +61,101 @@ return {
   },
   async takes() { // «Сама береться за питання» (src/takes.ts): only with Claude Code signed in, only with a folder to look in
     const dir = { projectDir: 'C:\\Projects' }, day = T('set.takePerDayNote');
-    const rows = async () => [await shown(T('set.takes')), await shown(T('set.takeFolder')), await shown(T('set.takeDirectNote')), await shown(T('set.takePerDay')), await shown(`${T('set.takenToday', { n: 2 })} ${day}`)];
+    const kasa = { id: '19:kasa@thread.tacv2', title: 'Команда каси' }, code = { id: '19:code@thread.tacv2', title: 'Команда · Питання до коду' }, all = { id: '19:all@thread.tacv2', title: 'Команда · Загальний' };
+    const group = { id: '19:project@thread.v2', title: 'Команда проєкту' }, person = { id: '19:me_olena@unq.gbl.spaces', title: 'Олена Приклад' }, petro = { id: '19:me_petro@unq.gbl.spaces', title: 'Петро Тест' };
+    const rows = async () => [await shown(T('set.takes')), await shown(T('set.takeFolder')), await shown(T('set.takeChannelsNote')), await shown(T('set.takePerDay')), await shown(`${T('set.takenToday', { n: 2 })} ${day}`)];
     await load('ai');
     const none = await rows();
     await js(`document.getElementById('takeFolder').click()`);
     await sleep(300);
     const picked = await sets(), then = await rows();
-    await js(`document.querySelector('[name="takeDirect"]').click()`);
-    await sleep(300);
-    const on = await rows(), turned = (await sets()).at(-1);
-    await load('ai', { settings: { ...dir, takeDirect: true, takePerDay: '20' }, status: { takes: 2 } });
+    await load('ai', { settings: { ...dir, takeChannels: [person], takePerDay: '20' }, status: { takes: 2 } });
     const two = await rows(), value = await js(`document.querySelector('[name="takePerDay"]').value`);
     await js(`(e => { e.value = '5'; e.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('[name="takePerDay"]'))`);
     await sleep(300);
     const fewer = (await sets()).at(-1);
-    await load('ai', { settings: { ...dir, takeDirect: true, aiOff: true } });
+    await load('ai', { settings: { ...dir, takeChannels: [person], aiOff: true } });
     const aiOff = await rows();
-    await load('ai', { settings: dir, status: { ai: [{ id: 'claude', name: 'Claude Code', path: 'x', ready: false }, { id: 'codex', name: 'Codex', path: 'x', ready: true }] } });
+    await load('ai', { settings: { ...dir, takeChannels: [person] }, status: { ai: [{ id: 'claude', name: 'Claude Code', path: 'x', ready: false }, { id: 'codex', name: 'Codex', path: 'x', ready: true }] } });
     const signedOut = await rows();
     const f = false, t = true;
-    check('takes: with no projects folder the group asks for one, then has the switch, and once it is on the number a day with today\'s count',
-      same([none, then, on, two, value], [[t, t, f, f, f], [t, f, t, f, f], [t, f, t, t, f], [t, f, t, t, t], '20']) && same([picked, turned, fewer], [[{ projectDir: 'C:\\Projects' }], { takeDirect: true }, { takePerDay: '5' }]),
-      JSON.stringify({ none, picked, then, on, turned, two, value, fewer }));
-    // the channels: added from a list without those there, one with ✕ each, all of it saved whole
-    const gone = { id: '19:old@thread.tacv2', title: 'Команда · Архів' }, kasa = { id: '19:kasa@thread.tacv2', title: 'Команда каси' }, code = { id: '19:code@thread.tacv2', title: 'Команда · Питання до коду' };
-    const list = async () => [await js(`[...document.querySelectorAll('.row.channel')].filter(e => e.checkVisibility()).map(e => e.querySelector('.text').textContent)`), await js(`[...document.querySelectorAll('#takeAdd option')].slice(1).map(o => o.textContent)`), await shown(T('set.takePerDay'))];
-    const add = async (id: string) => { await js(`(e => { e.value = ${lit(id)}; e.dispatchEvent(new Event('change', { bubbles: true })); })(document.getElementById('takeAdd'))`); await sleep(300); };
+    check('takes: with no projects folder the group asks for one, then has the list, and once something is in it the number a day with today\'s count',
+      same([none, then, two, value], [[t, t, f, f, f], [t, f, t, f, f], [t, f, t, t, t], '20']) && same([picked, fewer], [[{ projectDir: 'C:\\Projects' }], { takePerDay: '5' }]),
+      JSON.stringify({ none, picked, then, two, value, fewer }));
+    check('takes: hidden whole without Claude Code signed in, or with «Do not use AI»', same([aiOff, signedOut], [[f, f, f, f, f], [f, f, f, f, f]]), JSON.stringify({ aiOff, signedOut }));
+
+    // the list: channels, group chats and people in one, added from those written in lately, one with ✕ each, all of it saved whole
+    const gone = { id: '19:old@thread.tacv2', title: 'Команда · Архів' };
+    const list = async () => await js(`[...document.querySelectorAll('.row.place')].filter(e => e.checkVisibility()).map(e => e.querySelector('.text > span').textContent)`);
+    const from = async () => await js(`[...document.querySelectorAll('#takeAdd optgroup')].map(g => [g.label, ...[...g.children].map(o => o.textContent)])`);
+    const change = async (sel: string, value: string) => { await js(`(e => { e.value = ${lit(value)}; e.dispatchEvent(new Event('change', { bubbles: true })); })(${sel})`); await sleep(300); };
+    const add = (id: string) => change(`document.getElementById('takeAdd')`, id), last = async () => (await sets()).at(-1)?.takeChannels;
+    const [ofChannels, ofGroups, ofPeople] = [T('summary.channels'), T('set.takeGroups'), T('set.takePeople')];
     await load('ai', { settings: { ...dir, takeChannels: [gone] } });
-    const one = await list();
-    await add(kasa.id); await add(code.id);
-    const three = await list(), added = (await sets()).map(s => s.takeChannels), empty = await js(`document.getElementById('takeAdd').value`);
-    await js(`document.querySelector('.row.channel button').click()`);
+    const one = [await list(), await from()];
+    await add(kasa.id); await add(group.id); await add(person.id);
+    const four = [await list(), await from()], added = (await sets()).map(s => s.takeChannels), empty = await js(`document.getElementById('takeAdd').value`);
+    await js(`document.querySelector('.row.place .remove').click()`);
     await sleep(300);
-    const two2 = await list(), left = (await sets()).at(-1).takeChannels;
-    await load('general', { settings: { ...dir, takeChannels: Array.from({ length: 20 }, (_, i) => ({ id: `19:${i}@thread.tacv2`, title: `Канал ${i}` })) } });
+    const less = await list(), left = await last();
+    await load('general', { settings: { ...dir, takeChannels: Array.from({ length: 50 }, (_, i) => ({ id: `19:${i}@thread.tacv2`, title: `Канал ${i}` })) } });
     const full = await js(`document.getElementById('takeAdd').disabled`);
     await load('general', { settings: dir });
     const searched = await js(`document.getElementById('takeAdd').disabled`);
     await load('ai', { settings: { takeChannels: [kasa] } });
     const noFolder = await list();
-    check('takes: a channel added from those written in lately, taken out with ✕; one gone from them keeps its name; 20 at most; no folder, none shown',
-      same([one, three, two2, noFolder], [[[gone.title], ['Команда каси', 'Команда · Питання до коду', 'Команда · Загальний'], t], [[gone.title, kasa.title, code.title], ['Команда · Загальний'], t], [[kasa.title, code.title], ['Команда · Загальний'], t],
-        [[], ['Команда · Питання до коду', 'Команда · Загальний'], f]]) && same([added, left, empty], [[[gone, kasa], [gone, kasa, code]], [kasa, code], '']) && full && !searched, JSON.stringify({ one, three, two2, noFolder, added, left, empty, full, searched }));
-    check('takes: hidden whole without Claude Code signed in, or with «Do not use AI»', same([aiOff, signedOut], [[f, f, f, f, f], [f, f, f, f, f]]), JSON.stringify({ aiOff, signedOut }));
+    check('takes: channels, group chats and people added from those written in lately, taken out with ✕; one gone from them keeps its name; 50 at most; no folder, none shown',
+      same([one, four, less, noFolder], [[[gone.title], [[ofChannels, kasa.title, code.title, all.title], [ofGroups, group.title], [ofPeople, person.title, petro.title]]],
+        [[gone.title, kasa.title, group.title, person.title], [[ofChannels, code.title, all.title], [ofPeople, petro.title]]], [kasa.title, group.title, person.title], []])
+        && same([added, left, empty], [[[gone, kasa], [gone, kasa, group], [gone, kasa, group, person]], [kasa, group, person], '']) && full && !searched,
+      JSON.stringify({ one, four, less, noFolder, added, left, empty, full, searched }));
+
+    // the foot of the page promises that nothing goes without «Send» only while that holds
+    const foot = async (settings: object) => { await load('ai', { settings: { ...dir, ...settings } }); return js(`document.getElementById('status').textContent`); };
+    const feet = [await foot({ takeChannels: [kasa] }), await foot({ takeChannels: [kasa, { ...group, does: 'mark' }] }), await foot({ takeChannels: [{ ...kasa, does: 'own' }], aiOff: true })];
+    check('takes: the foot of the page does not promise «nothing without Send» where Soroka writes by itself', same(feet, [T('set.footer'), T('set.footerItself'), T('set.footer')]), JSON.stringify(feet));
+
+    // what Soroka does in each: chosen in its row, with its note; more than a card is asked about first, by the words it will write
+    const row = (n: number) => `document.querySelectorAll('.row.place')[${n}]`, does = (n: number, v: string) => change(`${row(n)}.querySelector('select')`, v);
+    const seen = async (n: number) => await js(`(r => [r.querySelector('select')?.value ?? null, r.querySelector('.note').textContent, [...r.querySelectorAll('.asks button')].map(b => b.textContent)])(${row(n)})`);
+    const press = async (n: number, i: number) => { await js(`${row(n)}.querySelectorAll('.asks button')[${i}].click()`); await sleep(300); };
+    const [cardNote, markNote, ownNote, personNote] = ['card', 'mark', 'own', 'person'].map(k => T(`set.takeNote.${k}`)), both = [T('set.takeOn'), T('set.mailCancel')];
+    const asks = (mode: string, c: { title: string }, mark: string) => T(`set.takeAsk.${mode}`, { title: c.title, mark });
+    await load('ai', { settings: { ...dir, takeChannels: [kasa, group, person] } });
+    const first = [await seen(0), await seen(1), await seen(2)];
+    await does(0, 'mark');
+    const asked = await seen(0), notYet = (await sets()).length;
+    await press(0, 1);
+    const back = await seen(0), still = (await sets()).length;
+    await does(0, 'mark'); await press(0, 0);
+    const marks = await seen(0), saved = [await last()];
+    await does(1, 'own');
+    const ownAsked = await seen(1);
+    await press(1, 0);
+    const own = await seen(1);
+    saved.push(await last());
+    await does(1, 'mark'); // less than before: nothing to ask
+    saved.push(await last());
+    await does(1, '');
+    saved.push(await last());
+    await does(0, 'own'); // more than «mark»: asked again; taken out meanwhile, the question goes with its row
+    await js(`${row(0)}.querySelector('.remove').click()`);
+    await sleep(300);
+    const after = [await seen(0), await last()];
+    await load('ai', { settings: { ...dir, takenText: '💪 Беру', takeChannels: [kasa] } });
+    await does(0, 'own');
+    const words = (await seen(0))[1];
+    await load('ai', { settings: { ...dir, takenText: '👀', takeChannels: [kasa] } });
+    await does(0, 'own');
+    const emoji = (await seen(0))[1]; // Soroka writes words there (src/later.ts itsMark)
+    const post = T('post.taken'), chat = T('chat.taken');
+    check('takes: a channel and a group chat start with a card alone, a person has no other; to write by itself is confirmed once, with the words it will write',
+      same(first, [['', cardNote, []], ['', cardNote, []], [null, personNote, []]])
+        && same([asked, notYet, back, still], [['mark', asks('mark', kasa, post), both], 0, ['', cardNote, []], 0])
+        && same([marks, ownAsked, own], [['mark', markNote, []], ['own', `${asks('own', group, chat)} ${T('set.takeAsk.outside')}`, both], ['own', ownNote, []]])
+        && same(saved, [[{ ...kasa, does: 'mark' }, group, person], [{ ...kasa, does: 'mark' }, { ...group, does: 'own' }, person], [{ ...kasa, does: 'mark' }, { ...group, does: 'mark' }, person], [{ ...kasa, does: 'mark' }, group, person]])
+        && same(after, [['', cardNote, []], [group, person]]) && words === asks('own', kasa, '💪 Беру') && emoji === asks('own', kasa, post),
+      JSON.stringify({ first, asked, notYet, back, still, marks, ownAsked, own, saved, after, words, emoji }));
   },
   async save() {
     await load();

@@ -18,9 +18,9 @@ export type AiInfo = { id: string; name: string; path?: string; version?: string
   api?: boolean; error?: string; tools?: boolean; ready: boolean };
 // "AI marks…"'s count under its setting (triage.ts trial): on day, judged sorted, marked of them, answered of the marked anyway
 export type Trial = { day: string; judged: number; marked: number; answered: number };
-// agent: one the cards' «↗ Агент» goes to (agentuse pickAgent), for the summary tab's; takes: the looks Soroka began by itself today (takes.ts)
+// agent: one the cards' «↗ Агент» goes to (agentuse pickAgent), for the summary tab's; takes: the looks Soroka began by itself today, itself: there is a chat where it writes by itself (takes.ts)
 export type Status = { teams: string; ai: AiInfo[]; ready: boolean; aiOff: boolean; quick: string[]; version: string;
-  check: Record<string, boolean | null>; spent: number; triage: Trial | null; agent: boolean; takes: number };
+  check: Record<string, boolean | null>; spent: number; triage: Trial | null; agent: boolean; takes: number; itself: boolean };
 
 export interface Invoke {
   'i18n:get': () => { lang: string; locale: string; name: string; strings: Record<string, string> };
@@ -77,7 +77,7 @@ export interface Invoke {
   'jira:issue': (key: string) => JiraIssue;
   'jira:login': () => unknown;
   'chats:list': () => ChatItem[];
-  'takes:channels': () => TakeChannel[]; // to choose from, for the questions Soroka takes itself
+  'takes:places': () => TakeChannel[]; // the channels and chats to choose from, for the questions Soroka takes itself
   'summary:run': (chatId: string, title: string, period: string, ask: SummaryAsk) => Summary;
   'summary:stop': (chatId: string) => unknown; // each chat has a run of its own (summary.ts summaryRuns)
   'summary:at': (chatId: string) => unknown; // the chat picked in the tab: what ends in another comes as a toast
@@ -129,7 +129,7 @@ export interface Invoke {
   'toast:size': (height: number) => unknown;
   'toast:hidden': () => unknown;
   'toast:focus': () => unknown;
-  'toast:hold': () => unknown;
+  'toast:hold': (on?: boolean) => unknown; // false: the mouse left it (a card that counts down)
   'toast:click': (action: number, msg?: number) => unknown; // action -1: the card itself; msg: which of its messages, by index
   'draft:whole': (n: string) => Msg[];
   'draft:brief': (n: string) => { text: string; msgs: Msg[] };
@@ -144,7 +144,7 @@ export interface Events {
   calendar: unknown; // a month of the mail's calendar was read, or could not be: its page asks again
   'summary:preset': Preset;
   'summary:shown': unknown; // its tab was pressed: another chat may be open in Teams than when its page last came up
-  toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string }; 'toast:mark': { n: string };
+  toast: ToastView; 'toast:msgs': { n: string; msgs: Msg[]; marks: string[] }; 'toast:variants': { n: string; variants: string[]; error?: string }; 'toast:mark': { n: string }; 'toast:until': number | null;
   strip: StripState; ring: RingView | null; mini: MiniView; signin: SignInState; share: ShareSource[]; sharing: SharingView | null; tray: TrayView; motion: MotionMsg;
   'quick:going': null; // the quick view fades out: Teams has the chat
   'quick:open': string; // a card's chat clicked while the quick view is up: shown in it too

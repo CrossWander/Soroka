@@ -34,15 +34,15 @@ test('settings:set: anything else answered at once', async () => {
   expect([h.look, h.took]).toEqual([null, 0]);
 });
 
-test('«Особисті повідомлення», or the AI, on or off: told at once, so that it counts from then and a look going on stops', async () => {
-  await h.handlers['settings:set']({}, { takeDirect: true });
-  await h.handlers['settings:set']({}, { takeDirect: false });
+test('the list of «Сама береться за питання», or the AI, changed: told at once, so that it counts from then and a look going on stops', async () => {
   void h.handlers['settings:set']({}, { aiOff: true });
-  expect(h.took).toBe(3);
+  expect(h.took).toBe(1);
   const takeChannels = [{ id: '19:kasa@thread.tacv2', title: 'Команда каси' }];
   await h.handlers['settings:set']({}, { takeChannels });
   await h.handlers['settings:set']({}, { takeChannels: structuredClone(takeChannels) }); // the same list again
-  expect(h.took).toBe(4);
+  expect(h.took).toBe(2);
+  await h.handlers['settings:set']({}, { takeChannels: [{ ...takeChannels[0], does: 'mark' }] });
+  expect(h.took).toBe(3);
 });
 
 test('started again: a Teams link, a task of the taskbar\'s menu, or the window', () => {

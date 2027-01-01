@@ -109,6 +109,13 @@ test('the command failed and the chat has no such message: said so, never typed;
   expect(await sendDirect(CHAT, TEXT)).toBe(true);
 });
 
+test('what is written with no click is asked about once more as its turn in the queue comes: no longer wanted, nothing is called', async () => {
+  let asked = 0;
+  expect(await sendDirect(CHAT, TEXT, [], undefined, undefined, async () => { asked++; expect([h.queued, h.calls.length]).toEqual([1, 0]); return false; })).toBe(false);
+  expect([asked, h.calls.length]).toEqual([1, 0]);
+  expect(await sendDirect(CHAT, TEXT, [], undefined, undefined, async () => true)).toBe(true);
+  expect(h.calls).toHaveLength(1);
+});
 test('an error, but the message is in the chat: sent', async () => {
   h.answer = async () => { sent(); throw new Error('Network request failed'); };
   expect(await sendDirect(CHAT, TEXT)).toBe(true);

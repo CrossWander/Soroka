@@ -5,19 +5,22 @@
 writes «Взяв у роботу» in the channel; the answer goes on the user's «Надіслати». Later the same day they asked to tell two kinds
 of channels apart: a **common** one, where many answer, and **their own** one, where Soroka reads, writes «Взяв у роботу» and
 answers with the result, all by itself. In the evening, with the personal messages built, they added a kind between the two: Soroka
-writes «Взяв у роботу» itself and the user sends the answer, or writes their own. So a channel has one of three:
+writes «Взяв у роботу» itself and the user sends the answer, or writes their own. Later that evening, with common channels built and no choice in
+them yet, they asked where it was: «а где же выбор как отвечать для канала… почему выбирать можно только канал?». Their answers: the list takes
+group chats and single people as well, in place of the switch for personal messages, and all three kinds come now, with no trial week. So a channel or a
+group chat has one of three:
 
 | | «Взяв у роботу» in the thread | The answer |
 |---|---|---|
-| **Лише готувати відповідь** (what a channel is when added) | never written by Soroka | on a card, the user sends it |
+| **Лише готувати відповідь** (what it is when added) | never written by Soroka | on a card, the user sends it |
 | **Взяти в роботу, відповідь надсилаю я** | written at once, by itself | on a card, the user sends it |
 | **Відповідати самій** | written at once, by itself | by itself after a minute with «Не надсилати» |
 
-Where somebody else took the post already, no mark is written in any of them. A personal message never gets one: a card alone.
+Where somebody else took the question already, no mark is written in any of them. A person's one-on-one never gets one: a card alone, whatever is set.
 
 ![The settings and the cards](2026-12-31-takes-questions.png)
 
-The picture is from before the third kind: its «Спільний» is the first line of the table, its «Свій» the last.
+The settings are drawn by the page itself on 2026-12-31, the cards too.
 
 ## Why
 
@@ -44,7 +47,7 @@ READMEs in the same commit as the code.
 
 | The rule today | The exception |
 |---|---|
-| Nothing is sent to a chat without the user's click | In a channel the user has set to «Взяти в роботу…» or «Відповідати самій»: their «taken» text under a new post. In one set to «Відповідати самій» also one answer there, labelled as an AI's and shown to the user for a minute before it goes. Nowhere else |
+| Nothing is sent to a chat without the user's click | In a channel or a group chat the user has set to «Взяти в роботу…» or «Відповідати самій»: their «taken» text to a new question. In one set to «Відповідати самій» also one answer there, labelled as an AI's and shown to the user for a minute before it goes. Nowhere else |
 | What the app asks an AI on its own goes only to an AI without tools | A question the setting lets in goes to Claude Code that can only read, and only the projects folder without its files of settings and passwords |
 
 What a hostile message can still do, and what stands against it:
@@ -72,12 +75,13 @@ What a hostile message can still do, and what stands against it:
 ### What is never taken
 
 - A chat, a channel or a person on «Не в ШІ».
-- A thread or a chat where someone from outside the organisation wrote. Teams keeps the people it has met in `Teams:profiles`, and
+- A thread where someone from outside the organisation wrote; in a group chat, a question of theirs or one they wrote after (its other limits are
+  under «A group chat»). Teams keeps the people it has met in `Teams:profiles`, and
   tells them apart there (looked at on 2026-12-31, counts only): 749 of the organisation are `ADUser` and `Member`, one of another
   organisation is `Federated` with its `tenantId`, 71 private accounts are `TflConsumer`, 3 bots are `BOT`. No guest was there; a guest
   is no `Member`. Only `ADUser` with `Member` is taken, so whoever has no record is an outsider too: of the 42 who wrote in the channels in
   60 days that is one, of the 12 in personal chats none.
-- The user's own posts, group chats, and what the user handed over with «↗ Агент».
+- The user's own posts, and what the user handed over with «↗ Агент».
 
 ### A post in a channel set to «Лише готувати відповідь» (what a channel is when added)
 
@@ -107,32 +111,48 @@ Soroka writes nothing there by itself. Below it is «a common channel».
 1. Found and sorted the same way, but with no 5 minutes of waiting: here Soroka is the one who answers.
 2. Someone else wrote already: from here on it goes as in a common channel. Else the mark goes into the thread at once.
 3. Claude looks into the code. The answer may go by itself only if all of this holds:
-   - it came with the files it relied on, and nothing in it looks like a password, a key, a token or a connection string;
+   - it came with the files it relied on, nothing in it looks like a password, a key, a token or a connection string, and there is no link in it;
+   - the question has no pictures, as Claude has not seen them, and is not more than an hour old when the answer is about to go;
    - a second request, to an AI without tools, reads the question and the answer and finds in it only how the software works: no
      promise, no consent, no order, nothing about people, no long piece of code;
    - nobody wrote in the thread meanwhile, and Teams' own command for a reply is there.
 4. Then a card shows the answer for a minute: «Надіслати зараз» and «Не надсилати». Untouched, the answer goes, and a card tells
-   where. «Не надсилати» leaves it in «Відповіді» to be changed. The user went away or into a call: the minute starts again after.
+   where. All of it is looked at once more when its turn in the queue of the work with Teams comes, right before the send, as the mark's
+   conditions are too. «Не надсилати» leaves it in «Відповіді» to be changed. The user went away or into a call: the minute starts again after.
 5. If one of the conditions fails, the answer waits on the usual card, which says why (with something like a password in it, the
    card comes without the answer, see below). No answer in the code: the card says so and offers «↗ Агент». After a mark there is
    always a card, because the user has promised an answer in that thread.
 6. One answer by itself for a post. What is asked further in the thread gets a card, as in a common channel.
 
-The answer begins with a line of its own: «🤖 Відповів ШІ за кодом (гілка master), я ще не перевіряв». The line stays with the
+The answer begins with a line of its own: «🤖 Відповів ШІ за кодом (гілка master), я ще не перевіряв». The answer follows on the next line. The line stays with the
 switch of the 🤖 mark off: the readers must know that no person has read it.
 
 The mark and the answer go only by Teams' own command, with nothing opened. If the command is not there, nothing is written and the
 card says so; the way of today (open the post and type) is never used without the user.
 
 Local data may lack a reply that is already in Teams, and then the mark would land under someone's answer. Today that is
-settled by opening the thread, which the background must not do. The trial below measures how often it happens.
+settled by opening the thread, which the background must not do. The log counts how often it happens (`late`).
 
 ### A personal message
 
-One-to-one chats only. New messages get the same sorting as posts, by a request of their own: it does not need the switch
+The one-to-one chats of the people added. New messages get the same sorting as posts, by a request of their own: it does not need the switch
 «ШІ позначає…» and also sees a message that joins a card already up. With a yes, Claude looks at once; nothing is written to the
 chat. The message's own card comes as always, the answer's card when it is ready. No answer in the code, or the user wrote
 meanwhile: no card.
+
+### A group chat
+
+It goes as a channel of its kind does, with these differences, as a chat has no threads:
+
+- A question is what one person wrote with no more than 10 minutes between their messages. Shorter than 15 characters, it is not given to the AI; nor is more
+  than twenty an hour from one chat, as a chat that lively is mostly talk.
+- Whatever others write after it counts as their reply. So where people keep writing, an answer that would go by itself turns into a card.
+- The mark («Взяв у роботу», in the chat's own words) and the answer quote the question, or nobody would know what they are about. Nothing to quote: no mark.
+- After a mark or an answer by itself, what the same person asks within the hour gets a card: most likely it is about the same.
+- With someone from outside in it Soroka writes nothing there by itself, whatever is set: they would read it. Told by the people of the chat, of whom Teams'
+  data often has a part only (looked at on 2026-12-31: one of 38 chats had some), and by who wrote the last 100 messages. Of a chat whose people Teams has
+  not loaded yet its data names the user alone (20 of the 38 in a fresh profile, 2027-01-01): a card only there too, until the list comes.
+- Claude reads the talk around the question, without the words of anyone from outside, and is told by number which message the question begins with.
 
 ### Where Claude works: in the background, not in VS Code
 
@@ -187,35 +207,33 @@ goes into the post's thread, with 🤖. The local API lists such a card without 
 
 | Row | Values |
 |---|---|
-| Канали | a list to add from; none at first |
-| each added channel, a row of its own with ✕ | Лише готувати відповідь (the default) · Взяти в роботу, відповідь надсилаю я · Відповідати самій |
-| Особисті повідомлення | a switch, off at first |
+| Канали, чати й люди | a list to add from: channels, group chats, people written with in the last 30 days; none at first, 50 at most |
+| each added channel and group chat, a row of its own with ✕ | Лише готувати відповідь (the default) · Взяти в роботу, відповідь надсилаю я · Відповідати самій |
+| each added person, a row of its own with ✕ | a card alone, nothing to choose |
 | Не більше на день | 5 · 10 (the default) · 20, with how many went today |
 
-With no channel and the switch off nothing is on: no main switch is needed. «Не більше на день» shows once something is on.
-Turning a channel to one of the two that write by themselves asks once, saying what will go out without a click. The mark's text is
+With nothing in the list nothing is on: no main switch is needed. «Не більше на день» shows once something is on.
+Turning a channel or a group chat to one of the two that write by themselves asks once, saying what will go out without a click. The mark's text is
 the one set in «Відповіді».
 
-## The trial
+## What the log tells
 
-Every channel starts as «Лише готувати відповідь» for a week, and until its end there is no other choice. The log then tells, in counts only: posts and messages seen, let in,
-taken by others, looks done, cards shown, sent, sent after a change, dismissed. For each post it also notes whether a mark would
-have been written, and an hour later whether somebody had in fact replied before that moment. If most cards are dismissed, the
-sorting is tightened; if marks would have come under others' answers, the look before the mark is changed. A channel is worth
-turning to «Взяти в роботу…» when marks would not have, and to «Відповідати самій» when nearly all of its cards were sent with no change.
+In counts only, apart for posts, group chats and personal messages: seen, let in, taken by others, looks done, cards shown, sent, sent after a change, dismissed; marks
+written, those that came under a reply not here yet; answers that went by themselves and those stopped. If most cards are dismissed, the sorting is tightened. A
+channel is worth turning to «Відповідати самій» when nearly all of its cards were sent with no change. The week of trial first planned was dropped by the user.
 
 ## Order of work
 
 1. How an outside person is told in Teams' local data.
 2. The sorting, the look and the card for personal messages, with the second exception's wording.
-3. Common channels, with «someone else took it» and the trial's counts.
-4. The two kinds that write by themselves: the mark, then the checks and the minute, with the first exception's wording.
+3. Common channels, with «someone else took it».
+4. The list with people and group chats in it, and the two kinds that write by themselves: the mark, then the checks and the minute, with the first exception's wording.
 
 ## Non-goals
 
-- No answer goes out by itself in a common channel or a personal chat.
+- No answer goes out by itself in a common channel or chat, nor in a one-on-one.
 - No typing into VS Code's window for the user.
-- No group chats, no mail, no Jira.
+- No mail, no Jira.
 - No look on a schedule and no digest of missed questions.
 - No other AI than Claude Code for the look: only its reading has been checked to stay in the folder.
 
@@ -226,11 +244,11 @@ time), the wording of the two AI requests, the patterns for passwords, the texts
 
 To be tested without fail: nothing is written in a common channel or a personal chat; in the middle kind the mark alone, never an
 answer; in the user's own one the mark is the user's text, and mark and answer go once each, also after a restart; each failed condition turns the send into a card; «Не надсилати»
-stops it; the AI's line is always there; no mark where anyone but the author wrote; «Не в ШІ», an outside person and a group are
+stops it; the AI's line is always there; no mark where anyone but the author wrote; «Не в ШІ», an outside person and a chat not in the list are
 never let in; a call, an away user and each limit hold everything; a password in the answer never reaches the card; the arguments
 of the look hold the denied files and keep no session; the request holds no word of a colleague.
 
-## For the user to decide
+## Decided by the user
 
-The first exception is wider now: in their own channel a text written by an AI goes out in the user's name after a minute with no
-click. Everything else in the design stands without it (steps 1–3), so it can also be decided after the trial.
+The first exception is wider than the design began with: where they set it so, a text written by an AI goes out in the user's name after a minute with no
+click. They asked for it on 2026-12-31, for channels and group chats they pick themselves, and for now, not after a trial.

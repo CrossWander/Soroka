@@ -87,7 +87,8 @@ let offUntil = 0, threadsOff = false; // after a failure: the next try goes the 
 // files: uploaded already (sendFiles.ts), Teams opens them to the chat's people as it sends. They have no old way: a failure turns none on.
 // post: a channel post's id, c the channel: the reply goes into its thread. Astray it would be a new post for the whole channel, so it is
 // sent only where the thread can be read, and looked for there; not found, the user is told to look and no other goes this way.
-export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] = [], quote?: Quote, post?: string): Promise<boolean> => (post ? !threadsOff : files.length > 0 || Date.now() >= offUntil) && withTeams(async () => {
+// still: asked right before the call, for what goes with no click (takes.ts): the queue may be long, and much may come up meanwhile. No: false
+export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] = [], quote?: Quote, post?: string, still?: () => Promise<boolean>): Promise<boolean> => (post ? !threadsOff : files.length > 0 || Date.now() >= offUntil) && withTeams(async () => {
   const read = () => (post ? store.thread(c.id, post) : store.latest(c.id, 10));
   const at = Date.now(), before = (await read())?.map(m => m.id);
   if (post && !before?.includes(post)) { log('send: the thread is not to be read here, typed as before'); return false; }
@@ -106,6 +107,7 @@ export const sendDirect = async (c: ChatRef, text: string, files: MessageFile[] 
   const content = (quote ? quoteHtml(quote) : '') + (text ? asHtml(text) : '<p>&nbsp;</p>'); // files alone: as Teams sends them
   const pictures = files.flatMap(f => /\/v1(?:\/[^/]+)?\/objects\/([^/]+)/i.exec(f.previewUrl ?? '')?.[1] ?? []); // their previews, as Teams tells of them
   const variables = { convId: c.id, action: 'Create', message: { clientMessageId: `${Date.now()}${String(Math.random()).slice(2, 8)}`, messageType: 'RichText/Html', content, ...(files.length ? { files } : {}), ...(pictures.length ? { computed: { amsReferences: pictures } } : {}), ...(post ? { replyChainId: post } : {}) }, ...(post ? { sendFromChannel_ToBeRefactored: true } : {}) };
+  if (still && !(await still())) return false;
   const r: Answer = await run(withServices(command), { mutation: post ? IN_CHANNEL : MUTATION, variables, ms: files.length ? 25_000 : 15_000 }).catch((e: Error & { status?: number }) => {
     if (e.status === 503) throw e; // the page not loaded: nothing was called
     return { error: errorText(e) };

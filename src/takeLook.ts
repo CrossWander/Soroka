@@ -1,6 +1,6 @@
 // "Takes questions itself": the look into the code that Soroka starts with no click of the user. Claude Code only reads, and not the files of
 // settings and passwords (claude.ts DENIED); a colleague's words go into chat.md alone, never into the request, where «@path» would be a
-// command. Its answer comes in fields, so that a note for the user cannot slip into the text that is sent.
+// command: a question in the middle of a talk (question) is named there by its number. Its answer comes in fields, so that a note for the user cannot slip into the text that is sent.
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -31,14 +31,14 @@ const SYSTEM = (second: boolean) => [
 
 // Never throws: what went wrong is in `why`, and in the log with none of the chat's words. No dialog: the folder is the settings' one, also with
 // «Ask for the folder every time»
-export async function lookInto({ title, lines, pictures, second }: { title: string; lines: ChatLine[]; pictures: number; second: boolean }, signal: AbortSignal): Promise<Look> {
+export async function lookInto({ title, lines, pictures, second, question }: { title: string; lines: ChatLine[]; pictures: number; second: boolean; question?: string }, signal: AbortSignal): Promise<Look> {
   const dir = settings.projectDir, look: Look = { answer: '', files: [], branch: '', adds: true, why: 'failed' };
   let folder = '';
   try {
     if (!dir || !fs.existsSync(dir)) throw new Error('no projects folder');
     folder = writeHandoff([{ name: 'chat.md', data: renderChat({ header: t('agent.header'), title, period: '', lines, marks: findMarks(lines.map(l => l.text)), talk: [],
       fence: randomBytes(8).toString('hex'), noImage: t('agent.noImage') }) }]);
-    const { text } = await askCode(SYSTEM(second), agentPrompt(`Read {file} and look into its question with the code of this folder.${pictures ? ` The question has ${pictures === 1 ? 'a picture' : `${pictures} pictures`} you are not given.` : ''}`,
+    const { text } = await askCode(SYSTEM(second), agentPrompt(`Read {file} and look into its question with the code of this folder.${question ? ` It begins with its message #${Number(question)}; the rest is the talk around it.` : ''}${pictures ? ` The question has ${pictures === 1 ? 'a picture' : `${pictures} pictures`} you are not given.` : ''}`,
       path.join(folder, 'chat.md')), codeModel(), dir, folder, signal, true);
     const r = parseLook(text);
     if (!r) throw new Error(`no JSON in the answer, ${text.length} characters`);

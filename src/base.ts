@@ -84,7 +84,7 @@ export const state = readJson('state.json', { nextDraft: 1, drafts: {} as Record
   statusSet: [] as string[], statusWarned: '', // the status schedule's pieces set (presence.ts); "version|step" last said failed
   quietUntil: 0, // quietUntil: the end of «Тиша на годину» from the tray (ms), 0 when off
   aiKept: {} as Record<string, string>, // aiKept: by the id of a chat, a channel or a person, the entry of «Не в ШІ» that matched its name (filters.ts)
-  // takes: the questions Soroka takes itself (takes.ts): since when, by the setting («direct» or a channel's id); those of the last day, ids and times alone; what became of them today, in counts
+  // takes: the questions Soroka takes itself (takes.ts): since when, by the channel's or the chat's id; those of the last day, ids and times alone; what became of them today, in counts
   takes: { on: {} as Record<string, number>, items: [] as Item[], day: '', count: {} as Record<string, number> },
   toolsOk: [] as string[], // toolsOk: the AIs with tools of their own the user let read chats
   autoSend: [] as AutoSend[], // autoSend: the agents the user let write into a one-on-one by itself today (autoSend.ts)

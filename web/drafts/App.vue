@@ -11,10 +11,10 @@ import type { Card } from '../../src/shared/drafts';
 const props = defineProps<{ jiraUrl: string }>();
 const magpie = new URLSearchParams(location.search).get('magpie') ?? undefined; // the empty screen's picture, from main
 const cards = ref<Card[] | null>(null); // null: not asked yet
-const ready = ref(false), aiOff = ref(false), quick = ref<string[]>([]);
+const ready = ref(false), aiOff = ref(false), itself = ref(false), quick = ref<string[]>([]);
 async function render() {
   const [list, s] = await Promise.all([invoke('drafts:get'), invoke('status:get')]);
-  cards.value = list; ready.value = s.ready; aiOff.value = s.aiOff; quick.value = s.quick;
+  cards.value = list; ready.value = s.ready; aiOff.value = s.aiOff; itself.value = s.itself; quick.value = s.quick;
   const at = list.find(d => d.here);
   if (at) void lead(at);
 }
@@ -43,7 +43,7 @@ const showMarked = ref(false);
 
 <template>
   <PanelHead tab="drafts" />
-  <p class="hint">{{ t('drafts.hint') }}</p>
+  <p class="hint">{{ t(itself ? 'drafts.hintItself' : 'drafts.hint') }}</p>
   <div id="list"><p class="empty" id="empty" :hidden="!cards || cards.length > 0"><img v-if="magpie" class="magpie" :src="magpie" alt=""><b>{{ t('teams.pickTitle') }}</b>{{ t('drafts.empty') }}</p><template v-for="d in list" :key="d.n"><p v-if="d.n === firstMarked" id="marked" class="group"><button type="button" class="fold" :aria-expanded="showMarked"
     @click="showMarked = !showMarked">{{ t('card.noAnswer') }} · {{ markedCount }} {{ showMarked ? '▾' : '▸' }}</button></p><DraftCard v-show="showMarked || !marked(d)" :class="{ here: d.n === here }" :d="d" :ready="ready" :ai-off="aiOff" :phrases="quick"
     :jira-url="props.jiraUrl" /></template></div>

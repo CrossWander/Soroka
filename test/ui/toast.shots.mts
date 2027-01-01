@@ -19,6 +19,7 @@ const GROUP = [msg('Хто бере реліз?', 'Андрій Коваль', '
 GROUP[3].me = true;
 const agentCard = (title: string, message: string) => ({ title, message, tone: 'accent', full: true, sends: true, actions: [T('act.send'), T('drafts.reject')], icon, life: 0, closeLabel: T('toast.close') });
 const THREAD = 'Команда · Загальний · відповідь у гілку', ASKED = '↩ Олена Приклад: Чому в чеку повернення ціна 0 грн?';
+const ITSELF = `${T('take.head', { branch: T('take.branch', { branch: 'master' }) })}\nУ чеку стара ціна: він створений ще до зміни цін, а повернення бере суму саме з чека. Новий чек порахує правильно.`;
 const at = (toast: object, over = {}) => ({ atLoad: [['toast', toast]], ...over });
 const caret = `document.head.append(Object.assign(document.createElement('style'), { textContent: 'input { caret-color: transparent !important; }' }))`;
 const click = (sel: string) => `document.querySelector(${lit(sel)}).click()`;
@@ -46,6 +47,10 @@ export default {
     takenHeld: { over: at(agentCard(T('toast.claudeSuggests'), `${THREAD}\n${ASKED}\n👀 «Взяв у роботу» написано о 10:07\nДивився: kasa/returns/price.ts:42 (master)\n${T('take.promise')}\n\n🤖 Так, завтра до обіду виправимо.`)) },
     takenNone: { over: at({ ...agentCard(T('take.none'), `${THREAD}\n↩ Петро Тест: Каса 3 не бачить термінал після оновлення\n👀 «Взяв у роботу» написано о 14:21, відповідь за вами`), sends: false, actions: [T('card.agent'), T('drafts.reject')] }) },
     takenHidden: { over: at({ ...agentCard(T('take.password'), `${THREAD}\n${ASKED}\nДивився: kasa/db/connect.ts:9 (master)`), sends: false, actions: [T('card.agent'), T('drafts.reject')] }) },
+    // where Soroka answers by itself (src/drafts.ts minuteCard, sendTaken): the minute before, in a thread and in a group chat, and after it
+    takenMinute: { over: at({ ...agentCard(T('take.inThread', { left: '{left}' }), `${THREAD}\n${ASKED}\n👀 «Взяв у роботу» написано о 10:07\n\n${ITSELF}`), until: null, actions: [T('act.sendNow'), T('act.dontSend')] }) },
+    takenMinuteChat: { over: at({ ...agentCard(T('take.inChat', { left: '{left}' }), `Груповий чат: Команда проєкту\n${ASKED}\n👀 «Взяв у роботу» написано о 10:07\n\n${ITSELF}`), until: null, actions: [T('act.sendNow'), T('act.dontSend')] }) },
+    takenSent: { over: at({ title: T('toast.sent'), message: `${THREAD}\n${ITSELF}`, tone: 'accent', full: true, actions: [], icon, life: 0, closeLabel: T('toast.close') }) },
     agentAsks: { over: at(agentCard(T('toast.agentAsks', { project: 'Soroka' }), 'Олена Приклад\n🤖 Коли реліз 2.4 — у четвер чи в пʼятницю?')) },
     // an agent's reply the user told it to send: it went (2026-12-26)
     agentSent: { over: at({ title: T('toast.agentSentTo', { title: 'Команда · Загальний' }), message: '🤖 Привіт! Ціна 0 грн там через старий чек: він створений ще до зміни цін, тому сума не підтягнулась. З новими чеками все гаразд.',

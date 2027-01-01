@@ -20,7 +20,7 @@ vi.mock('../src/teamsWindow', () => ({ teamsWin: { isVisible: () => false, isFoc
   inChat: (_id: unknown, fn: (open?: string) => unknown) => fn(undefined), readsChannel: () => false }));
 vi.mock('../src/pageLoad', () => ({ status: 'ready', reloadIfNeeded: async () => false }));
 vi.mock('../src/network', () => ({ settledNow: () => true }));
-vi.mock('../src/teams', () => ({ myStatus: async () => '', leftOff: async () => {}, showChats: async () => {} }));
+vi.mock('../src/teams', () => ({ myStatus: async () => '', leftOff: async () => {}, showChats: async () => {}, plain: (s: string) => s }));
 vi.mock('../src/store', () => ({ places: () => ({}), readChats: async () => h.chats, state: () => 'off' }));
 vi.mock('../src/takes', () => ({ takeQuestions: async () => {}, takeEnded: (_d: unknown, how: string) => { h.ended.push(how); } }));
 vi.mock('../src/callWindow', () => ({ chatInFront() {}, hasWindow() {} }));
@@ -73,6 +73,23 @@ test('an answer Soroka prepared: gone once the user wrote there themselves, or a
   await tick();
   expect([old.status, h.ended]).toEqual(['rejected', ['answered', 'dismissed']]);
   delete h.drafts['4']; delete h.drafts['5'];
+});
+
+// takes.ts writes there by itself, in the user's name: the user has not
+test('Soroka\'s own «taken» mark or answer as the chat\'s last message closes neither the card of its answer nor one of a colleague\'s message; the user\'s word does', async () => {
+  const card = (n: string, over: object) => h.drafts[n] = { chatId: 'c5', title: 'Команда каси', note: '', last: 'Чому 0?', text: '', status: 'pending', at: Date.now(), preview: 'Олена: Чому 0?', ...over };
+  const prepared = card('5', { kind: 'request', from: 'ai', take: { files: [], branch: '' } }), theirs = card('6', { kind: 'incoming' });
+  const last = async (lastText: string, time: string, unread = true) => { h.chats = [{ ...chat(`Вы: ${lastText}`, time, unread), id: 'c5', type: 'group', lastMine: true, lastText }]; await tick(); return [prepared.status, theirs.status]; };
+  expect(await last('chat.taken', '10:10')).toEqual(['pending', 'pending']);
+  expect(await last('take.head (master)\n\nТак задумано', '10:11')).toEqual(['pending', 'pending']);
+  expect(await last('chat.taken', '10:11', false), 'Teams takes the chat for read as Soroka writes there').toEqual(['pending', 'pending']);
+  // the same with the last words known by the list alone; the user's own question there still waits for its answer
+  const asked = card('7', { kind: 'nudge' });
+  h.chats = [{ ...chat('Вы: chat.taken', '10:12', true), id: 'c5', type: 'group', lastMine: true }];
+  await tick();
+  expect([prepared.status, theirs.status, asked.status]).toEqual(['pending', 'pending', 'pending']);
+  expect(await last('Гляну', '10:13')).toEqual(['answered', 'answered']);
+  for (const n of ['5', '6', '7']) delete h.drafts[n];
 });
 
 // A toast's Reply shows no files: from there one left the computer unseen (review of 2026-12-27)

@@ -62,7 +62,8 @@ const openIssue = (k: string) => void (login(k) ? invoke('jira:login') : invoke(
 const quotedAt = computed(() => new Date(Number(props.d.quote?.id)).toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
 
 const keepNow = () => { clearTimeout(keep); keep = undefined; void invoke('draft:keep', n, text.value); };
-const typed = () => { clearTimeout(keep); keep = setTimeout(keepNow, 600); };
+// at the first key, then as the typing stops: an answer about to go by itself (takes.ts) is the user's from the first one
+const typed = () => { if (!keep) keepNow(); clearTimeout(keep); keep = setTimeout(keepNow, 600); };
 // copied or cut (the keys, the menu): put by the app with its table built, as Send would — the field itself gives the bars alone
 const copied = (e: ClipboardEvent) => {
   const f = field.value!, part = f.value.slice(f.selectionStart, f.selectionEnd);

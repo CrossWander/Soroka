@@ -5,7 +5,7 @@ import { app, BrowserWindow, clipboard, nativeTheme, net, shell } from 'electron
 import os from 'node:os';
 import * as teams from './teams';
 import * as store from './store';
-import { validate } from './shared/settings';
+import { validate, writesItself } from './shared/settings';
 import * as ai from './ai';
 import * as agents from './agents';
 import { t } from './i18n';
@@ -62,7 +62,7 @@ export function updateSettings(input: Record<string, unknown>) {
     for (const d of Object.values(state.drafts)) delete d.context;
     draftsChanged();
   }
-  if (settings.takeDirect !== old.takeDirect || JSON.stringify(settings.takeChannels) !== JSON.stringify(old.takeChannels) || settings.aiOff !== old.aiOff) void takeQuestions(); // counts from now; off, the look going on stops
+  if (JSON.stringify(settings.takeChannels) !== JSON.stringify(old.takeChannels) || settings.aiOff !== old.aiOff) void takeQuestions(); // counts from now; off, the look going on stops
   if (settings.officeMenu !== old.officeMenu) void applyOfficeMenu();
   if ((settings.teamsCallWindow !== old.teamsCallWindow || settings.desktopKeys !== old.desktopKeys) && status === 'ready') void whenFree('the setting', loadAgain); // Teams takes it at its start
   if (settings.micKey !== old.micKey || settings.cameraKey !== old.cameraKey) callKeys(); // a call going on holds the new ones at once
@@ -120,7 +120,7 @@ handle('i18n:get', () => ({ ...i18n.current(), strings: i18n.table() }));
 // and the guide's «Next» skipped its step 3 (2026-12-16)
 handle('settings:set', async (_e, input) => { const was = settings.aiOff; updateSettings(input); if (settings.aiOff !== was) await aiLook; return settings; });
 handle('status:get', () => ({ teams: status, ai: aiInfo, ready: aiReady(), aiOff: settings.aiOff, quick: quickReplies(), version: app.getVersion(), check: teamsCheck,
-  spent: state.spent.day === new Date().toDateString() ? state.spent.tokens : 0, triage: trial(Object.values(state.drafts), new Date().toDateString()), agent: !!pickAgent(), takes: takenToday() }));
+  spent: state.spent.day === new Date().toDateString() ? state.spent.tokens : 0, triage: trial(Object.values(state.drafts), new Date().toDateString()), agent: !!pickAgent(), takes: takenToday(), itself: writesItself(settings) }));
 handle('ai:login', (_e, id: string) => ai.login(String(id)));
 handle('ai:install', (_e, id: string) => { const url = ai.installPage(String(id)); if (url) void shell.openExternal(url); }); // only the pages in the registry
 handle('teams:check', () => checkTeams(false));
@@ -131,7 +131,7 @@ handle('teams:show', () => showTeams());
 handle('style:learn', logged('learn style', (_e, work: unknown) => learnStyle(work === true)));
 handle('drafts:badge', () => badgeNow());
 handle('chats:list', () => summaryChats());
-handle('takes:channels', () => store.channelList());
+handle('takes:places', async () => [...await store.channelList(), ...await store.takeChats()]);
 handle('summary:run', (e, chatId: string, title: string, period: string, ask: unknown) => windowSummary(e.sender, String(chatId), String(title), String(period), askFrom(ask)));
 handle('summary:handoff', logged('summary handoff', async (_e: unknown, chatId: string, title: string, period: string, ask: unknown) => {
   const req = await windowRequest(String(chatId), String(title), String(period), { ...askFrom(ask), plain: false }); // goes to an AI site: never the "Not to AI" chats

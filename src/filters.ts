@@ -93,6 +93,6 @@ export const skipDraft = (d: Pick<Draft, 'title' | 'last' | 'chatId' | 'msgs'>) 
   || skippedAuthor(d.msgs?.at(-1)?.who ?? '', d.msgs?.at(-1)?.from);
 // A card made on request (✨ a reply, ✍ improve) is answered once the user wrote in its chat since it was made (preview: the
 // chat's last message then and now; mine: the last is the user's). A Claude session's draft (from 'ai') is not: the user may
-// write there before sending it (2026-12-10, two drafts gone unsent); one Soroka prepared unasked (take) is. Either goes after a day untouched, unless reminded.
+// write there before sending it (2026-12-10, two drafts gone unsent); one Soroka prepared unasked (take) is. Either goes after a day untouched, unless reminded, or promised there (marked).
 export const requestDone = (d: Pick<Draft, 'preview' | 'from' | 'at' | 'remindAt' | 'take'>, preview: string | undefined, mine: boolean, now: number) =>
-  preview !== d.preview && mine && (d.from !== 'ai' || d.take) ? 'answered' as const : now - d.at > 86_400_000 && !d.remindAt ? 'rejected' as const : undefined;
+  preview !== d.preview && mine && (d.from !== 'ai' || d.take) ? 'answered' as const : now - d.at > 86_400_000 && !d.remindAt && !d.take?.marked ? 'rejected' as const : undefined;

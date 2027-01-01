@@ -3,6 +3,7 @@
 // /draft), and Send looks again — something newer than the card shows holds that click, the next one sends (drafts.ts).
 import * as store from './store';
 import { settings } from './base';
+import { hasWords } from './shared/settings';
 import { skippedAuthor } from './filters';
 import { plain } from './teams';
 import { t } from './i18n';
@@ -33,8 +34,14 @@ export const isHanded = (key: string) => Date.now() < (over.get(key) ?? 0);
 // «Взяв у роботу» under a post handed to an agent (agentuse.ts postToAgent), in the user's own words if they set them; one
 // written so, or in Soroka's words before. Compared without emoji, which Teams may keep as pictures: the text comes without them.
 export const takenMark = () => settings.takenText || t('post.taken');
+// The one Soroka writes by itself (takes.ts), chat: in a group chat. In words, or it would take its own mark for a message of the user's
+export const itsMark = (chat: boolean) => (hasWords(settings.takenText) ? settings.takenText : t(chat ? 'chat.taken' : 'post.taken'));
 const words = (s: string) => plain(s) || s;
-export const isMark = (m: { mine: boolean; text: string }) => m.mine && [takenMark(), t('post.taken')].some(x => words(x) === words(m.text));
+export const isMark = (m: { mine?: boolean; text: string }) => !!m.mine && [takenMark(), t('post.taken'), t('chat.taken')].some(x => words(x) === words(m.text));
+
+// What Soroka wrote there by itself (takes.ts): that mark, or an answer, told by its first line. In the user's name, but the user is not at it
+const itself = (s: string) => words(s).startsWith(words(t('take.head', { branch: '' }).split(',')[0]!));
+export const bySoroka = (m: { mine?: boolean; text: string }) => isMark(m) || (!!m.mine && itself(m.text));
 
 // The chat's or the thread's messages after `after`, newest last, 10 at most (NEWS) (a message's id is its arrival time in ms, as
 // storePage takes it); the thread from Teams' local data only, never opened. The «taken» mark (isMark) is

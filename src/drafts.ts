@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { BrowserWindow, clipboard, ClipboardItem, screen } from 'electron';
 import * as teams from './teams';
 import * as teamsSend from './teamsSend';
-import { sendTo, forClipboard } from './sendDirect';
+import { sendDirect, sendTo, forClipboard } from './sendDirect';
 import { t } from './i18n';
 import * as i18n from './i18n';
 import { built, log, errorText, forLog, handle, logged, state, saveState, pending, serial, settings, preload, APP_ICON, data, type Draft, type Msg } from './base';
@@ -11,7 +11,7 @@ import * as store from './store';
 import { skippedAuthor, notToAi, keptFromAi, forAi } from './filters';
 import { replyCard } from './askAnswers';
 import { jiraBrief } from './jira';
-import { toast, toastDraft, keepCard, dropChannel } from './toast';
+import { cardUntil, toast, toastDraft, keepCard, dropChannel } from './toast';
 import { postToAgent, toAgent } from './agentuse';
 import { cardToAi, variantsRequest, handoff, askAi, withContext, variants } from './aiuse';
 import { fenced, FENCED, chatLine, indented, line, other } from './cite';
@@ -156,7 +156,7 @@ const agentKey = (n: string) => `draft:${n}`;
 export function agentCard(n: string) {
   const d = state.drafts[n], { text, files, take } = d, project = d.ask?.project ?? d.project ?? '', { locale } = i18n.current();
   const words = text && !d.kept ? withLabel(text) : text, list = files?.map(f => `📎 ${fileName(f.path)} · ${fileSize(f.size, locale)}\n${f.path}`).join('\n');
-  const head = [d.to ?? d.title, d.alike, list, !d.ask && d.note && d.note !== d.title && t('agent.note', { note: d.note }), (d.post || take) && d.last && `↩ ${d.last}`, d.quote && quoteLine(d.quote), ...takeLines(d)].filter(Boolean).join('\n');
+  const head = [d.to ?? d.title, d.alike, list, !d.ask && d.note && d.note !== d.title && t('agent.note', { note: d.note }), (d.post || take) && d.last && `↩ ${d.last}`, d.quote && !(take && d.last) && quoteLine(d.quote), ...takeLines(d)].filter(Boolean).join('\n');
   const send = { label: t('act.send'), run: () => sendShown(n, text, files) };
   const agent = { label: t('card.agent'), run: () => cardToAgent(n).catch(e => { toast({ title: d.title, message: errorText(e), tone: 'error' }); }) };
   toast({ title: takeTitle(d) || t(d.ask ? 'toast.agentAsks' : project === 'Claude' ? 'toast.claudeSuggests' : 'toast.agentSuggests', { project }),
@@ -164,14 +164,23 @@ export function agentCard(n: string) {
     tone: 'accent', long: true, full: true, sends: !take || !!text, channel: agentKey(n), click: () => showDrafts(true, n),
     actions: [take && !text ? agent : send, { label: t('drafts.reject'), run: () => reject(n) }] });
 }
+// The minute before an answer goes by itself (takes.ts), words: all that goes. Each way off this card but «Надіслати зараз» stops it, the answer stays in «Відповіді»
+export function minuteCard(n: string, words: string, on: { up: () => void; held: (on: boolean) => void; now: () => unknown; stop: () => void }) {
+  const d = state.drafts[n], { marked } = d.take ?? {};
+  toast({ title: t(d.post ? 'take.inThread' : 'take.inChat', { left: '{left}' }), message: [[d.to, `↩ ${d.last}`, ...takeLines({ ...d, take: { files: [], branch: '', marked } })].join('\n'), words].join('\n\n'),
+    tone: 'accent', stay: true, full: true, sends: true, first: true, until: null, channel: agentKey(n), up: on.up, held: on.held, gone: on.stop, click: () => { on.stop(); showDrafts(true, n); },
+    actions: [{ label: t('act.sendNow'), run: on.now }, { label: t('act.dontSend'), run: on.stop }] });
+}
+export const minuteEnds = (n: string, until: number | null) => cardUntil(agentKey(n), until);
+export const dropCard = (n: string) => dropChannel(agentKey(n));
 // What such a card says of the look, one source for the corner and for «Відповіді» (drafts:get)
 const takeTitle = ({ take, text }: Draft) => (!take ? '' : !text ? t(`take.${take.why ?? 'none'}`) : take.adds ? t('take.adds') : '');
 function takeLines({ take, text }: Draft): string[] {
   if (!take) return [];
   const time = (at: number) => new Date(at).toLocaleTimeString(i18n.current().locale, { hour: '2-digit', minute: '2-digit' });
-  const { others, marked, files, branch, pictures, why } = take;
+  const { others, marked, unmarked, files, branch, pictures, why } = take;
   return [others?.length && t('take.others', { who: others.map(o => `${o.who} (${time(o.at)})`).join(', ') }),
-    marked && t(text ? 'take.marked' : 'take.markedYours', { time: time(marked) }),
+    marked && t(text ? 'take.marked' : 'take.markedYours', { time: time(marked) }), unmarked && t(`take.unmarked.${unmarked}`),
     files.length && t('take.looked', { files: files.join(', ') + (branch && ` (${branch})`) }),
     pictures && t('take.pictures', { n: pictures }), text && why && t(`take.${why}`)].filter(x => !!x) as string[];
 }
@@ -324,6 +333,20 @@ export async function sendDraft(n: string, text: string, quote = false, allow = 
     if ((e as { held?: boolean }).held) { d.error = (e as Error).message; throw e; }
     throw sendFailed(n, e);
   } finally { sending.delete(n); draftsChanged(); }
+}
+// An answer that goes by itself after its minute, or by «Надіслати зараз» there (takes.ts): the words of that card, by Teams' own command alone.
+// still: asked as its turn comes, the last word. false: that said no, or no such command here; nothing went. Not confirmed: thrown, the user is told to look, as after any send
+export async function sendTaken(n: string, words: string, still: () => Promise<boolean>): Promise<boolean> {
+  const d = state.drafts[n];
+  const begin = async () => { const on = await still(); if (on) { sending.add(n); draftsChanged(); } return on; }; // till then the user may take it up
+  try {
+    if (!(await sendDirect({ id: d.chatId, title: d.title }, words, [], d.quote, d.post, begin))) return false;
+    Object.assign(d, { status: 'sent', sentAt: Date.now() });
+    delete d.error;
+    toast({ title: t('toast.sent'), message: `${d.to}\n${words}`, tone: 'accent', long: true, full: true, first: true, click: () => (d.post ? openPostInTeams(d.chatId, d.post) : openInTeams(d.chatId)) });
+    return true;
+  } catch (e) { throw sendFailed(n, e); }
+  finally { sending.delete(n); draftsChanged(); }
 }
 // A send that failed, on its card and in a toast; the error as the user reads it
 export function sendFailed(n: string, e: unknown) {

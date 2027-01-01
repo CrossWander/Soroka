@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { SCHEMA, DEFAULTS, validate, migrate, callKeyOf } from '../src/shared/settings';
+import { SCHEMA, DEFAULTS, takeKind, validate, migrate, callKeyOf, writesItself } from '../src/shared/settings';
 import { LANGS } from '../src/i18n';
 
 const ctx = { models: () => [DEFAULTS.draftModel, DEFAULTS.summaryModel], agents: () => ['codex'] };
@@ -15,7 +15,7 @@ describe('settings schema', () => {
       label: true, autostart: false, summaryBackground: true, style: '', workStyle: '', takenText: '', language: '',
       onlyFrom: '', keywords: '', quietFrom: '', quietTo: '', digestAt: '', jiraUrl: '',
       muteFrom: '', groups: false, quietDnd: true, tones: '', remindAfter: '240', followUpAfter: '240', quickReplies: '', triage: false, triageModel: 'claude:claude-haiku-5-5', links: '', officeMenu: true, activity: true, theme: '', aiSkip: '', webChat: '', aiOff: false,
-      agent: '', agentAccess: false, projectDir: '', projectAsk: false, handoffKeep: '24', takeDirect: false, takeChannels: [], takePerDay: '10', fullScreen: 'urgent', presence: '',
+      agent: '', agentAccess: false, projectDir: '', projectAsk: false, handoffKeep: '24', takeChannels: [], takePerDay: '10', fullScreen: 'urgent', presence: '',
       presenceDays: [1, 2, 3, 4, 5],
       statusWindows: [{ days: [1, 2, 3, 4, 5], from: '13:00', to: '14:00', status: '' }, { days: [1, 2, 3, 4, 5], from: '19:00', to: '09:00', status: '' }],
       poorNetVideo: true, lockMedia: false, meetingCard: true, mailLetters: true, cardSound: 'important', micKey: 'Ctrl+Alt+M', cameraKey: '', callMotion: 'main', teamsCallWindow: true, shareLook: 'tab', desktopKeys: true, saveMemory: 'auto',
@@ -60,13 +60,19 @@ describe('settings schema', () => {
     expect(validate('nope', '', ctx)).toBe(false);
   });
 
-  test('validate: the channels Soroka takes questions in', () => {
+  test('validate: the channels, group chats and people Soroka takes questions in', () => {
     const ok = { id: '19:kasa_1.a-b@thread.tacv2', title: 'Команда каси' }, set = (...v: unknown[]) => validate('takeChannels', v, ctx);
     const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `19:${i}@thread.skype`, title: 'x' }));
-    expect([set(), set(ok), set(...many(20)), set({ ...ok, title: 'x'.repeat(200) })]).toEqual([true, true, true, true]);
-    expect(set(...many(21))).toBe(false);
+    const group = { id: '19:0a1b2c@thread.v2', title: 'Команда проєкту' }, person = { id: '19:0a-1b_2c-3d@unq.gbl.spaces', title: 'Олена Приклад' };
+    expect([set(), set(ok), set(...many(50)), set({ ...ok, title: 'x'.repeat(200) }), set(ok, group, person)]).toEqual([true, true, true, true, true]);
+    expect(set(...many(51))).toBe(false);
+    // what Soroka does there by itself: never in a one-on-one
+    for (const does of ['mark', 'own']) expect([ok, group, person].map(c => set({ ...c, does })), does).toEqual([true, true, false]);
+    expect([ok, group, person, { id: '19:a@thread.skype' }, { id: '48:notes' }].map(c => takeKind(c.id))).toEqual(['channel', 'group', 'direct', 'channel', '']);
+    expect([[], [ok], [ok, { ...ok, does: 'mark' as const }]].map(takeChannels => writesItself({ aiOff: false, takeChannels }))).toEqual([false, false, true]);
+    expect(writesItself({ aiOff: true, takeChannels: [{ ...ok, does: 'own' }] })).toBe(false);
     expect(set(ok, { ...ok, title: 'Інша назва' })).toBe(false); // a channel twice
-    for (const bad of [{ ...ok, id: '19:a@thread.v2' }, { ...ok, id: '19:a/b@thread.tacv2' }, { ...ok, id: ` ${ok.id}` }, { ...ok, id: 1 }, { ...ok, title: '' }, { ...ok, title: 'x'.repeat(201) }, { ...ok, title: 1 },
+    for (const bad of [{ ...ok, id: '48:notes' }, { ...ok, does: 'send' }, { ...ok, does: undefined }, { ...group, id: '19:a@thread.v2/b' }, { ...person, id: '19:a@unq.gbl.spaces.x' }, { ...ok, id: '19:a/b@thread.tacv2' }, { ...ok, id: ` ${ok.id}` }, { ...ok, id: 1 }, { ...ok, title: '' }, { ...ok, title: 'x'.repeat(201) }, { ...ok, title: 1 },
       { id: ok.id }, { ...ok, own: true }, null, 'x', [ok.id, ok.title]]) expect(set(bad), JSON.stringify(bad)).toBe(false);
     expect(validate('takeChannels', ok, ctx)).toBe(false);
   });
@@ -118,6 +124,14 @@ describe('settings schema', () => {
     expect(s.groups).toBe('x');
     const rest = Object.entries(DEFAULTS).filter(([k]) => !['draftModel', 'summaryModel', 'wakeMode', 'groups'].includes(k));
     for (const [k, v] of rest) expect(s[k as keyof typeof s]).toEqual(v);
+  });
+
+  test('migrate: what is no channel, group chat or person of «takes questions» is left out, or no change of the list would be taken', () => {
+    const kasa = { id: '19:kasa@thread.tacv2', title: 'Команда каси', does: 'own' as const }, person = { id: '19:a_b@unq.gbl.spaces', title: 'Олена Приклад' };
+    const list = migrate({ takeChannels: [kasa, { ...person, does: 'mark' }, null, 'x', { id: '48:notes', title: 'Я' }, { ...kasa, title: 'Ще раз' }] }).takeChannels;
+    expect(list).toEqual([kasa, person]);
+    expect(validate('takeChannels', list, ctx)).toBe(true);
+    expect(migrate({ takeChannels: 'x' }).takeChannels).toEqual([]);
   });
 
   test('migrate: old windows become two, every day', () => {

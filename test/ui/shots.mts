@@ -59,6 +59,8 @@ const DEC = `(s => { s.value = '='; s.dispatchEvent(new Event('change')); })(doc
 // cards of what Soroka looked into by itself (src/drafts.ts takeLines), under a channel's post
 const looked = (...own: { text: string; took: string[]; last?: string }[]) => own.map((d, i) => ({ n: String(i + 1), chatId: '19:ch@thread.tacv2', post: '1766000000000', kind: 'request', from: 'ai', project: 'Claude', status: 'pending', at: 1,
   note: '', title: 'Команда · Загальний', to: 'Команда · Загальний · відповідь у гілку', last: 'Олена Приклад: Чому в чеку повернення ціна 0 грн?', take: {}, ...d }));
+const TAKES = [{ id: '19:all@thread.tacv2', title: 'Команда · Загальний' }, { id: '19:code@thread.tacv2', title: 'Команда · Питання до коду', does: 'own' },
+  { id: '19:project@thread.v2', title: 'Команда проєкту', does: 'mark' }, { id: '19:me_olena@unq.gbl.spaces', title: 'Олена Приклад' }];
 const PAGES: Record<string, Spec> = {
   settings: { widths: [1000, 600], height: 1500, ready: `document.documentElement.classList.contains('ready')`,
     states: { ...Object.fromEntries(['general', 'status', 'notify', 'calls', 'mail', 'replies', 'summary', 'ai', 'teams'].map(at => [at, { query: { at } }])),
@@ -68,8 +70,10 @@ const PAGES: Record<string, Spec> = {
       taken: { query: { at: 'replies' }, over: { settings: { takenText: '💪 Беру, до вечора відпишу' } }, act: `document.querySelector('.taken .fold-head').click()` },
       accessOff: { query: { at: 'ai' }, over: { answers: { 'access:state': { claude: null, codex: null } } } },
       takesFolder: { query: { at: 'ai' }, act: `document.getElementById('takeFolder').scrollIntoView({ block: 'center' })` },
-      takesOff: { query: { at: 'ai' }, over: { settings: { projectDir: 'C:\\Projects' } }, act: `document.querySelector('[name="takeDirect"]').scrollIntoView({ block: 'center' })` },
-      takes: { query: { at: 'ai' }, over: { settings: { projectDir: 'C:\\Projects', takeDirect: true, takeChannels: [{ id: '19:kasa@thread.tacv2', title: 'Команда каси' }, { id: '19:code@thread.tacv2', title: 'Команда · Питання до коду' }] }, status: { takes: 2 } }, act: `document.querySelector('[name="takeDirect"]').scrollIntoView({ block: 'center' })` },
+      takesOff: { query: { at: 'ai' }, over: { settings: { projectDir: 'C:\\Projects' } }, act: `document.getElementById('takeAdd').scrollIntoView({ block: 'center' })` },
+      // the list: a channel with a card alone, one answered by itself, a group chat taken by itself, a person; and the question before more is turned on
+      takes: { query: { at: 'ai' }, over: { settings: { projectDir: 'C:\\Projects', takeChannels: TAKES }, status: { takes: 2 } }, act: `document.getElementById('takeAdd').scrollIntoView({ block: 'center' })` },
+      takesAsk: { query: { at: 'ai' }, over: { settings: { projectDir: 'C:\\Projects', takeChannels: TAKES }, status: { takes: 2 } }, act: `(e => { e.value = 'own'; e.dispatchEvent(new Event('change', { bubbles: true })); e.scrollIntoView({ block: 'center' }); })(document.querySelector('.row.place select'))` },
       accessOn: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: '' } } } },
       accessError: { query: { at: 'ai' }, over: { settings: { agentAccess: true }, answers: { 'access:state': { claude: '', codex: 'config.toml is locked' } } } },
       // the mailboxes (rows/MailLogin.vue): one, two, one more being added, one changed, one refused; none is the section's own state

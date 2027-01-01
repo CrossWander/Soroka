@@ -27,4 +27,6 @@ test('requestDone: either goes after a day untouched, unless a reminder is set o
   expect(requestDone(old, asked.preview, false, now)).toBe('rejected');
   expect(requestDone({ ...old, from: 'ai' }, 'Вы: ок', true, now)).toBe('rejected');
   expect(requestDone({ ...old, remindAt: now + hour }, asked.preview, false, now)).toBeUndefined();
+  expect(requestDone({ ...old, from: 'ai', take: { files: [], branch: '' } }, asked.preview, false, now)).toBe('rejected');
+  expect(requestDone({ ...old, from: 'ai', take: { files: [], branch: '', marked: now - 25 * hour } }, asked.preview, false, now), 'an answer Soroka promised there').toBeUndefined();
 });

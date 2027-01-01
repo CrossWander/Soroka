@@ -33,7 +33,7 @@ npm run dist       # check the pages, build the installer into release/
 
 ## Safety rules the code keeps
 
-- Nothing is sent to a chat without the user's click: in Soroka's window, or on its question in the agent's own session.
+- Nothing is sent to a chat without the user's click: in Soroka's window, or on its question in the agent's own session. One exception, off until the user turns it on for a channel or a group chat (Settings → AI → Takes questions itself): their «taken» text to a new question there and, where they set it to answer by itself, one answer to that question, labelled as an AI's and shown to them for a minute before it goes. Never in a one-on-one.
 - A file an agent sends is asked about every time, by its full path and size; no leave given to the agent covers it, and Soroka's own data is never sent.
 - What the app asks an AI on its own goes only to an AI without tools. One exception, off until the user turns it on (Settings → AI → Takes questions itself): a question that setting lets in goes to Claude Code, which can only read, and only the projects folder without its files of settings and passwords.
 - Chats and people on «Not to AI» never reach any AI.

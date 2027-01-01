@@ -196,6 +196,33 @@ return {
     check('hover: the mouse on the card holds it (toast:hold) and it stays; off it, its life starts over', held === 1 && under === 0 && soon === 0 && (await hidden()) === 1,
       JSON.stringify({ held, under, soon }));
   },
+  // An answer Soroka is about to send by itself (src/takes.ts): the minute runs in the title from when main says, stands under the mouse, and at its end the card is locked
+  async minute() {
+    const title = () => text('#title'), to = (s: number) => js(`Date.now() + ${s * 1000}`);
+    await show(plain({ title: T('take.inThread', { left: '{left}' }), life: 0, until: null, sends: true, full: true, actions: [T('act.sendNow'), T('act.dontSend')] }));
+    const before = await title();
+    await emit('toast:until', await to(60)); await sleep(60); await tick(12_100);
+    const runs = await title();
+    await hover();
+    await emit('toast:until', null); await sleep(60); await tick(90_000);
+    const under = [await title(), await locked()];
+    await unhover();
+    const held = await called('toast:hold');
+    await emit('toast:until', await to(60)); await sleep(60); await tick(58_500);
+    const last = [await title(), await locked()];
+    await tick(2000);
+    const over = [await title(), await locked(), await seen('#close'), await hidden()];
+    const at = (left: string) => T('take.inThread', { left });
+    check('minute: the title counts down once main starts it, stands at 1:00 under the mouse and says when that is gone; at 0:00 the card is locked as it sends, but for its ✕',
+      same([before, runs], [at('1:00'), at('0:48')]) && same(under, [at('1:00'), FREE]) && same(held, [[], [false]]) && same(last, [at('0:02'), FREE]) && same(over, [at('0:00'), LOCKED, true, 0]), JSON.stringify({ before, runs, under, held, last, over }));
+    await show(plain({ title: T('take.inThread', { left: '{left}' }), life: 0, until: null, sends: true, full: true, actions: [T('act.sendNow'), T('act.dontSend')] }));
+    await emit('toast:until', await to(60)); await sleep(60);
+    await press('#actions button'); await tick(5000);
+    const now = [await called('toast:click'), await locked()];
+    await show(plain({ title: 'Далі', life: 0 }));
+    await tick(90_000);
+    check('minuteNow: «Send now» locks the card till it has gone; the next card is not locked by the old one\'s end', same(now, [[[0, null]], LOCKED]) && same([await title(), await locked()], ['Далі', FREE]), JSON.stringify(now));
+  },
   async menuHolds() {
     await show(card(TWO, { agent: true }));
     await press('#more');

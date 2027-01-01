@@ -41,10 +41,10 @@ export type SendFile = { path: string; size: number; at: number };
 // ms; from: its author's id there; text: its first words
 export type Quote = { id: string; from: string; who: string; text: string; mine?: true };
 // What the card of an answer Soroka prepared says over it, for the user alone, never sent. files: what the answer rests on, branch: theirs; pictures: how many of
-// the question's it was not given; marked: when «Взяв у роботу» was written there; others: who answered already, adds: there is something to add to that;
-// why: with no answer (text ''), why none is given; with one, why it waits for the user in a channel where Soroka answers by itself
-export type Take = { files: string[]; branch: string; pictures?: number; marked?: number; adds?: true; others?: { who: string; at: number }[]; why?: TakeWhy };
-export type TakeWhy = 'none' | 'password' | 'failed' | 'files' | 'promise' | 'people' | 'code' | 'other' | 'written' | 'command' | 'restart';
+// the question's it was not given; marked: when «Взяв у роботу» was written there; unmarked: it could not be, or Teams did not say; others: who answered already, adds: there is something to add to that;
+// why: with no answer (text ''), why none is given; with one, why it waits for the user where Soroka answers by itself
+export type Take = { files: string[]; branch: string; pictures?: number; marked?: number; unmarked?: 'no' | 'unsure'; adds?: true; others?: { who: string; at: number }[]; why?: TakeWhy };
+export type TakeWhy = 'none' | 'answered' | 'password' | 'failed' | 'files' | 'promise' | 'people' | 'code' | 'other' | 'written' | 'command' | 'restart' | 'late' | 'link';
 // since: when the agent got the chat or the post (a hand-off, a read through the local API), later: what was written there after
 // it, newest last, 10 at most — on the agent's card, and Send looks again before it goes (src/later.ts); at: Teams' time in ms
 export type Later = { who: string; from?: string; text: string; at: number; mine?: boolean };

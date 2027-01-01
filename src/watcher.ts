@@ -22,6 +22,7 @@ import { showDrafts } from './panel';
 import { settledNow } from './network';
 import { chatInFront, hasWindow } from './callWindow';
 import { takeEnded, takeQuestions } from './takes';
+import { bySoroka } from './later';
 
 // "AI marks what needs no answer": the card came already; the triage model reads the message — whole, with the 5 before it:
 // drafts mode's context, read for the card already, else Teams' local data when its newest is the card's; else as the card has
@@ -116,7 +117,9 @@ async function nudge(chatId: string) {
     ?? addDraft({ chatId, title: a.title, note: t('drafts.nudgeNote', { title: a.title }), last: a.text, text: t('drafts.nudgeText'), kind: 'nudge' });
   if (aiReady() && !skipDraft(state.drafts[n])) await suggestThenShow(n); else showDrafts(true, n);
 }
-const mine = lastIsMine;
+// the user wrote the chat's last message themselves: Soroka's own «taken» mark or answer there (takes.ts) is none of theirs
+const itself = (c: teams.Chat) => lastIsMine(c) && bySoroka({ mine: true, text: c.lastText ?? c.preview.replace(MINE, '') });
+const mine = (c: teams.Chat) => lastIsMine(c) && !itself(c);
 // The user's own questions: the chat's last message is theirs and asks something (askedText: whole from Teams' local data).
 // Kept until an answer comes; only from today, so the first run does not bring up old ones.
 function trackQuestions(chats: teams.Chat[]) {
@@ -153,11 +156,11 @@ function closeAnswered(chats: teams.Chat[], openId?: string) {
       if (!done) continue;
       d.status = done; why = done === 'answered' ? 'the user wrote in its chat' : 'a day untouched';
     }
-    else if (d.kind === 'nudge') { if (mine(c)) continue; d.status = 'answered'; why = 'the other side answered the question'; }
+    else if (d.kind === 'nudge') { if (lastIsMine(c)) continue; d.status = 'answered'; why = 'the other side answered the question'; }
     else if (mine(c)) { d.status = 'answered'; why = 'the user answered in Teams'; }
     // its card on screen keeps it: the user may be reading it there (its whole texts opened the chat)
-    // read says nothing of the user where the app opened the chat itself
-    else if (k !== toastDraft && !d.opened && !c.unread && !d.variants?.length && !d.error && !d.remindAt && !d.kept && !behindOpen(c.id, openId)) { d.status = 'read'; why = 'the user read its chat'; }
+    // read says nothing of the user where the app opened the chat itself, or wrote there itself
+    else if (k !== toastDraft && !d.opened && !c.unread && !itself(c) && !d.variants?.length && !d.error && !d.remindAt && !d.kept && !behindOpen(c.id, openId)) { d.status = 'read'; why = 'the user read its chat'; }
     else continue;
     if (d.take) takeEnded(d, d.status === 'answered' ? 'answered' : 'dismissed');
     log(`card #${k}: ${d.status}, ${why}${d.take ? ' (an answer Soroka prepared)' : d.from === 'ai' ? " (a Claude session's draft)" : ''}`);

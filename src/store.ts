@@ -6,6 +6,7 @@ import { log, errorText } from './base';
 import { toChats, toMessages, toActivity, compareChats, disputeKey, mergeChats } from './storeMap';
 import type { StoreChat, StoreMessage, StoreThread, StoreTalk, StoreEnd, StoreActivity, StoreCallEvent, StoreCall } from './storePage';
 import type { Words } from './words';
+import { takeKind } from './shared/settings';
 
 export type StoreState = 'unknown' | 'ok' | 'off';
 let st: StoreState = 'unknown', why = '';
@@ -147,6 +148,10 @@ export async function channelList(now = Date.now()): Promise<{ id: string; title
   return (timed.length ? timed.filter(x => x.at >= now - 30 * 86_400_000).sort((a, b) => b.at - a.at) : named.sort((a, b) => a.title.localeCompare(b.title)))
     .map(({ id, title }) => ({ id, title }));
 }
+// The group chats and one-on-ones Soroka may take questions in (takes.ts), written in as lately, the latest first
+export const takeChats = async (now = Date.now()) => ((await chats()) ?? []).filter(c => ['group', 'direct'].includes(takeKind(c.id)) && c.title && (c.lastAt ?? 0) >= now - 30 * 86_400_000)
+  .map(({ id, title }) => ({ id, title: title.slice(0, 200) }));
+export const members = (id: string) => last?.chats.find(c => c.id === id)?.memberIds ?? []; // of that chat, as the last read had them; of some Teams keeps only a part
 // Their posts with the replies, those with a message since then, each channel read on its own, as allSince reads the chats: one
 // that fails, or is not reached in 20 s (a page that hangs takes 30 s a call, the agent's own call is cut at 60), is in
 // skipped — not call's, which would turn the store off for every reader. null: no local data, or none could be read.

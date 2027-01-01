@@ -52,6 +52,17 @@ export const focus = (id: 'field' | 'ask-field') => cardEl?.querySelector<HTMLIn
 // short: "AI marks…" marked it while it was up (life itself is never lowered by it); armedAt: when its timer last started
 let life = 4000, armedAt = 0, short = false, timer: ReturnType<typeof setTimeout> | undefined, leaving: typeof timer, idle: typeof timer;
 let replying = false, keys = false, waiting = false;
+// A card that counts down (src/takes.ts): what is left, in its title. to: when it ends, null: it stands still. At the end the message goes: the
+// card is locked as after its «Send», main closes it
+let ending: typeof timer;
+export const left = ref('');
+function count(to?: number | null) {
+  clearTimeout(ending);
+  const s = to == null ? 60 : Math.max(0, Math.ceil((to - Date.now()) / 1000));
+  left.value = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  sending.value = !s;
+  if (to != null && s) ending = setTimeout(count, 250, to);
+}
 export const lifeAtLeast = (ms: number) => { life = Math.max(life, ms); };
 export const hold = () => clearTimeout(timer);
 // "AI marks…": 4 s once marked up, never longer than its own life; not once the user reacted to it (its 10 s stay)
@@ -91,12 +102,13 @@ export const act = (i: number, m?: number) => {
     seen(box);
     if (seenTo < box.scrollHeight - 4) { box.scrollTop += box.clientHeight - 20; seen(box); return void say(t('card.readOn')); }
   }
+  clearTimeout(ending);
   if (view.value?.sends && i === 0) sending.value = true; else shown.value = false;
   void invoke('toast:click', i, m);
 };
 // the user is reading or reaching for it; the app does not take it for a dead card meanwhile
 export const enter = () => { clearTimeout(timer); void invoke('toast:hold'); };
-export const away = () => { if (!menu.value) arm(); };
+export const away = () => { if (view.value?.until !== undefined) void invoke('toast:hold', false); if (!menu.value) arm(); };
 // typing in a field: the card stays
 export const typing = () => { replying = true; clearTimeout(timer); stillHere(); };
 // The user turns to the card: it takes the keyboard (once) and stays.
@@ -160,7 +172,7 @@ function onToast(v: ToastView) {
   n.value = v.reply?.n ?? ''; key = v.reply?.n ?? v.stack?.key ?? null;
   showMsgs(v.reply?.msgs ?? v.stack?.msgs ?? []);
   hint.value = { text: v.hint || '', error: false }; // its height is the card's from the start
-  draft.variants = v.reply?.variants ?? []; draft.next = 0; sending.value = false; replying = false; keys = false; clearTimeout(idle);
+  draft.variants = v.reply?.variants ?? []; draft.next = 0; count(v.until); replying = false; keys = false; clearTimeout(idle);
   replyOpen.value = !!v.sample; menu.value = ''; field.value = ''; reacted.value = false; marks.value = v.reply?.marks ?? [];
   noAnswer.value = !!v.reply?.noAnswer; short = false;
   life = v.life; seenTo = 0; armedAt = Date.now(); // a mark before the first arm counts from now, not from 0 (gone at once)
@@ -208,3 +220,4 @@ on('toast', inOrder(onToast));
 on('toast:msgs', inOrder(onMsgs));
 on('toast:variants', inOrder(onVariants));
 on('toast:mark', inOrder(onMark));
+on('toast:until', inOrder(count));

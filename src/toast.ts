@@ -20,9 +20,10 @@ import { refreshTray } from './tray';
 // channel: a channel's card, its id: the channel opened in the active window takes it away (dropChannel); an agent's: its
 // draft's (drafts.ts agentCard), gone once that is sent or dismissed
 // sends: its first action sends a message and returns when that is over: the card stays till then
+// up: it is on screen, drawn; held: the mouse came onto it, or left (a card that counts down: ToastView until, takes.ts)
 // The page gets the card as ToastView (src/shared/windows.ts): the click, the actions' runs and gone stay here
 type Toast = Omit<ToastView, 'actions' | 'icon' | 'life' | 'closeLabel'> & { long?: boolean; stay?: boolean; first?: boolean; click?: (msg?: number) => void; gone?: () => void;
-  actions?: { label: string; run: () => unknown }[]; channel?: string };
+  actions?: { label: string; run: () => unknown }[]; channel?: string; up?: () => void; held?: (on: boolean) => void };
 // The cards (a message, the sign-in, a call): the page draws the card with its shadow and asks for its height.
 const CARD = 392;
 // Out of a shared screen, as the call window: a message coming during a share showed its text to everyone in the call (Teams'
@@ -68,7 +69,7 @@ let toastOn = false, toastGuard: NodeJS.Timeout | undefined, toastMissed = 0, to
 export const keepCard = () => { clearTimeout(toastGuard); toastGuard = undefined; }; // the user is busy with it: no minute closes it
 function nextToast() {
   toastOn = false; clearTimeout(toastGuard); toastDraft = undefined; toastNow = undefined;
-  const gone = toastGone; toastGone = undefined; gone?.();
+  const gone = toastGone; toastGone = undefined; if (!quitting) gone?.(); // the quit closes it, not the user
   let next = toastQueue.shift();
   if (!next && toastMissed) { next = { title: t('toast.more', { n: toastMissed }), message: t('toast.moreText'), long: true, click: () => showDrafts(true) }; toastMissed = 0; }
   if (next) toast(next, true);
@@ -93,7 +94,7 @@ export function ding(important: boolean) {
 export function toast(item: Toast, fromQueue = false) {
   if (quitting) return; // a card now would open a new window, the quit would wait for it: closing the old card showed the next queued one
   if (!fromQueue) { // a queued one was recorded when it came
-    recent.unshift({ at: Math.max(Date.now(), (recent[0]?.at ?? 0) + 1), title: item.title, click: item.click });
+    recent.unshift({ at: Math.max(Date.now(), (recent[0]?.at ?? 0) + 1), title: item.title.replace('{left}', '1:00'), click: item.click });
     recent.splice(10);
     refreshTray();
   }
@@ -101,7 +102,7 @@ export function toast(item: Toast, fromQueue = false) {
   if (toastOn) { if (toastQueue.length < 5 || item.stay) toastQueue.push(item); else toastMissed++; return; } // a question to the user is never dropped
   toastOn = true; toastDraft = item.reply?.n ?? item.stack?.key; toastNow = item;
   if (!item.stay) toastGuard = setTimeout(nextToast, 60_000); // the card never reported back (its page crashed): don't block the rest
-  const { click, long, stay, gone, actions = [], channel: _, first: _first, ...card } = item;
+  const { click, long, stay, gone, actions = [], channel: _, first: _first, up: _up, held: _held, ...card } = item;
   toastHandlers = [click, ...actions.map(a => a.run)];
   toastGone = gone;
   const payload: ToastView = { ...card, actions: actions.map(a => a.label), icon: APP_ICON_URL, life: stay ? 0 : long ? 10_000 : 4_000, // 10 s for what the user should act on
@@ -118,11 +119,15 @@ handle('toast:size', (_e, height: number) => { // the card measured itself: sit 
   toastWin.setAlwaysOnTop(true, 'pop-up-menu');
   if (!toastWin.isVisible()) toastWin.showInactive(); // it also resizes a card on screen (the reply field, the menu): no second show
   placeRing();
+  const { up } = toastNow ?? {};
+  if (up) { delete toastNow!.up; up(); }
 });
+// When a card that counts down ends now; null: it stands still. Not on screen: nothing to tell
+export const cardUntil = (channel: string, until: number | null) => { if (toastNow?.channel === channel) toastWin?.webContents.send('toast:until', until); };
 // the reply field opened: the card takes the keyboard, and is in use until it reports back, however long the user types
 handle('toast:focus', () => { keepCard(); toastWin?.setFocusable(true); toastWin?.focus(); });
 // the mouse on the card: the user is reading it, the next card does not take its place after the minute
-handle('toast:hold', () => { if (toastGuard) { clearTimeout(toastGuard); toastGuard = setTimeout(nextToast, 10 * 60_000); } });
+handle('toast:hold', (_e, on = true) => { toastNow?.held?.(on !== false); if (toastGuard) { clearTimeout(toastGuard); toastGuard = setTimeout(nextToast, 10 * 60_000); } });
 // the card is done: its window closes and 'closed' shows the next one in a new window. A hidden window kept ~30 MB,
 // and its page drew nothing until shown again, so a card sent to it never came up.
 // a closing card takes no more messages: the next one of its chat comes in a card of its own

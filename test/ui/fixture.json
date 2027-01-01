@@ -37,7 +37,6 @@
     "projectDir": "",
     "projectAsk": false,
     "handoffKeep": "24",
-    "takeDirect": false,
     "takeChannels": [],
     "takePerDay": "10",
     "fullScreen": "urgent",
@@ -58,6 +57,7 @@
     "cameraKey": "Ctrl+Alt+O"
   },
   "status": {
+    "itself": false,
     "teams": "ready",
     "ready": true,
     "aiOff": false,
@@ -203,10 +203,13 @@
     "summary": "Звіт за тиждень",
     "status": "In Progress"
   },
-  "channels": [
+  "places": [
     { "id": "19:kasa@thread.tacv2", "title": "Команда каси" },
     { "id": "19:code@thread.tacv2", "title": "Команда · Питання до коду" },
-    { "id": "19:all@thread.tacv2", "title": "Команда · Загальний" }
+    { "id": "19:all@thread.tacv2", "title": "Команда · Загальний" },
+    { "id": "19:project@thread.v2", "title": "Команда проєкту" },
+    { "id": "19:me_olena@unq.gbl.spaces", "title": "Олена Приклад" },
+    { "id": "19:me_petro@unq.gbl.spaces", "title": "Петро Тест" }
   ],
   "chats": [
     {

@@ -74,6 +74,14 @@ return {
       same(got, [[no, send], took, [no, agent], [T('take.none')], []]) && under && !!hint && !hint.includes('✨') && sent === 'У чеку стара ціна' && same(asked, [['2', 'q']]) && !!err && again && same(wrote, [no, send]),
       JSON.stringify({ got, under, hint, sent, asked, err, again, wrote }));
   },
+  // Where Soroka writes by itself (src/takes.ts), the panel does not say that nothing goes without «Send»
+  async hint() {
+    const said = () => js(`document.querySelector('p.hint').textContent`);
+    await load();
+    const plain = await said();
+    await load(undefined, { status: { itself: true } });
+    check('hint: nothing goes without «Send», but where the user let Soroka write by itself', same([plain, await said()], [T('drafts.hint'), T('drafts.hintItself')]), plain);
+  },
   // an agent's reply with a quote (src/quotes.ts): over the field, as Teams' own box shows it; ✕ sends without it, the checkbox brings it back
   async quoted() {
     const quote = { id: '1766000000000', from: '8:orgid:1', who: 'Олена Приклад', text: '<b>Коли</b> реліз?' };
@@ -206,7 +214,11 @@ return {
     await key('Enter');
     await sleep(700);
     const kept = await called('draft:keep'), order = (await js(`__stub.calls().map(c => c[0]).filter(c => c === 'draft:keep' || c === 'draft:send').join()`));
-    check('sendTyped: the text typed last is kept in the app, then sent, and not kept again', JSON.stringify(kept) === '[["1","Дякую, гляну"]]' && order === 'draft:keep,draft:send', JSON.stringify({ kept, order }));
+    check('sendTyped: the text typed last is kept in the app, then sent, and not kept again', kept.at(-1)?.join() === '1,Дякую, гляну' && /^(draft:keep,)+draft:send$/.test(order), JSON.stringify({ kept, order }));
+    await load();
+    await typeIn('article textarea', 'Д'); // at the first key: an answer about to go by itself (src/takes.ts) is the user's from then
+    await sleep(50);
+    check('sendTyped: the first key is told at once', (await called('draft:keep')).at(-1)?.join() === '1,Д', JSON.stringify(await called('draft:keep')));
   },
   async marked() {
     const mark = { triage: { day: 'Fri Dec 04 2026', answer: false } };

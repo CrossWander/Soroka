@@ -3,7 +3,7 @@
 // page under the title bar (src/panel.ts showSettings), whose ⚙ closes it, as Esc does; ?at=<section> opens that one (the
 // guide's "how to connect" → ai); the search at the top of the menu looks through them all.
 import { computed, h, nextTick, ref, watch, type Component } from 'vue';
-import { SCHEMA, type Entry } from '../../src/shared/settings';
+import { SCHEMA, writesItself, type Entry } from '../../src/shared/settings';
 import { invoke } from '../shared/bridge';
 import { t } from '../shared/i18n';
 import SettingRow from './SettingRow.vue';
@@ -100,7 +100,7 @@ setInterval(refresh, 3000);
           </div>
         </section>
       </div>
-      <footer><span><span id="about">{{ about }}</span> · <button class="link" id="diagCopy" @click="copy">{{ t('set.diagCopy') }}</button></span><span id="status">{{ state.footer }}</span></footer>
+      <footer><span><span id="about">{{ about }}</span> · <button class="link" id="diagCopy" @click="copy">{{ t('set.diagCopy') }}</button></span><span id="status">{{ state.footer || t(writesItself(state.settings) ? 'set.footerItself' : 'set.footer') }}</span></footer>
     </div>
   </div>
 </template>

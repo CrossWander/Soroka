@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 const h = vi.hoisted(() => ({ logs: [] as string[], fail: undefined as unknown, sentTo: [] as unknown[][], sendErr: undefined as unknown, copied: [] as string[], opened: [] as string[][], live: true, handlers: {} as Record<string, (...a: any[]) => any>, drafts: {} as Record<string, any>, toasts: [] as any[],
   shown: [] as unknown[], ai: [] as { system: string; prompt: string }[], jira: [] as string[][], st: { autoSend: [] as any[] }, newer: [] as unknown[][], looked: [] as unknown[][], theirs: undefined as unknown,
   read: [] as unknown[], panel: undefined as undefined | (() => void), at: '', gone: [] as string[], coming: undefined as undefined | ((attach: { same: () => Promise<void> }) => Promise<void>), files: null as null | ((paths: string[]) => { path: string; size: number; at: number }[]),
-  ended: [] as string[], handed: [] as unknown[], handErr: undefined as unknown }));
+  ended: [] as string[], alone: [] as unknown[][], go: async (): Promise<boolean> => true, handed: [] as unknown[], handErr: undefined as unknown }));
 vi.mock('../src/agentuse', () => { const go = async (...a: unknown[]) => { if (h.handErr) throw h.handErr; h.handed.push(a); return 'Claude'; };
   return { toAgent: go, postToAgent: go }; });
 vi.mock('../src/takes', () => ({ takeEnded: (d: { post?: string }, how: string) => { h.ended.push(how); } }));
@@ -27,11 +27,11 @@ vi.mock('../src/panel', () => ({ showDrafts: (show?: boolean, n?: string) => h.s
 vi.mock('../src/titleBar', () => ({ working: (_l: string, fn: () => unknown) => fn() }));
 vi.mock('../src/tray', () => ({ refreshTray() {} }));
 vi.mock('../src/teamsSend', () => ({ send: async (...a: unknown[]) => { h.sentTo.push(['chat', ...a]); } }));
-vi.mock('../src/sendDirect', () => ({ sendTo: async (...a: any[]) => { if (h.sendErr) throw h.sendErr; await h.coming?.(a[2]); while (a.at(-1) === undefined) a.pop(); h.sentTo.push(['direct', ...a]); } }));
+vi.mock('../src/sendDirect', () => ({ sendDirect: async (...a: any[]) => { h.alone.push(a.slice(0, 5)); return (await a[5]()) && h.go(); }, sendTo: async (...a: any[]) => { if (h.sendErr) throw h.sendErr; await h.coming?.(a[2]); while (a.at(-1) === undefined) a.pop(); h.sentTo.push(['direct', ...a]); } }));
 vi.mock('../src/quotes', () => ({ theirLatest: async () => h.theirs, quoteLine: (q: { who: string; text: string }) => `↩ ${q.who}: ${q.text}` }));
 vi.doMock('../src/teams', () => ({ plain: (s: string) => s, isShown: (shown: string, text: string) => shown.endsWith(text) }));
 vi.doMock('../src/store', () => ({}));
-const { agentCard, mayAuto, sendDraft, suggestThenShow } = await import('../src/drafts');
+const { agentCard, dropCard, mayAuto, minuteCard, sendDraft, sendTaken, suggestThenShow } = await import('../src/drafts');
 const { FENCED } = await import('../src/cite');
 
 afterEach(() => { for (const k of Object.keys(h.drafts)) delete h.drafts[k]; h.toasts.length = h.shown.length = h.jira.length = h.ai.length = 0; });
@@ -413,4 +413,70 @@ test('drafts:get: the card a toast led to is marked once, for the panel to bring
   h.drafts['1'] = card(); h.drafts['2'] = card({ chatId: 'c2' }); h.at = '2';
   const here = () => h.handlers['drafts:get']({}).filter((d: { here?: boolean }) => d.here).map((d: { n: string }) => d.n);
   expect([here(), here()]).toEqual([['2'], []]);
+});
+
+// 2026-12-31, a channel or a chat where Soroka takes questions by itself (takes.ts)
+test('its card says when the mark could not be written, and that others have answered already; the question it quotes is not said twice', () => {
+  expect(taken({ unmarked: 'no', files: [] }).message.split('\n').slice(2, 3)).toEqual(['take.unmarked.no']);
+  expect(taken({ unmarked: 'unsure', files: [] }).message.split('\n').slice(2, 3)).toEqual(['take.unmarked.unsure']);
+  expect(taken({ why: 'answered', files: [], marked: at(9, 5) }, { text: '' }).title).toBe('take.answered');
+  const a = taken({ files: [] }, { post: undefined, to: 'Груповий чат: Каса', quote: { id: '5', from: '8:o', who: 'Олена Приклад', text: 'Чому 0 грн?' } });
+  expect(a.message.split('\n')).toEqual(['Груповий чат: Каса', '↩ Олена Приклад: Чому 0 грн?', '', 'У чеку стара ціна']);
+});
+const told = () => ({ up: vi.fn(), held: vi.fn(), now: vi.fn(async () => {}), stop: vi.fn() });
+test('the minute before an answer goes by itself: its card shows where, the question and the words as they go; each way off it stops the minute', async () => {
+  taken({ marked: at(10, 7), why: undefined });
+  h.toasts.length = 0;
+  const on = told(), show = (n = Object.keys(h.drafts).at(-1)!) => { minuteCard(n, '🤖 Відповів ШІ\n\nУ чеку стара ціна', on); return h.toasts.at(-1); };
+  const c = show(), n = Object.keys(h.drafts).at(-1)!;
+  expect(c).toMatchObject({ title: 'take.inThread {left}', stay: true, full: true, sends: true, first: true, until: null, channel: `draft:${n}` });
+  expect(c.message.split('\n')).toEqual(['Команда · Загальний', '↩ Олена Приклад: Чому 0 грн?', 'take.marked 10:07', '', '🤖 Відповів ШІ', '', 'У чеку стара ціна']);
+  expect(c.actions.map((x: { label: string }) => x.label)).toEqual(['act.sendNow', 'act.dontSend']);
+  c.up(); c.held(true); c.held(false);
+  expect([on.up.mock.calls.length, on.held.mock.calls]).toEqual([1, [[true], [false]]]);
+  expect(c.actions[0].run()).toBeInstanceOf(Promise); // the card stays till it is over
+  expect(on.stop).not.toHaveBeenCalled();
+  c.actions[1].run(); c.gone(); c.click();
+  expect(on.stop).toHaveBeenCalledTimes(3);
+  expect(h.shown.at(-1)).toBe(`card ${n}`);
+  h.gone.length = 0;
+  dropCard(n);
+  expect(h.gone).toEqual([`draft:${n}`]);
+  h.drafts[n].post = undefined;
+  expect(show(n).title).toBe('take.inChat {left}');
+});
+test('an answer that goes by itself: as it stood on the card, by Teams\' own command alone, the card locked meanwhile; then a card with the words that leads there', async () => {
+  const quote = { id: '5', from: '8:o', who: 'Олена Приклад', text: 'Чому 0 грн?' };
+  const go = (over: object = {}) => { taken({ files: [] }, over); h.toasts.length = h.alone.length = h.sentTo.length = 0; return Object.keys(h.drafts).at(-1)!; };
+  const n = go();
+  h.go = async () => { expect(h.handlers['drafts:get']({}).at(-1)).toMatchObject({ n, sending: true }); await expect(sendDraft(n, 'x')).rejects.toThrow('err.sending'); return true; };
+  const waits = async () => { expect(h.handlers['drafts:get']({}).at(-1).sending, 'till its turn comes the user may take it up').toBeUndefined(); return true; };
+  expect(await sendTaken(n, 'слова', waits)).toBe(true);
+  expect([h.alone, h.sentTo]).toEqual([[[{ id: 'c1', title: h.drafts[n].title }, 'слова', [], undefined, '17']], []]);
+  expect(h.drafts[n]).toMatchObject({ status: 'sent', sentAt: expect.any(Number) });
+  expect(h.toasts).toMatchObject([{ title: 'toast.sent', message: 'Команда · Загальний\nслова', tone: 'accent', long: true, full: true, first: true }]);
+  expect(h.toasts[0].actions).toBeUndefined();
+  h.toasts[0].click();
+  expect(h.opened.at(-1)).toEqual(['c1', '17']);
+  h.go = async () => true;
+  const chat = go({ post: undefined, quote });
+  await sendTaken(chat, 'слова', async () => true);
+  expect(h.alone[0].slice(3)).toEqual([quote, undefined]);
+  h.toasts[0].click();
+  expect(h.opened.at(-1)).toEqual(['c1']);
+});
+test('no command of Teams\' to send by: nothing went and nothing is said here; not confirmed: the card says to look, and keeps the answer', async () => {
+  taken({ files: [] }); h.toasts.length = 0;
+  const n = Object.keys(h.drafts).at(-1)!;
+  expect(await sendTaken(n, 'слова', async () => false), 'not wanted any more as its turn came').toBe(false);
+  expect(h.handlers['drafts:get']({}).at(-1).sending).toBeUndefined();
+  h.go = async () => false;
+  expect(await sendTaken(n, 'слова', async () => true)).toBe(false);
+  expect([h.drafts[n].status, h.drafts[n].failed, h.toasts]).toEqual(['pending', undefined, []]);
+  h.go = async () => { throw Object.assign(new Error('err.threadUnsure'), { unsure: true }); };
+  await expect(sendTaken(n, 'слова', async () => true)).rejects.toThrow('err.threadUnsure');
+  expect(h.toasts).toMatchObject([{ title: 'toast.sentUnsure', tone: 'error' }]);
+  expect(h.drafts[n]).toMatchObject({ status: 'pending', failed: true, error: expect.stringContaining('err.threadUnsure') });
+  expect(h.handlers['drafts:get']({}).at(-1).sending).toBeUndefined();
+  h.go = async () => true;
 });

@@ -7,7 +7,7 @@ import { t } from '../shared/i18n';
 import Messages from './Messages.vue';
 import Reply from './Reply.vue';
 import Sending from '../shared/Sending.vue';
-import { act, arm, attach, away, enter, first, fit, going, hint, leave, n, noAnswer, say, sending, shown, view } from './card';
+import { act, arm, attach, away, enter, first, fit, going, hint, leave, left, n, noAnswer, say, sending, shown, view } from './card';
 
 const card = ref<HTMLElement>();
 onMounted(() => attach(card.value!));
@@ -39,7 +39,7 @@ function explainEnter(e: KeyboardEvent) {
     @mouseleave="away">
     <div :inert="sending">
       <!-- the magpie, small, before the title: the card is Soroka's -->
-      <div class="top"><img id="icon" alt="" :src="view?.icon"><div id="title" :class="['title', view?.tone]">{{ view?.title }}</div><span id="mark" class="mark" :hidden="!noAnswer">{{ t('card.noAnswer') }}</span></div>
+      <div class="top"><img id="icon" alt="" :src="view?.icon"><div id="title" :class="['title', view?.tone]">{{ view?.title.replace('{left}', left) }}</div><span id="mark" class="mark" :hidden="!noAnswer">{{ t('card.noAnswer') }}</span></div>
       <Messages />
       <div id="hint" :class="['hint', { error: hint.error }]">{{ hint.text }}</div>
     </div>
@@ -71,7 +71,7 @@ body { display: flex; flex-direction: column; justify-content: flex-end; }
 .top img { width: 16px; height: 16px; flex: none; }
 .mark { margin-left: auto; flex: none; color: var(--muted); background: var(--btn); font-size: 11px; border-radius: 8px; padding: 0 7px; } /* "AI marks…": grey, at the end of the title row */
 .mark[hidden] { display: none; }
-.title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.title { font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .title.accent { color: var(--accent); } .title.error { color: var(--error); }
 .message { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 /* a whole text (a letter, one to confirm): all of it, lines kept, scrolling past 260 px */

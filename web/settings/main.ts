@@ -2,10 +2,8 @@
 import { createApp } from 'vue';
 import App from './App.vue';
 import { ready, t } from '../shared/i18n';
-import { state } from './store';
 
 setTimeout(() => document.documentElement.classList.add('ready'), 1000); // shown even if filling it failed
 await ready;
 document.title = t('set.title');
-state.footer = t('set.footer');
 createApp(App).mount(document.body);

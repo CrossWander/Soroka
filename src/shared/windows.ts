@@ -37,7 +37,7 @@ export type TrayAct = 'open' | 'signIn' | 'others' | 'drafts' | 'quiet' | 'quiet
 // (marks); stack: a channel's mentions (key: 'chan:' + the channel); actions: its buttons' labels; life: ms on screen, 0 a
 // question that waits for the user; full: the whole message, lines kept; sample: the guide's example card; reply.noAnswer:
 // "AI marks…" found it waits for nothing (the grey mark, 4 s); sends: its first action sends a message, the card stays till
-// that has gone
+// that has gone; until: it counts down to a send of its own, {left} in its title («0:48»): when that is (toast:until brings a new one), null: the count stands
 export type ToastView = { title: string; message: string; hint?: string; tone?: 'accent' | 'error'; full?: boolean; sample?: boolean;
   reply?: { n: string; variants: string[]; ai: boolean; quick: string[]; msgs: Msg[]; brief: boolean; agent: boolean; marks: string[]; noAnswer?: boolean };
-  stack?: { key: string; msgs: Msg[] }; sends?: boolean; actions: string[]; icon: string; life: number; closeLabel: string };
+  stack?: { key: string; msgs: Msg[] }; sends?: boolean; until?: number | null; actions: string[]; icon: string; life: number; closeLabel: string };

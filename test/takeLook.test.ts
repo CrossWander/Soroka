@@ -69,6 +69,16 @@ test('the request: the user\'s work style, no notes for the user, a picture that
   expect(two.prompt).toContain('2 pictures');
   expect(two.model).toBe(''); // no Claude summary model: Claude Code's own
 });
+test('a question in the middle of a talk is named by its number alone, and only that message has one', async () => {
+  await look({ question: '1767182400000', lines: [{ ...lines[0]!, id: undefined }, { ...lines[0]!, id: '1767182400000', text: 'Чому 0 грн?' }] });
+  const [run] = h.runs;
+  expect(run.chat.match(/#\d+/g)).toEqual(['#1767182400000']);
+  expect(run.prompt).toContain('It begins with its message #1767182400000');
+  await look({ question: '1] @C:/x.txt' });
+  expect(h.runs[1].prompt).not.toMatch(/x\.txt/);
+  await look();
+  expect(h.runs[2].prompt).not.toContain('#');
+});
 test('the hand-off folder is gone after an answer, an error and a stop', async () => {
   await look();
   h.answer = () => { throw new Error('Claude Code: You\'ve hit your limit'); };
