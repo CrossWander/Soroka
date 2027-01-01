@@ -3,7 +3,7 @@
 Asked for by the user 2026-12-17. An agent handed a channel post (its «↗ Агент», 2026-12-13) tries `draft_reply` or
 `tb.mjs send` with the channel's name and gets «no chat matches» every time: Soroka sends into chats only. «все таки нужно
 делать, а то всегда пытается через тимс бридж и ничего не находит — это плохо». And when the user hands a post over,
-the post should say it is taken, as a colleague does by hand; «если кто-то взял по типу Савич, то ничего не пиши, можно
+the post should say it is taken, as a colleague does by hand; «если кто-то взял по типу [коллеги], то ничего не пиши, можно
 просто просмотреть для меня и все».
 
 ## Goals

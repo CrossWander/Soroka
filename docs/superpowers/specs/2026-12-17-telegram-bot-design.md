@@ -1,6 +1,6 @@
 # Channel posts to Telegram, with an agent's reply options
 
-Asked for by the user 2026-12-17. A colleague (Savich) gets the support channel «POS 2.0 · General» in a Telegram bot and
+Asked for by the user 2026-12-17. A colleague gets the support channel «POS 2.0 · General» in a Telegram bot and
 answers from there: «выглядит удобно и не нужно тимс смотреть — можно ли такое сделать у нас?»
 
 ## What and why
@@ -28,7 +28,7 @@ answers from there: «выглядит удобно и не нужно тимс 
      what it found plus 1–3 reply options, by itself.
   3. One tap on an option, or the user's own text written as a reply in Telegram, goes into that post's Teams thread at
      once.
-- Non-goals (now): refining an option over several rounds in Telegram (Savich's bot does this; later if wanted); chats
+- Non-goals (now): refining an option over several rounds in Telegram (the colleague's bot does this; later if wanted); chats
   (one-on-ones, group chats); anything while the computer is off or asleep; colleagues (see «Who gets it»).
 - Anti-goals:
   - Anything reaching Teams without the user's tap or text in Telegram. The agent never sends, comments or edits

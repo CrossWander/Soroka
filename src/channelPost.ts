@@ -1,6 +1,6 @@
 // A channel post handed to an agent from its «↗ Агент» (agentuse.ts postToAgent): the key the agent's reply comes back with
 // (draft_reply's chat, POST /draft), and whether the post is taken already, so Soroka's «Взяв у роботу» is not written over
-// a colleague who took it (the user's ask, 2026-12-17: «если кто-то взял по типу Савич, то ничего не пиши»).
+// a colleague who took it (the user's ask, 2026-12-17: «если кто-то взял по типу [коллеги], то ничего не пиши»).
 
 import { CHANNEL_ID } from './shared/settings';
 

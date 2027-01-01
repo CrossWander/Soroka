@@ -44,7 +44,7 @@ test('pressed twice at once: one hand-off, one mark', async () => {
   expect(h.did.filter(d => d[0] !== 'toast')).toEqual([['launch'], ['reply', CONV, '1000', 'post.taken']]);
 });
 test('taken by a colleague or by the user, or not handed over: no mark', async () => {
-  for (const r of [{ author: 'Дмитро', mine: false, text: 'Взяв у роботу' }, { author: 'Я', mine: true, text: 'Дивлюсь' }]) {
+  for (const r of [{ author: 'Марко Тест', mine: false, text: 'Взяв у роботу' }, { author: 'Я', mine: true, text: 'Дивлюсь' }]) {
     h.thread = [post, { id: '1001', ...r }];
     await postToAgent(ref);
   }

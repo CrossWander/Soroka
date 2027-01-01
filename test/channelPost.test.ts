@@ -18,14 +18,14 @@ test('taken: a colleague\'s «took it» reply, or any reply of the user\'s own',
   expect(taken([post, reply('Іван Петренко', 'А який номер замовлення?')]), 'a question is not taking it').toBe(false);
   expect(taken([post, reply('Олена Приклад', 'Беру свої слова назад')]), 'the author\'s own words').toBe(false);
   for (const text of ['Взяв у роботу', 'взяла в работу', 'Беру', 'Візьму після обіду', 'В роботі 👀', 'возьму сегодня', 'Вже узяла'])
-    expect(taken([post, reply('Дмитро Савіч', text)]), text).toBe(true);
+    expect(taken([post, reply('Марко Тест', text)]), text).toBe(true);
   for (const text of ['Наберу тебе', 'Переберу чеки завтра']) expect(taken([post, reply('Марко Тест', text)]), 'another word').toBe(false);
   expect(taken([post, reply('Я', 'Дивлюсь', true)]), 'the user answered there already').toBe(true);
 });
 
 test('markDue: «Взяв у роботу» only under a post nobody took; no thread to look at, none', () => {
   expect(markDue([post])).toBe('due');
-  expect(markDue([post, reply('Дмитро Савіч', 'Взяв у роботу')])).toBe('taken');
+  expect(markDue([post, reply('Марко Тест', 'Взяв у роботу')])).toBe('taken');
   expect(markDue(null)).toBe('unread');
   expect(markDue([])).toBe('unread');
 });
@@ -33,7 +33,7 @@ test('markDue: «Взяв у роботу» only under a post nobody took; no th
 test('threadSeen: who wrote each reply and who said they took it, with no names or texts in the log', () => {
   expect(threadSeen(null)).toBe('nothing');
   expect(threadSeen([post])).toBe('0 replies');
-  const s = threadSeen([post, reply('Іван Петренко', 'А який номер?'), reply('Олена Приклад', 'Замовлення 123'), reply('Дмитро Савіч', 'Взяв у роботу'), reply('Іван Петренко', 'ок'), reply('Я', 'Дивлюсь', true)]);
+  const s = threadSeen([post, reply('Іван Петренко', 'А який номер?'), reply('Олена Приклад', 'Замовлення 123'), reply('Марко Тест', 'Взяв у роботу'), reply('Іван Петренко', 'ок'), reply('Я', 'Дивлюсь', true)]);
   expect(s).toBe('5 replies: O1 P O2* O1 me');
-  expect(s).not.toMatch(/Іван|Олена|Савіч|номер/);
+  expect(s).not.toMatch(/Іван|Олена|Марко|номер/);
 });

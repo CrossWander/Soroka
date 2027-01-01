@@ -327,9 +327,9 @@ test('the signature covers the body; one caught before this start, or used alrea
 test('an agent\'s text goes as it is shown: nothing in it that is not drawn, none of it pushed out of sight; its note is one short line beside the chat\'s name', async () => {
   const tags = [...'зайве'].map(() => '\u{E0041}').join('');
   h.drafts.length = 0; h.confirm.length = 0;
-  await say('/draft', { chat: 'Олена', text: `Так\u200b${tags}\u3164 👨‍👩‍👧 ❤️\n\n\n\n\n\nбезпечно`, note: `Олександр\n\nСавич ${'x'.repeat(300)}`, project: 'soroka' });
+  await say('/draft', { chat: 'Олена', text: `Так\u200b${tags}\u3164 👨‍👩‍👧 ❤️\n\n\n\n\n\nбезпечно`, note: `Ірина\n\nЗразок ${'x'.repeat(300)}`, project: 'soroka' });
   expect(h.drafts[0]).toMatchObject({ title: 'Олена', to: t('agent.toOne', { title: 'Олена' }), text: 'Так 👨‍👩‍👧 ❤️\n\n\nбезпечно' });
-  expect(h.drafts[0].note).toMatch(/^Олександр Савич x{83,85}…$/);
+  expect(h.drafts[0].note).toMatch(/^Ірина Зразок x{86,88}…$/);
   expect((await say('/draft', { chat: 'Олена', text: `\u200b${tags}`, project: 'soroka' })).status, 'nothing to see is nothing').toBe(400);
   h.twins = [{ id: 'c2', title: 'Олена', time: 'Вчора', type: 'group' }];
   await say('/send', { chat: 'Олена', text: `Так\u00a0${tags}ні` });

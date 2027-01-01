@@ -62,7 +62,7 @@ async function toRead(part: string) {
   return { c, ...(others.length ? { others } : {}) };
 }
 // The chat an agent writes into. to: its whole title and kind; alike: which one it is when others have its title, or have the agent's words in theirs
-// («Савич» finds the group titled so, not «Олександр Савич»). Both for the user, on what asks them
+// («Зразок» finds the group titled so, not «Ірина Зразок»). Both for the user, on what asks them
 async function findOne(part: string) {
   const chats = await serial(store.readChats), c = teams.findChat(part, chats, true), n = chats.filter(x => x.title === c.title).length;
   const near = part === c.title ? chats.filter(x => x.title !== c.title && x.title.includes(part)).slice(0, 3).map(x => `«${x.title}»`) : [];
